@@ -182,7 +182,7 @@ function CatalogueResult({ item, canCreate }: { item: PartCatalogueItem; canCrea
             </p>
           </div>
         ) : (
-          <p className="mt-1">Ask someone who can create parts to add it to Part Master.</p>
+          <p className="mt-1">Ask an Admin to create it from the Mobis catalogue.</p>
         )}
       </div>
     </div>
@@ -285,7 +285,7 @@ export function PartQueryPage() {
           <Loader2 className="size-6 animate-spin text-slate-400" />
         </div>
       ) : data.source === "CATALOGUE" ? (
-        <CatalogueResult item={data.catalogue} canCreate={hasPermission(INVENTORY_PERMISSIONS.SPAREPART_CREATE)} />
+        <CatalogueResult item={data.catalogue} canCreate={hasPermission(INVENTORY_PERMISSIONS.PART_CATALOGUE_MANAGE)} />
       ) : (
         <>
           {/* ── Part details ── */}

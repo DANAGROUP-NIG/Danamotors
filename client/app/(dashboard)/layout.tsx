@@ -57,7 +57,6 @@ const ROUTE_PERMISSIONS: Record<string, string[]> = {
   "/repairs": ["jobcard:update", "workshop:read"],
   "/technicians": ["workshop:read"],
   "/inventory/part-query": [INVENTORY_PERMISSIONS.STOCK_READ],
-  "/inventory/part-catalogue": [INVENTORY_PERMISSIONS.SPAREPART_READ],
   "/inventory/barcode-labels": [LABEL_PERMISSIONS.PRINT],
   "/inventory/mit/new": [INVENTORY_PERMISSIONS.STOCK_UPDATE],
   "/inventory/mit": [INVENTORY_PERMISSIONS.STOCK_READ],
@@ -141,6 +140,7 @@ const ROUTE_PERMISSIONS: Record<string, string[]> = {
   "/campaigns/new": [CAMPAIGN_PERMISSIONS.CREATE],
   "/campaigns": [CAMPAIGN_PERMISSIONS.READ],
   "/settings/party-reports": ["role:read", "report:party-outstanding-age"],
+  "/settings/mobis-catalogue": [INVENTORY_PERMISSIONS.PART_CATALOGUE_MANAGE],
   "/settings": ["role:read"],
 };
 

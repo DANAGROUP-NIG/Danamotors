@@ -32,7 +32,7 @@ type Progress = { done: number; total: number; added: number; updated: number; e
  */
 export function PartCataloguePage() {
   const { hasPermission } = useAuth();
-  const canLoad = hasPermission(INVENTORY_PERMISSIONS.SPAREPART_CREATE) && hasPermission(INVENTORY_PERMISSIONS.SPAREPART_UPDATE);
+  const canLoad = hasPermission(INVENTORY_PERMISSIONS.PART_CATALOGUE_MANAGE);
   const summary = useCatalogueSummary();
   const categories = usePriceCategories();
   const queryClient = useQueryClient();
@@ -124,8 +124,8 @@ export function PartCataloguePage() {
 
   return (
     <div className="flex flex-col gap-5 p-4 lg:p-6">
-      <Link href="/part-master" className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700">
-        <ArrowLeft className="size-4" /> Back to Inventory
+      <Link href="/settings" className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700">
+        <ArrowLeft className="size-4" /> Back to Settings
       </Link>
       <PageHeader
         title="Mobis Catalogue"

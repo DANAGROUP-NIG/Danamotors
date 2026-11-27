@@ -956,9 +956,10 @@ router.use(ignoreCostInput);
 router.get('/part-categories', requirePermission(PERMISSIONS.SPAREPART_READ), controller.listPartCategories);
 router.use('/part-categories', partCategoryRoutes);
 router.get('/parts/query', requirePermission(PERMISSIONS.SPAREPART_READ, PERMISSIONS.STOCK_READ), validateRequest(partQueryQuerySchema), controller.partQuery);
-router.get('/part-catalogue', requirePermission(PERMISSIONS.SPAREPART_READ), controller.catalogueSummary);
-router.post('/part-catalogue/import', requirePermission(PERMISSIONS.SPAREPART_CREATE, PERMISSIONS.SPAREPART_UPDATE), validateRequest(importPriceListSchema), controller.importPriceList);
-router.post('/part-catalogue/:partNumber/part', requirePermission(PERMISSIONS.SPAREPART_CREATE), validateRequest(createPartFromCatalogueSchema), controller.createPartFromCatalogue);
+// Mobis catalogue: viewing it, loading the price list and creating a part from it (Part Query) are Admin and SuperAdmin only.
+router.get('/part-catalogue', requirePermission(PERMISSIONS.PART_CATALOGUE_MANAGE), controller.catalogueSummary);
+router.post('/part-catalogue/import', requirePermission(PERMISSIONS.PART_CATALOGUE_MANAGE), validateRequest(importPriceListSchema), controller.importPriceList);
+router.post('/part-catalogue/:partNumber/part', requirePermission(PERMISSIONS.PART_CATALOGUE_MANAGE), validateRequest(createPartFromCatalogueSchema), controller.createPartFromCatalogue);
 router.get('/parts/:id', requirePermission(PERMISSIONS.SPAREPART_READ), validateRequest(partMasterIdParamSchema), controller.getPart);
 
 router.post('/parts', requirePermission(PERMISSIONS.SPAREPART_CREATE), validateRequest(createPartMasterSchema), controller.createPart);

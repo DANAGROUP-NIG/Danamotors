@@ -297,6 +297,9 @@ export const PERMISSIONS = {
   // ── Books closed (period lock; legacy Year End freeze). SuperAdmin only. ──
   BOOKS_CLOSE: "books:close",
 
+  // ── Mobis catalogue (Settings → Mobis Catalogue): view it and load the Mobis price list. Admin and SuperAdmin only. ──
+  PART_CATALOGUE_MANAGE: "partcatalogue:manage",
+
   // ── Service — Job card lines (parts/labour and who pays) ──────────────────
   JOBCARD_LINE_UPDATE: "jobcard:line:update",
 
@@ -549,6 +552,7 @@ const existingRolePermissions = {
   // Branch/user/system admin
   [ROLES.ADMIN]: [
     ...CSI_PERMISSIONS,
+    PERMISSIONS.PART_CATALOGUE_MANAGE,
     PERMISSIONS.SPAREPART_COST_READ,
     PERMISSIONS.STOCK_DISCREPANCY_APPROVE,
     ...MIS_WORKSHOP_REPORTS,
