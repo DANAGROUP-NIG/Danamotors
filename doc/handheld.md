@@ -159,6 +159,7 @@ HHDC Link's window remains the IT tool (register the station, fault finding, man
 | Short indent number typed on the legacy screen (141 expands to 2026000141) | The indent search: a number of up to six digits matches indent numbers ending in it |
 | Physical stock download / upload to the HHDC | `HandheldDocument` (`COUNT_SHEET`) over a `StockTakeSheet` |
 | Cancelling a download (`CancelledDt`; `allottedcancel` keeps the allotment) | Cancel on the page; reservations stay with the picking list or CPO, which have their own release |
+| Device File Details / Deletion of Downloaded … from HHDC (totals of lines and quantity to be checked and checked, Remarks, Cancel Download) | Each job on the handheld card: lines to pick, receive or count and quantity to pick or receive, then lines and quantity checked once the handheld reports; **Cancel** takes a remark. A count sheet's quantity to check (system stock) is not shown: audits count blind |
 | MIT `pctohhdc` / `hhdctopc`, `Downloadno`, `AllottedTo`, `RCVDQTY`, `DMGDQTY`, `Newpart` on `MATERIALINTRANSITDETAIL` | `HandheldDocument` (`MIT_RECEIVE`): lines carry received and damaged; `extra` lines are the legacy new parts |
 | MIT "Update Bin" (`Newlocation`) | Not carried over: never used (the new bin always equals the old one) |
 | BIT receiving on the device (`AEBIT.sdf`) | Not carried over: no use since 2014; branches receive the STN on the web |

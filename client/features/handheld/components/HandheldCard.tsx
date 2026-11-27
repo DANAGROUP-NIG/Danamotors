@@ -75,6 +75,49 @@ function CancelDialog({ doc, onClose }: { doc: HandheldDocument; onClose: () => 
   );
 }
 
+/**
+ * Legacy Device File Details: lines (and quantity) to be checked, and how many were checked once the
+ * handheld reports. A count sheet's quantity to check is its system stock, which audits never show, so
+ * only its counted quantity is given.
+ */
+function JobTotals({ doc }: { doc: HandheldDocument }) {
+  const verb = doc.type === "MIT_RECEIVE" ? "received" : doc.type === "COUNT_SHEET" ? "counted" : "picked";
+  const base = doc.type === "MIT_RECEIVE" ? "receive" : doc.type === "COUNT_SHEET" ? "count" : "pick";
+  let toCheckQty: number | null = null;
+  let checked: { lines: number; quantity: number; damaged: number } | null = null;
+  if (doc.type === "COUNT_SHEET") {
+    const t = doc.review?.totals;
+    if (doc.status === "RECEIVED" && t) {
+      checked = { lines: doc.lineCount - (t.notCounted ?? 0), quantity: t.quantity ?? 0, damaged: t.damaged ?? 0 };
+    }
+  } else if (doc.lines) {
+    // Lists without lines (several sources at once) show the line count only.
+    const lines = doc.lines.filter((l) => !l.extra);
+    toCheckQty = lines.reduce((sum, l) => sum + l.expectedQuantity, 0);
+    const reported =
+      doc.status === "RECEIVED"
+        ? (doc.review?.lines ?? []).filter((l) => l.reported)
+        : doc.status === "UPLOADED"
+          ? lines.filter((l) => l.quantity != null)
+          : null;
+    if (reported) {
+      checked = {
+        lines: reported.length,
+        quantity: reported.reduce((sum, l) => sum + (l.quantity ?? 0), 0),
+        damaged: reported.reduce((sum, l) => sum + l.damagedQuantity, 0),
+      };
+    }
+  }
+  return (
+    <p className="mt-1 text-sm text-slate-500">
+      Lines: {doc.lineCount} to {base}
+      {checked && `, ${checked.lines} ${verb}`}
+      {toCheckQty != null && ` · Qty: ${toCheckQty} to ${base}`}
+      {checked && `${toCheckQty != null ? "," : " · Qty:"} ${checked.quantity} ${verb}${checked.damaged ? ` (${checked.damaged} damaged)` : ""}`}
+    </p>
+  );
+}
+
 /** A posted picking or MIT result (what the lines recorded). */
 function Results({ doc }: { doc: HandheldDocument }) {
   const receiving = doc.type === "MIT_RECEIVE";
@@ -449,6 +492,7 @@ export function HandheldCard({
               </div>
             </div>
             <StatusLine doc={doc} />
+            <JobTotals doc={doc} />
             {doc.status === "RECEIVED" && <ReviewAndPost doc={doc} canWrite={canWrite} onPosted={onPosted} />}
             {doc.status === "UPLOADED" && doc.type !== "COUNT_SHEET" && <Results doc={doc} />}
             {doc.status === "UPLOADED" && doc.type === "COUNT_SHEET" && (
