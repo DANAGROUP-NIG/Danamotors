@@ -95,7 +95,7 @@ export const TRANSFER_NOTIFICATION_TYPES = {
 const userSelect = { select: { id: true, firstName: true, lastName: true } } as const;
 const branchSelect = { select: { id: true, name: true } } as const;
 /** Branch with its address and phone, for the printed pick list, STN and packing list cum gate pass. */
-const branchPrintSelect = { select: { id: true, name: true, address: true, city: true, state: true, phoneNumber: true } } as const;
+const branchPrintSelect = { select: { id: true, name: true, address: true, city: true, state: true, phoneNumber: true, phone2: true, fax: true } } as const;
 const partSelect = {
   select: {
     id: true,

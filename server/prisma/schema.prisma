@@ -41,6 +41,9 @@ model Branch {
   state                  String?
   country                String?
   phoneNumber            String?
+  // Legacy Branch / Company Master Phone(2) and Fax, printed with the branch phone.
+  phone2                 String?
+  fax                    String?
   email                  String?
   isActive               Boolean                @default(true)
   // Legacy control1.roundmrn: vendor MRN and MRN return totals are rounded to the naira

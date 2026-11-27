@@ -36,6 +36,8 @@ export function BranchEditForm({ branch, onSuccess }: BranchEditFormProps) {
       state: branch.state ?? "",
       country: branch.country ?? "",
       phoneNumber: branch.phoneNumber ?? "",
+      phone2: branch.phone2 ?? "",
+      fax: branch.fax ?? "",
       email: branch.email ?? "",
       code: branch.code ?? "",
       shortName: branch.shortName ?? "",
@@ -54,6 +56,8 @@ export function BranchEditForm({ branch, onSuccess }: BranchEditFormProps) {
       state: branch.state ?? "",
       country: branch.country ?? "",
       phoneNumber: branch.phoneNumber ?? "",
+      phone2: branch.phone2 ?? "",
+      fax: branch.fax ?? "",
       email: branch.email ?? "",
       code: branch.code ?? "",
       shortName: branch.shortName ?? "",
@@ -106,6 +110,12 @@ export function BranchEditForm({ branch, onSuccess }: BranchEditFormProps) {
         </Field>
         <Field label="Email" error={errors.email?.message}>
           <input type="email" className={inputCls} {...register("email")} />
+        </Field>
+        <Field label="Phone 2" error={errors.phone2?.message}>
+          <input className={inputCls} {...register("phone2")} />
+        </Field>
+        <Field label="Fax" error={errors.fax?.message}>
+          <input className={inputCls} {...register("fax")} />
         </Field>
       </div>
 

@@ -60,6 +60,8 @@ export class BranchRepository {
     state?: string;
     country?: string;
     phoneNumber?: string;
+    phone2?: string;
+    fax?: string;
     email?: string;
     code?: string;
     shortName?: string;
@@ -75,6 +77,8 @@ export class BranchRepository {
     state: string;
     country: string;
     phoneNumber: string;
+    phone2: string;
+    fax: string;
     email: string;
     code: string | null;
     shortName: string | null;

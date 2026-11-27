@@ -6,6 +6,8 @@ export type Branch = {
   state?: string;
   country?: string;
   phoneNumber?: string;
+  phone2?: string;
+  fax?: string;
   email?: string;
   isActive: boolean;
   usersCount: number;
@@ -35,6 +37,8 @@ export type CreateBranchPayload = {
   state?: string;
   country?: string;
   phoneNumber?: string;
+  phone2?: string;
+  fax?: string;
   email?: string;
   code?: string;
   shortName?: string;

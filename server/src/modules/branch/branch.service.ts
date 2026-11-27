@@ -25,6 +25,8 @@ export class BranchService {
         state: branch.state,
         country: branch.country,
         phoneNumber: branch.phoneNumber,
+        phone2: branch.phone2,
+        fax: branch.fax,
         email: branch.email,
         code: branch.code,
         shortName: branch.shortName,
@@ -59,6 +61,8 @@ export class BranchService {
       state: branch.state,
       country: branch.country,
       phoneNumber: branch.phoneNumber,
+      phone2: branch.phone2,
+      fax: branch.fax,
       email: branch.email,
       code: branch.code,
       shortName: branch.shortName,
@@ -82,6 +86,8 @@ export class BranchService {
     state?: string;
     country?: string;
     phoneNumber?: string;
+    phone2?: string;
+    fax?: string;
     email?: string;
     code?: string;
     shortName?: string;
@@ -104,6 +110,8 @@ export class BranchService {
       state: branch.state,
       country: branch.country,
       phoneNumber: branch.phoneNumber,
+      phone2: branch.phone2,
+      fax: branch.fax,
       email: branch.email,
       code: branch.code,
       shortName: branch.shortName,
@@ -122,6 +130,8 @@ export class BranchService {
     state?: string;
     country?: string;
     phoneNumber?: string;
+    phone2?: string;
+    fax?: string;
     email?: string;
     code?: string | null;
     shortName?: string | null;
@@ -152,6 +162,8 @@ export class BranchService {
       state: updatedBranch.state,
       country: updatedBranch.country,
       phoneNumber: updatedBranch.phoneNumber,
+      phone2: updatedBranch.phone2,
+      fax: updatedBranch.fax,
       email: updatedBranch.email,
       code: updatedBranch.code,
       shortName: updatedBranch.shortName,

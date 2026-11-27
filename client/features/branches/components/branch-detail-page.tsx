@@ -106,6 +106,8 @@ export function BranchDetailPage({ id }: { id: string }) {
 
       <DetailCard title="Contact">
         <DetailField label="Phone" value={branch.phoneNumber} />
+        <DetailField label="Phone 2" value={branch.phone2} />
+        <DetailField label="Fax" value={branch.fax} />
         <DetailField label="Email" value={branch.email} />
         <DetailField label="Address" value={branch.address} />
         <DetailField label="City" value={branch.city} />
