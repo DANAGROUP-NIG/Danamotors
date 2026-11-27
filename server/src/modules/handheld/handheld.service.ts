@@ -8,8 +8,9 @@
  * Effects of posting: an indent pick drops each reservation to what was picked and returns the short
  * to back order; a CPO pick returns the short to free stock; an MIT is marked VERIFIED and its counts
  * prefill the MRN, which the store still posts on the web; a count sheet is uploaded as from the count
- * screen (StockTakeService.uploadSheet). Substitutes and parts not on an MIT are recorded for the store
- * only. The station side (delivery and collection) is in handheld.station.service.ts.
+ * screen (StockTakeService.uploadSheet). A picked substitute (a different part scanned, or another flag
+ * chosen) is counted as legacy did: the indent ships it and the CPO bills it. Parts not on an MIT are
+ * recorded for the store only. The station side (delivery and collection) is in handheld.station.service.ts.
  */
 import {
   CustomerOrderStatus,
@@ -17,6 +18,7 @@ import {
   HandheldDocumentType,
   HandheldShortReason,
   MitStatus,
+  PartStatus,
   PickingListStatus,
   Prisma,
   StockTakeStatus,
@@ -28,6 +30,7 @@ import { nextDocumentNumber, StockTransferService } from "../stock-transfer/stoc
 import { DOC_TYPES } from "../stock-transfer/stockTransfer.logic";
 import { PartSaleService } from "../part-sale/partSale.service";
 import { StockTakeService } from "../stock-take/stockTake.service";
+import { indentProblem } from "../inventory/partSource";
 import { ACTIVE_HANDHELD_STATUSES } from "./handheld.hooks";
 import { isStationOnline, planUpload, UploadExtraInput, UploadLineInput } from "./handheld.logic";
 import { HandheldNotifier, jobRefSelect } from "./handheld.notifications";
@@ -92,8 +95,23 @@ interface DraftLine {
   expectedQuantity: number;
 }
 
+// The part's flag (source) and its other source records, for the device's Flag choice (legacy flag picked).
+const sourcePart = { select: { partNumber: true, partFlag: true, partStatus: true } } as const;
+
 const documentInclude = {
-  lines: { orderBy: { lineNumber: "asc" } },
+  lines: {
+    orderBy: { lineNumber: "asc" },
+    include: {
+      part: {
+        select: {
+          partFlag: true,
+          sourceOfPartId: true,
+          sourceRecords: sourcePart,
+          sourceOfPart: { select: { ...sourcePart.select, sourceRecords: sourcePart } },
+        },
+      },
+    },
+  },
   branch: { select: { id: true, name: true } },
   picker: { select: { id: true, code: true, name: true } },
   sentBy: { select: { firstName: true, lastName: true } },
@@ -106,13 +124,13 @@ const documentInclude = {
       id: true,
       pickingNumber: true,
       status: true,
-      indent: { select: { id: true, indentNumber: true, requestingBranch: { select: { id: true, name: true } } } },
+      indent: { select: { id: true, indentNumber: true, orderDate: true, requestingBranch: { select: { id: true, name: true } } } },
     },
   },
   customerOrder: {
-    select: { id: true, cpoNumber: true, status: true, customer: { select: { id: true, code: true, companyName: true, firstName: true, lastName: true } } },
+    select: { id: true, cpoNumber: true, orderDate: true, status: true, customer: { select: { id: true, code: true, companyName: true, firstName: true, lastName: true } } },
   },
-  mit: { select: { id: true, mitNumber: true, status: true, invoiceNumber: true, vendor: true } },
+  mit: { select: { id: true, mitNumber: true, transitDate: true, status: true, invoiceNumber: true, vendor: true } },
   stockTakeSheet: {
     select: {
       id: true,
@@ -127,6 +145,36 @@ const documentInclude = {
 } satisfies Prisma.HandheldDocumentInclude;
 
 type DocumentRow = Prisma.HandheldDocumentGetPayload<{ include: typeof documentInclude }>;
+
+/**
+ * For the device: each line's flag (legacy PartFlagOrdered) and the other sources of the same part the
+ * picker may pick in its place (legacy flag picked, O A L F; here also U and R), and the document date
+ * (legacy BI date on the pick screen). An indent offers only sources CPD supplies.
+ */
+export function withDeviceInfo(doc: DocumentRow) {
+  const date = doc.pickingList?.indent.orderDate ?? doc.customerOrder?.orderDate ?? doc.mit?.transitDate ?? null;
+  // The business day in Lagos (yyyy-MM-dd), as the store dates its documents.
+  const documentDate = date ? new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(date) : null;
+  const lines = doc.lines.map(({ part, ...line }) => {
+    // The main part and its source records; a source record's sourceOfPartId is only used as a flag here.
+    const main = part?.sourceOfPart;
+    const family = !part
+      ? []
+      : main
+        ? [{ ...main, sourceOfPartId: null }, ...main.sourceRecords.map((s) => ({ ...s, sourceOfPartId: part.sourceOfPartId }))]
+        : part.sourceRecords.map((s) => ({ ...s, sourceOfPartId: line.partId }));
+    const flagParts = family
+      .filter((p) => p.partNumber !== line.partNumber && p.partStatus === PartStatus.ACTIVE)
+      .filter((p) => doc.type !== INDENT_PICK || !indentProblem(p))
+      .map((p) => ({ flag: p.partFlag, partNumber: p.partNumber }))
+      .sort((a, b) => FLAG_ORDER.indexOf(a.flag) - FLAG_ORDER.indexOf(b.flag));
+    return { ...line, partFlag: part?.partFlag ?? null, flagParts };
+  });
+  return { ...doc, documentDate, lines };
+}
+
+// Legacy pick order of flags, then the newer sources.
+const FLAG_ORDER = ["O", "A", "L", "F", "U", "R"];
 
 const byBinThenPart = (a: DraftLine, b: DraftLine) =>
   (a.binLocation ?? "￿").localeCompare(b.binLocation ?? "￿") || a.partNumber.localeCompare(b.partNumber);
@@ -375,7 +423,8 @@ export class HandheldService {
       // Lines only for one source (the web pages); lists leave them out.
       include: { ...documentInclude, lines: f.sourceId || f.indentId ? documentInclude.lines : false },
     });
-    return f.sourceId || f.indentId ? Promise.all(docs.map((d) => this.withReview(d))) : docs;
+    // With lines included, each row is a DocumentRow (the conditional include hides that from the type).
+    return f.sourceId || f.indentId ? Promise.all(docs.map((d) => this.withReview(d as unknown as DocumentRow))) : docs;
   }
 
   /**
@@ -533,7 +582,7 @@ export class HandheldService {
       await this.transfers.applyHandheldPickInTx(
         tx,
         doc.pickingListId!,
-        plan.lines.map((l) => ({ pickingLineId: byLine.get(l.lineId)!.pickingListLineId!, quantity: l.quantity ?? 0 })),
+        plan.lines.map((l) => ({ pickingLineId: byLine.get(l.lineId)!.pickingListLineId!, quantity: l.quantity ?? 0, supplyPartNumber: l.scannedPartNumber })),
         doc.pickerName,
         actorId,
       );
@@ -541,7 +590,7 @@ export class HandheldService {
       await this.partSale.applyHandheldPickInTx(
         tx,
         doc.customerOrderId!,
-        plan.lines.map((l) => ({ lineId: byLine.get(l.lineId)!.customerOrderLineId!, quantity: l.quantity ?? 0 })),
+        plan.lines.map((l) => ({ lineId: byLine.get(l.lineId)!.customerOrderLineId!, quantity: l.quantity ?? 0, supplyPartNumber: l.scannedPartNumber })),
       );
     } else {
       await tx.materialInTransit.updateMany({ where: { id: doc.mitId!, status: MitStatus.IN_TRANSIT }, data: { status: MitStatus.VERIFIED } });
@@ -554,7 +603,8 @@ export class HandheldService {
    * the picker never reached, and, if the result cannot be posted as it is, why. Count sheets: the
    * counts and the parts on the sheet with no count.
    */
-  private async withReview(doc: DocumentRow) {
+  private async withReview(row: DocumentRow) {
+    const doc = withDeviceInfo(row);
     if (doc.status !== RECEIVED || !doc.result) return { ...doc, review: null };
     if (doc.type === COUNT_SHEET) {
       const entries = (doc.result as unknown as SheetResult).entries ?? [];

@@ -149,7 +149,8 @@ function LinesTable({ receiving, rows }: { receiving: boolean; rows: Row[] }) {
                 {l.shortReason && <span className="mr-2 rounded bg-amber-50 px-1.5 py-0.5 text-amber-800">{SHORT_REASON_LABELS[l.shortReason]}</span>}
                 {l.scannedPartNumber && (
                   <span className="mr-2 text-purple-700">
-                    Scanned <span className="font-mono">{l.scannedPartNumber}</span> instead
+                    {(l.quantity ?? 0) > 0 ? "Picked " : "Found "}
+                    <span className="font-mono">{l.scannedPartNumber}</span> {(l.quantity ?? 0) > 0 ? "in its place" : "instead (not picked)"}
                   </span>
                 )}
                 {l.note && <span className="text-slate-600">{l.note}</span>}
@@ -165,7 +166,12 @@ function LinesTable({ receiving, rows }: { receiving: boolean; rows: Row[] }) {
 function Notes({ doc, substitutes, extras }: { doc: HandheldDocument; substitutes: boolean; extras: { partNumber: string; quantity: number; damagedQuantity?: number; note?: string }[] }) {
   return (
     <>
-      {substitutes && <p className="text-sm text-slate-500">A scanned substitute is not counted; supply it as an alternate if it should go.</p>}
+      {substitutes && (
+        <p className="text-sm text-slate-500">
+          A part picked in place of the ordered one is what goes: posting moves the reservation to it, so an indent ships it and a CPO bills it at its own
+          rate. Posting is refused if it is not in Part Master or not free in stock.
+        </p>
+      )}
       {doc.type === "MIT_RECEIVE" && extras.length > 0 && (
         <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />

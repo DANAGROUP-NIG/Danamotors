@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using Danamotors.Hhdc;
 using Danamotors.Hhdc.Device;
 using Danamotors.Hhdc.Link;
@@ -195,14 +196,78 @@ public static class DocTests
         Rule(delegate { s.SetReason(0, "OTHER"); }, "picked in full", "no reason for a full line");
     }
 
-    public static void TestSubstituteIsRecordedNotPicked()
+    /// <summary>Legacy: a part that does not match is picked in the ordered part's place after the question (CPD 2026: 503103E102 for 503103E101).</summary>
+    public static void TestSubstituteIsPickedInPlaceOfTheOrderedPart()
     {
         string log;
         DocSession s = Session(Indent(), out log);
         s.SetSubstitute(0, "96611p2710");
         Check.Equal("96611P2710", s.Result(0).Scanned, "kept in upper case");
-        Check.Equal(0, s.Quantity(0), "nothing picked");
+        Check.Equal("96611P2710", s.PickedPart(0), "the line now picks the substitute");
+        ScanMatch m = s.Match("96611P2710", 1);
+        Check.Equal(ScanKind.Part, m.Kind, "a scan of the substitute finds its line");
+        s.ScanPart(m.Lines[0], m.Part, 1, false);
+        Check.Equal(1, s.Quantity(0), "the substitute counts");
+        Check.True(s.Done(0), "and completes the line");
+        Rule(delegate { s.ScanPart(0, "96611P2700", 1, false); }, "picking 96611P2710 in place of 96611P2700", "ordered part refused once the substitute is picked");
+        Rule(delegate { s.SetSubstitute(0, "96611P2720"); }, "One line ships one part", "no second substitute once picked");
         Rule(delegate { s.ScanExtra("X", 1, false); }, "Only an MIT", "no extra parts on a pick");
+
+        DocSession again = new DocSession(Indent(), new CountStore(log), Now);
+        Check.Equal("96611P2710", again.Substitute(0), "kept in the results file");
+        Check.Equal(1, again.Quantity(0), "with its quantity");
+    }
+
+    public static void TestOrderedPartScanPutsAnUnpickedLineBack()
+    {
+        string log;
+        DocSession s = Session(Indent(), out log);
+        s.SetSubstitute(0, "96611P2710");
+        s.ScanPart(0, "96611P2700", 1, false);
+        Check.Equal("", s.Substitute(0), "back on the ordered part");
+        Check.Equal(1, s.Quantity(0), "and it counts");
+        s.Scan(0, -1, false);
+        s.SetSubstitute(0, "96611P2710");
+        s.SetSubstitute(0, "96611P2700");
+        Check.Equal("", s.Substitute(0), "choosing the ordered part again clears the substitute");
+    }
+
+    public static void TestSubstituteRefusedOnAPickedLine()
+    {
+        string log;
+        DocSession s = Session(Indent(), out log);
+        s.Scan(1, 1, false);
+        Rule(delegate { s.SetSubstitute(1, "8659028001"); }, "1 of 8659028000 already picked", "one part per line");
+        Check.Equal("", s.Substitute(1), "unchanged");
+    }
+
+    public static void TestFlagsAndDateTravelInTheFile()
+    {
+        HandheldDoc d = Indent();
+        d.Date = "2026-01-09";
+        d.Lines[1].Flag = "O";
+        d.Lines[1].FlagPartsText = "A=8659028000A;L=8659028000-L";
+        HandheldDoc back = HandheldDoc.Parse(d.Serialize());
+        Check.Equal("09/01/2026", back.DateText, "date as the store writes it");
+        Check.Equal("O", back.Lines[1].Flag, "ordered flag");
+        Check.Equal(2, back.Lines[1].FlagParts.Count, "other flags");
+        Check.Equal("L", back.Lines[1].FlagOf("8659028000-l"), "flag of a source record");
+        Check.Equal("O", back.Lines[1].FlagOf("8659028000"), "flag of the ordered part");
+        Check.Equal("", back.Lines[0].Flag, "no flag sent");
+
+        // A file from the earlier app: eight fields per line, no date.
+        string old = d.Serialize().Replace("date\t2026-01-09\n", "");
+        StringBuilder trimmed = new StringBuilder();
+        foreach (string row in old.Split('\n'))
+        {
+            if (row.Length == 0) continue;
+            string[] f = row.Split('\t');
+            trimmed.Append(f[0] == "L" ? string.Join("\t", f, 0, 8) : row).Append('\n');
+        }
+        HandheldDoc earlier = HandheldDoc.Parse(trimmed.ToString());
+        Check.Equal("", earlier.Date, "no date");
+        Check.Equal("", earlier.Lines[1].Flag, "no flag");
+        Check.Equal(10, earlier.Lines[1].Expected, "lines still read");
     }
 
     // ── Device rules: MIT ──

@@ -43,9 +43,27 @@ What posting does:
 | CPO pick (`CPO_PICK`) | Each reservation drops to what was picked. The short goes back to free stock. What was found becomes the line's `handheldCheckedQuantity`; a later send carries only picked units not yet checked (e.g. picked after the post), so Send to handheld is not offered while every picked unit is checked. Billing uses checked units first; releasing the pick clears them. |
 | MIT check (`MIT_RECEIVE`) | The MIT becomes **Verified**. Nothing goes into stock. The store checks and posts the MRN, filled in from the device counts. Lines the checker never reached start at the invoice quantity. |
 
-A picker who scans a different part (a supersession or another flag) does not pick it in its place. The device records
-the scanned part as a note on the line; the store decides, and supplies it as an alternate if it should go. A part
-found in an MIT case that is not on the MIT is recorded as an exception and never posted. The device shows no rates.
+A picker who scans a part that does not match the line is asked, as in legacy ("picked part does not match the required
+part, continue?"): **pick it in its place**, or only note that it was found. Picked in its place, scans of that part
+count on the line and posting moves the line's reservation to it: an indent's picking line supplies it as an alternate
+(it ships on the STN, the requested part kept for traceability), and a CPO moves the picked quantity to a line for it at
+its own retail rate, so the bill shows the part that went. Legacy did the same (`TICKETDETAIL.part` is the picked part,
+`partordered` the ordered one): 2019 to 2026 at CPD, 2,258 indent and CPO lines had a part that did not match, and on
+2,047 of them it was picked (on the other 211 nothing was). One line
+picks one part: the device refuses to switch a line that already has units picked. Posting is refused when the part is
+not in Part Master, is blocked, cannot be indented from CPD (local, used or repaired), or is not free in stock.
+
+Each picking line shows the ordered part's **flag** (source, legacy `PartFlagOrdered`) beside the bin, and the document
+date is in the header (legacy BI date). Menu > **Pick another flag of this part** lists the part's other source records
+that the document may take (an indent offers only sources CPD supplies); choosing one is the same as picking a
+substitute. Legacy kept the flag picked apart from the flag ordered; it differed on 24 of about 150,000 CPD lines.
+
+A part found in an MIT case that is not on the MIT is recorded as an exception and never posted. The device shows no
+rates.
+
+Posting and dispatch stay two steps, as in legacy: the upload (Branch Indent from HHDC) and the STN (Pick from STN) were
+separate there too. At CPD in 2024 to 2026 the STN came minutes to days after the upload, and about a third of STNs
+combined several picked indents of one branch, which Dispatch to branch does.
 
 ### Why count sheets are a job type, not fields on the sheet
 
@@ -136,7 +154,9 @@ HHDC Link's window remains the IT tool (register the station, fault finding, man
 
 | Legacy | New |
 | --- | --- |
-| `HHDCDownloadHead` / `HHDCDownloadDetail` with `DownloadType` BI or CPO (`Picker`, `QtyAllotted`, `QtyUploaded`, `PartOrdered` vs `Part`, `PickDate`) | `HandheldDocument` (`INDENT_PICK`, `CPO_PICK`) and `HandheldDocumentLine` (`expectedQuantity`, `quantity`, `scannedPartNumber`) |
+| `HHDCDownloadHead` / `HHDCDownloadDetail` with `DownloadType` BI or CPO (`Picker`, `QtyAllotted`, `QtyUploaded`, `PartOrdered` vs `Part`, `PickDate`) | `HandheldDocument` (`INDENT_PICK`, `CPO_PICK`) and `HandheldDocumentLine` (`expectedQuantity`, `quantity`, `scannedPartNumber` = the part picked in place of the ordered one) |
+| `PartFlagOrdered` / `PartFlag` (flag ordered, flag picked) | The line's `partFlag` and `flagParts` (other source records) sent to the device; the flag picked is the substitute's own flag |
+| Short indent number typed on the legacy screen (141 expands to 2026000141) | The indent search: a number of up to six digits matches indent numbers ending in it |
 | Physical stock download / upload to the HHDC | `HandheldDocument` (`COUNT_SHEET`) over a `StockTakeSheet` |
 | Cancelling a download (`CancelledDt`; `allottedcancel` keeps the allotment) | Cancel on the page; reservations stay with the picking list or CPO, which have their own release |
 | MIT `pctohhdc` / `hhdctopc`, `Downloadno`, `AllottedTo`, `RCVDQTY`, `DMGDQTY`, `Newpart` on `MATERIALINTRANSITDETAIL` | `HandheldDocument` (`MIT_RECEIVE`): lines carry received and damaged; `extra` lines are the legacy new parts |
