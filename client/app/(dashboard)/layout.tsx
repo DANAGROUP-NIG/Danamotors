@@ -91,7 +91,13 @@ const ROUTE_PERMISSIONS: Record<string, string[]> = {
   "/finance/receipts/credit-notes": ["creditnote:read", "creditnote:create"],
   "/finance/receipts/advance-adjustment": ["receipt:adjust"],
   "/finance/tally": ["tally:post", "tally:import"],
+  "/finance/mobis-pricing": ["mobispricing:manage", "audit:read"],
+  // The Finance overview opens for anyone who can use one of its cards.
   "/finance": [
+    "mobispricing:manage",
+    "audit:read",
+    "tally:post",
+    "tally:import",
     "invoice:read",
     "payment:read",
     "receipt:create",
