@@ -140,7 +140,7 @@ const ROUTE_PERMISSIONS: Record<string, string[]> = {
   "/campaigns/new": [CAMPAIGN_PERMISSIONS.CREATE],
   "/campaigns": [CAMPAIGN_PERMISSIONS.READ],
   "/settings/party-reports": ["role:read", "report:party-outstanding-age"],
-  "/settings/mobis-catalogue": [INVENTORY_PERMISSIONS.PART_CATALOGUE_MANAGE],
+  "/settings/mobis-catalogue": [INVENTORY_PERMISSIONS.SPAREPART_READ],
   "/settings": ["role:read"],
 };
 

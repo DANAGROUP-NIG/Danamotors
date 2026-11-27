@@ -80,9 +80,9 @@ const SETTINGS_CARDS: { title: string; description: string; href: string; permis
   },
   {
     title: "Mobis Catalogue",
-    description: "Every part Mobis supplies: load the Mobis price list. Part Query falls back to it. Admin and Super Admin only.",
+    description: "Every part Mobis supplies. Part Query falls back to it. Only Admin and Super Admin load the Mobis price list.",
     href: "/settings/mobis-catalogue",
-    permission: INVENTORY_PERMISSIONS.PART_CATALOGUE_MANAGE,
+    permission: INVENTORY_PERMISSIONS.SPAREPART_READ,
   },
 ];
 
