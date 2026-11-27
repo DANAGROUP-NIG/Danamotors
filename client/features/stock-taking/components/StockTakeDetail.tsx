@@ -4,7 +4,7 @@ import { LoadingSkeleton } from "@/components/ui/loading-skeleton";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Ban, CheckCheck, ClipboardCheck, FileBarChart, History, Loader2, MapPin, Pencil, Plus, Printer, ScanLine } from "lucide-react";
+import { ArrowLeft, Ban, CheckCheck, ClipboardCheck, FileBarChart, History, Loader2, MapPin, MessageSquare, Pencil, Plus, Printer, ScanLine, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { inputCls } from "@/components/forms/FormField";
 import { DataTable, Column } from "@/components/ui/table-components/DataTable";
@@ -32,7 +32,17 @@ import {
   sheetStatus,
   userName,
 } from "../lib/stock-taking-format";
-import { AddCountDialog, BinUpdateDialog, CompleteDialog, ConfirmDialog, CorrectLineDialog, NewSheetDialog, RemarkDialog } from "./StockTakeDialogs";
+import {
+  AddCountDialog,
+  BinUpdateDialog,
+  CompleteDialog,
+  ConfirmDialog,
+  CorrectLineDialog,
+  NewSheetDialog,
+  RemarkDialog,
+  RemarksDialog,
+  RemoveLinesDialog,
+} from "./StockTakeDialogs";
 import type { CountSheet, Kind, LineFilter, StockTakeLine } from "../types/stock-taking.types";
 
 const thCls = "px-3 py-2 text-left text-sm font-medium uppercase tracking-wider text-slate-400 whitespace-nowrap";
@@ -46,7 +56,7 @@ const LINE_FILTERS: { label: string; value: LineFilter }[] = [
   { label: "Not in Part Master", value: "UNKNOWN" },
 ];
 
-type Dialog = "sheet" | "count" | "complete" | "confirm" | "bins" | "cancel" | null;
+type Dialog = "sheet" | "count" | "complete" | "confirm" | "bins" | "cancel" | "remove" | "remarks" | null;
 
 function Stat({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: string; tone?: "red" | "emerald" | "amber" }) {
   return (
@@ -78,6 +88,8 @@ export function StockTakeDetail({ id, kind = "COUNT" }: { id: string; kind?: Kin
   const { hasPermission } = useAuth();
   const [dialog, setDialog] = useState<Dialog>(null);
   const [correcting, setCorrecting] = useState<StockTakeLine | null>(null);
+  // Parts ticked to remove from an open count (kept across pages).
+  const [removing, setRemoving] = useState<Set<string>>(new Set());
   const [cancellingSheet, setCancellingSheet] = useState<CountSheet | null>(null);
   const [filter, setFilter] = useState<LineFilter>("ALL");
   const [search, setSearch] = useState("");
@@ -114,8 +126,39 @@ export function StockTakeDetail({ id, kind = "COUNT" }: { id: string; kind?: Kin
   const canBins = !audit && canManage && (take.status === "COMPLETED" || take.status === "CONFIRMED") && !take.binsUpdatedAt;
   const canCancel = canManage && (active || (!audit && take.status === "COMPLETED"));
   const reportHref = `/parts-reports/${k.report}?search=${take.batchNumber}&branchId=${take.branchId}`;
+  // Legacy Bin Location Updation Print: this count's bin changes.
+  const binChangesHref = `/parts-reports/part-bin-history?search=${take.batchNumber}&branchId=${take.branchId}`;
+  const canRemarks = canManage && take.status !== "CANCELLED";
+  // Only parts not counted and not on an open sheet can leave the count.
+  const removable = (l: StockTakeLine) => !!l.partId && l.countedQuantity == null && !(l.sheet && sheetIsOpen(l.sheet));
+  const toggleRemove = (lineId: string) =>
+    setRemoving((prev) => {
+      const next = new Set(prev);
+      if (next.has(lineId)) next.delete(lineId);
+      else next.add(lineId);
+      return next;
+    });
 
   const columns: Column<StockTakeLine>[] = [
+    ...(active && canManage
+      ? [
+          {
+            header: "",
+            className: "w-8 print:hidden",
+            headerClassName: "print:hidden",
+            render: (l: StockTakeLine) =>
+              removable(l) ? (
+                <input
+                  type="checkbox"
+                  className="size-4"
+                  aria-label={`Remove ${l.partNumber} from the count`}
+                  checked={removing.has(l.id)}
+                  onChange={() => toggleRemove(l.id)}
+                />
+              ) : null,
+          },
+        ]
+      : []),
     {
       header: "Part",
       render: (l) => (
@@ -211,6 +254,18 @@ export function StockTakeDetail({ id, kind = "COUNT" }: { id: string; kind?: Kin
               <FileBarChart className="size-4" /> Report
             </Link>
           </Button>
+          {take.binsUpdatedAt && (
+            <Button asChild size="sm" variant="outline" className="gap-1.5">
+              <Link href={binChangesHref}>
+                <MapPin className="size-4" /> Bin changes
+              </Link>
+            </Button>
+          )}
+          {canRemarks && (
+            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setDialog("remarks")}>
+              <MessageSquare className="size-4" /> Remarks
+            </Button>
+          )}
           {canCancel && (
             <Button size="sm" variant="outline" className="gap-1.5 text-red-600" onClick={() => setDialog("cancel")}>
               <Ban className="size-4" /> Cancel
@@ -383,6 +438,11 @@ export function StockTakeDetail({ id, kind = "COUNT" }: { id: string; kind?: Kin
             >
               <input className={inputCls} placeholder="Find part, description or bin, then Enter…" value={search} onChange={(e) => setSearch(e.target.value)} />
             </form>
+            {active && canManage && removing.size > 0 && (
+              <Button size="sm" variant="outline" className="gap-1.5 text-red-600" onClick={() => setDialog("remove")}>
+                <Trash2 className="size-4" /> Remove {removing.size} part(s) from the count
+              </Button>
+            )}
             <DataTableFilterChips
               options={LINE_FILTERS}
               selected={filter}
@@ -449,6 +509,18 @@ export function StockTakeDetail({ id, kind = "COUNT" }: { id: string; kind?: Kin
       {dialog === "complete" && <CompleteDialog take={take} onClose={() => setDialog(null)} />}
       {dialog === "confirm" && <ConfirmDialog take={take} onClose={() => setDialog(null)} />}
       {dialog === "bins" && <BinUpdateDialog take={take} onClose={() => setDialog(null)} />}
+      {dialog === "remarks" && <RemarksDialog take={take} onClose={() => setDialog(null)} />}
+      {dialog === "remove" && (
+        <RemoveLinesDialog
+          take={take}
+          lineIds={[...removing]}
+          onClose={() => setDialog(null)}
+          onRemoved={() => {
+            setRemoving(new Set());
+            setDialog(null);
+          }}
+        />
+      )}
       {dialog === "cancel" && (
         <RemarkDialog
           title={`Cancel ${k.noun} ${take.batchNumber}`}

@@ -160,8 +160,15 @@ describeDb("Physical stock taking (database)", () => {
     expect(updated).toBe(1);
     const stock = await prisma.inventoryStock.findUniqueOrThrow({ where: { branchId_partId: { branchId: branch.id, partId: parts.mirror.id } } });
     expect(stock.rackLocation).toBe("N-3D3");
-    expect(await prisma.partBinHistory.count({ where: { partId: parts.mirror.id, branchId: branch.id, newBin: "N-3D3" } })).toBe(1);
+    const history = await prisma.partBinHistory.findMany({ where: { partId: parts.mirror.id, branchId: branch.id, newBin: "N-3D3" } });
+    expect(history).toEqual([expect.objectContaining({ source: "STOCK_TAKE", stockTakeId: takeId })]);
     await expect(service.updateBins(takeId, [{ lineId: mirror.lineId, binLocation: "QSB" }], user.id)).rejects.toThrow("already been updated");
+
+    // Legacy Bin Location Updation Print: the report lists this count's bin changes by batch number, whatever the dates.
+    const { PartsReportService } = require("../parts-report/partsReport.service");
+    const { batchNumber } = await prisma.stockTake.findUniqueOrThrow({ where: { id: takeId } });
+    const report = await new PartsReportService().run("part-bin-history", { from: "2000-01-01", to: "2000-01-01", branchId: branch.id, search: batchNumber });
+    expect(report.rows.map((r: Record<string, unknown>) => [r.newBin, r.source, r.batchNumber])).toEqual([["N-3D3", "Stock taking", batchNumber]]);
   });
 
   it("reports shortage and excess for the batch", async () => {
@@ -201,6 +208,12 @@ describeDb("Physical stock taking (database)", () => {
     // Remarks: the lamp's damage and the bolt's recount.
     const remarked = await physicalStockRows({ ...f, option: "PART", onlyRemarks: true });
     expect(remarked.map((r: { remarks: string }) => r.remarks).sort()).toEqual(["Recounted", "Water damage"]);
+    // Legacy Bin Location filter: one bin of a multi-bin location ("N-3D3/QSB"), never part of a bin name.
+    const inBin = async (bin: string) =>
+      (await physicalStockRows({ ...f, option: "PART", bin })).map((r: { partNumber: string }) => r.partNumber).sort();
+    expect(await inBin("QSB")).toEqual([parts.lamp.partNumber, parts.mirror.partNumber].sort());
+    expect(await inBin("n-3d3")).toEqual([parts.mirror.partNumber]);
+    expect(await inBin("N-3D")).toEqual([]);
     const byChecker = await physicalStockRows({ ...f, option: "CHECKER" });
     expect(new Set(byChecker.map((r: { group: string }) => r.group))).toEqual(new Set(["Store Checker", "No checker"]));
 

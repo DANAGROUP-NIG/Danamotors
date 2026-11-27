@@ -10,15 +10,21 @@ Audit, Audit by Audit Head, Audit by Visiting Management); see [Stock audit](#st
 | Step | Screen | What happens |
 | --- | --- | --- |
 | 1. Batch | Inventory → Stock Taking → **New batch** | Choose **Annual** or **Perpetual**, select parts (part or bin range, source, part type, part category, dealer rate, only with stock, top N consumed in the last M months with or without STNs), **Load parts**, untick any, create. |
-| 2. Count sheets | Batch → **Issue count sheet** | Give a checker a bin or part range (legacy HHDC download). Optionally show system stock to the checker. |
-| 3. Count | Sheet → enter counts → **Upload counts** | Good and damaged quantity and the bin each part was found in. Add parts found that are not on the sheet. Parts left blank are counted as zero, or left for another sheet. |
-| 4. Check | Batch detail | Correct a count (logged), **Add count** without a sheet, set aside part numbers not in Part Master (**Not required**), review stock movements since the batch was created. |
+| 2. Count sheets | Batch → **Issue count sheet** | Give a checker a bin or part range (legacy HHDC download). Optionally show system stock to the checker. The Checker list shows store staff (store officers and managers); **Show all staff** adds the rest of the branch. |
+| 3. Count | Sheet → enter counts → **Upload counts** | Each part shows its flag and dealer rate (the rate is not printed); totals of items, good and damaged quantity are under the sheet. Good and damaged quantity and the bin each part was found in. Add parts found that are not on the sheet. Parts left blank are counted as zero, or left for another sheet. |
+| 4. Check | Batch detail | Correct a count (logged), **Add count** without a sheet, set aside part numbers not in Part Master (**Not required**), review stock movements since the batch was created. Tick parts not yet counted (and not on an open sheet) to **Remove** them from the count (legacy batch Edit, Remove); a count keeps at least one part. **Remarks** can be changed until the count is cancelled. |
 | 5. Complete | Batch → **Complete** | Needs every sheet uploaded and every unknown part number resolved. Parts nobody counted are taken as zero or removed from the count. |
 | 6. S/E confirmation | Batch → **Confirm S/E** | Posts each part's shortage or excess as a stock adjustment (SAN). Needs `stocktake:confirm`. |
-| 7. Bins | Batch → **Update bins** | Sets the branch bin of parts found somewhere other than their recorded bin. Allowed once per count. |
+| 7. Bins | Batch → **Update bins** | Sets the branch bin of parts found somewhere other than their recorded bin. Allowed once per count. Each change is in Part Bin Location History as **Stock taking** with the batch number; the batch's **Bin changes** button opens that list (legacy Bin Location Updation Print). Legacy **Cancel Update** only closed the screen. |
 
 ## Rules
 
+- **Bin from / To** list the bins to pick from, and still take any text. New batch lists the branch's bins
+  (parts and parts with stock in each); Issue count sheet lists the batch's bins (parts left to issue).
+  Picking only From fills To with the same bin. **Part from / To** suggest parts from Part Master as you
+  type a part number or description (two characters or more). A bin location can hold several bins (`1D3/1D2`, 38% of
+  CPD parts): a part is in the range when any of its bins is, so `1D3` to `1D3` takes it. Legacy
+  compared the whole text, so a one-bin range missed these parts.
 - **Discrepancy** = (good + damaged) − system stock when the part was first counted (legacy
   `QTY + DamageQty − CurrStock`). Damaged stock counts as stock. It stays in stock and appears
   on the Damaged parts report.
@@ -156,8 +162,9 @@ How an audit differs from a physical count:
 Legacy usage: AutoEnhancer ran one audit, batch 2012000001 on 22 March 2012 (Internal Audit, 26
 parts, auditors set up that day). It found shortages, for example 5172002000 counted 41 against
 47, and posted nothing. CPDAutoEnhancer and ABJAutoEnhancer have no audits, and audit head and
-visiting management were never used. The legacy "Prepare Device for Stock Audit" option is
-handheld-only (`Preparedevice` was never set) and waits for the HHDC integration.
+visiting management were never used. The legacy "Download Parts/Ready Device for Stock Audit" and
+"Upload Stock Audit Data" options are an audit sheet's **Send to handheld** and its upload, as for a
+count sheet (see [Handheld](#handheld-hhdc)). The sheet goes to the device without system stock.
 
 ## Permissions
 
@@ -177,7 +184,8 @@ Parts Reports → **Physical Stock Taking** (`physical-stock`) and **Stock Audit
 the legacy Physical Stock Taking and Stock Audit MIS menus. Enter a batch (audit) number for one count;
 otherwise the report covers counts created in the period. Filter by **Annual / Perpetual** (audits: the
 audit type) and by part. **Only parts having remarks** and **Include parts identified as not required**
-work as on the legacy screens. The batch screen's **Report** button opens the report for that batch. The
+work as on the legacy screens. **Bin location** limits the parts to those recorded in, or found in, that bin (one bin of a
+multi-bin location: `1D3` takes `1D3/1D2`). The batch screen's **Report** button opens the report for that batch. The
 physical stock report leaves audits out.
 
 | Option | Legacy report | What it shows |

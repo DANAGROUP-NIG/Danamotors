@@ -47,7 +47,8 @@ export type ReportFilterKey =
   | "summary"
   | "countType"
   | "onlyRemarks"
-  | "includeNotRequired";
+  | "includeNotRequired"
+  | "bin";
 
 /**
  * The legacy Parts report menus, in menu order. Transfers (on legacy, part of Part sales) and stock
@@ -314,7 +315,7 @@ const COUNT_OPTIONS: Record<string, string> = {
   BIN_LIMIT: `Bins over ${BIN_LIMIT} characters`,
 };
 const countOptions = (keys: string[], labels: Record<string, string> = {}) => keys.map((value) => ({ value, label: labels[value] ?? COUNT_OPTIONS[value] }));
-const COUNT_FILTERS: ReportFilterKey[] = ["countType", "search", ...PART_FILTERS, "option", "onlyRemarks", "includeNotRequired"];
+const COUNT_FILTERS: ReportFilterKey[] = ["countType", "search", ...PART_FILTERS, "bin", "option", "onlyRemarks", "includeNotRequired"];
 const ALL = { value: "", label: "All" };
 
 const PHYSICAL_STOCK: ReportDefinition = {
@@ -1400,15 +1401,24 @@ export const REPORTS: ReportDefinition[] = [
     kind: "part-bin-history",
     title: "Part Bin Location History",
     group: "MIS",
-    description: "Every change of a part's bin (rack location) at a branch.",
+    description:
+      "Every change of a part's bin (rack location) at a branch, made in Part Master or by a stock taking's bin update.",
     permission: PERMISSIONS.STOCK_READ,
-    filters: PART_FILTERS,
+    filters: [...PART_FILTERS, "search", "option"],
+    labels: { option: "Changed from", search: "Stock taking batch no. (optional)" },
+    options: [
+      { value: "ALL", label: "Part Master and stock taking" },
+      { value: "PART_MASTER", label: "Part Master" },
+      { value: "STOCK_TAKE", label: "Stock taking bin update" },
+    ],
     columns: [
       datetime("changedAt", "Changed on"),
       ...PART_COLUMNS,
       text("location", "Changed in"),
       text("oldBin", "Old bin"),
       text("newBin", "New bin"),
+      text("source", "Changed from"),
+      text("batchNumber", "Batch No"),
       text("by", "Changed by"),
     ],
   },

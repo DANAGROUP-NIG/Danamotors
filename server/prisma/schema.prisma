@@ -1312,6 +1312,11 @@ model PartPriceAdjustment {
   @@index([appliedAt])
 }
 
+enum BinChangeSource {
+  PART_MASTER
+  STOCK_TAKE
+}
+
 // Legacy PartBinHistory: each change of a part's bin at a branch (its rack location). As in legacy,
 // every bin belongs to a store.
 model PartBinHistory {
@@ -1329,6 +1334,12 @@ model PartBinHistory {
   changedById String?
   changedBy   User?    @relation("PartBinChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
   changedAt   DateTime @default(now())
+
+  // Legacy ChangeFrom: P = Part Master, B = stock taking "Update Bin Location in Part Master"
+  // (with the batch). Filters the report as the legacy Bin Location Updation Mismatch report did.
+  source      BinChangeSource @default(PART_MASTER)
+  stockTakeId String?
+  stockTake   StockTake?      @relation(fields: [stockTakeId], references: [id], onDelete: SetNull)
 
   @@index([changedAt])
   @@index([partId])
@@ -4270,8 +4281,9 @@ model StockTake {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  lines  StockTakeLine[]
-  sheets StockTakeSheet[]
+  lines      StockTakeLine[]
+  sheets     StockTakeSheet[]
+  binChanges PartBinHistory[]
 
   @@index([branchId, status])
 }

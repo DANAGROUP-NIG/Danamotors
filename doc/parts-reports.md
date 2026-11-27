@@ -127,8 +127,10 @@ Physical stock taking and stock audit reports merged or left out:
 
 - The legacy menus had nine report screens over the same count lines. Here they are two reports (physical
   counts and audits) with options, and two logs. See [stock-taking.md](./stock-taking.md#reports).
-- **Bin Location Updation Mismatch** had the same screen as **Part BIN Location History** (Part Master and
-  PST bin location updation). Both changed a store's bin, as a stock taking's bin update does here.
+- **Bin Location Updation Mismatch** had the same screen as **Part BIN Location History**: tick **Part
+  Master** and/or **PST BinLocation Updation** (legacy `PartBinHistory.ChangeFrom` P / B). Here it is
+  **Part Bin Location History** with **Changed from**: Part Master, Stock taking bin update, or both.
+  Stock taking rows show the batch number. CPD made 10,461 of its bin changes from counts (2012–2021).
 - The **S/E Approved By**, **Checker** and **Auditor** filters are left out. The **Summary** shows who
   approved each count, and **Checker wise** / **Auditor wise** lists each person's parts under their name.
 
@@ -148,7 +150,7 @@ The legacy **MIS Reports** menu.
 | Profitability Statement, Profitability Statement Revised | `profitability` | Sale value against cost, by kind: counter sales, FOC bills, workshop jobs, PDI jobs, STNs and SANs; cost FIFO or at dealer rate. **Only summary** totals by part category |
 | Percent Fill Report | `percent-fill` | Ordered against supplied, part by part: CPO quantities billed and branch indent quantities sent on STNs. **Order type** CPO, branch indent or all |
 | Part Rate History | `part-rate-history` | Every dealer and retail rate set in Part Master, with date, time and user. **Changed retail rate**, **Changed dealer rate**, **Both**, or **Only deleted records** (parts deleted from Part Master) |
-| Part BIN Location History | `part-bin-history` | Every change of a part's bin (rack location) at a branch, with date, time and user |
+| Part BIN Location History, Bin Location Updation Mismatch | `part-bin-history` | Every change of a part's bin (rack location) at a branch, with date, time and user, and whether it came from Part Master or a stock taking's bin update (with the batch number). **Changed from** filters by either |
 | Packing List Cum Gate Pass Report for STN | `packing-list-register` | Packing lists for STNs sent from the branch, **Branch**, **Courier name**, **Packing list date** or **Packing list no.** wise: each case and part, or with **Only summary** one line per packing list (gate pass, STN, mode, courier, waybill, cases, quantity, weight and value) |
 
 MIS reports merged or left out, so that no report repeats another:

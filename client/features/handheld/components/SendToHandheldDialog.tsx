@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import ModalFame from "@/components/modals/ModalFame";
 import { Field, inputCls } from "@/components/forms/FormField";
 import { useCheckers } from "@/features/stock-taking/hooks/use-stock-taking";
+import { CheckerSelect } from "@/features/stock-taking/components/StockTakePickers";
 import { useHandheldPickers, useSendToHandheld, useStationState } from "../hooks/use-handheld";
 import type { SendTarget, StationState } from "../types/handheld.types";
 
@@ -54,21 +55,19 @@ export function SendToHandheldDialog({ target, onClose }: { target: SendTarget; 
     <ModalFame isOpen onClose={onClose} title={`Send ${target.label} to the handheld`}>
       <div className="grid gap-4">
         <Field label={sheet ? "Checker" : "Picker"} required>
-          <select className={inputCls} value={who} onChange={(e) => setWho(e.target.value)}>
-            <option value="">{sheet ? "Choose the checker" : "Choose who picks it"}</option>
-            {sheet
-              ? (checkers ?? []).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.firstName} {c.lastName}
-                  </option>
-                ))
-              : (pickers ?? []).map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                    {p.code ? ` (${p.code})` : ""}
-                  </option>
-                ))}
-          </select>
+          {sheet ? (
+            <CheckerSelect checkers={checkers} value={who} onChange={setWho} placeholder="Choose the checker" />
+          ) : (
+            <select className={inputCls} value={who} onChange={(e) => setWho(e.target.value)}>
+              <option value="">Choose who picks it</option>
+              {(pickers ?? []).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                  {p.code ? ` (${p.code})` : ""}
+                </option>
+              ))}
+            </select>
+          )}
         </Field>
         <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
           <StationStateLine state={state} branchName={branchName} />

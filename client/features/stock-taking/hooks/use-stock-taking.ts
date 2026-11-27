@@ -10,6 +10,10 @@ import {
   correctLineRequest,
   createSheetRequest,
   createStockTakeRequest,
+  getBranchBinsRequest,
+  getTakeBinsRequest,
+  removeLinesRequest,
+  updateRemarksRequest,
   getBinProposalsRequest,
   getCheckersRequest,
   getLinesRequest,
@@ -65,6 +69,14 @@ export function useCountSheet(id: string, sheetId: string) {
 
 export function useCheckers(branchId: string) {
   return useQuery({ queryKey: stockTakeKeys.checkers(branchId), queryFn: () => getCheckersRequest(branchId), enabled: !!branchId, staleTime: 60_000 });
+}
+
+export function useBranchBins(branchId: string, enabled = true) {
+  return useQuery({ queryKey: stockTakeKeys.branchBins(branchId), queryFn: () => getBranchBinsRequest(branchId), enabled: !!branchId && enabled, staleTime: 60_000 });
+}
+
+export function useTakeBins(id: string, enabled = true) {
+  return useQuery({ queryKey: stockTakeKeys.takeBins(id), queryFn: () => getTakeBinsRequest(id), enabled: !!id && enabled });
 }
 
 /** Counting changes the count's totals; confirming and bin updates change branch stock too. */
@@ -136,6 +148,18 @@ export function useCorrectLine(id: string) {
     "Count corrected",
     "Failed to correct the count",
   );
+}
+
+export function useRemoveLines(id: string) {
+  return useStockTakeMutation(
+    (lineIds: string[]) => removeLinesRequest(id, lineIds),
+    "Parts removed from the count",
+    "Failed to remove the parts",
+  );
+}
+
+export function useUpdateRemarks(id: string) {
+  return useStockTakeMutation((remarks: string) => updateRemarksRequest(id, remarks), "Remarks saved", "Failed to save the remarks");
 }
 
 export function useSetNotRequired(id: string) {

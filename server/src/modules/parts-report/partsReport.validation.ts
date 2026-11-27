@@ -29,6 +29,7 @@ export const runReportSchema = z.object({
       partFlag: z.string().trim().max(2).optional(),
       priceCategory: z.string().trim().max(5).optional(),
       search: z.string().trim().max(40).optional(),
+      bin: z.string().trim().toUpperCase().max(40).optional(),
       status: z.enum(["PENDING", "CANCELLED", "EXECUTED"]).optional(),
       option: z.string().trim().max(20).optional(),
       fullyExecuted: flag,

@@ -39,7 +39,8 @@ export type ReportFilterKey =
   | "summary"
   | "countType"
   | "onlyRemarks"
-  | "includeNotRequired";
+  | "includeNotRequired"
+  | "bin";
 
 /** The legacy Parts report menus, in menu order. */
 export const REPORT_GROUPS = ["Part sales", "Part purchase", "Transfers", "Stock", "Stock taking & audit", "MIS"] as const;
@@ -101,6 +102,7 @@ export type ReportParams = {
   partFlag?: string;
   priceCategory?: string;
   search?: string;
+  bin?: string;
   status?: string;
   option?: string;
   fullyExecuted?: boolean;

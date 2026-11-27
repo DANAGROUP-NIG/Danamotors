@@ -25,6 +25,8 @@ export interface ReportFilters {
   partFlag?: string;
   priceCategory?: string;
   search?: string;
+  /** Count reports: parts recorded in, or found in, this bin (one bin of a multi-bin location). */
+  bin?: string;
   status?: string;
   option?: string;
   fullyExecuted?: boolean;
