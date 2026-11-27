@@ -615,7 +615,7 @@ export const NAV_GROUPS: NavGroup[] = [
         permissions: ["tally:post", "tally:import"],
       },
       {
-        label: "Credit Applications",
+        label: "Apply advance",
         href: "/credit-applications",
         icon: Wallet,
         permissions: ["credit:application:create"],

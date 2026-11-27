@@ -283,12 +283,12 @@ router.get('/catalogue', validateRequest(z.object({ query: z.object({ kind: z.en
  *   get:
  *     tags:
  *       - Customer Portal
- *     summary: List customer's credit applications
+ *     summary: List customer's advance requests
  *     security:
  *       - BearerAuth: []
  *     responses:
  *       200:
- *         description: Credit applications list
+ *         description: Advance requests list
  *         content:
  *           application/json:
  *             schema:
@@ -324,7 +324,7 @@ router.get('/credit/applications', controller.getCreditApplications);
  * /portal/credit/applications/{id}/decision:
  *   post:
  *     tags: [Customer Portal]
- *     summary: Approve or decline a pending customer credit application
+ *     summary: Approve or decline a pending customer advance request
  *     description: Approval atomically consumes the oldest available receipt advances and note credits through dated ReceiptAllocation rows, reduces invoice outstandingAmount, and sets Paid or Partially Paid from the remaining balance. Only the authenticated customer's pending application can be decided. An application can be decided once.
  *     security:
  *       - BearerAuth: []

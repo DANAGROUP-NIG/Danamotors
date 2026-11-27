@@ -23,7 +23,7 @@ router.use(authMiddleware);
  *   get:
  *     tags:
  *       - Credit
- *     summary: List credit applications
+ *     summary: List advance requests
  *     security:
  *       - BearerAuth: []
  *     parameters:
@@ -38,7 +38,7 @@ router.use(authMiddleware);
  *         schema: { type: string }
  *     responses:
  *       200:
- *         description: Paginated credit applications list
+ *         description: Paginated advance requests list
  *         content:
  *           application/json:
  *             schema:
@@ -46,7 +46,7 @@ router.use(authMiddleware);
  *   post:
  *     tags:
  *       - Credit
- *     summary: Create a credit application
+ *     summary: Create an advance request
  *     security:
  *       - BearerAuth: []
  *     requestBody:
@@ -63,7 +63,7 @@ router.use(authMiddleware);
  *               comments: { type: string }
  *     responses:
  *       201:
- *         description: Credit application created
+ *         description: Advance request created
  *         content:
  *           application/json:
  *             schema:
@@ -73,7 +73,7 @@ router.use(authMiddleware);
  *   get:
  *     tags:
  *       - Credit
- *     summary: Get credit application by ID
+ *     summary: Get advance request by ID
  *     security:
  *       - BearerAuth: []
  *     parameters:
@@ -83,7 +83,7 @@ router.use(authMiddleware);
  *         schema: { type: string }
  *     responses:
  *       200:
- *         description: Credit application details
+ *         description: Advance request details
  *         content:
  *           application/json:
  *             schema:
