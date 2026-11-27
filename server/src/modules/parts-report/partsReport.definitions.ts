@@ -48,7 +48,8 @@ export type ReportFilterKey =
   | "countType"
   | "onlyRemarks"
   | "includeNotRequired"
-  | "bin";
+  | "bin"
+  | "partRange";
 
 /**
  * The legacy Parts report menus, in menu order. Transfers (on legacy, part of Part sales) and stock
@@ -1052,7 +1053,7 @@ export const REPORTS: ReportDefinition[] = [
     description: "Parts in stock on a date with their value. As on 31 December it is the next year's List of Opening Balances.",
     permission: PERMISSIONS.STOCK_READ,
     period: "asOn",
-    filters: [...STOCK_PART_FILTERS, "option"],
+    filters: [...STOCK_PART_FILTERS, "partRange", "option"],
     options: DEALER_FIRST,
     labels: BASED_ON,
     grouped: true,
@@ -1074,7 +1075,7 @@ export const REPORTS: ReportDefinition[] = [
     description: "Parts the branch stocks that had no stock on the date, with what was consumed in the 12 months before it.",
     permission: PERMISSIONS.STOCK_READ,
     period: "asOn",
-    filters: STOCK_PART_FILTERS,
+    filters: [...STOCK_PART_FILTERS, "partRange"],
     grouped: true,
     columns: [...PART_COLUMNS, text("unit", "Unit"), text("bin", "Bin"), qty("consumption", "Consumption (last 12 months)")],
   },

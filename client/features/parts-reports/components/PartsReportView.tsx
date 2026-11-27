@@ -382,6 +382,28 @@ export function PartsReportView({ kind, initial }: { kind: string; initial?: { s
             <input className={inputCls} maxLength={40} value={params.search ?? ""} onChange={(e) => set({ search: e.target.value || undefined })} />
           </Field>
         )}
+        {has("partRange") && (
+          <>
+            <Field label="Part from (optional)">
+              <input
+                className={cn(inputCls, "font-mono uppercase")}
+                maxLength={40}
+                value={params.partFrom ?? ""}
+                onChange={(e) => set({ partFrom: e.target.value.toUpperCase() || undefined })}
+                placeholder="e.g. 0K201"
+              />
+            </Field>
+            <Field label="Part to (optional)">
+              <input
+                className={cn(inputCls, "font-mono uppercase")}
+                maxLength={40}
+                value={params.partTo ?? ""}
+                onChange={(e) => set({ partTo: e.target.value.toUpperCase() || undefined })}
+                placeholder="e.g. 0K2ZZ"
+              />
+            </Field>
+          </>
+        )}
         {has("bin") && (
           <Field label="Bin location (optional)">
             <input

@@ -27,6 +27,9 @@ export interface ReportFilters {
   search?: string;
   /** Count reports: parts recorded in, or found in, this bin (one bin of a multi-bin location). */
   bin?: string;
+  /** Legacy From Part / To Part: part numbers in this range, inclusive (either end may be open). */
+  partFrom?: string;
+  partTo?: string;
   status?: string;
   option?: string;
   fullyExecuted?: boolean;
@@ -69,6 +72,7 @@ export function dateRange(f: Pick<ReportFilters, "from" | "to">) {
 export function partWhere(f: ReportFilters): Prisma.SparePartWhereInput {
   return {
     ...(f.partId && { id: f.partId }),
+    ...((f.partFrom || f.partTo) && { partNumber: { ...(f.partFrom && { gte: f.partFrom }), ...(f.partTo && { lte: f.partTo }) } }),
     ...(f.partType && { partType: f.partType }),
     ...(f.partFlag && { partFlag: f.partFlag }),
     ...(f.priceCategory && { priceCategoryCode: f.priceCategory }),
