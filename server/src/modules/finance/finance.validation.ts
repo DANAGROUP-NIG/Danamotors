@@ -133,6 +133,10 @@ export const receiptRegisterQuerySchema = z.object({
     category: z.enum(['ALL', 'SERVICE_PARTS', 'SALES_ENQUIRY']).default('ALL'),
     branchId: z.string().uuid().optional(),
     customerId: z.string().uuid().optional(),
+    // Legacy Cash/Bank Flow: Cash, Bank (every mode but cash) or one mode; one receiving bank; day or month totals.
+    mode: z.enum(['ALL', 'CASH', 'BANK', 'CHEQUE', 'POS', 'BANK_TRANSFER']).default('ALL'),
+    bankId: z.string().uuid().optional(),
+    summary: z.enum(['NONE', 'DAY', 'MONTH']).default('NONE'),
   }).refine((query) => !query.from || !query.to || query.from <= query.to, {
     path: ['to'], message: 'The end date must be on or after the start date',
   }),

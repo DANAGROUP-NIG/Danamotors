@@ -12,6 +12,13 @@ Receipt capture supports `CASH`, `POS`, `CHEQUE`, and `BANK_TRANSFER`. Cheque re
 
 The receipt register filters by date and the explicit `SERVICE_PARTS` / `SALES_ENQUIRY` category, returns totals by mode and a grand total, and exports to Excel. Branch users are constrained to their assigned branch.
 
+Since 2026-11-27 it also replaces legacy WINFA **Cash/Bank Flow: Date Wise / Month Wise** for money coming in:
+**Mode** (Cash, Bank = every mode except cash, or one of Cheque / POS / Bank transfer), **Receiving bank**, and
+**Totals by** day or month (receipts and amount per Lagos calendar day or month, with the grand total). The outflow
+and balance columns of the legacy report came from FA vouchers, unused since 2009; payments and expenses are in
+Tally. Each receipt number opens its printable receipt (`/finance/receipts/:id/print`), and recording a payment
+now offers **View and print receipt** for every receipt, not only job advances.
+
 ## Tally file exchange
 
 Import ledger rows as tab- or comma-separated `code, name` values. Imported ledger codes are unique; customer mappings and account mappings must reference active imported ledgers. The batch screen selects unexported job bills or receipts for a date, reports unmapped customers/missing account mappings, and downloads Tally voucher XML. Export creates an `EXPORTED` log but does not claim the voucher was posted. After importing the file in Tally, enter the voucher references to confirm; the log and document then become `POSTED` and cannot be exported twice.
