@@ -1,11 +1,11 @@
 "use client";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { cn, isActive } from "@/lib/utils";
 import { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
 
 //icons
-import { X, ChevronLeft, ChevronRight, Building2 } from "lucide-react";
+import { X, ChevronLeft, ChevronRight, Building2, Loader2 } from "lucide-react";
 
 //store
 import { useBranchStore } from "@/store/branch.store";
@@ -56,6 +56,19 @@ interface SideNavProps {
   roleLabel?: string;
   /** A href that must match the pathname exactly to be active (e.g. "/portal" dashboard). */
   exactRoot?: string;
+}
+
+/**
+ * A sidebar link's icon, swapped for a spinner while its page loads, so a click shows at once even when the
+ * page takes a few seconds (first visit on the dev server). Must render inside the <Link>.
+ */
+function NavLinkIcon({ icon: Icon, className }: { icon: React.ElementType; className: string }) {
+  const { pending } = useLinkStatus();
+  return pending ? (
+    <Loader2 className={cn(className, "animate-spin")} aria-label="Loading" />
+  ) : (
+    <Icon className={className} />
+  );
 }
 
 export default function SideNav({
@@ -369,7 +382,7 @@ export default function SideNav({
                                       : "text-white/70 hover:bg-white/10 hover:text-white",
                                   )}
                                 >
-                                  <Icon className="size-[17px] shrink-0" />
+                                  <NavLinkIcon icon={Icon} className="size-[17px] shrink-0" />
                                   {badge != null && (
                                     <span className="absolute -right-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-white ring-2 ring-[#05141F]">
                                       {badge > 9 ? "9+" : badge}
@@ -466,7 +479,7 @@ export default function SideNav({
                                             : "text-white/70 hover:bg-white/10 hover:text-white",
                                         )}
                                       >
-                                        <ChildIcon className="size-[14px] shrink-0" />
+                                        <NavLinkIcon icon={ChildIcon} className="size-[14px] shrink-0" />
                                         <span className="flex-1 truncate">
                                           {c.label}
                                         </span>
@@ -496,7 +509,7 @@ export default function SideNav({
                                 : "text-white/70 hover:bg-white/10 hover:text-white",
                             )}
                           >
-                            <Icon className="size-[17px] shrink-0" />
+                            <NavLinkIcon icon={Icon} className="size-[17px] shrink-0" />
                             <span className="flex-1 truncate">{label}</span>
                             {badge != null && (
                               <span

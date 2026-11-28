@@ -271,6 +271,19 @@ export const NAV_GROUPS: NavGroup[] = [
         ],
       },
       {
+        // Restored: merge 2e0065e (DevPastey ← main, PR #198) dropped this group, added in 70ece80.
+        label: "Post-service Follow-up",
+        icon: SmilePlus,
+        permissions: ["psf:read", "psf:letter"],
+        children: [
+          { label: "Follow-up Entry", href: "/psf", icon: PhoneCall, permissions: ["psf:read"] },
+          { label: "Follow-up List", href: "/reports/psf-followup-list", icon: ListChecks, permissions: ["psf:read"] },
+          { label: "Dissatisfied Customers", href: "/reports/psf-dissatisfied", icon: Frown, permissions: ["report:psf-dissatisfied"] },
+          { label: "Follow-up Letters", href: "/reports/psf-letter", icon: Mail, permissions: ["psf:letter"] },
+          { label: "Mailing List", href: "/reports/psf-mailing-list", icon: Tags, permissions: ["psf:letter"] },
+        ],
+      },
+      {
         label: "Services",
         href: "/services",
         icon: ListChecks,
@@ -380,13 +393,14 @@ export const NAV_GROUPS: NavGroup[] = [
           // Legacy Part Sale menu, supplier side of transfers. Pick List for STN is merged into indent Approve;
           // Case Creation and Packing List cum Gate Pass for STN are made by Dispatch.
           {
+            // Own path, not /transfers: a duplicate href made the Transfers link also expand this group.
             label: "Branch Indent From Other Branch",
-            href: "/transfers",
+            href: "/transfers/supply",
             icon: ClipboardList,
             permissions: [INVENTORY_PERMISSIONS.TRANSFER_READ],
           },
           {
-            label: "Stock Transfer Note (STN)",
+            label: "STN",
             href: "/transfers/stn/direct",
             icon: ArrowLeftRight,
             permissions: [INVENTORY_PERMISSIONS.TRANSFER_DISPATCH],
@@ -418,13 +432,13 @@ export const NAV_GROUPS: NavGroup[] = [
             permissions: [INVENTORY_PERMISSIONS.STOCK_READ],
           },
           {
-            label: "Material In Transit (MIT)",
+            label: "MIT",
             href: "/inventory/mit",
             icon: Ship,
             permissions: [INVENTORY_PERMISSIONS.STOCK_READ],
           },
           {
-            label: "Material Receipt Note (MRN)",
+            label: "MRN",
             href: "/inventory/mrn",
             icon: Truck,
             permissions: [INVENTORY_PERMISSIONS.STOCK_READ],
