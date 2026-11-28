@@ -388,7 +388,18 @@ export function PartDetail({ id }: { id: string }) {
                   <tbody>
                     {stock.map((s) => (
                       <tr key={s.id} className="border-t border-slate-100">
-                        <td className="whitespace-nowrap px-3 py-2 text-slate-700">{s.branch.name}</td>
+                        <td className="whitespace-nowrap px-3 py-2 text-slate-700">
+                          {s.branch.name}
+                          {(crossBranch || s.branch.id === user?.branchId) && (
+                            <Link
+                              href={`/parts-reports/stock-ledger?partId=${part.id}&branchId=${s.branch.id}&partLabel=${encodeURIComponent(part.partNumber)}`}
+                              className="ml-2 text-xs font-medium text-primary hover:underline print:hidden"
+                              title="Receipts and issues of this part at this branch, opening with the stock on 1 January"
+                            >
+                              Stock ledger
+                            </Link>
+                          )}
+                        </td>
                         <td className="px-3 py-2 text-right font-medium">{s.quantity}</td>
                         <td className="px-3 py-2 text-right text-slate-500">{s.reservedQuantity}</td>
                         <td

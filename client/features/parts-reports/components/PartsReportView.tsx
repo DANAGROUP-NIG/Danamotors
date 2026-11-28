@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { useBranchStore } from "@/store/branch.store";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { INVENTORY_PERMISSIONS } from "@/features/auth/roles";
-import { WorkshopPicker } from "@/features/job-cards/components/WorkshopPicker";
+import { WorkshopPicker, type PickerRecord } from "@/features/job-cards/components/WorkshopPicker";
 import { CustomerPicker } from "@/features/part-sale/components/CustomerPicker";
 import type { SaleCustomer } from "@/features/part-sale/types/part-sale.types";
 import {
@@ -82,7 +82,13 @@ const EXTRA_FILTERS: (keyof ReportParams)[] = [
 const extraFilters = (p: ReportParams) => EXTRA_FILTERS.filter((k) => p[k]).length;
 
 /** `initial` prefills filters from a link, e.g. a stock taking's batch number. */
-export function PartsReportView({ kind, initial }: { kind: string; initial?: { search?: string; branchId?: string } }) {
+export function PartsReportView({
+  kind,
+  initial,
+}: {
+  kind: string;
+  initial?: { search?: string; branchId?: string; partId?: string; partLabel?: string };
+}) {
   const { user, isSuperAdmin, hasPermission } = useAuth();
   const router = useRouter();
   const crossBranch = isSuperAdmin || hasPermission(INVENTORY_PERMISSIONS.INVENTORY_CROSS_BRANCH);
@@ -99,6 +105,7 @@ export function PartsReportView({ kind, initial }: { kind: string; initial?: { s
     branchId: crossBranch ? (initial?.branchId ?? activeBranch ?? "") : undefined,
     includeReturns: true,
     search: initial?.search,
+    partId: initial?.partId,
   }));
   const [customer, setCustomer] = useState<SaleCustomer | null>(null);
   const [applied, setApplied] = useState<ReportParams | null>(null);
@@ -423,6 +430,8 @@ export function PartsReportView({ kind, initial }: { kind: string; initial?: { s
             value={params.partId}
             onChange={(id) => set({ partId: id || undefined })}
             formatLabel={(row) => [row.code, row.name].filter(Boolean).join(" · ")}
+            // A part given in the link shows by name until another is picked.
+            selectedRecord={initial?.partId && initial.partLabel ? ({ id: initial.partId, code: initial.partLabel } as PickerRecord) : undefined}
           />
         )}
         {has("includeAlternates") && (
