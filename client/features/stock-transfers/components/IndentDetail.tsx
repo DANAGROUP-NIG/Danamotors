@@ -66,7 +66,7 @@ function SectionCard({ icon, title, action, children }: { icon: ReactNode; title
 
 function DetailField({ label, value, wide }: { label: string; value?: ReactNode; wide?: boolean }) {
   return (
-    <div>
+    <div className={cn("min-w-0", wide && "col-span-2")}>
       <p className="text-sm font-medium uppercase tracking-wider text-slate-400">{label}</p>
       <div className="mt-0.5 text-sm text-slate-700">{value ?? "—"}</div>
     </div>

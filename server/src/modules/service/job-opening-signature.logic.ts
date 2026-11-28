@@ -20,7 +20,6 @@ export const signedOpeningDocumentV2 = z.object({
   version: z.literal(2), ...documentFields, scope: openingScope.extend({ checkIn: checkInSnapshotSchema }).strict(),
 }).strict();
 export const signedOpeningDocumentSchema = z.discriminatedUnion('version', [signedOpeningDocumentV1, signedOpeningDocumentV2]);
-export type SignedOpeningDocument = z.infer<typeof signedOpeningDocumentSchema>;
 
 export const openingSignatureBody = z.object({
   accepted: z.literal(true), expectedHash: z.string().regex(/^[a-f0-9]{64}$/),

@@ -36,7 +36,7 @@ function fmtDate(iso: string) {
 
 export default function ReceptionistDashboard() {
   const { user } = useAuth();
-  const { data, isLoading, isFetching, isError } = useDashboardStats();
+  const { data, isFetching, isError } = useDashboardStats();
   const [aptFilter, setAptFilter] = useState<AptFilter>("Today");
   const router = useRouter();
 

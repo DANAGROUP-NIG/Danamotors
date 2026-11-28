@@ -83,8 +83,6 @@ const detailInclude = {
   invoices: { orderBy: { issuedDate: 'desc' }, select: { id: true, invoiceNumber: true, billType: true, status: true, total: true, issuedDate: true, cancelledAt: true, tallyVoucherNo: true, tallyPostedAt: true, printedAt: true } },
 } satisfies Prisma.JobCardInclude;
 
-export type PdiJobDetail = Prisma.JobCardGetPayload<{ include: typeof detailInclude }>;
-
 function customerName(customer: { firstName: string; lastName: string; companyName: string | null } | null) {
   if (!customer) return null;
   return customer.companyName || `${customer.firstName} ${customer.lastName}`.trim();

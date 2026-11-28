@@ -2,24 +2,10 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import {
-  TrendingUp,
-  Wrench,
-  Car,
-  CheckCircle2,
-  CalendarDays,
-  Users,
-  Package,
-  ClipboardList,
-  UserPlus,
-  FileText,
-  ArrowRight,
-  Shield,
-} from "lucide-react";
+import { TrendingUp, Wrench, Car, CheckCircle2, CalendarDays, Users, Package, ClipboardList, FileText, ArrowRight, Shield } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { INVENTORY_PERMISSIONS } from "@/features/auth/roles";
-import ModalFame from "@/components/modals/ModalFame";
 import { JobCardOpeningModal } from "@/features/job-cards/components/JobCardOpeningModal";
 import ReceptionistDashboard from "@/features/dashboard/components/ReceptionistDashboard";
 import ReceptionManagerDashboard from "@/features/dashboard/components/ReceptionManagerDashboard";
@@ -106,7 +92,6 @@ export default function DashboardPage() {
   const {
     user,
     hasPermission,
-    hasAnyPermission,
     isCcuOfficer,
     isCcuManager,
     isStoreManager,
@@ -134,7 +119,6 @@ export default function DashboardPage() {
 
   // Permission checks for specialized dashboards
   const canSeeAppointments = hasPermission("appointment:read");
-  const canSeeCustomers = hasPermission("customer:read");
 
   // Role-based routing — only redirect if the user has the matching permissions
   if (isCcuManager && canSeeAppointments) {

@@ -58,7 +58,6 @@ export const decisionsBody = z
       .optional(),
   })
   .strict();
-export type DecisionsInput = z.infer<typeof decisionsBody>;
 
 const lagosDate = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -86,7 +85,6 @@ export const outsideRecordBody = z
       .max(PHOTO_DATA_URL_LIMIT, "The photo is too large. Use a photo under 2 MB"),
   })
   .strict();
-export type OutsideRecordInput = z.infer<typeof outsideRecordBody>;
 
 export const removeRecordBody = z
   .object({

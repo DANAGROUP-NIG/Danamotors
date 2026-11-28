@@ -12,14 +12,6 @@ import { notAttendedReasonLabel, OUTSTANDING_VEHICLE_STATUSES } from '../campaig
 export const FPC_SHOWS = ['TO_BE_CALLED', 'CALLED_NOT_VISITED', 'VISITED_NOT_ATTENDED', 'ATTENDED', 'ATTENDED_NOT_CALLED'] as const;
 export type FpcShow = (typeof FPC_SHOWS)[number];
 
-export const FPC_SHOW_LABELS: Record<FpcShow, string> = {
-  TO_BE_CALLED: 'To be called',
-  CALLED_NOT_VISITED: 'Called but not visited',
-  VISITED_NOT_ATTENDED: 'Visited but not attended',
-  ATTENDED: 'Attended',
-  ATTENDED_NOT_CALLED: 'Attended but not called',
-};
-
 export interface FpcVisit {
   jobId: string;
   jobNumber: string;

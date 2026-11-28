@@ -14,39 +14,12 @@ export const receiptIdParamSchema = z.object({
   params: z.object({ id: z.string().uuid('Invalid receipt ID') }),
 });
 
-export const createInvoiceSchema = z.object({
-  body: z.object({
-    customerId: z.string().uuid('Invalid customer ID'),
-    invoiceNumber: z.string().min(1, 'Invoice number is required'),
-    issuedDate: z.string().datetime().optional(),
-    dueDate: z.string().datetime().optional(),
-    subtotal: z.number().nonnegative('Subtotal must be non-negative'),
-    tax: z.number().nonnegative('Tax must be non-negative').optional(),
-    total: z.number().nonnegative('Total must be non-negative'),
-    status: z.string().optional(),
-    notes: z.string().optional(),
-  }).strict(),
-});
-
 export const updateInvoiceSchema = z.object({
   body: z.object({
     dueDate: z.string().datetime().optional(),
     notes: z.string().optional(),
   }).strict().refine((body) => Object.keys(body).length > 0, 'At least one editable field is required'),
   params: z.object({ id: z.string().uuid('Invalid invoice ID') }),
-});
-
-export const createPaymentSchema = z.object({
-  body: z.object({
-    invoiceId: z.string().uuid('Invalid invoice ID'),
-    // Optional: the controller always overrides this with the authenticated user.
-    recordedById: z.string().uuid('Invalid user ID').optional(),
-    amount: z.number().positive('Payment amount must be positive'),
-    method: z.string().min(1, 'Payment method is required'),
-    paymentDate: z.string().datetime().optional(),
-    reference: z.string().optional(),
-    notes: z.string().optional(),
-  }),
 });
 
 export const createReceiptSchema = z.object({

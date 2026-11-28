@@ -31,8 +31,6 @@ export const LATE_KIND: Record<LateKind, { label: string; short: string; title: 
   },
 };
 
-export const otherKind = (kind: LateKind): LateKind => (kind === "DATE" ? "TIME" : "DATE");
-
 /** "3h 20m", "45m", "1d 2h" */
 export function formatDuration(minutes: number): string {
   const total = Math.max(0, Math.round(minutes));

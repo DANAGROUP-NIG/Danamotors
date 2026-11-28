@@ -99,7 +99,6 @@ Consistent patterns:
   user, tokens via cookies, `hasAccess(roles)`, `isSuperAdmin`.
 - **Branch store** (`store/branch.store.ts`): `branches`, `activeBranch`. List queries
   pass `branchId: activeBranch?.id`, so switching branches re-scopes the UI.
-- Theme switching via `next-themes`.
 
 ## Roles used by the frontend
 

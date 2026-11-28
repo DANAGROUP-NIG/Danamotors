@@ -8,12 +8,6 @@ export type ApiSuccessResponse<T> = {
   data: T;
 };
 
-export type ApiErrorResponse = {
-  status: "error";
-  statusCode: number;
-  message: string;
-};
-
 export async function apiGet<T>(url: string, options?: { signal?: AbortSignal }): Promise<T> {
   const { data } = await api.get<ApiSuccessResponse<T>>(url, options);
   return data.data;

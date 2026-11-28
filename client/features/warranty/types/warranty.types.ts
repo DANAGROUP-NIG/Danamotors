@@ -321,5 +321,3 @@ export type WarrantyPart = {
   unitPrice: number;
 };
 
-/** 409 body returned when a covered vehicle or open campaign was not acknowledged. */
-export type AckRequiredError = { code: "WARRANTY_ACK_REQUIRED"; message: string; details: WarrantyCheck };

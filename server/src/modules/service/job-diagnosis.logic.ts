@@ -12,7 +12,7 @@ import type { StageActor } from "./job-stage.logic";
 
 export const FINDING_TEXT_MAX = 2000;
 export const ALLOCATION_NOTE_MAX = 500;
-export const RETURN_NOTE_MAX = 1000;
+
 export const MAX_ITEMS_PER_FINDING = 30;
 export const MAX_PHOTOS_PER_FINDING = 6;
 export const MAX_EXTRA_FINDINGS = 20;
@@ -44,7 +44,6 @@ export const allocationBody = z
     requestId: uuid("Reload the page and try again").optional(),
   })
   .strict();
-export type AllocationInput = z.infer<typeof allocationBody>;
 
 const itemBody = z
   .object({
@@ -81,7 +80,6 @@ export const findingBody = z
       seen.add(key);
     });
   });
-export type FindingInput = z.infer<typeof findingBody>;
 
 export const findingPhotoBody = z
   .object({

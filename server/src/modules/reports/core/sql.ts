@@ -155,7 +155,3 @@ export const notPdiSql = Prisma.sql` AND j."jobType" <> 'PDI' AND NOT COALESCE(s
 /** Bills that count in reports: not cancelled. */
 export const activeInvoiceSql = Prisma.sql`i."cancelledAt" IS NULL AND LOWER(i."status") NOT IN ('cancelled', 'canceled', 'void')`;
 
-/** Round a numeric SQL expression to 2dp and return it as a JS number. */
-export function moneySql(expression: Prisma.Sql): Prisma.Sql {
-  return Prisma.sql`ROUND((${expression})::numeric, 2)::float8`;
-}

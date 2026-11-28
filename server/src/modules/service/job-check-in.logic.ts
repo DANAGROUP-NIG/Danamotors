@@ -44,7 +44,6 @@ export const FUEL_LEVELS = ["EMPTY", "QUARTER", "HALF", "THREE_QUARTER", "FULL"]
 export const DAMAGE_TYPES = ["CRACK", "DENT", "SCRATCH"] as const;
 /** The five walk-around photo slots. */
 export const CHECK_IN_PHOTO_SLOTS = ["FRONT", "REAR", "LEFT", "RIGHT", "ODOMETER"] as const;
-export type CheckInPhotoSlot = (typeof CHECK_IN_PHOTO_SLOTS)[number];
 
 const checklistState = z.enum(CHECKLIST_STATES, {
   errorMap: () => ({ message: "Choose Present, Missing or Not working for each checklist item" }),
@@ -104,7 +103,6 @@ export const walkAroundBody = z
   .strict()
   // Stamps are counted only from a service book the advisor has seen.
   .transform((body) => ({ ...body, serviceBookStamps: body.serviceBookSeen ? body.serviceBookStamps : null }));
-export type WalkAroundInput = z.infer<typeof walkAroundBody>;
 
 /** Percentages of the diagram, 0 to 100 with at most two decimal places. */
 const coordinate = (axis: "x" | "y") =>
@@ -125,7 +123,6 @@ export const damageMarkBody = z
     photoId: z.string().uuid("Choose a photo saved on this job").nullish().transform((value) => value ?? null),
   })
   .strict();
-export type DamageMarkInput = z.infer<typeof damageMarkBody>;
 
 export const detailsBody = z
   .object({
@@ -163,7 +160,6 @@ export const detailsBody = z
     if (body.odometerReplaced && !body.odometerReplacedReason?.trim())
       ctx.addIssue({ code: "custom", path: ["odometerReplacedReason"], message: "Give a reason for the odometer replacement" });
   });
-export type DetailsInput = z.infer<typeof detailsBody>;
 
 /** Photos are stored as bytes in the database, so they stay small. */
 export const PHOTO_MAX_BYTES = 2 * 1024 * 1024;

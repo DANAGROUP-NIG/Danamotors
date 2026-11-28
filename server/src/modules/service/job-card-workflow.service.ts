@@ -119,30 +119,6 @@ export function jobStatusFilter(status: string) {
   };
 }
 
-export function repeatWindowStart(
-  now = new Date(),
-  days = Number(process.env.JOB_REPEAT_WINDOW_DAYS ?? 30),
-) {
-  if (!Number.isInteger(days) || days < 1 || days > 3650)
-    throw new BadRequestError("Invalid repeat window days");
-  return new Date(now.getTime() - days * 86400000);
-}
-
-export function repeatCandidateWhere(
-  window: { repeatWindowDays: number; repeatWindowKm: number | null },
-  mileage?: number,
-  now = new Date(),
-): Prisma.JobCardWhereInput {
-  return {
-    OR: [
-      { createdAt: { gte: repeatWindowStart(now, window.repeatWindowDays) } },
-      ...(window.repeatWindowKm && mileage !== undefined
-        ? [{ mileage: { gte: mileage - window.repeatWindowKm, lte: mileage } }]
-        : []),
-    ],
-  };
-}
-
 export function assertTransition(
   from: string,
   to: string,

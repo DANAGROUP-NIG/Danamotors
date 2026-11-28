@@ -27,9 +27,6 @@ export const DEFAULT_SERVICE_RULE: ServiceRule = {
   graceDays: 0,
 };
 
-/** servicesPerYear must split the year into whole months. */
-export const SERVICES_PER_YEAR_OPTIONS = [1, 2, 3, 4, 6, 12] as const;
-
 export interface RuleOverride {
   serviceIntervalMonths: number | null;
   serviceIntervalKm: number | null;

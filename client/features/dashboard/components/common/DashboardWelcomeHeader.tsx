@@ -1,6 +1,6 @@
 "use client";
 
-import { Calendar, Plus } from "lucide-react";
+import { Calendar } from "lucide-react";
 interface DashboardWelcomeUser {
   firstName?: string;
   role?: string;

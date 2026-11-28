@@ -194,7 +194,6 @@ export function deliveryDocument(input: DeliveryDocumentInput) {
     release: input.release,
   };
 }
-export type DeliveryDocument = ReturnType<typeof deliveryDocument>;
 
 export interface DeliveryEvidence {
   documentHash: string;
