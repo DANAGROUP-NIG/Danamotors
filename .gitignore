@@ -1,1 +1,4 @@
 /.audit-local/
+
+# Personal Claude Code settings (machine-specific hooks)
+.claude/settings.local.json
