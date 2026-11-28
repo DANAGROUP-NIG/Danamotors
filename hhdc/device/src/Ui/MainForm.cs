@@ -380,7 +380,9 @@ namespace Danamotors.Hhdc.Device
             else
             {
                 r = new ListItem(it.Number);
-                r.Detail = (it.Branch.Length > 0 ? it.Branch + " \u00B7 " : "") + it.Lines + (it.Lines == 1 ? " part" : " parts");
+                // Annual count / Perpetual count / Stock audit first: the legacy main menu had a button for each.
+                r.Detail = (it.CountType.Length > 0 ? it.CountType + " \u00B7 " : "") + (it.Branch.Length > 0 ? it.Branch + " \u00B7 " : "") +
+                           it.Lines + (it.Lines == 1 ? " part" : " parts");
                 if (!it.Finished && it.Entries > 0) { r.Badge = it.Entries + " counted"; r.BadgeColor = Theme.Busy; }
             }
             if (it.Finished) { r.Badge = "DONE"; r.BadgeColor = Good; r.Detail += " \u00B7 waiting for the cradle"; }

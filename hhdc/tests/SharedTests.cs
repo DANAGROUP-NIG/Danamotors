@@ -16,6 +16,26 @@ public static class SharedTests
         return s;
     }
 
+    public static void TestCountTypeLabelOnTheSheet()
+    {
+        Check.Equal("Annual count", CountSheet.CountTypeLabel("ANNUAL"), "annual");
+        Check.Equal("Perpetual count", CountSheet.CountTypeLabel("perpetual"), "perpetual, any case");
+        Check.Equal("Stock audit", CountSheet.CountTypeLabel("AUDIT"), "audit");
+        Check.Equal("", CountSheet.CountTypeLabel(null), "unknown is blank");
+
+        CountSheet s = Sample(true);
+        s.CountType = CountSheet.CountTypeLabel("ANNUAL");
+        string text = s.Serialize();
+        Check.Equal("Annual count", CountSheet.Parse(text).CountType, "round trip");
+        Check.Equal("Annual count", CountSheet.ParseHeader(new System.IO.StringReader(text)).CountType, "header only");
+
+        // A sheet written before the label existed still reads, with no label.
+        CountSheet old = Sample(true);
+        string oldText = old.Serialize();
+        Check.True(oldText.IndexOf("countType") < 0, "no label line when blank");
+        Check.Equal("", CountSheet.Parse(oldText).CountType, "old sheet: blank label");
+    }
+
     public static void TestEscapeRoundTrip()
     {
         string raw = "a\tb\r\nc\\d\\n";

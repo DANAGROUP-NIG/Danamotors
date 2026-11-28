@@ -319,7 +319,7 @@ zz-other{ENTER}{WAIT:400}{SHOT:33_not_on_doc}1{WAIT:300}{EXPECT:lblNote~Found ZZ
     static void WriteSample(string data)
     {
         CountSheet s = new CountSheet();
-        s.StockTakeId = "t"; s.SheetId = "s"; s.SheetNumber = "SAMPLE-1"; s.BatchNumber = "B1"; s.Branch = "Test"; s.ShowSystemStock = true; s.SentAtUtc = DateTime.UtcNow;
+        s.StockTakeId = "t"; s.SheetId = "s"; s.SheetNumber = "SAMPLE-1"; s.BatchNumber = "B1"; s.CountType = CountSheet.CountTypeLabel("ANNUAL"); s.Branch = "Test"; s.ShowSystemStock = true; s.SentAtUtc = DateTime.UtcNow;
         s.Lines.Add(new SheetLine { Bin = "Aisle 1 Rack 1", PartNumber = "BELT-SERP-002", Description = "Serpentine Belt (Heavy Duty)", SystemStock = 46 });
         s.Lines.Add(new SheetLine { Bin = "Aisle 1 Rack 1", PartNumber = "SUS-BALL-JNT", Description = "Ball Joint", SystemStock = 21 });
         s.Lines.Add(new SheetLine { Bin = "Aisle 1 Rack 12", PartNumber = "AC-GAS-R134A", Description = "Refrigerant R-134a (330g)", SystemStock = 56 });

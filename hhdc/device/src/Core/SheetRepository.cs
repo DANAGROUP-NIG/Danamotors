@@ -9,6 +9,8 @@ namespace Danamotors.Hhdc.Device
     {
         public string Stem = "";
         public string Number = "";
+        /// <summary>Count sheets: Annual count, Perpetual count or Stock audit (empty on an older sheet).</summary>
+        public string CountType = "";
         public string Branch = "";
         public int Lines;
         public int Entries;
@@ -28,8 +30,9 @@ namespace Danamotors.Hhdc.Device
             if (IsDoc)
                 return (DocTypes.IsPicking(DocType) ? "PICK " : "CHECK ") + DocTypes.Short(DocType) + " " + Reference + "  " + Lines + " lines" +
                        (Finished ? "  FINISHED" : Entries > 0 ? "  " + Entries + " done" : "");
-            if (Finished) return Number + "  " + Lines + " parts  FINISHED";
-            return Number + "  " + Lines + " parts" + (Entries > 0 ? "  " + Entries + " counted" : "");
+            string type = CountType.Length > 0 ? "  " + CountType : "";
+            if (Finished) return Number + type + "  " + Lines + " parts  FINISHED";
+            return Number + type + "  " + Lines + " parts" + (Entries > 0 ? "  " + Entries + " counted" : "");
         }
     }
 
@@ -68,6 +71,7 @@ namespace Danamotors.Hhdc.Device
                     using (StreamReader r = new StreamReader(fs, Encoding.UTF8)) h = CountSheet.ParseHeader(r);
                     if (!HasEndMarker(file)) throw new SheetFormatException("The sheet file is incomplete (it was cut short): send it again");
                     item.Number = h.SheetNumber;
+                    item.CountType = h.CountType;
                     item.Branch = h.Branch;
                     item.Lines = h.DeclaredLines;
                     CountState st = new CountStore(System.IO.Path.Combine(dir, item.Stem + DeviceLayout.CountsExtension)).Load();
