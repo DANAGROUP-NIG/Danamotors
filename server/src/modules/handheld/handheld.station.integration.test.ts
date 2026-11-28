@@ -53,7 +53,7 @@ describeDb("Handheld stations (database)", () => {
     partSale = new (require("../part-sale/partSale.service").PartSaleService)();
     stockTake = new (require("../stock-take/stockTake.service").StockTakeService)();
 
-    const role = await prisma.role.upsert({ where: { name: "BranchStoreManager" }, update: {}, create: { name: "BranchStoreManager" } });
+    const role = await prisma.role.upsert({ where: { name: "StoreOfficer" }, update: {}, create: { name: "StoreOfficer" } });
     const officerRole = await prisma.role.upsert({ where: { name: "StoreOfficer" }, update: {}, create: { name: "StoreOfficer" } });
     cpd = await prisma.branch.create({ data: { name: `CPD ST ${run}` } });
     kp = await prisma.branch.create({ data: { name: `Kia Plaza ST ${run}` } });

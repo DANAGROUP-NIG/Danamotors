@@ -42,7 +42,7 @@ describeDb("Handheld documents (database)", () => {
     partSale = new (require("../part-sale/partSale.service").PartSaleService)();
     mobis = new (require("../mobis-purchase/mobisPurchase.service").MobisPurchaseService)();
 
-    const role = await prisma.role.upsert({ where: { name: "BranchStoreManager" }, update: {}, create: { name: "BranchStoreManager" } });
+    const role = await prisma.role.upsert({ where: { name: "StoreOfficer" }, update: {}, create: { name: "StoreOfficer" } });
     cpd = await prisma.branch.create({ data: { name: `CPD HH ${run}` } });
     kp = await prisma.branch.create({ data: { name: `Kia Plaza HH ${run}` } });
     const user = (label: string, branchId: string) =>

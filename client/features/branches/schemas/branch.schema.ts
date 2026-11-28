@@ -24,7 +24,7 @@ export const updateBranchSchema = z.object({
   phoneNumber: z.string().optional(),
   phone2: z.string().max(40).optional(),
   fax: z.string().max(40).optional(),
-  email: z.string().email("Enter a valid email").optional(),
+  email: z.union([z.string().trim().email("Enter a valid email"), z.literal("")]).optional(),
   code: z.string().trim().max(10, "Code must be 10 characters or less").optional(),
   shortName: z.string().trim().max(20, "Short name must be 20 characters or less").optional(),
   parentBranchId: z.string().optional(),

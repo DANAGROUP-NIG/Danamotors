@@ -72,14 +72,14 @@ export class BranchRepository {
 
   async updateBranch(id: string, data: Partial<{
     name: string;
-    address: string;
-    city: string;
-    state: string;
-    country: string;
-    phoneNumber: string;
-    phone2: string;
-    fax: string;
-    email: string;
+    address: string | null;
+    city: string | null;
+    state: string | null;
+    country: string | null;
+    phoneNumber: string | null;
+    phone2: string | null;
+    fax: string | null;
+    email: string | null;
     code: string | null;
     shortName: string | null;
     roundMrnTotal: boolean;

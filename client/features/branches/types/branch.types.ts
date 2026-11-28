@@ -45,8 +45,11 @@ export type CreateBranchPayload = {
   parentBranchId?: string;
 };
 
+/** Contact fields an edit can clear by sending null. */
+type ClearableContact = "address" | "city" | "state" | "country" | "phoneNumber" | "phone2" | "fax" | "email";
+
 export type UpdateBranchPayload = Partial<
-  Omit<CreateBranchPayload, "code" | "shortName" | "parentBranchId"> & {
+  Omit<CreateBranchPayload, "code" | "shortName" | "parentBranchId" | ClearableContact> & { [K in ClearableContact]: string | null } & {
     /** null clears the short name. */
     shortName: string | null;
     isActive?: boolean;

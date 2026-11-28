@@ -36,7 +36,7 @@ describeDb("Barcode labels (database)", () => {
     labels = new (require("./labels.service").LabelService)();
     stations = new (require("../handheld/handheld.station.service").HandheldStationService)();
 
-    const role = await prisma.role.upsert({ where: { name: "BranchStoreManager" }, update: {}, create: { name: "BranchStoreManager" } });
+    const role = await prisma.role.upsert({ where: { name: "StoreOfficer" }, update: {}, create: { name: "StoreOfficer" } });
     cpd = await prisma.branch.create({ data: { name: `CPD LB ${run}`, shortName: "CPD" } });
     kp = await prisma.branch.create({ data: { name: `Kia Plaza LB ${run}` } });
     manager = await prisma.user.create({ data: { email: `lb${run}@test.local`, passwordHash: "x", firstName: "Store", lastName: "Manager", roleId: role.id, branchId: cpd.id } });

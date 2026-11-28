@@ -1,3 +1,4 @@
+import { reportEnd, reportStart } from './party-report';
 import { invoiceStatus, lagosDay } from './credit-terms';
 import { createHash } from 'crypto';
 import { createReceiptSchema } from './finance.validation';
@@ -219,14 +220,11 @@ export class ReceiptService {
     const where: Prisma.ReceiptWhereInput = { status: { not: 'CANCELLED' } };
     if (params.customerId) where.customerId = params.customerId;
     if (params.branchId) where.branchId = params.branchId;
+    // Lagos calendar days, as the day/month summary and the other finance reports use.
     if (params.from || params.to) {
       where.issuedAt = {};
-      if (params.from) where.issuedAt.gte = new Date(`${params.from}T00:00:00.000Z`);
-      if (params.to) {
-        const end = new Date(`${params.to}T00:00:00.000Z`);
-        end.setUTCDate(end.getUTCDate() + 1);
-        where.issuedAt.lt = end;
-      }
+      if (params.from) where.issuedAt.gte = reportStart(params.from);
+      if (params.to) where.issuedAt.lt = reportEnd(params.to);
     }
     if (params.category === 'SERVICE_PARTS') {
       where.category = 'SERVICE_PARTS';
