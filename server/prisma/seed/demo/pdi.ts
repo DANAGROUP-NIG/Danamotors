@@ -65,7 +65,7 @@ export async function seedPdi(ctx: DemoContext, ref: Reference) {
       ?? (await prisma.sparePart.create({ data: { ...p, taxable: true } }));
     parts[key] = part.id;
     if (!(await prisma.inventoryStock.findUnique({ where: { branchId_partId: { branchId, partId: part.id } } }))) {
-      await inventory.adjustStock({ branchId, partId: part.id, quantity: PDI_STOCK, type: "RECEIVED", notes: `${DEMO_TAG} PDI opening stock`, recordedById: ctx.staff.main.store.id });
+      await inventory.adjustStock({ branchId, partId: part.id, quantity: PDI_STOCK, type: "STOCKED", notes: `${DEMO_TAG} PDI opening stock`, recordedById: ctx.staff.main.store.id });
       await inventory.updateStockLocation(branchId, part.id, { minimumStock: 4, rackLocation: "PDI-01" }, ctx.staff.main.store.id);
     }
   }

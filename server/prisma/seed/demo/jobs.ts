@@ -163,7 +163,7 @@ export async function seedJob(ctx: DemoContext, ref: Reference, parties: Parties
       const short = quantity - ((stock?.quantity ?? 0) - (stock?.reservedQuantity ?? 0));
       if (short > 0)
         await services.inventory.adjustStock({
-          branchId: branch.id, partId: sparePartId, quantity: short + 4, type: "RECEIVED", notes: `${DEMO_TAG} restock for ${fx.id}`, recordedById: staff.store.id,
+          branchId: branch.id, partId: sparePartId, quantity: short + 4, type: "STOCKED", notes: `${DEMO_TAG} restock for ${fx.id}`, recordedById: staff.store.id,
         });
       await services.inventory.createPartIssuance({
         sparePartId, branchId: branch.id, jobCardId: id, issuedById: staff.store.id, quantity, notes: `Issued for job card ${job.jobNumber}`,

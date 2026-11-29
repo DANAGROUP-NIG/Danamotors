@@ -217,7 +217,7 @@ async function ensureMisReference(ctx: DemoContext, ref: Reference) {
     for (const branchKey of ["main", "second"] as const) {
       const branchId = ctx.branches[branchKey].id;
       if (await prisma.inventoryStock.findUnique({ where: { branchId_partId: { branchId, partId: part.id } } })) continue;
-      await inventory.adjustStock({ branchId, partId: part.id, quantity: branchKey === "main" ? 30 : 10, type: "RECEIVED", notes: `${DEMO_TAG} MIS opening stock`, recordedById: ctx.staff[branchKey].store.id });
+      await inventory.adjustStock({ branchId, partId: part.id, quantity: branchKey === "main" ? 30 : 10, type: "STOCKED", notes: `${DEMO_TAG} MIS opening stock`, recordedById: ctx.staff[branchKey].store.id });
     }
   }
 

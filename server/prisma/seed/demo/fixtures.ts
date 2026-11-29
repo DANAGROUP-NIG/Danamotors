@@ -76,6 +76,33 @@ export const CUSTOMERS = {
     phoneNumber: "+2348099900106", email: "ola.ogunleye@demo.danamotors.test",
     address: "14 Sample Way, Lekki", city: "Lagos", state: "Lagos", branch: "main",
   },
+  // Client dry run (2026-11-29): fictional customers for the live booking, enquiry and warranty flows.
+  nnadi: {
+    code: "DEMO-C71", type: "INDIVIDUAL", salutation: "Mrs.", firstName: "Ifeoma", lastName: "Nnadi",
+    phoneNumber: "+2348099900171", email: "ifeoma.nnadi@demo.danamotors.test",
+    address: "9 Sample Street, Surulere", city: "Lagos", state: "Lagos", branch: "main",
+  },
+  oladipo: {
+    code: "DEMO-C72", type: "INDIVIDUAL", salutation: "Mr.", firstName: "Segun", lastName: "Oladipo",
+    phoneNumber: "+2348099900172", email: "segun.oladipo@demo.danamotors.test",
+    address: "21 Example Road, Yaba", city: "Lagos", state: "Lagos", branch: "main",
+  },
+  obi: {
+    code: "DEMO-C73", type: "INDIVIDUAL", salutation: "Mrs.", firstName: "Chiamaka", lastName: "Obi",
+    phoneNumber: "+2348099900173", email: "chiamaka.obi@demo.danamotors.test",
+    address: "5 Placeholder Lane, Gbagada", city: "Lagos", state: "Lagos", branch: "main",
+  },
+  ibekwe: {
+    code: "DEMO-C74", type: "INDIVIDUAL", salutation: "Mr.", firstName: "Uchenna", lastName: "Ibekwe",
+    phoneNumber: "+2348099900174", email: "uchenna.ibekwe@demo.danamotors.test",
+    address: "40 Sample Close, Ikoyi", city: "Lagos", state: "Lagos", branch: "main",
+  },
+  // Used only by the rehearsal before the dry run, so the dry run's own data stays untouched.
+  rehearsal: {
+    code: "TEST-C79", type: "INDIVIDUAL", firstName: "REHEARSAL", lastName: "Customer",
+    phoneNumber: "+2348099900179", email: "rehearsal.customer@demo.danamotors.test",
+    address: "Test data only", city: "Lagos", state: "Lagos", branch: "main",
+  },
   test1: {
     code: "TEST-C01", type: "INDIVIDUAL", firstName: "TEST-Warranty", lastName: "Customer One",
     phoneNumber: "+2348099900191", email: "test.warranty1@demo.danamotors.test",
@@ -186,6 +213,18 @@ export const VEHICLES = {
   stgDeliverRep: { vin: "KNAPM81DMK7000536", registrationNumber: "LSR-546ST", customer: "adeyemi", model: "SORENTO", saleDaysAgo: 2390 },
   stgDelivered: { vin: "KNAPM81DMK7000537", registrationNumber: "LSR-547ST", customer: "okafor", model: "SORENTO", saleDaysAgo: 2340 },
   stgPrintLong: { vin: "KNAPM81DMK7000538", registrationNumber: "LSR-548ST", customer: "ogunleye", model: "SORENTO", saleDaysAgo: 2280 },
+  // Client dry run: live flows from an enquiry or a booking to delivery.
+  // In warranty, regular services: an enquiry about the AC, which the warranty officer can accept.
+  dryWarranty: { vin: "KNAPX81DRS7000611", registrationNumber: "KJA-611DR", customer: "nnadi", model: "SPORTAGE", saleDaysAgo: 250 },
+  // Out of warranty: a walk-in booking, everything customer pay.
+  dryOutOfWarranty: { vin: "KNAPM81DRK7000612", registrationNumber: "LSR-612DR", customer: "oladipo", model: "SORENTO", saleDaysAgo: 2300 },
+  // In warranty and in the open recall RC-DM-2601: a booking where the job card shows the recall.
+  dryRecall: { vin: "KNAPX81DRS7000613", registrationNumber: "KJA-613DR", customer: "obi", model: "SPORTAGE", saleDaysAgo: 330 },
+  // In warranty with a missed service: an enquiry where the warranty officer sees the service history rule.
+  dryMissed: { vin: "KNADN51DRS7000614", registrationNumber: "LSR-614DR", customer: "ibekwe", model: "RIO", saleDaysAgo: 600 },
+  // Rehearsal only (see the rehearsal customer).
+  rehearsalWarranty: { vin: "KNAPX81DRS7000691", registrationNumber: "REH-691DR", customer: "rehearsal", model: "SPORTAGE", saleDaysAgo: 250 },
+  rehearsalOut: { vin: "KNAPM81DRK7000692", registrationNumber: "REH-692DR", customer: "rehearsal", model: "SORENTO", saleDaysAgo: 2300 },
   // Full journey (phase 12): a booking under warranty that no earlier guide uses, opened by the tester.
   stgJourney: { vin: "KNAPX81DMS7000539", registrationNumber: "LSR-549ST", customer: "okafor", model: "SPORTAGE", saleDaysAgo: 400 },
 } satisfies Record<string, VehicleFixture>;
@@ -260,6 +299,33 @@ export const PARTS = {
     unitPrice: 9_000, retailRate: 12_000, warrantyApplicable: false,
     stock: { main: { quantity: 6, minimum: 2, rack: "FLT-02" }, second: { quantity: 3, minimum: 1, rack: "FLT-02" } },
   },
+  // Client dry run: common warranty repairs, claimable under warranty (with a warranty rate) and in stock.
+  alternator: {
+    partNumber: "37300-DM400", name: "Alternator assembly", category: "Electrical", partFlag: "O", partType: "S", uom: "PCS",
+    unitPrice: 150_000, retailRate: 185_000, warrantyApplicable: true, warrantyRate: 165_000,
+    stock: { main: { quantity: 3, minimum: 1, rack: "ELC-01" }, second: { quantity: 1, minimum: 1, rack: "ELC-01" } },
+  },
+  starterMotor: {
+    partNumber: "36100-DM430", name: "Starter motor", category: "Electrical", partFlag: "O", partType: "S", uom: "PCS",
+    unitPrice: 120_000, retailRate: 150_000, warrantyApplicable: true, warrantyRate: 132_000,
+    stock: { main: { quantity: 2, minimum: 1, rack: "ELC-02" }, second: { quantity: 1, minimum: 1, rack: "ELC-02" } },
+  },
+  waterPump: {
+    partNumber: "25100-DM410", name: "Water pump assembly", category: "Cooling", partFlag: "O", partType: "S", uom: "PCS",
+    unitPrice: 54_000, retailRate: 68_000, warrantyApplicable: true, warrantyRate: 60_000,
+    stock: { main: { quantity: 4, minimum: 1, rack: "COL-01" }, second: { quantity: 2, minimum: 1, rack: "COL-01" } },
+  },
+  fanMotor: {
+    partNumber: "25380-DM440", name: "Radiator fan motor", category: "Cooling", partFlag: "O", partType: "S", uom: "PCS",
+    unitPrice: 70_000, retailRate: 88_000, warrantyApplicable: true, warrantyRate: 78_000,
+    stock: { main: { quantity: 3, minimum: 1, rack: "COL-02" }, second: { quantity: 1, minimum: 1, rack: "COL-02" } },
+  },
+  windowRegulator: {
+    partNumber: "82450-DM420", name: "Front window regulator with motor", category: "Body", partFlag: "O", partType: "S", uom: "PCS",
+    unitPrice: 76_000, retailRate: 95_000, warrantyApplicable: true, warrantyRate: 84_000,
+    stock: { main: { quantity: 3, minimum: 1, rack: "BDY-02" }, second: { quantity: 1, minimum: 1, rack: "BDY-02" } },
+  },
+
 } satisfies Record<string, PartFixture>;
 
 export type PartKey = keyof typeof PARTS;
@@ -275,6 +341,14 @@ export const LABOUR = {
   acCheck: { code: "DM-AC-CHK", description: "AC system check and refrigerant recharge", vehicleSystem: "Air conditioning", group: "Repair", defaultHours: 1, rate: 18_000 },
   steering: { code: "DM-WHL-BAL", description: "Wheel balancing and alignment", vehicleSystem: "Steering", group: "Repair", defaultHours: 1, rate: 12_000 },
   wiper: { code: "DM-BDY-WPR", description: "Replace rear wiper blade", vehicleSystem: "Body", group: "Repair", defaultHours: 0.3, rate: 3_000 },
+  // Client dry run: warranty repairs, so claims can carry the labour for each claimable part.
+  acCompressor: { code: "DM-AC-CMP", description: "Replace AC compressor and recharge the system", vehicleSystem: "Air conditioning", group: "Repair", defaultHours: 2.5, rate: 18_000 },
+  alternator: { code: "DM-ALT-RPL", description: "Replace alternator", vehicleSystem: "Electrical", group: "Repair", defaultHours: 1.5, rate: 15_000 },
+  starterMotor: { code: "DM-STR-RPL", description: "Replace starter motor", vehicleSystem: "Electrical", group: "Repair", defaultHours: 1.5, rate: 15_000 },
+  waterPump: { code: "DM-WPM-RPL", description: "Replace water pump and refill coolant", vehicleSystem: "Cooling", group: "Repair", defaultHours: 2, rate: 15_000 },
+  fanMotor: { code: "DM-FAN-RPL", description: "Replace radiator fan motor", vehicleSystem: "Cooling", group: "Repair", defaultHours: 1, rate: 15_000 },
+  windowRegulator: { code: "DM-WRG-RPL", description: "Replace front window regulator", vehicleSystem: "Body", group: "Repair", defaultHours: 1.2, rate: 12_000 },
+  electricalDiagnosis: { code: "DM-DIAG-ELC", description: "Electrical fault diagnosis", vehicleSystem: "Electrical", group: "Diagnosis", defaultHours: 0.5, rate: 12_500 },
 } as const;
 
 export type LabourKey = keyof typeof LABOUR;

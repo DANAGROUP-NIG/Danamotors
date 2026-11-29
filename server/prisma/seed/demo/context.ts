@@ -201,7 +201,7 @@ export async function ensureReference(ctx: DemoContext): Promise<Reference> {
       const level = stock[branchKey];
       if (await prisma.inventoryStock.findUnique({ where: { branchId_partId: { branchId, partId: part.id } } })) continue;
       const recordedById = ctx.staff[branchKey].store.id;
-      await inventory.adjustStock({ branchId, partId: part.id, quantity: level.quantity, type: "RECEIVED", notes: `${DEMO_TAG} opening stock`, recordedById });
+      await inventory.adjustStock({ branchId, partId: part.id, quantity: level.quantity, type: "STOCKED", notes: `${DEMO_TAG} opening stock`, recordedById });
       await inventory.updateStockLocation(branchId, part.id, { minimumStock: level.minimum, rackLocation: level.rack }, recordedById);
     }
   }

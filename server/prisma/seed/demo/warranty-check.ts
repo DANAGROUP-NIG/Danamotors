@@ -21,7 +21,7 @@ import { daysAgo } from "./retime";
 import { stageColumns } from "./stage";
 
 /** Earlier periodic services: days before the seed run and the reading then. */
-const HISTORY: Partial<Record<VehicleKey, [number, number][]>> = {
+export const HISTORY: Partial<Record<VehicleKey, [number, number][]>> = {
   stgWtyIrregular: [
     [515, 4_100],
     [430, 8_600],
@@ -34,6 +34,28 @@ const HISTORY: Partial<Record<VehicleKey, [number, number][]>> = {
   stgWtyRegular: [
     [170, 4_300],
     [85, 8_900],
+  ],
+  // Client dry run: the same two patterns on the live-flow vehicles, and a regular recall vehicle.
+  dryWarranty: [
+    [170, 4_100],
+    [85, 8_700],
+  ],
+  dryMissed: [
+    [515, 3_900],
+    [430, 8_100],
+    [345, 12_400],
+    [260, 16_800],
+    [175, 21_000],
+    [10, 25_600],
+  ],
+  dryRecall: [
+    [245, 4_600],
+    [160, 9_300],
+    [75, 13_800],
+  ],
+  rehearsalWarranty: [
+    [170, 4_200],
+    [85, 8_800],
   ],
 };
 

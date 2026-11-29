@@ -10,6 +10,7 @@
  *   npm run prisma:seed:demo -- --late-only          only the late delivery demo (promised date / time discrepancies, January 2026)
  *   npm run prisma:seed:demo -- --psf-only           only the post-service follow-up demo (delivered jobs and calls, February 2026)
  *   npm run prisma:seed:demo -- --stage-only         only the staged job card jobs (JC-S01 onward, all at the main branch)
+ *   npm run prisma:seed:demo -- --dry-run-only       only the client dry run data (DR-S jobs, enquiries, bookings, warranty set-up)
  *
  * Options:
  *   --allow-database=<name>   required when the database name does not contain "demo"
@@ -41,11 +42,12 @@ import { CAMPAIGNS, DEMO_TAG, JOBS, STAGE_JOBS } from "./fixtures";
 import { seedStageBooking } from "./check-in";
 import { prepareWarrantyDemo } from "./warranty-check";
 import { ensureJobCardSettings } from "./settings";
+import { dryRunStageJobs, prepareDryRun, printDryRun, seedDryRunBookings, seedDryRunEnquiries, topUpDryRunStock } from "./dry-run";
 
-const USAGE = "Usage: npm run prisma:seed:demo -- [--reset-test] [--pdi-only] [--repeat-only] [--csc-only] [--late-only] [--psf-only] [--stage-only] [--allow-database=<name>] [--main-branch=<name>] [--second-branch=<name>]";
+const USAGE = "Usage: npm run prisma:seed:demo -- [--reset-test] [--pdi-only] [--repeat-only] [--csc-only] [--late-only] [--psf-only] [--stage-only] [--dry-run-only] [--allow-database=<name>] [--main-branch=<name>] [--second-branch=<name>]";
 
 function parseArgs(argv: string[]) {
-  const options = { resetTest: false, pdiOnly: false, repeatOnly: false, cscOnly: false, lateOnly: false, psfOnly: false, stageOnly: false, allowDatabase: undefined as string | undefined, mainBranch: "Main Branch", secondBranch: "Dana Motors Demo", help: false };
+  const options = { resetTest: false, pdiOnly: false, repeatOnly: false, cscOnly: false, lateOnly: false, psfOnly: false, stageOnly: false, dryRunOnly: false, allowDatabase: undefined as string | undefined, mainBranch: "Main Branch", secondBranch: "Dana Motors Demo", help: false };
   for (const arg of argv) {
     const [name, ...rest] = arg.split("=");
     const value = rest.join("=");
@@ -56,6 +58,7 @@ function parseArgs(argv: string[]) {
     else if (name === "--late-only" && !value) options.lateOnly = true;
     else if (name === "--psf-only" && !value) options.psfOnly = true;
     else if (name === "--stage-only" && !value) options.stageOnly = true;
+    else if (name === "--dry-run-only" && !value) options.dryRunOnly = true;
     else if (name === "--help" || name === "-h") options.help = true;
     else if (name === "--allow-database" && value) options.allowDatabase = value;
     else if (name === "--main-branch" && value) options.mainBranch = value;
@@ -102,7 +105,7 @@ async function main() {
   console.log(`${DEMO_TAG}: ${options.resetTest ? "resetting TEST- warranty cases in" : "loading demo data into"} ${describeTarget(target)}`);
   allowSlowTransactions(prisma);
 
-  const ctx = await loadContext({ main: options.mainBranch, second: options.secondBranch }, { mainStaffOnly: options.stageOnly });
+  const ctx = await loadContext({ main: options.mainBranch, second: options.secondBranch }, { mainStaffOnly: options.stageOnly || options.dryRunOnly });
   console.log(`Branches: ${ctx.branches.main.name}, ${ctx.branches.second.name}`);
 
   if (options.resetTest) {
@@ -138,8 +141,25 @@ async function main() {
     console.log(`\n${DEMO_TAG}: PDI demo done. Running it again changes nothing.`);
     return;
   }
+  // The dry run's copies of the stage jobs register their vehicles before the vehicles are created.
+  const dryRunJobs = options.dryRunOnly ? dryRunStageJobs() : [];
   const parties = await ensureParties(ctx, ref);
   console.log("Customers and vehicles ready");
+  if (options.dryRunOnly) {
+    await prepareWarrantyDemo(ctx, ref, parties);
+    const notes = await prepareDryRun();
+    const seeded = new Map<string, JobResult>();
+    for (const job of dryRunJobs) {
+      process.stdout.write(`  ${job.id} ... `);
+      const result = await seedJob(ctx, ref, parties, job, seeded);
+      seeded.set(job.id, result);
+      console.log(`job card ${result.jobNumber}`);
+    }
+    notes.push(...(await topUpDryRunStock(ctx, ref)), ...(await seedDryRunBookings(ctx, ref, parties)), ...(await seedDryRunEnquiries(ctx, parties)));
+    await printDryRun(ctx, seeded, notes);
+    console.log(`\n${DEMO_TAG}: client dry run data done. Run it again on the morning of the dry run for bookings that day.`);
+    return;
+  }
   if (options.stageOnly) {
     const seeded = new Map<string, JobResult>();
     for (const job of STAGE_JOBS) {
