@@ -32,6 +32,7 @@ import { CheckInDialog } from "@/features/warranty/components/CheckInDialog";
 import { ConfirmDeleteModal } from "@/components/modals/ConfirmDeleteModal";
 import type { Appointment } from "@/features/appointments/types/appointment.types";
 import { AppointmentStatusStepper } from "@/features/appointments/components/AppointmentStatusStepper";
+import { NOT_PROVIDED } from "@/lib/format";
 
 const STATUS_COLORS: Record<string, string> = {
   Pending: "bg-slate-100 text-slate-700",
@@ -270,8 +271,8 @@ export default function AppointmentDetailPage() {
                 value={
                   vehicle
                     ? `${vehicle.make ?? ""} ${vehicle.model ?? ""}`.trim() ||
-                      "—"
-                    : "—"
+                      NOT_PROVIDED
+                    : NOT_PROVIDED
                 }
               />
               <DetailField
@@ -381,7 +382,7 @@ export default function AppointmentDetailPage() {
                       </span>
                       <span className="text-slate-300">|</span>
                       <span className="flex-1 text-slate-500">
-                        {(jc.description as string) || "—"}
+                        {(jc.description as string) || NOT_PROVIDED}
                       </span>
                       <span className="rounded-full bg-slate-100 px-2 py-0.5 text-sm capitalize text-slate-600">
                         {String(jc.status ?? "").replace(/_/g, " ")}
@@ -469,7 +470,7 @@ function DetailField({
       <p className="text-sm font-medium uppercase tracking-wider text-slate-400">
         {label}
       </p>
-      <p className="mt-0.5 text-sm text-slate-700">{value ?? "—"}</p>
+      <p className="mt-0.5 text-sm text-slate-700">{value ?? NOT_PROVIDED}</p>
     </div>
   );
 }

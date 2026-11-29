@@ -30,6 +30,7 @@ import {
 import type { CaseListParams, CaseStatus, WarrantyCaseListItem } from "../types/warranty.types";
 import { OpenCaseDialog } from "./OpenCaseDialog";
 import { FilterPills, KpiCard, Pill } from "./ui";
+import { NOT_PROVIDED } from "@/lib/format";
 
 const PAGE_SIZE = 10;
 const selectCls = cn(inputCls, "w-auto pr-8");
@@ -131,23 +132,23 @@ export function WarrantyCasesPage() {
             {c.jobCard.jobNumber}
           </Link>
         ) : (
-          "—"
+          NOT_PROVIDED
         ),
     },
-    { header: "Customer", render: (c) => (c.customer ? `${c.customer.firstName} ${c.customer.lastName}` : "—") },
+    { header: "Customer", render: (c) => (c.customer ? `${c.customer.firstName} ${c.customer.lastName}` : NOT_PROVIDED) },
     {
       header: "Vehicle",
       render: (c) => (
         <div>
-          <p className="text-slate-800">{[c.vehicle.model, c.vehicle.trim].filter(Boolean).join(" ") || "—"}</p>
+          <p className="text-slate-800">{[c.vehicle.model, c.vehicle.trim].filter(Boolean).join(" ") || NOT_PROVIDED}</p>
           <p className="font-mono text-xs text-slate-400">{c.vehicle.vin}</p>
         </div>
       ),
     },
-    { header: "Mileage", className: "text-right", headerClassName: "text-right", render: (c) => c.mileage?.toLocaleString("en-NG") ?? "—" },
-    { header: "Kia claim no.", render: (c) => <span className="font-mono text-xs">{c.manufacturerClaimNo ?? "—"}</span> },
+    { header: "Mileage", className: "text-right", headerClassName: "text-right", render: (c) => c.mileage?.toLocaleString("en-NG") ?? NOT_PROVIDED },
+    { header: "Kia claim no.", render: (c) => <span className="font-mono text-xs">{c.manufacturerClaimNo ?? NOT_PROVIDED}</span> },
     { header: "Claimed (₦)", className: "text-right", headerClassName: "text-right", render: (c) => fmtNaira(c.claimedAmount) },
-    { header: "Approved (₦)", className: "text-right", headerClassName: "text-right", render: (c) => (c.approvedAmount == null ? "—" : fmtNaira(c.approvedAmount)) },
+    { header: "Approved (₦)", className: "text-right", headerClassName: "text-right", render: (c) => (c.approvedAmount == null ? NOT_PROVIDED : fmtNaira(c.approvedAmount)) },
     {
       header: "Status",
       render: (c) => (
@@ -226,16 +227,16 @@ export function WarrantyCasesPage() {
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <KpiCard label="Open" value={s?.open ?? "—"} />
-        <KpiCard label="In review" value={s?.inReview ?? "—"} />
-        <KpiCard label="Submitted to Kia" value={s?.submitted ?? "—"} sub={s ? `${fmtNairaShort(s.submittedClaimedAmount)} claimed` : undefined} />
+        <KpiCard label="Open" value={s?.open ?? "Loading"} />
+        <KpiCard label="In review" value={s?.inReview ?? "Loading"} />
+        <KpiCard label="Submitted to Kia" value={s?.submitted ?? "Loading"} sub={s ? `${fmtNairaShort(s.submittedClaimedAmount)} claimed` : undefined} />
         <KpiCard
           label="Approved (30 days)"
           dot="emerald"
-          value={s?.approvedLast30Days ?? "—"}
+          value={s?.approvedLast30Days ?? "Loading"}
           sub={s ? `${fmtNairaShort(s.approvedLast30DaysAmount)} approved` : undefined}
         />
-        <KpiCard label="Rejected / Returned" dot="red" value={s?.rejectedOrReturned ?? "—"} />
+        <KpiCard label="Rejected / Returned" dot="red" value={s?.rejectedOrReturned ?? "Loading"} />
       </div>
 
       <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">

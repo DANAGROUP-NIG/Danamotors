@@ -15,7 +15,7 @@ import { useBranchStore } from '@/store/branch.store';
 import { useAuth } from '@/features/auth/hooks/use-auth';
 import { useReviewEnquiry } from '../hooks/use-review-enquiry';
 import type { Enquiry } from '../types/enquiry.types';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, NOT_PROVIDED } from '@/lib/format';
 
 // ─── Approval form schema ─────────────────────────────────────────────────────
 const approveSchema = z.object({
@@ -187,14 +187,14 @@ export function EnquiryReviewModal({
         <div className="grid grid-cols-2 gap-3 text-sm">
           {[
             ['Name',   `${enquiry.firstName} ${enquiry.lastName}`],
-            ['Email',  enquiry.email || '—'],
+            ['Email',  enquiry.email || NOT_PROVIDED],
             ['Phone',  enquiry.phoneNumber],
             ['Branch', enquiry.branch.name],
-            ['Vehicle', [enquiry.vehicleMake, enquiry.vehicleModel, enquiry.vehicleYear, enquiry.vehicleRegNumber].filter(Boolean).join(' · ') || '—'],
-            ['VIN', enquiry.vin || '—'],
+            ['Vehicle', [enquiry.vehicleMake, enquiry.vehicleModel, enquiry.vehicleYear, enquiry.vehicleRegNumber].filter(Boolean).join(' · ') || NOT_PROVIDED],
+            ['VIN', enquiry.vin || NOT_PROVIDED],
             ['Preferred Date', enquiry.preferredDate
               ? new Date(enquiry.preferredDate).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-              : '—'],
+              : NOT_PROVIDED],
           ].map(([label, value]) => (
             <div key={label}>
               <p className="text-sm font-medium text-muted-foreground uppercase tracking-wide">{label}</p>
@@ -216,7 +216,7 @@ export function EnquiryReviewModal({
                 : 'staff'}{' '}
               on {enquiry.reviewedAt
                 ? new Date(enquiry.reviewedAt).toLocaleDateString()
-                : '—'}
+                : NOT_PROVIDED}
             </p>
             {enquiry.reviewNotes && (
               <p className="mt-1 text-sm text-foreground">{enquiry.reviewNotes}</p>

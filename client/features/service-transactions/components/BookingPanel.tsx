@@ -100,7 +100,7 @@ export function BookingPanel({ appointment }: { appointment: Appointment }) {
         />
         {editable && (
           <Button disabled={update.isPending}>
-            {update.isPending ? "Saving?" : "Save booking details"}
+            {update.isPending ? "Saving booking details" : "Save booking details"}
           </Button>
         )}
       </form>

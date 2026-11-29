@@ -103,7 +103,7 @@ export function CheckInDialog({ appointment, onClose }: { appointment: Appointme
           />
           <span className={cn("text-xs", tooLow ? "text-red-600" : "text-slate-500")}>
             {lastRecorded != null ? `Last recorded ${fmtKm(lastRecorded)}` : "No previous reading recorded"}
-            {tooLow && " — the new reading cannot be lower. Use the job card if the odometer was replaced."}
+            {tooLow && ". The new reading cannot be lower. Use the job card if the odometer was replaced."}
           </span>
         </Field>
 
