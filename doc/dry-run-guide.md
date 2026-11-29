@@ -147,8 +147,8 @@ If the vehicle already has an open booking, the system says so and does not crea
 
 When the vehicle arrives:
 
-1. Open the booking (click its row). In the **Service booking** section you can still change the time and requests (**Save booking details**), **Cancel booking** with a reason, or click **Customer did not come**.
-2. Click **Check in vehicle** at the top of the page. The **Check in vehicle** window shows the customer, the vehicle and the booked time. The customer, vehicle, service type and requests come from the booking; you do not type them again.
+1. Find the booking in **Service Appointments**. Before the vehicle arrives, the **Booking details** button on its row opens the booking: change the time and requests (**Save booking details**), **Cancel booking** with a reason, or click **Customer did not come**. There is no separate appointment page; links to a booking open this window over the list.
+2. Click **Check in vehicle** on the booking's row (or in **Booking details**). The **Check in vehicle** window shows the customer, the vehicle and the booked time. The customer, vehicle, service type and requests come from the booking; you do not type them again.
 3. Complete:
    - **Current mileage (km)**: the reading on the odometer now. It cannot be lower than the last recorded reading, which is shown under the box. If the odometer was replaced, tick **The odometer was replaced** and give the reason.
    - **Workshop service type** and **Customer request**: asked for only when the booking does not have them.

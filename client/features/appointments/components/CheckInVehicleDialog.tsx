@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { isAxiosError } from "axios";
-import { Loader2, LogIn, User } from "lucide-react";
+import { Loader2, LogIn } from "lucide-react";
 import { toast } from "sonner";
 import ModalFame from "@/components/modals/ModalFame";
 import { Button } from "@/components/ui/button";
@@ -18,9 +18,10 @@ import { WorkshopPicker } from "@/features/job-cards/components/WorkshopPicker";
 import { useCreateJobCard } from "@/features/job-cards/hooks/use-create-job-card";
 import { bookingCheckInGaps, bookingCheckInPayload } from "@/features/service-transactions/booking.logic";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { formatDateTime, formatKm } from "@/lib/format";
+import { formatKm } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Appointment } from "../types/appointment.types";
+import { BookingSummary } from "./BookingSummary";
 
 type FieldError = { field: string; message: string };
 
@@ -128,9 +129,6 @@ export function CheckInVehicleDialog({ appointment, onClose }: { appointment: Ap
     );
   }
 
-  const vehicle = appointment.vehicle as { vin?: string; make?: string; model?: string; registrationNumber?: string } | undefined;
-  const customerName = appointment.customer ? `${appointment.customer.firstName} ${appointment.customer.lastName}` : undefined;
-
   return (
     <ModalFame
       isOpen
@@ -147,24 +145,7 @@ export function CheckInVehicleDialog({ appointment, onClose }: { appointment: Ap
           submit();
         }}
       >
-        <div className="flex items-start gap-4 rounded-xl border border-border bg-muted/40 p-4">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-            <User className="size-5" aria-hidden="true" />
-          </span>
-          <dl className="min-w-0 text-sm">
-            <dt className="sr-only">Customer</dt>
-            <dd className="font-semibold">{customerName ?? "Customer not provided"}</dd>
-            <dt className="sr-only">Vehicle</dt>
-            <dd>
-              {[vehicle?.registrationNumber, [vehicle?.make, vehicle?.model].filter(Boolean).join(" "), vehicle?.vin].filter(Boolean).join(", ")}
-            </dd>
-            <dt className="sr-only">Booked for</dt>
-            <dd className="text-muted-foreground">
-              Booked for {formatDateTime(appointment.scheduledAt)}
-              {appointment.branch?.name && `, ${appointment.branch.name}`}
-            </dd>
-          </dl>
-        </div>
+        <BookingSummary appointment={appointment} />
 
         <Field label="Current mileage (km)" required error={errorFor("mileage")}>
           <input

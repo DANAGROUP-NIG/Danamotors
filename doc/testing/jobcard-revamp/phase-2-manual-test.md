@@ -63,10 +63,10 @@ Sections A, C, D, E and F change their jobs. After testing, ask the developer to
 
 1. Sign in as the **Service advisor**. In the left menu, click **Appointments**, then **Service Appointments**.
    Expected: the list of bookings.
-2. Find the booking for **KJA-523ST** and open it.
-   Expected: the booking page with a **Service booking** section.
+2. Find the booking for **KJA-523ST** and click **Booking details** on its row.
+   Expected: the **Booking details** window over the list, with the customer and vehicle at the top and a **Service booking** section.
    There is no **Convert to job card**, **Create Job Card** or **Mark as ...** button and no status stepper.
-3. Click **Check in vehicle**.
+3. Click **Check in vehicle** in the window.
    Expected: the **Check in vehicle** window with the customer, plate and booked time. There is **no terms window**, **no Bay**, **no Technician**, **no Engineer**, **no service charge**, **no promised date** and **no amounts (₦)**.
 4. Under **Current mileage (km)**, check the helper text.
    Expected: it starts **Last recorded 16,050 km**.

@@ -310,3 +310,17 @@ test("check-in asks only for what the booking is missing, and an odometer replac
   assert.deepEqual(JSON.parse(JSON.stringify(payload.complaints)), [{ description: "Brake noise" }]);
   assert.equal(payload.description, "Brake noise");
 });
+
+test("one booking address opens the booking on the list, and only an open booking without a job can be checked in", () => {
+  const actions = load("features/appointments/lib/booking-actions.ts");
+  assert.equal(actions.bookingHref("a b"), "/appointments?booking=a%20b");
+  const all = () => true;
+  const open = { bookingStatus: "BOOKED", status: "Pending", jobCards: [] };
+  assert.equal(actions.canCheckInBooking(open, all), true);
+  assert.equal(actions.canCheckInBooking({ ...open, bookingStatus: undefined }, all), true);
+  assert.equal(actions.canCheckInBooking({ ...open, jobCards: [{ id: "job" }] }, all), false);
+  for (const bookingStatus of ["CONVERTED", "CANCELLED", "NO_SHOW"]) assert.equal(actions.canCheckInBooking({ ...open, bookingStatus }, all), false);
+  for (const status of ["Completed", "Cancelled"]) assert.equal(actions.canCheckInBooking({ ...open, status }, all), false);
+  assert.equal(actions.canCheckInBooking(open, (permission) => permission !== "jobcard:create"), false);
+  assert.equal(actions.canCheckInBooking(open, (permission) => permission !== "appointment:update"), false);
+});

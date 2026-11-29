@@ -186,7 +186,7 @@ export class ServiceService {
       type: "APPOINTMENT_CREATE",
       title: "New walk-in appointment",
       message: appointmentMessage,
-      link: `/appointments/${appointment.id}`,
+      link: `/appointments?booking=${appointment.id}`,
       branchId: branch.id,
     };
 
@@ -476,7 +476,7 @@ export class ServiceService {
         type: "APPOINTMENT_RESCHEDULED",
         title: "Appointment rescheduled",
         message: `Appointment for ${customerName} at ${branchName} rescheduled from ${new Date(oldScheduledAt).toLocaleString("en-GB", { timeZone: "Africa/Lagos" })} to ${new Date(data.scheduledAt!).toLocaleString("en-GB", { timeZone: "Africa/Lagos" })}.`,
-        link: `/appointments/${id}`,
+        link: `/appointments?booking=${id}`,
         branchId,
       };
       await Promise.all([
@@ -509,7 +509,7 @@ export class ServiceService {
             (checkInCampaigns.length > 0
               ? ` Open campaign work: ${checkInCampaigns.map((c) => `${c.code} ${c.title}`).join("; ")}.`
               : ""),
-          link: `/appointments/${id}`,
+          link: `/appointments?booking=${id}`,
           branchId,
         };
         await Promise.all([
@@ -529,7 +529,7 @@ export class ServiceService {
           type: "APPOINTMENT_CANCELLED",
           title: "Appointment cancelled",
           message: `Appointment for ${customerName} at ${branchName} has been cancelled.`,
-          link: `/appointments/${id}`,
+          link: `/appointments?booking=${id}`,
           branchId,
         };
         await Promise.all([
@@ -548,7 +548,7 @@ export class ServiceService {
           type: "APPOINTMENT_COMPLETED",
           title: "Appointment completed",
           message: `Appointment for ${customerName} at ${branchName} has been completed.`,
-          link: `/appointments/${id}`,
+          link: `/appointments?booking=${id}`,
           branchId,
         };
         await Promise.all([

@@ -93,7 +93,7 @@ test("A: checking a booking in opens its job card with no bay, technician, price
   await page.goto(`/appointments/${booking!.id}`);
   // The appointment no longer steps through workshop statuses by hand: the job card does that.
   for (const gone of ["Convert to job card", "Create Job Card", "Mark as Checked In"]) await expect(page.getByRole("button", { name: gone })).toHaveCount(0);
-  await page.getByRole("button", { name: "Check in vehicle" }).click();
+  await page.getByRole("dialog", { name: "Booking details" }).getByRole("button", { name: "Check in vehicle" }).click();
   const form = page.getByRole("dialog", { name: "Check in vehicle" });
   for (const gone of ["Bay", "Technician", "Engineer (optional)", "Service charge", "Promised date"]) await expect(form.getByText(gone, { exact: true })).toHaveCount(0);
   await expect(form.getByText(/terms|consent/i)).toHaveCount(0);
@@ -102,8 +102,8 @@ test("A: checking a booking in opens its job card with no bay, technician, price
   await form.getByLabel("Current mileage (km)").fill("21400");
   await form.getByRole("combobox", { name: /Received by/ }).click();
   await page.getByRole("option", { name: /Chidi Eze/ }).first().click();
-  const ack = form.getByRole("checkbox", { name: /acknowledge|informed/i });
-  if (await ack.count()) await ack.first().check();
+  // KJA-523ST is under warranty: wait for the check, then confirm the customer was told.
+  await form.getByRole("checkbox", { name: /Customer informed about the warranty/ }).check();
   await expectCleanText(page, "check-in dialog", form);
   await form.getByRole("button", { name: "Check in and open job card" }).click();
   await expect(page.getByText(/^Job card \d+ opened\. Continue with check-in\.$/)).toBeVisible();

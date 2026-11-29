@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { useDashboardStats } from "../hooks/useDashboardStats";
 import { Button } from "@/components/ui/button";
+import { bookingHref } from "@/features/appointments/lib/booking-actions";
 
 const APT_FILTERS = ["Today", "Tomorrow", "This Week"] as const;
 type AptFilter = (typeof APT_FILTERS)[number];
@@ -227,7 +228,7 @@ export default function ReceptionistDashboard() {
                       branch: string;
                       status: string;
                     }) => (
-                      <tr key={apt.id} className="cursor-pointer hover:bg-slate-50" onClick={() => router.push(`/appointments/${apt.id}`)}>
+                      <tr key={apt.id} className="cursor-pointer hover:bg-slate-50" onClick={() => router.push(bookingHref(apt.id))}>
                         <td className="py-2.5">
                           <div className="flex flex-col">
                             <span className="font-medium text-foreground">

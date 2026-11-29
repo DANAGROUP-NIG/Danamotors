@@ -262,7 +262,7 @@ test("picking output renders explicit internal fields and printable totals witho
   assert.equal(html.includes("SECRET-NOT-PRINTABLE"), false);
   assert.equal(queries[0].url, "/service/job-cards/job/picking-list/print");
 });
-test("converted booking is read-only and links to its job instead of permitting another conversion", () => {
+test("converted booking is read-only; its job card shows in the booking window", () => {
   const appointment = {
     id: "booking",
     branchId: "branch",
@@ -281,7 +281,6 @@ test("converted booking is read-only and links to its job instead of permitting 
     props: { appointment },
   });
   assert.ok(html.includes("BOOK-001"));
-  assert.ok(html.includes("/job-cards/linked"));
   assert.equal(html.includes("Save booking details"), false);
 });
 

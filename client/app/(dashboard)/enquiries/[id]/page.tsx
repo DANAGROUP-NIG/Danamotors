@@ -22,6 +22,7 @@ import type { EnquiryStatus } from "@/features/enquiry/types/enquiry.types";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { ENQUIRY_REVIEW_ROLES } from "@/features/auth/roles";
 import { NOT_PROVIDED } from "@/lib/format";
+import { bookingHref } from "@/features/appointments/lib/booking-actions";
 
 const STATUS_BADGE: Record<EnquiryStatus, string> = {
   Pending: "bg-amber-50 text-amber-700",
@@ -113,7 +114,7 @@ export default function EnquiryPage() {
                   <>
                     {" "}
                     <Link
-                      href={`/appointments/${enquiry.appointment.id}`}
+                      href={bookingHref(enquiry.appointment.id)}
                       className="font-medium text-blue-600 hover:underline"
                     >
                       View appointment →

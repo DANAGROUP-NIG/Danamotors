@@ -410,8 +410,8 @@ _Warranty officer or super admin._
 
 _Service adviser or ccuofficer._
 
-1. Create a **service appointment** for the Sportage's customer and vehicle (Appointments → New). Open it.
-2. Click **Check in vehicle**. ✅ A **Check in vehicle** dialog opens. Confirming it opens the vehicle's job card.
+1. Create a **service appointment** for the Sportage's customer and vehicle (Appointments, New) and find it in the list.
+2. Click **Check in vehicle** on its row. ✅ A **Check in vehicle** dialog opens. Confirming it opens the vehicle's job card.
 3. Type a mileage **lower** than the last recorded one. ✅ The field turns red: "cannot be lower". Confirm is disabled.
 4. Type a valid mileage (e.g. last recorded + 300). ✅ After a moment:
    - 🟢 **Vehicle is under warranty**
