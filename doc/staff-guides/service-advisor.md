@@ -10,7 +10,7 @@ You meet the customer, check the vehicle in, prepare the estimate, bill and hand
 
 ## Step 1: Check-in
 
-1. When the vehicle arrives, open its booking and press **Check in vehicle**.
+1. When the vehicle arrives, find its booking in **Service Appointments** and press the **Check in vehicle** button on its row.
 2. Enter the **Current mileage**, tell the customer about any warranty or campaign the window shows and tick the box, check **Received by**, and press **Check in and open job card**. The job card opens at Check-in.
 3. **Details**: set the promised date and time, check the customer requests and write instructions for the technician. Press **Continue to walk-around**.
 4. **Walk-around**: choose the fuel level, tap the car picture to mark damage, check the 25 items (or press **Mark the rest present**), add photos. It saves by itself ("Saved 10:42").

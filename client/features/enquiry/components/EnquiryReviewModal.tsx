@@ -16,6 +16,7 @@ import { useAuth } from '@/features/auth/hooks/use-auth';
 import { useReviewEnquiry } from '../hooks/use-review-enquiry';
 import type { Enquiry } from '../types/enquiry.types';
 import { formatDateTime, NOT_PROVIDED } from '@/lib/format';
+import { bookingHref } from "@/features/appointments/lib/booking-actions";
 
 // ─── Approval form schema ─────────────────────────────────────────────────────
 const approveSchema = z.object({
@@ -223,7 +224,7 @@ export function EnquiryReviewModal({
             )}
             {enquiry.appointment && (
               <a
-                href={`/appointments/${enquiry.appointment.id}`}
+                href={bookingHref(enquiry.appointment.id)}
                 className="mt-2 inline-flex items-center text-sm font-medium text-blue-600 hover:underline"
               >
                 View Appointment →

@@ -64,7 +64,7 @@ test("2. Booking: the advisor opens the job card from the approved booking", asy
   const page = await pageAs(browser, "advisor", DESKTOP);
   await page.goto(`/appointments/${bookingId}`);
   await expect(page.locator("main")).not.toContainText(BRANCH_ID_IN_TEXT);
-  await page.getByRole("button", { name: "Check in vehicle" }).click();
+  await page.getByRole("dialog", { name: "Booking details" }).getByRole("button", { name: "Check in vehicle" }).click();
   const form = page.getByRole("dialog", { name: "Check in vehicle" });
   // The vehicle's last reading is 50,240 km; an online enquiry has no workshop service type, so the advisor picks one.
   await form.getByLabel("Current mileage (km)").fill("50600");

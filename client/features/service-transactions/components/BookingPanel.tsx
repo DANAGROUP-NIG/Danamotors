@@ -2,7 +2,6 @@
 import { formatBookingNumber, formatDateTime, formatMoney } from "@/lib/format";
 import { bookingStatusLabel } from "@/features/appointments/lib/booking-labels";
 import { useState } from "react";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Field, inputCls } from "@/components/forms/FormField";
 import { DateTimeInput } from "@/components/forms/DateTimeInput";
@@ -145,18 +144,6 @@ export function BookingPanel({ appointment }: { appointment: Appointment }) {
           </Button>
         </div>
       )}
-      {(appointment.jobCards ?? []).map((card) => {
-        const linked = card as { id: string; jobNumber?: string };
-        return (
-          <Link
-            key={linked.id}
-            href={`/job-cards/${linked.id}`}
-            className="block text-sm underline"
-          >
-            Open job {linked.jobNumber ?? linked.id}
-          </Link>
-        );
-      })}
     </section>
   );
 }

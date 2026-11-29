@@ -28,6 +28,7 @@ import {
   FileText,
   ExternalLink,
 } from "lucide-react";
+import { bookingHref } from "@/features/appointments/lib/booking-actions";
 
 export default function CustomerDetailPage() {
   const [tab, setTab] = useState<"profile" | "account">("profile");
@@ -168,7 +169,7 @@ export default function CustomerDetailPage() {
                     </td>
                     <td className="py-2 pr-4">
                       <Link
-                        href={`/appointments/${a.id}`}
+                        href={bookingHref(a.id)}
                         className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
                       >
                         View <ExternalLink className="size-3" />

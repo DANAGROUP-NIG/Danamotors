@@ -99,7 +99,7 @@ test("1. Booking: the advisor checks the booked vehicle in, which opens its job 
   const booking = list.appointments.find((row) => row.vehicle?.registrationNumber === PLATE);
   expect(booking, `demo booking for ${PLATE}`).toBeTruthy();
   await page.goto(`/appointments/${booking!.id}`);
-  await page.getByRole("button", { name: "Check in vehicle" }).click();
+  await page.getByRole("dialog", { name: "Booking details" }).getByRole("button", { name: "Check in vehicle" }).click();
   const form = page.getByRole("dialog", { name: "Check in vehicle" });
   await form.getByLabel("Current mileage (km)").fill("18900");
   await form.getByRole("combobox", { name: /Received by/ }).click();

@@ -71,7 +71,7 @@ Pass if: there is no Repairs page and the job list opens.
 
 ### B. Booking and check-in (service advisor, computer)
 
-1. In the left menu click **Appointments**, then **Service Appointments**. Find the booking for **LSR-549ST** and open it.
+1. In the left menu click **Appointments**, then **Service Appointments**. Find the booking for **LSR-549ST** and click **Booking details** on its row.
    Expected: booking 2026000019 for Adaeze Okafor (on the developer's computer the number differs) with a **Service booking** section and the two requests.
 2. Click **Check in vehicle**.
    Expected: the **Check in vehicle** window. There is no terms window, Bay, Technician, promised date or prices.
