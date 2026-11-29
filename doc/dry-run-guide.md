@@ -422,7 +422,7 @@ Sign in as an administrator and check, without changing anything unless the busi
 | **Settings**, **Company & Branch Settings**, Main Branch | Estimation charge ₦25,000.00 or 10%; storage free for 48 hours then ₦2,000.00 a day; follow-up call after 2 days; step time targets 30, 120, 120, 120 and 60 minutes |
 | **Part Master** | The parts Kia covers are marked warranty applicable with a warranty rate |
 | **Users** | One account per person, with the right role and branch. Each person signs in with their own account. |
-| **Settings**, **Roles** | **ServiceAdviser** can create bookings and customers (Appointment create, Customer create and update). On the dry run site these were missing and must be added before the dry run, or advisors cannot book a walk-in or add a new customer. |
+| **Settings**, **Roles** | **ServiceAdviser** can create bookings and customers (Appointment create, Customer create and update). Added on the dry run site on 29 Nov 2026; advisors who were signed in before then sign out and in again to see **New Walk-in**. |
 
 ---
 
@@ -430,7 +430,7 @@ Sign in as an administrator and check, without changing anything unless the busi
 
 ### 7.1 Accounts on the dry run site
 
-Your administrator gives each person their password. All accounts are at **Main Branch**. Before the dry run, the administrator checks that the Service Adviser role can create bookings and customers (Part 6).
+Your administrator gives each person their password. All accounts are at **Main Branch**. Everyone signs out and in again on the day, so their menus show the latest permissions.
 
 | Role | Account | Name you will see |
 |---|---|---|
