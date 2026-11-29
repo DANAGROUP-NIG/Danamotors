@@ -7,6 +7,8 @@ import { defaultServiceCategory } from './service-type.defaults';
 import { masterBody, listMasterSchema } from './workshop-master.validation';
 import { assertLinksForKind, vehicleDataForModelChange, vehicleDataForVariantChange } from '../vehicle-catalog/vehicle-master.logic';
 type MasterInput = z.infer<typeof masterBody>;
+// A link change rewrites every vehicle of a model or variant (and the vehicle change-log trigger fires per row).
+const LINK_TX_OPTIONS = { timeout: 60_000, maxWait: 10_000 };
 type Links = { catalogModelId: string | null; warrantyModelId: string | null; catalogGenerationId: string | null; catalogEngineId: string | null };
 
 // Service types carry one of the fixed MIS categories; other kinds (e.g. bay group) keep free text.
@@ -223,7 +225,7 @@ export class WorkshopMasterService {
       })).count : 0;
 
       return { ...updated, vehiclesUpdated };
-    });
+    }, LINK_TX_OPTIONS);
   }
 
   /** The make name above a model (model, product, make). */
