@@ -1,5 +1,7 @@
 # Separate booking conversion consent
 
+> Superseded on 29 Nov 2026: the booking consent window was removed. Checking a booked vehicle in now opens the job card directly, and the customer signs the same JOB_CARD terms in the check-in Customer consent step. The server still records a consent proof when one is sent.
+
 1. Separate opening consent (JOB_CARD terms + checkbox) from estimate approval (JOB_ESTIMATE terms + signature).
 2. Show terms when Convert to job card is clicked; reveal the checkbox after the terms reach the bottom; continue into the existing opening form only after acceptance.
 3. Validate the accepted terms hash against the current appointment and effective branch/company terms inside the conversion transaction; save an immutable opening consent snapshot and audit event.

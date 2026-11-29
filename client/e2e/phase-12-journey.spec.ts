@@ -92,21 +92,36 @@ async function pick(page: Page, finding: "first" | "last", button: "Add work" | 
   await expect(dialog).toBeHidden();
 }
 
-test("1. Booking: the advisor converts the booking into a new job card", async ({ browser, request }) => {
+test("1. Booking: the advisor checks the booked vehicle in, which opens its job card", async ({ browser, request }) => {
   const page = await pageAs(browser, "advisor", DESKTOP);
   const api = await apiAs(request, "advisor");
   const list = await api.get<{ appointments: { id: string; vehicle?: { registrationNumber?: string } }[] }>("/service/appointments?limit=50");
   const booking = list.appointments.find((row) => row.vehicle?.registrationNumber === PLATE);
   expect(booking, `demo booking for ${PLATE}`).toBeTruthy();
   await page.goto(`/appointments/${booking!.id}`);
-  await page.getByRole("button", { name: "Convert to job card" }).click();
-  const consent = page.getByRole("dialog");
-  await consent.getByRole("region", { name: "Job card opening terms and conditions" }).hover();
-  await page.mouse.wheel(0, 5000);
-  await consent.getByRole("checkbox").check();
-  await consent.getByRole("button", { name: "Continue to job card" }).click();
-  const form = page.getByRole("dialog", { name: "Open job card" });
-  await form.getByLabel("Mileage").fill("18900");
+  await page.getByRole("button", { name: "Check in vehicle" }).click();
+  const form = page.getByRole("dialog", { name: "Check in vehicle" });
+  await form.getByLabel("Current mileage (km)").fill("18900");
+  await form.getByRole("combobox", { name: /Received by/ }).click();
+  await page.getByRole("option", { name: /Chidi Eze/ }).first().click();
+  // LSR-549ST is under warranty: the advisor confirms the customer was told. Ticked last, because a new
+  // mileage reloads the warranty check and asks for the acknowledgement again.
+  const ack = form.getByRole("checkbox", { name: /Customer informed about the warranty/ });
+  await ack.check();
+  await expect(ack).toBeChecked();
+  await form.getByRole("button", { name: "Check in and open job card" }).click();
+  await expect(page.getByText(/^Job card \d+ opened\. Continue with check-in\.$/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Step 1 of 8: Check-in" })).toBeVisible();
+  jobId = await jobIdByPlate(request, PLATE);
+  await page.context().close();
+});
+
+test("2. Check-in: details, walk-around and the customer's consent, then to the workshop supervisor", async ({ browser, request }) => {
+  const page = await as(browser, "advisor", "Step 1 of 8: Check-in");
+  await expect(page.getByText(/^With: Chidi Eze \(Service advisor\) since /)).toBeVisible();
+  await atEverySize(page, "Step 1 of 8: Check-in", "1-check-in");
+  await tab(page, "Details").click();
+  // Checking in left the promised delivery to Details.
   const target = new Date(Date.now() + 2 * 86_400_000);
   await page.getByRole("button", { name: "Choose promised date" }).first().click();
   const calendar = page.getByRole("region", { name: "Promised date calendar" });
@@ -119,25 +134,6 @@ test("1. Booking: the advisor converts the booking into a new job card", async (
   await picker.getByRole("group", { name: "Minute" }).getByRole("button", { name: "00", exact: true }).click();
   await picker.getByRole("group", { name: "AM or PM" }).getByRole("button", { name: "PM" }).click();
   await picker.getByRole("button", { name: "Done" }).click();
-  await form.getByRole("combobox", { name: /Received by/ }).click();
-  await page.getByRole("option", { name: /Chidi Eze/ }).first().click();
-  // LSR-549ST is under warranty: the advisor confirms the customer was told. Ticked last, because a new
-  // mileage reloads the warranty check and asks for the acknowledgement again.
-  const ack = form.getByRole("checkbox", { name: /I have informed the customer about the warranty coverage/ });
-  await ack.check();
-  await expect(ack).toBeChecked();
-  await form.getByRole("button", { name: "Open job card" }).click();
-  await expect(page.getByText(/^Job card \d+ opened\. Continue with check-in\.$/)).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Step 1 of 8: Check-in" })).toBeVisible();
-  jobId = await jobIdByPlate(request, PLATE);
-  await page.context().close();
-});
-
-test("2. Check-in: details, walk-around and the customer's consent, then to the workshop supervisor", async ({ browser, request }) => {
-  const page = await as(browser, "advisor", "Step 1 of 8: Check-in");
-  await expect(page.getByText(/^With: Chidi Eze \(Service advisor\) since /)).toBeVisible();
-  await atEverySize(page, "Step 1 of 8: Check-in", "1-check-in");
-  await tab(page, "Details").click();
   await page.getByLabel("Instructions", { exact: true }).fill("Check the engine misfire the customer mentioned on the phone.");
   await bar(page).getByRole("button", { name: "Continue to walk-around" }).click();
   await expect(page.getByText("Details saved")).toBeVisible();

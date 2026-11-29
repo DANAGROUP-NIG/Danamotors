@@ -282,7 +282,6 @@ test("converted booking is read-only and links to its job instead of permitting 
   });
   assert.ok(html.includes("BOOK-001"));
   assert.ok(html.includes("/job-cards/linked"));
-  assert.equal(html.includes("Convert to job card"), false);
   assert.equal(html.includes("Save booking details"), false);
 });
 
@@ -339,7 +338,6 @@ test("legacy uppercase cancelled bookings hide editing and conversion actions", 
     props: { appointment },
   });
   assert.equal(html.includes("Save booking details"), false);
-  assert.equal(html.includes("Convert to job card"), false);
 });
 
 test("internal picking headers show the job date, service code and checklist context", () => {

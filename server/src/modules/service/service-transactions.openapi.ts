@@ -19,7 +19,6 @@ const jobId = "44444444-4444-4444-8444-444444444444";
 const partId = "55555555-5555-4555-8555-555555555555";
 const lineId = "66666666-6666-4666-8666-666666666666";
 const serviceTypeId = "77777777-7777-4777-8777-777777777777";
-const bayId = "88888888-8888-4888-8888-888888888888";
 const advisorId = "99999999-9999-4999-8999-999999999999";
 export const transactionExamples = {
   detailedBooking: {
@@ -55,8 +54,6 @@ export const transactionExamples = {
   },
   noShow: { bookingStatus: "NO_SHOW" },
   conversion: {
-    openingConsent: { accepted: true, termsHash: "a".repeat(64) },
-    bayId,
     serviceAdvisorId: advisorId,
     teamId: id,
     serviceTypeId,
@@ -234,10 +231,10 @@ export const serviceTransactionSchemas = {
   },
   ServiceBookingConversion: {
     type: "object",
-    required: ["bayId", "serviceAdvisorId", "promisedAt", "openingConsent"],
-    anyOf: [{ required: ["technicianId"] }, { required: ["teamId"] }],
+    required: ["serviceAdvisorId", "mileage"],
     properties: {
       openingConsent: {
+        description: "Optional. Recorded when sent.",
         type: "object",
         required: ["accepted", "termsHash"],
         additionalProperties: false,
@@ -274,7 +271,7 @@ export const serviceTransactionSchemas = {
       odometerReplacedReason: text(300),
     },
     description:
-      "Normal job-opening fields are accepted. Customer/vehicle/branch and saved service/AC/requests come from the booking. Supply mileage if absent from the booking and at least one complaint if requests are empty. Technician and/or team is required.",
+      "Checks the booked vehicle in: opens its job card at the check-in stage. Customer/vehicle/branch and saved service/AC/requests come from the booking. Supply at least one complaint if requests are empty. Bay, technician and team are optional (set in Diagnosis). The customer signs the job card terms in the check-in Consent step; a promised delivery left out here is set in the Details step.",
   },
   ServiceRequisition: {
     type: "object",

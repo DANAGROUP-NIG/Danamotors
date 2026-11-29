@@ -7,9 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
-  Loader2,
-  CheckCircle,
-  XCircle,
+  LogIn,
   Pencil,
   Trash2,
   Wrench,
@@ -23,15 +21,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { useAppointment } from "@/features/appointments";
-import { useUpdateAppointment } from "@/features/appointments/hooks/use-update-appointment";
 import { useDeleteAppointment } from "@/features/appointments/hooks/use-delete-appointment";
 import ModalFame from "@/components/modals/ModalFame";
 import { AppointmentEditForm } from "@/features/appointments/components/AppointmentEditForm";
-import { JobCardOpeningModal } from "@/features/job-cards/components/JobCardOpeningModal";
-import { CheckInDialog } from "@/features/warranty/components/CheckInDialog";
+import { CheckInVehicleDialog } from "@/features/appointments/components/CheckInVehicleDialog";
 import { ConfirmDeleteModal } from "@/components/modals/ConfirmDeleteModal";
-import type { Appointment } from "@/features/appointments/types/appointment.types";
-import { AppointmentStatusStepper } from "@/features/appointments/components/AppointmentStatusStepper";
+import { StatusBadge } from "@/components/ui/table-components/StatusBadge";
+import { jobStageBadge } from "@/features/job-cards/lib/job-stage.logic";
+import type { JobStage } from "@/features/job-cards/types/job-workspace.types";
 import { NOT_PROVIDED } from "@/lib/format";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -46,39 +43,15 @@ const STATUS_COLORS: Record<string, string> = {
   Cancelled: "bg-red-50 text-red-600",
 };
 
-const NEXT_STATUS: Record<string, string | null> = {
-  Pending: "Checked In",
-  "Checked In": "Inspection",
-  Inspection: "Awaiting Approval",
-  "Awaiting Approval": "In Repair",
-  "In Repair": "Quality Check",
-  "Quality Check": "Ready",
-  Ready: "Completed",
-  Completed: null,
-  Cancelled: null,
-};
-
-const STATUS_TRANSITION_PERMISSIONS: Record<string, string> = {
-  "Checked In": "appointment:update",
-  Inspection: "appointment:update",
-  "Awaiting Approval": "appointment:update",
-  "In Repair": "appointment:update",
-  "Quality Check": "appointment:update",
-  Ready: "appointment:update",
-  Completed: "appointment:update",
-};
-
 export default function AppointmentDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { data, isLoading, error } = useAppointment(id);
   const { hasPermission } = useAuth();
-  const update = useUpdateAppointment(id);
   const del = useDeleteAppointment();
 
   const [showEdit, setShowEdit] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
-  const [showJobCardCreate, setShowJobCardCreate] = useState(false);
   const [showCheckIn, setShowCheckIn] = useState(false);
 
   if (isLoading) {
@@ -105,45 +78,20 @@ export default function AppointmentDetailPage() {
   const customer = appointment.customer;
   const branch = appointment.branch as Record<string, unknown> | undefined;
 
-  const nextStatus = NEXT_STATUS[appointment.status];
-  const canTransition =
-    (appointment.bookingStatus ?? "BOOKED") === "BOOKED" &&
-    nextStatus &&
-    hasPermission(STATUS_TRANSITION_PERMISSIONS[nextStatus] ?? "");
-  const canCancel =
-    !appointment.bookingNumber &&
-    hasPermission("appointment:update") &&
-    appointment.status !== "Completed" &&
-    appointment.status !== "Cancelled";
   const canEdit =
     hasPermission("appointment:update") && !appointment.bookingNumber;
   const canDelete =
     hasPermission("appointment:delete") &&
     !appointment.bookingNumber &&
     !appointment.jobCards?.length;
-  const canCreateJobCard =
-    !appointment.bookingNumber &&
+  // Checking in opens the job card; the workshop steps then run on the job card.
+  const canCheckIn =
     (appointment.bookingStatus ?? "BOOKED") === "BOOKED" &&
     !appointment.jobCards?.length &&
     hasPermission("jobcard:create") &&
     hasPermission("appointment:update") &&
+    appointment.status !== "Completed" &&
     appointment.status !== "Cancelled";
-
-  function handleStatusTransition() {
-    if (!nextStatus) return;
-    // Check-in records the odometer and runs the warranty & campaign check.
-    if (nextStatus === "Checked In") {
-      setShowCheckIn(true);
-      return;
-    }
-    update.mutate({ status: nextStatus as Appointment["status"] });
-  }
-
-  function handleCancel() {
-    const reason = window.prompt("Cancellation reason");
-    if (!reason?.trim()) return;
-    update.mutate({ status: "Cancelled", cancelReason: reason.trim() });
-  }
 
   return (
     <div className="space-y-5 px-4 py-6 lg:px-6">
@@ -174,64 +122,26 @@ export default function AppointmentDetailPage() {
           </span>
         </div>
 
-        {/* Status Stepper */}
-        <div className="mt-8 mb-4">
-          <AppointmentStatusStepper currentStatus={appointment.status} />
-        </div>
-
         <BookingPanel key={appointment.updatedAt} appointment={appointment} />
-        <div className="mb-6 flex flex-wrap gap-2">
-          {canTransition && (
-            <Button
-              size="sm"
-              onClick={handleStatusTransition}
-              disabled={update.isPending}
-              className="gap-1.5"
-            >
-              <CheckCircle className="size-4" />
-              Mark as {nextStatus}
-            </Button>
-          )}
-          {canEdit && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setShowEdit(true)}
-              className="gap-1.5"
-            >
-              <Pencil className="size-4" />
-              {!canTransition ? "Edit" : "Reschedule"}
-            </Button>
-          )}
-          {canCreateJobCard && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setShowJobCardCreate(true)}
-              className="gap-1.5"
-            >
-              <Wrench className="size-4" />
-              Create Job Card
-            </Button>
-          )}
-          {canCancel && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={handleCancel}
-              disabled={update.isPending}
-              className="gap-1.5 text-red-600 hover:bg-red-50 hover:text-red-700"
-            >
-              <XCircle className="size-4" />
-              Cancel
-            </Button>
-          )}
-        </div>
-
-        {update.isPending && (
-          <div className="mb-4 flex items-center gap-2 rounded-lg bg-blue-50 px-4 py-2 text-sm text-blue-700">
-            <Loader2 className="size-4 animate-spin" />
-            Updating appointment...
+        {(canCheckIn || canEdit) && (
+          <div className="mb-6 flex flex-wrap gap-2">
+            {canCheckIn && (
+              <Button size="sm" onClick={() => setShowCheckIn(true)} className="gap-1.5">
+                <LogIn className="size-4" aria-hidden="true" />
+                Check in vehicle
+              </Button>
+            )}
+            {canEdit && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setShowEdit(true)}
+                className="gap-1.5"
+              >
+                <Pencil className="size-4" aria-hidden="true" />
+                Reschedule
+              </Button>
+            )}
           </div>
         )}
 
@@ -384,9 +294,10 @@ export default function AppointmentDetailPage() {
                       <span className="flex-1 text-slate-500">
                         {(jc.description as string) || NOT_PROVIDED}
                       </span>
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-sm capitalize text-slate-600">
-                        {String(jc.status ?? "").replace(/_/g, " ")}
-                      </span>
+                      <JobStageCell
+                        stage={jc.stage as JobStage | undefined}
+                        status={String(jc.status ?? "")}
+                      />
                       <ExternalLink className="size-3.5 shrink-0 text-slate-300" />
                     </Link>
                   ),
@@ -421,19 +332,8 @@ export default function AppointmentDetailPage() {
         />
       </ModalFame>
 
-      <JobCardOpeningModal
-        isOpen={showJobCardCreate}
-        onClose={() => setShowJobCardCreate(false)}
-        defaultValues={{
-          appointmentId: appointment.id,
-          customerId: appointment.customerId,
-          vehicleId: appointment.vehicleId,
-          serviceId: appointment.serviceId ?? "",
-          branchName: (branch?.name as string) ?? "",
-        }}
-      />
       {showCheckIn && (
-        <CheckInDialog
+        <CheckInVehicleDialog
           appointment={appointment}
           onClose={() => setShowCheckIn(false)}
         />
@@ -456,6 +356,12 @@ export default function AppointmentDetailPage() {
       />
     </div>
   );
+}
+
+function JobStageCell({ stage, status }: { stage?: JobStage; status: string }) {
+  if (!stage) return null;
+  const badge = jobStageBadge(stage, status);
+  return <StatusBadge status={badge.label} tone={badge.tone} className="normal-case" />;
 }
 
 function DetailField({

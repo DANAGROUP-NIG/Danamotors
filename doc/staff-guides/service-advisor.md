@@ -10,9 +10,9 @@ You meet the customer, check the vehicle in, prepare the estimate, bill and hand
 
 ## Step 1: Check-in
 
-1. From the booking, press **Convert to job card**. Scroll the terms to the end, tick the box and press **Continue to job card**.
-2. Enter the **Mileage**, the promised date and time, and press **Open job card**.
-3. **Details**: check the customer requests. Write instructions for the technician. Press **Continue to walk-around**.
+1. When the vehicle arrives, open its booking and press **Check in vehicle**.
+2. Enter the **Current mileage**, tell the customer about any warranty or campaign the window shows and tick the box, check **Received by**, and press **Check in and open job card**. The job card opens at Check-in.
+3. **Details**: set the promised date and time, check the customer requests and write instructions for the technician. Press **Continue to walk-around**.
 4. **Walk-around**: choose the fuel level, tap the car picture to mark damage, check the 25 items (or press **Mark the rest present**), add photos. It saves by itself ("Saved 10:42").
 5. **Customer consent**: hand the screen to the customer. They choose **Owner** or **Representative**, tick the terms and sign. Press **Sign and accept**.
 6. Press **Send to workshop supervisor**.

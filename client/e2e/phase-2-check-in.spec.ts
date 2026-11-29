@@ -85,40 +85,38 @@ test("settings: the administrator enters the job card terms", async ({ browser }
   await page.context().close();
 });
 
-test("A: a booking opens as a job card with no bay, technician or prices, and lands on Check-in", async ({ page, request }) => {
+test("A: checking a booking in opens its job card with no bay, technician, prices or consent tick; Details asks for the promise", async ({ page, request }) => {
   const api = await apiAs(request, "advisor");
   const list = await api.get<{ appointments: { id: string; vehicle?: { registrationNumber?: string } }[] }>("/service/appointments?limit=50");
   const booking = list.appointments.find((row) => row.vehicle?.registrationNumber === "KJA-523ST");
   expect(booking, "demo booking for KJA-523ST").toBeTruthy();
   await page.goto(`/appointments/${booking!.id}`);
-  await page.getByRole("button", { name: "Convert to job card" }).click();
-  const consent = page.getByRole("dialog");
-  await expect(consent.getByText("Scroll to the bottom of the terms to show the consent checkbox.")).toBeVisible();
-  const terms = consent.getByRole("region", { name: "Job card opening terms and conditions" });
-  await terms.hover();
-  await page.mouse.wheel(0, 5000);
-  await consent.getByRole("checkbox").check();
-  await consent.getByRole("button", { name: "Continue to job card" }).click();
-  const form = page.getByRole("dialog", { name: "Open job card" });
-  await expect(form.getByText("Job number assigned on save")).toBeVisible();
-  for (const gone of ["Bay", "Technician", "Engineer (optional)", "Service charge"]) await expect(form.getByText(gone, { exact: true })).toHaveCount(0);
+  // The appointment no longer steps through workshop statuses by hand: the job card does that.
+  for (const gone of ["Convert to job card", "Create Job Card", "Mark as Checked In"]) await expect(page.getByRole("button", { name: gone })).toHaveCount(0);
+  await page.getByRole("button", { name: "Check in vehicle" }).click();
+  const form = page.getByRole("dialog", { name: "Check in vehicle" });
+  for (const gone of ["Bay", "Technician", "Engineer (optional)", "Service charge", "Promised date"]) await expect(form.getByText(gone, { exact: true })).toHaveCount(0);
+  await expect(form.getByText(/terms|consent/i)).toHaveCount(0);
   await expect(form.getByText("₦")).toHaveCount(0);
-  await expect(form.locator("input[aria-label='Request 1 description']")).toHaveValue("Periodic service (20,000 km)");
-  await expect(form.getByText("Last recorded 16,050 km. The reading cannot go lower unless the odometer was replaced.")).toBeVisible();
-  await form.getByLabel("Mileage").fill("21400");
-  const ack = form.getByRole("checkbox", { name: /acknowledge|informed/i });
-  if (await ack.count()) await ack.first().check();
-  await pickDate(page, 2);
-  await pickTime(page, "04", "00", "PM");
+  await expect(form.getByText(/^Last recorded 16,050 km/)).toBeVisible();
+  await form.getByLabel("Current mileage (km)").fill("21400");
   await form.getByRole("combobox", { name: /Received by/ }).click();
   await page.getByRole("option", { name: /Chidi Eze/ }).first().click();
-  await expectCleanText(page, "opening form", form);
-  await form.getByRole("button", { name: "Open job card" }).click();
+  const ack = form.getByRole("checkbox", { name: /acknowledge|informed/i });
+  if (await ack.count()) await ack.first().check();
+  await expectCleanText(page, "check-in dialog", form);
+  await form.getByRole("button", { name: "Check in and open job card" }).click();
   await expect(page.getByText(/^Job card \d+ opened\. Continue with check-in\.$/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Step 1 of 8: Check-in" })).toBeVisible();
-  await expect(page.getByText("Walking round the vehicle")).toBeVisible();
-  await expect(tab(page, "Walk-around")).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText(/^With: Chidi Eze \(Service advisor\) since /)).toBeVisible();
+  // The booking's request came across; the promised delivery is taken here, on Details.
+  await expect(tab(page, "Details")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("input[aria-label='Request 1 description']")).toHaveValue("Periodic service (20,000 km)");
+  await pickDate(page, 2);
+  await pickTime(page, "04", "00", "PM");
+  await bar(page).getByRole("button", { name: "Continue to walk-around" }).click();
+  await expect(page.getByText("Details saved")).toBeVisible();
+  await expect(tab(page, "Walk-around")).toHaveAttribute("aria-selected", "true");
 });
 
 test("B: Details shows the notes, names each mistake beside its field, and saves", async ({ page, request }) => {
