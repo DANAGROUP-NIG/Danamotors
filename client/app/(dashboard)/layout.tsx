@@ -38,6 +38,7 @@ const ROUTE_PERMISSIONS: Record<string, string[]> = {
   "/branches": ["branch:read"],
   "/job-cards/new": ["jobcard:create"],
   "/job-cards": ["jobcard:read"],
+  "/parts-to-issue": ["partissuance:create"],
   "/repeat-jobs": ["repeatjob:read"],
   "/late-deliveries": ["jobcard:late-reason:update"],
   "/psf": ["psf:read"],
@@ -54,7 +55,6 @@ const ROUTE_PERMISSIONS: Record<string, string[]> = {
   "/invoices": ["invoice:read"],
   "/labour-catalogue": ["labour-item:read"],
   "/inspections": ["inspection:read"],
-  "/repairs": ["jobcard:update", "workshop:read"],
   "/technicians": ["workshop:read"],
   "/inventory/part-query": [INVENTORY_PERMISSIONS.STOCK_READ],
   "/inventory/part-catalogue": [INVENTORY_PERMISSIONS.SPAREPART_READ],
@@ -187,8 +187,10 @@ export default function DashboardLayout({
         </div>
 
         {/* ── Page content ────────────────────────────────────────── */}
+        {/* "relative": absolutely placed children (screen reader labels, for example) stay inside this
+            scrolling box. Without it they are placed against the whole page and give it a second scrollbar. */}
         <main
-          className="flex-1 overflow-y-auto print:overflow-visible"
+          className="relative flex-1 overflow-y-auto print:overflow-visible"
           id="main-content"
         >
           <RouteGuard routePermissions={ROUTE_PERMISSIONS} deniedMessage={csiDeniedMessage}>

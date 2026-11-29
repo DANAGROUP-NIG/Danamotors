@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { useTransitionWarrantyCase, useWarrantyCodes } from "../hooks/use-warranty";
 import { fmtNaira } from "../lib/warranty-format";
 import type { WarrantyCase } from "../types/warranty.types";
+import { NOT_PROVIDED } from "@/lib/format";
 
 type Decision = "APPROVE" | "PARTIALLY_APPROVE" | "REJECT";
 
@@ -103,7 +104,7 @@ export function RecordDecisionDialog({ warrantyCase, initial = "APPROVE", onClos
                   <tr key={line.id} className={cn(decision === "PARTIALLY_APPROVE" && pct < 100 && "bg-amber-50")}>
                     <td className="px-3 py-2">{i + 1}</td>
                     <td className="px-3 py-2">
-                      <p className="font-mono text-xs">{line.partNumber ?? line.operationCode ?? "—"}</p>
+                      <p className="font-mono text-xs">{line.partNumber ?? line.operationCode ?? NOT_PROVIDED}</p>
                       <p className="text-xs text-slate-500">
                         {line.description}
                         {line.kind === "LABOUR" && " (labour)"}

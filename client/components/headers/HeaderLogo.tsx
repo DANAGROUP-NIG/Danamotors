@@ -1,4 +1,3 @@
-import { Gauge } from "lucide-react";
 
 export default function HeaderLogo() {
   return (

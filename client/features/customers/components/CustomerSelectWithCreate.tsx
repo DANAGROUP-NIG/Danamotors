@@ -171,7 +171,7 @@ export function CustomerSelectWithCreate({
             return old;
           });
           queryClient.invalidateQueries({ queryKey: customerKeys.all });
-          onChange(createdCustomer.id);
+          onChange(createdCustomer.id, customerName(createdCustomer));
         }
         setShowInlineCreate(false);
         setIsOpen(false);
@@ -182,7 +182,7 @@ export function CustomerSelectWithCreate({
   }
 
   const handleSelectCustomer = (customer: Customer) => {
-    onChange(customer.id);
+    onChange(customer.id, customerName(customer));
     setIsOpen(false);
     setSearchQuery("");
   };

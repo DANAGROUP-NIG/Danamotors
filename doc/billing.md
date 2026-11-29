@@ -183,7 +183,7 @@ Frontend entries: Finance → Receipts → Update Outstanding and Outstanding Le
 
 Migration 20261008220000_outstanding_maintenance_letters is additive, transactional and rerunnable. It adds creditDays, saved letters, indexes, company defaults, overdue trigger and permissions. Apply with the existing server npm run db:prepare workflow before startup; checkDatabaseSchema rejects a stale database. No production migration or deployment was performed during this implementation.
 
-Automated validation and frontend acceptance steps are recorded in issue-77-progress.md and issue-77-frontend-testing.md. The Word-compatible walkthrough is Dana-Motors-Frontend-Testing-Guide.rtf. It covers startup, fixture preparation, advances/FIFO/reversal, credit applications, notes, reports, Tally, credit days/overdue, repair preview/apply, letter generation/reprints and access checks. Manual browser/Excel/printing/external-Tally results remain for the tester to record separately.
+Automated validation and frontend acceptance steps are recorded in issue-77-progress.md and issue-77-frontend-testing.md. The walkthrough covers startup, fixture preparation, advances/FIFO/reversal, credit applications, notes, reports, Tally, credit days/overdue, repair preview/apply, letter generation/reprints and access checks. Manual browser/Excel/printing/external-Tally results remain for the tester to record separately.
 # Parts VAT (issue #79)
 
 Parts VAT defaults OFF. `JOB_BILL_PARTS_VAT_ENABLED=true` in the environment or an explicitly true finance setting enables it for new bills; the environment true value overrides the stored switch. Admin/SuperAdmin can edit rates and the stored flag at Reports → Parts VAT settings. Do not enable it in production before business confirmation.

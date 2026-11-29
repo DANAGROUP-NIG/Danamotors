@@ -44,6 +44,7 @@ import { CaseActionDialog, EditClaimDetailsDialog, type SimpleAction } from "./C
 import { CaseLineDialog } from "./CaseLineDialog";
 import { RecordDecisionDialog } from "./RecordDecisionDialog";
 import { DetailField, PageState, Pill, SectionCard, Stepper, tdCls, thCls } from "./ui";
+import { NOT_PROVIDED } from "@/lib/format";
 
 type LineDialog = { mode: { kind: "PART"; role: "CAUSAL" | "CONSEQUENTIAL" } | { kind: "LABOUR" }; line?: CaseLine } | null;
 
@@ -85,21 +86,21 @@ function LinesTable({
           {lines.map((l, i) => (
             <tr key={l.id} className={cn(l.approvedAmount != null && l.approvalPercent < 100 && "bg-amber-50/60")}>
               <td className={tdCls}>{i + 1}</td>
-              <td className={`${tdCls} font-mono text-xs`}>{(isPart ? l.partNumber : l.operationCode) ?? "—"}</td>
+              <td className={`${tdCls} font-mono text-xs`}>{(isPart ? l.partNumber : l.operationCode) ?? NOT_PROVIDED}</td>
               <td className={tdCls}>
                 {l.description}
                 {isPart && l.sparePart && !l.sparePart.warrantyApplicable && (
                   <span className="block text-xs text-red-600">No longer warranty-applicable</span>
                 )}
               </td>
-              <td className={tdCls}>{l.defectCode ? `${l.defectCode.code} · ${l.defectCode.description}` : <span className="text-slate-300">—</span>}</td>
-              {isPart && <td className={tdCls}>{l.positionCode ? `${l.positionCode.code} · ${l.positionCode.description}` : <span className="text-slate-300">—</span>}</td>}
-              {isPart && <td className={tdCls}>{l.batchNo ?? "—"}</td>}
+              <td className={tdCls}>{l.defectCode ? `${l.defectCode.code} · ${l.defectCode.description}` : <span className="text-slate-300">{NOT_PROVIDED}</span>}</td>
+              {isPart && <td className={tdCls}>{l.positionCode ? `${l.positionCode.code} · ${l.positionCode.description}` : <span className="text-slate-300">{NOT_PROVIDED}</span>}</td>}
+              {isPart && <td className={tdCls}>{l.batchNo ?? NOT_PROVIDED}</td>}
               <td className={`${tdCls} text-right`}>{isPart ? l.quantity : l.quantity.toFixed(1)}</td>
               <td className={`${tdCls} text-right`}>{fmtNaira(l.rate)}</td>
               <td className={`${tdCls} text-right`}>{l.approvalPercent}%</td>
               <td className={`${tdCls} text-right`}>{fmtNaira(l.claimedAmount)}</td>
-              <td className={`${tdCls} text-right font-medium`}>{l.approvedAmount == null ? "—" : fmtNaira(l.approvedAmount)}</td>
+              <td className={`${tdCls} text-right font-medium`}>{l.approvedAmount == null ? NOT_PROVIDED : fmtNaira(l.approvedAmount)}</td>
               <td className={`${tdCls} text-right`}>
                 {editable && (
                   <ActionMenu
@@ -230,7 +231,7 @@ export function WarrantyCaseDetail({ id }: { id: string }) {
           </div>
           <p className="mt-1 text-sm text-slate-500">
             {c.openedAutomatically ? "Opened automatically from " : "Opened from "}
-            {c.jobCard?.jobNumber ?? "—"} · {c.branch.name}
+            {c.jobCard?.jobNumber ?? NOT_PROVIDED} · {c.branch.name}
             {c.assignedOfficer && ` · Officer: ${personName(c.assignedOfficer)}`}
           </p>
 
@@ -243,7 +244,7 @@ export function WarrantyCaseDetail({ id }: { id: string }) {
               label="Kia claim no."
               value={
                 <span className="inline-flex items-center gap-2 font-mono">
-                  {c.manufacturerClaimNo ?? "—"}
+                  {c.manufacturerClaimNo ?? NOT_PROVIDED}
                   {canUpdate && c.status !== "CLOSED" && (
                     <button type="button" aria-label="Edit claim details" onClick={() => setEditingDetails(true)} className="text-slate-400 hover:text-slate-700 print:hidden">
                       <Pencil className="size-3.5" />
@@ -261,7 +262,7 @@ export function WarrantyCaseDetail({ id }: { id: string }) {
                     {c.jobCard.jobNumber}
                   </Link>
                 ) : (
-                  "—"
+                  NOT_PROVIDED
                 )
               }
             />
@@ -277,7 +278,7 @@ export function WarrantyCaseDetail({ id }: { id: string }) {
                     Add complaint code
                   </button>
                 ) : (
-                  "—"
+                  NOT_PROVIDED
                 )
               }
             />
@@ -397,7 +398,7 @@ export function WarrantyCaseDetail({ id }: { id: string }) {
               )}
               <div className="flex justify-between">
                 <dt className="text-slate-500">Settlement ref.</dt>
-                <dd>{c.settlementRef ?? "—"}</dd>
+                <dd>{c.settlementRef ?? NOT_PROVIDED}</dd>
               </div>
             </dl>
           </div>

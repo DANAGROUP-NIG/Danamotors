@@ -72,7 +72,7 @@ export function useCampaignStatus(id: string) {
     mutationFn: (action: "activate" | "close") => (action === "activate" ? activateCampaignRequest(id) : closeCampaignRequest(id)),
     onSuccess: (c) => {
       invalidate();
-      toast.success(c.status === "ACTIVE" ? "Campaign activated — advisers and reception have been notified" : "Campaign closed");
+      toast.success(c.status === "ACTIVE" ? "Campaign activated: advisers and reception have been notified" : "Campaign closed");
     },
     onError: (e) => toast.error(apiErrorMessage(e, "Could not update the campaign")),
   });

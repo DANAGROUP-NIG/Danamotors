@@ -537,6 +537,7 @@ const PDI_WORKSHOP_PERMISSIONS: PermissionType[] = [
 const existingRolePermissions = {
   [ROLES.ENGINEER]: [
     PERMISSIONS.JOBCARD_READ,
+    PERMISSIONS.JOBCARD_UPDATE,
     PERMISSIONS.WORKSHOP_READ,
     PERMISSIONS.PDI_READ,
     PERMISSIONS.PDI_UPDATE,
@@ -998,6 +999,8 @@ const existingRolePermissions = {
     PERMISSIONS.ESTIMATE_REVISE,
     PERMISSIONS.ESTIMATE_PRINT,
     PERMISSIONS.ESTIMATE_SIGN,
+    // The advisor prepares and edits the staged estimate (job card revamp phase 5).
+    PERMISSIONS.ESTIMATE_CREATE,
     PERMISSIONS.JOBCARD_UPDATE,
     PERMISSIONS.FPC_VEHICLES_READ,
   ],
@@ -1052,8 +1055,12 @@ const existingRolePermissions = {
     PERMISSIONS.ESTIMATE_REVISE,
     PERMISSIONS.ESTIMATE_PRINT,
     PERMISSIONS.ESTIMATE_SIGN,
+    // The advisor prepares and edits the staged estimate (job card revamp phase 5).
+    PERMISSIONS.ESTIMATE_CREATE,
     PERMISSIONS.FPC_VEHICLES_READ,
     PERMISSIONS.FPC_ANALYSIS_READ,
+    // Job card revamp phase 7: the quality check is done by the supervisor or the service manager.
+    PERMISSIONS.QCSTATUS_UPDATE,
   ],
 
   // Executes repairs, updates job card progress
@@ -1156,6 +1163,8 @@ const existingRolePermissions = {
     PERMISSIONS.CUSTOMER_READ,
     PERMISSIONS.VEHICLE_READ,
     PERMISSIONS.JOBCARD_READ,
+    // Returns the job to the advisor from the warranty check (stage action, job card revamp phase 4).
+    PERMISSIONS.JOBCARD_UPDATE,
     PERMISSIONS.JOBCARD_LINE_UPDATE,
     PERMISSIONS.SPAREPART_READ,
     PERMISSIONS.LABOUR_ITEM_READ,

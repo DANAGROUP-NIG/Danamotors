@@ -10,7 +10,6 @@ import {
   ClipboardList,
   Package,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { INVENTORY_PERMISSIONS } from "@/features/auth/roles";
 
 interface DashboardFallbackStateProps {

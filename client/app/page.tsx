@@ -1,16 +1,4 @@
-﻿import {
-  Hero,
-  TrustedBy,
-  ProductOverview,
-  FeatureGrid,
-  Workflow,
-  DashboardShowcase,
-  ServicePlans,
-  BookingSection,
-  FAQ,
-  FinalCTA,
-  Footer,
-} from "../index";
+﻿import { Hero, TrustedBy, Workflow, DashboardShowcase, ServicePlans, BookingSection, FAQ, FinalCTA, Footer } from "../index";
 
 import LandingHeader from "@/components/headers/LandingHeader";
 

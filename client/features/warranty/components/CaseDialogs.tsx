@@ -126,7 +126,7 @@ export function EditClaimDetailsDialog({ warrantyCase, onClose }: { warrantyCase
       <div className="grid gap-4">
         <Field label="Complaint code">
           <select className={inputCls} value={complaintCodeId} onChange={(e) => setComplaintCodeId(e.target.value)} disabled={!warrantyCase.editable}>
-            <option value="">—</option>
+            <option value="">Not set</option>
             {codes?.complaint.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.code} · {c.description}

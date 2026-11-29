@@ -1,4 +1,4 @@
-import { apiGet, apiPatch, apiDelete, apiPost } from '@/lib/api/apiClient';
+import { apiGet, apiPatch, apiPost } from '@/lib/api/apiClient';
 import { API_ROUTES } from '@/lib/constants/apiRoutes';
 import type {
   CreateEnquiryPayload,
@@ -53,9 +53,5 @@ export async function reviewEnquiryRequest(
     API_ROUTES.enquiries.review(id),
     payload,
   );
-}
-
-export async function deleteEnquiryRequest(id: string): Promise<void> {
-  return apiDelete<void>(`${API_ROUTES.enquiries.base}/${id}`);
 }
 

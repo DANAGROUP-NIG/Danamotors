@@ -1,4 +1,4 @@
-import { assertChargeChange, chargeTotals, defaultChargeType } from "./jobCardLine.logic";
+import { assertChargeChange, chargeTotals, defaultChargeType, partChargeFromDecision } from "./jobCardLine.logic";
 
 describe("defaultChargeType", () => {
   const base = { kind: "PART" as const, coverageAtCreation: "ACTIVE" as const, hasWarrantyCase: false, partWarrantyApplicable: true, campaignMatchId: null };
@@ -76,5 +76,17 @@ describe("chargeTotals", () => {
 
   it("does not tax non-taxable lines", () => {
     expect(chargeTotals([{ chargeType: "CUSTOMER", amount: 100, taxable: false }]).customerInvoiceTotal).toBe(100);
+  });
+});
+
+describe("partChargeFromDecision", () => {
+  it("keeps the warranty officer's payer for a part on the approved estimate", () => {
+    expect(partChargeFromDecision("WARRANTY", null)).toEqual({ chargeType: "WARRANTY", campaignId: null });
+    expect(partChargeFromDecision("CUSTOMER", "campaign-1")).toEqual({ chargeType: "CUSTOMER", campaignId: null });
+    expect(partChargeFromDecision("GOODWILL", null)).toEqual({ chargeType: "GOODWILL", campaignId: null });
+  });
+
+  it("charges a campaign item to the matching campaign as a FREE line", () => {
+    expect(partChargeFromDecision("CAMPAIGN", "campaign-1")).toEqual({ chargeType: "FREE", campaignId: "campaign-1" });
   });
 });

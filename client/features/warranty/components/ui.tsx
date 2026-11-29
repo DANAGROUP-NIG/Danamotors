@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { StatusBadge, type StatusTone } from "@/components/ui/table-components/StatusBadge";
 import { fmtDateTime, personName } from "../lib/warranty-format";
 import type { ProgressStep } from "../types/warranty.types";
+import { NOT_PROVIDED } from "@/lib/format";
 
 /** White bordered card with an icon + title header, as on the job card and indent detail pages. */
 export function SectionCard({
@@ -43,7 +44,7 @@ export function DetailField({ label, value, mono, className }: { label: string; 
   return (
     <div className={cn("min-w-0", className)}>
       <p className="text-xs font-medium uppercase tracking-wider text-slate-400">{label}</p>
-      <div className={cn("mt-0.5 break-words text-sm text-slate-700", mono && "font-mono")}>{value ?? "—"}</div>
+      <div className={cn("mt-0.5 break-words text-sm text-slate-700", mono && "font-mono")}>{value ?? NOT_PROVIDED}</div>
     </div>
   );
 }

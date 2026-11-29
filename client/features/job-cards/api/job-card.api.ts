@@ -2,10 +2,6 @@ import { apiGet, apiPost } from "@/lib/api/apiClient";
 import { API_ROUTES } from "@/lib/constants/apiRoutes";
 import type { JobCard, JobCardListResponse } from "../types/job-card.types";
 
-export async function requestJobCardParts(id: string, requestId: string): Promise<void> {
-  await apiPost(API_ROUTES.service.jobCards.requestParts(id), { requestId });
-}
-
 export async function getJobCardsRequest(params?: {
   page?: number;
   limit?: number;
@@ -18,6 +14,11 @@ export async function getJobCardsRequest(params?: {
   jobType?: "SERVICE" | "PDI" | "ALL" | "HISTORY";
   dateFrom?: string;
   dateTo?: string;
+  /** Workshop board, Table view (phase 10). */
+  advisorId?: string;
+  technicianId?: string;
+  /** One step, or several separated by commas (for example BILLING,DELIVERY). */
+  stage?: string;
 }): Promise<JobCardListResponse> {
   const query = new URLSearchParams();
   if (params?.page) query.set("page", String(params.page));
@@ -30,6 +31,9 @@ export async function getJobCardsRequest(params?: {
   if (params?.unassignedTechnician) query.set("unassignedTechnician", "true");
   if (params?.dateFrom) query.set("dateFrom", params.dateFrom);
   if (params?.dateTo) query.set("dateTo", params.dateTo);
+  if (params?.advisorId) query.set("advisorId", params.advisorId);
+  if (params?.technicianId) query.set("technicianId", params.technicianId);
+  if (params?.stage) query.set("stage", params.stage);
   const qs = query.toString();
   return apiGet<JobCardListResponse>(
     `${API_ROUTES.service.jobCards.base}${qs ? `?${qs}` : ""}`,
@@ -43,15 +47,12 @@ export async function getJobCardRequest(id: string): Promise<JobCard> {
   return data.jobCard;
 }
 
+/** Opening a job card: only what is needed to create it (job card revamp phase 2). */
 export interface CreateJobCardPayload {
-  engineerId?: string;
   branchName: string;
   serviceId?: string;
   serviceTypeId: string;
-  bayId: string;
   serviceAdvisorId: string;
-  technicianId?: string;
-  teamId?: string;
   mileage: number;
   promisedAt: string;
   complaints: {
@@ -70,21 +71,7 @@ export interface CreateJobCardPayload {
   openingConsent?: { accepted: true; termsHash: string };
   customerId?: string;
   vehicleId?: string;
-  tyres?: { makeId?: string; number?: string }[];
-  batteryMakeId?: string;
-  batteryNumber?: string;
-  customField1?: string;
-  acType?: "FACTORY" | "DEALER" | "NONE";
-  checklist?: string;
-  estimatedParts?: number;
-  estimatedOil?: number;
-  estimatedLabour?: number;
-  serviceCharge?: number;
   acFitted?: boolean;
-  inHouse?: boolean;
-  remarks?: string;
-  estimatedHours?: number;
-  estimatedCost?: number;
   odometerReplaced?: boolean;
   odometerReplacedReason?: string;
   /** The adviser informed the customer of the warranty coverage. */

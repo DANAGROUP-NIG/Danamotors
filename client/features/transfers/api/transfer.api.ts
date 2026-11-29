@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPatch } from "@/lib/api/apiClient";
+import { apiGet, apiPatch } from "@/lib/api/apiClient";
 import type { Transfer, TransferListResponse } from "../types/transfer.types";
 
 const BASE = "/inventory/transfers";
@@ -14,21 +14,6 @@ export async function getTransfersRequest(params?: {
   if (params?.sourceBranchId) query.set("sourceBranchId", params.sourceBranchId);
   const qs = query.toString();
   return apiGet<TransferListResponse>(`${BASE}${qs ? `?${qs}` : ""}`);
-}
-
-export async function getTransferRequest(id: string): Promise<Transfer> {
-  const data = await apiGet<{ transfer: Transfer }>(`${BASE}/${id}`);
-  return data.transfer;
-}
-
-export async function createTransferRequest(payload: {
-  requestingBranchId: string;
-  sourceBranchId: string;
-  notes?: string;
-  items: { partId: string; requestedQuantity: number }[];
-}): Promise<Transfer> {
-  const data = await apiPost<{ transfer: Transfer }>(BASE, payload);
-  return data.transfer;
 }
 
 export async function approveTransferRequest(id: string): Promise<Transfer> {

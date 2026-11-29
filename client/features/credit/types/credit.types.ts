@@ -1,26 +1,3 @@
-export type CreditTransaction = {
-  id: string;
-  amount: number;
-  balanceAfter: number;
-  type: string;
-  description?: string | null;
-  referenceId?: string | null;
-  createdAt: string;
-  recordedBy?: { id: string; firstName: string; lastName: string } | null;
-};
-
-export type CustomerCredit = {
-  customer: {
-    id: string;
-    firstName: string;
-    lastName: string;
-    email: string;
-    branchId: string;
-    creditBalance: number;
-  };
-  transactions: CreditTransaction[];
-};
-
 export type CreditApplicationCustomer = {
   id: string;
   firstName: string;
@@ -46,11 +23,6 @@ export type CreditApplication = {
   customer: CreditApplicationCustomer;
   invoice: CreditApplicationInvoice;
   requestedBy: { id: string; firstName: string; lastName: string };
-};
-
-export type AdjustCreditPayload = {
-  amount: number;
-  description?: string;
 };
 
 export type CreateCreditApplicationPayload = {

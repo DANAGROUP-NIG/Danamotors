@@ -38,6 +38,7 @@ import { AddVehiclesDialog } from "./AddVehiclesDialog";
 import { VinRangesCard } from "./VinRangesCard";
 import { CampaignStatusPill } from "./campaigns-page";
 import { OUTCOME_SHORT, OutreachDialog } from "./OutreachDialog";
+import { NOT_PROVIDED } from "@/lib/format";
 
 const PAGE_SIZE = 10;
 
@@ -157,7 +158,7 @@ export function CampaignDetail({ id }: { id: string }) {
 
   const columns: Column<CampaignVehicleRow>[] = [
     { header: "VIN", render: (v) => <span className={cn("font-mono text-xs", v.vehicle ? "text-blue-700" : "text-slate-500")}>{v.vehicle ? <Link href={`/vehicles/${v.vehicle.id}`} className="hover:underline">{v.vin}</Link> : v.vin}</span> },
-    { header: "Model", render: (v) => v.vehicle?.model ?? "—" },
+    { header: "Model", render: (v) => v.vehicle?.model ?? NOT_PROVIDED },
     {
       header: "Customer",
       render: (v) =>
@@ -172,7 +173,7 @@ export function CampaignDetail({ id }: { id: string }) {
           <span className="italic text-slate-400">Not in system</span>
         ),
     },
-    { header: "Branch", render: (v) => v.vehicle?.customer.branch.name ?? "—" },
+    { header: "Branch", render: (v) => v.vehicle?.customer.branch.name ?? NOT_PROVIDED },
     {
       header: "Last contact",
       render: (v) =>
@@ -184,7 +185,7 @@ export function CampaignDetail({ id }: { id: string }) {
             <p className="text-slate-400">{fmtDate(v.lastContactAt)}</p>
           </div>
         ) : (
-          "—"
+          NOT_PROVIDED
         ),
     },
     { header: "Attempts", className: "text-center", headerClassName: "text-center", render: (v) => v.contactAttempts },
@@ -197,7 +198,7 @@ export function CampaignDetail({ id }: { id: string }) {
             {v.completedJobCard.jobNumber}
           </Link>
         ) : (
-          "—"
+          NOT_PROVIDED
         ),
     },
     {
@@ -297,7 +298,7 @@ export function CampaignDetail({ id }: { id: string }) {
           )}
           <span className="inline-flex items-center gap-2">
             <CalendarDays className="size-4" /> {isFpc ? "Effective " : ""}
-            {fmtDate(campaign.startDate)} – {campaign.endDate ? fmtDate(campaign.endDate) : "open"}
+            {fmtDate(campaign.startDate)} to {campaign.endDate ? fmtDate(campaign.endDate) : "open"}
           </span>
           <span className="inline-flex flex-wrap items-center gap-2">
             <Car className="size-4" />
@@ -306,7 +307,7 @@ export function CampaignDetail({ id }: { id: string }) {
               : campaign.models.map((m) => (
                   <span key={m.vehicleModelId} className="rounded-full border border-slate-200 bg-slate-50 px-3 py-0.5">
                     {m.vehicleModel.name}
-                    {(m.yearFrom || m.yearTo) && ` (${m.yearFrom ?? "…"}–${m.yearTo ?? "…"})`}
+                    {(m.yearFrom || m.yearTo) && ` (${m.yearFrom ?? "any year"} to ${m.yearTo ?? "any year"})`}
                   </span>
                 ))}
           </span>

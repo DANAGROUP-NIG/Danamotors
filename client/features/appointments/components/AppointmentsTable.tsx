@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { NOT_PROVIDED, formatBookingNumber } from "@/lib/format";
+import { BOOKING_STATUS_LABELS, bookingStatusLabel, type BookingStatus } from "../lib/booking-labels";
 import ModalFame from "@/components/modals/ModalFame";
 import { ConfirmDeleteModal } from "@/components/modals/ConfirmDeleteModal";
 import { useBranchStore } from "@/store/branch.store";
@@ -96,20 +98,20 @@ const ALL_STATUSES = Object.keys(STATUS_LABELS) as AppointmentStatus[];
 
 const STATUS_OPTIONS = [
   { label: "All", value: "" },
-  ...["BOOKED", "CONVERTED", "CANCELLED", "NO_SHOW"].map((value) => ({
-    label: value.replace("_", " "),
+  ...(Object.keys(BOOKING_STATUS_LABELS) as BookingStatus[]).map((value) => ({
+    label: BOOKING_STATUS_LABELS[value],
     value,
   })),
   ...ALL_STATUSES.map((s) => ({ label: STATUS_LABELS[s], value: s })),
 ];
 
 function customerName(a: Appointment) {
-  return a.customer ? `${a.customer.firstName} ${a.customer.lastName}` : "—";
+  return a.customer ? `${a.customer.firstName} ${a.customer.lastName}` : NOT_PROVIDED;
 }
 
 function vehicleReg(a: Appointment) {
   const vehicle = a.vehicle as Record<string, unknown> | null | undefined;
-  return vehicle?.registrationNumber ? String(vehicle.registrationNumber) : "—";
+  return vehicle?.registrationNumber ? String(vehicle.registrationNumber) : NOT_PROVIDED;
 }
 
 function scheduledLabel(a: Appointment) {
@@ -121,7 +123,7 @@ function scheduledLabel(a: Appointment) {
 }
 
 function formatAppointmentText(a: Appointment) {
-  return `*Appointment: ${customerName(a)}*\nVehicle: ${vehicleReg(a)}\nBranch: ${a.branch?.name ?? "—"}\nScheduled: ${scheduledLabel(a)}\nStatus: ${STATUS_LABELS[a.status]}\nSource: ${SOURCE_LABELS[a.source]}\nNotes: ${a.notes ?? "—"}`;
+  return `*Appointment: ${customerName(a)}*\nVehicle: ${vehicleReg(a)}\nBranch: ${a.branch?.name ?? NOT_PROVIDED}\nScheduled: ${scheduledLabel(a)}\nStatus: ${STATUS_LABELS[a.status]}\nSource: ${SOURCE_LABELS[a.source]}\nNotes: ${a.notes ?? NOT_PROVIDED}`;
 }
 
 function toExportRow(
@@ -286,11 +288,11 @@ export function AppointmentsTable() {
       header: "Booking",
       render: (appointment) => (
         <span className="text-sm">
-          <span className="block max-w-48 break-all">
-            {appointment.bookingNumber ?? "Legacy booking"}
+          <span className="block whitespace-nowrap font-medium tabular-nums">
+            {formatBookingNumber(appointment.bookingNumber, "Legacy booking")}
           </span>
-          <span className="text-xs text-muted-foreground">
-            {appointment.bookingStatus ?? appointment.status}
+          <span className="block text-xs text-muted-foreground">
+            {bookingStatusLabel(appointment.bookingStatus) ?? STATUS_LABELS[appointment.status]}
           </span>
         </span>
       ),
@@ -308,7 +310,7 @@ export function AppointmentsTable() {
     {
       header: "Branch",
       render: (a) => (
-        <span className="text-muted-foreground">{a.branch?.name ?? "—"}</span>
+        <span className="text-muted-foreground">{a.branch?.name ?? NOT_PROVIDED}</span>
       ),
     },
     {
@@ -348,8 +350,8 @@ export function AppointmentsTable() {
       header: "Notes",
       render: (a) => (
         <span className="max-w-xs text-muted-foreground">
-          <span className="line-clamp-1">
-            {a.notes ?? <span className="text-border">—</span>}
+          <span className="line-clamp-1" title={a.notes ?? undefined}>
+            {a.notes ?? <span className="text-muted-foreground">{NOT_PROVIDED}</span>}
           </span>
         </span>
       ),
@@ -361,7 +363,7 @@ export function AppointmentsTable() {
           {a.createdBy ? (
             a.createdBy.firstName
           ) : (
-            <span className="text-border">—</span>
+            <span className="text-muted-foreground">{NOT_PROVIDED}</span>
           )}
         </span>
       ),

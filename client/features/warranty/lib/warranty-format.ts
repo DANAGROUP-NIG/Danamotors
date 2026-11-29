@@ -1,10 +1,11 @@
 import type { StatusTone } from "@/components/ui/table-components/StatusBadge";
 import type { CampaignType, CampaignVehicleStatus, CaseStatus, CoverageStatus, Person } from "../types/warranty.types";
+import { NOT_PROVIDED } from "@/lib/format";
 
 // ── Formatting (Nigerian locale: ₦, DD/MM/YYYY, km) ─────────────────────────
 
 export function fmtNaira(value: number | null | undefined, decimals = 2) {
-  if (value == null) return "—";
+  if (value == null) return NOT_PROVIDED;
   return `₦${value.toLocaleString("en-NG", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
 }
 
@@ -17,29 +18,29 @@ export function fmtNairaShort(value: number) {
 
 /** DD/MM/YYYY. Date-only strings (YYYY-MM-DD) are shown as-is, without timezone shifts. */
 export function fmtDate(value: string | null | undefined) {
-  if (!value) return "—";
+  if (!value) return NOT_PROVIDED;
   const dateOnly = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (dateOnly) return `${dateOnly[3]}/${dateOnly[2]}/${dateOnly[1]}`;
   return new Date(value).toLocaleDateString("en-GB");
 }
 
 export function fmtDateTime(value: string | null | undefined) {
-  if (!value) return "—";
+  if (!value) return NOT_PROVIDED;
   const d = new Date(value);
   return `${d.toLocaleDateString("en-GB")} ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
 }
 
 export function fmtKm(value: number | null | undefined) {
-  return value == null ? "—" : `${value.toLocaleString("en-NG")} km`;
+  return value == null ? NOT_PROVIDED : `${value.toLocaleString("en-NG")} km`;
 }
 
 export function personName(p: Person | null | undefined) {
-  return p ? `${p.firstName} ${p.lastName}` : "—";
+  return p ? `${p.firstName} ${p.lastName}` : NOT_PROVIDED;
 }
 
 /** "1 year 7 months" style span for remaining warranty days. */
 export function fmtDuration(days: number | null | undefined) {
-  if (days == null) return "—";
+  if (days == null) return NOT_PROVIDED;
   if (days < 31) return `${days} day${days === 1 ? "" : "s"}`;
   const years = Math.floor(days / 365);
   const months = Math.floor((days % 365) / 30.44);
