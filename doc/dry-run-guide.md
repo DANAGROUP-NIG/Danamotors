@@ -437,7 +437,7 @@ Your administrator gives each person their password. All accounts are at **Main 
 | Service advisor | advisor1@danamotors.com | Chidi Eze |
 | Workshop supervisor | wm.lagos@danamotors.com | Rotimi Ajayi |
 | Technician | tech1@danamotors.com | Tunde Akinyemi |
-| Service engineer | admin.lagos@danamotors.com (the administrator acts as engineer: Main Branch has no engineer account yet) | Adaeze Okonkwo |
+| Service engineer | engineer.lagos@danamotors.com | Bola Adewale |
 | Warranty officer | warranty@kiamotors.com | Madam Kemi |
 | Cashier (billing officer) | financemgr@kiamotors.com | Joseph Stan |
 | Store officer | store.lagos@danamotors.com | Amina Bello |
