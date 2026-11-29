@@ -25,6 +25,7 @@ import { WorkshopPicker, customerLabel, customerOption, type PickerRecord } from
 import { DetailList, StageCard } from "../workspace/StageCard";
 import type { DeclinedItem } from "../../types/job-estimate.types";
 import { DeclinedItemsCard } from "../estimate/DeclinedItemsCard";
+import { NumberInput } from "@/components/forms/NumberInput";
 
 /**
  * Check-in Details: who and what, the visit details, the customer's requests and the
@@ -157,8 +158,7 @@ export function DetailsStep({
               <div className="grid gap-4 sm:grid-cols-2">
                 <OpeningField label="Mileage" required error={errors.mileage?.message}>
                   <div className="flex">
-                    <input
-                      type="number"
+                    <NumberInput
                       inputMode="numeric"
                       min={0}
                       className={cn(openingInput, "rounded-r-none tabular-nums")}

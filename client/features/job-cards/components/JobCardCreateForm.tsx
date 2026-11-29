@@ -29,6 +29,7 @@ import { ServiceTypePicker } from "./ServiceTypePicker";
 import { CustomerDetailsCard } from "./opening/CustomerDetailsCard";
 import { CustomerRequestsTab, emptyRequest } from "./opening/CustomerRequestsTab";
 import { OpeningCard, OpeningDatePicker, OpeningField, OpeningTimePicker, ReadOnlyField, openingGrid, openingInput } from "./opening/opening-ui";
+import { NumberInput } from "@/components/forms/NumberInput";
 
 /** The earliest promised date: the day after the booking or the opening, in Lagos. */
 const getMinDate = (scheduledAt?: string | Date, openedAt?: string | Date): string => {
@@ -352,7 +353,7 @@ export function JobCardCreateForm({
                 <ReadOnlyField label="Colour" value={vehicle?.color} />
                 <OpeningField label="Mileage" required error={errors.mileage?.message}>
                   <div className="relative">
-                    <input aria-invalid={!!errors.mileage} type="number" min={0} step="1" inputMode="numeric" className={`${openingInput} pr-10 tabular-nums`} {...register("mileage", { valueAsNumber: true })} />
+                    <NumberInput aria-invalid={!!errors.mileage} min={0} step="1" inputMode="numeric" className={`${openingInput} pr-10 tabular-nums`} {...register("mileage", { valueAsNumber: true })} />
                     <span className="absolute right-3 top-3 text-sm text-muted-foreground">km</span>
                   </div>
                   {vehicle && (

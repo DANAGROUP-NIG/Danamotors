@@ -31,6 +31,8 @@ const cases: [string, string[]][] = [
       P.ESTIMATE_REVISE,
       P.ESTIMATE_PRINT,
       P.ESTIMATE_SIGN,
+      // Phase 7: the service manager can record the quality check.
+      P.QCSTATUS_UPDATE,
     ],
   ],
   [R.CCU_OFFICER, []],

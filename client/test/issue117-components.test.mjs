@@ -203,6 +203,7 @@ test("combined and legacy bills print explicit job explanations without internal
     "@/components/DocumentTermsBlock": { DocumentTermsBlock: () => null },
     "./VatBreakdownTable": { VatBreakdownTable: () => null },
     "./PaymentReceiptModal": { PaymentReceiptModal: () => null },
+    "./BillHeads": { BillHeads: () => null },
     "./CancelJobBillModal": { CancelJobBillModal: () => null },
   }).InvoiceDetailPage;
   const html = renderToStaticMarkup(React.createElement(Page));

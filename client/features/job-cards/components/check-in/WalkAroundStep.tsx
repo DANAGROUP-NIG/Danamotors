@@ -22,6 +22,7 @@ import type { Checklist, ChecklistItem, ChecklistState, DamageType, JobCheckIn, 
 import { StageCard } from "../workspace/StageCard";
 import { CarDiagram } from "./CarDiagram";
 import { PhotoSlots, PhotoThumb } from "./PhotoSlots";
+import { NumberInput } from "@/components/forms/NumberInput";
 
 const KEY_STATES: Record<string, ChecklistState> = { p: "PRESENT", m: "MISSING", n: "NOT_WORKING" };
 
@@ -68,18 +69,16 @@ export function WalkAroundStep({
             {draft.serviceBookSeen && (
               <label className="flex items-center gap-3 text-sm font-medium">
                 Stamps for this warranty year
-                <input
-                  type="number"
+                <NumberInput
                   inputMode="numeric"
                   min={0}
                   max={12}
                   className="h-11 w-20 rounded-lg border border-border bg-background px-3 text-sm tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
-                  value={draft.serviceBookStamps ?? ""}
+                  value={draft.serviceBookStamps ?? null}
                   disabled={!editable}
-                  onChange={(event) => {
-                    const value = event.target.value === "" ? null : Math.max(0, Math.min(12, Math.trunc(Number(event.target.value))));
-                    onChange({ serviceBookStamps: Number.isFinite(value) ? value : null });
-                  }}
+                  onValueChange={(value) =>
+                    onChange({ serviceBookStamps: value === null ? null : Math.max(0, Math.min(12, Math.trunc(value))) })
+                  }
                 />
               </label>
             )}
