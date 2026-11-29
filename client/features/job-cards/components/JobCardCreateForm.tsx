@@ -30,6 +30,7 @@ import { CustomerDetailsCard } from "./opening/CustomerDetailsCard";
 import { CustomerRequestsTab, emptyRequest } from "./opening/CustomerRequestsTab";
 import { OpeningCard, OpeningDatePicker, OpeningField, OpeningTimePicker, ReadOnlyField, openingGrid, openingInput } from "./opening/opening-ui";
 import { NumberInput } from "@/components/forms/NumberInput";
+import { CampaignAlertDialog } from "@/features/campaigns/components/CampaignAlertDialog";
 
 /** The earliest promised date: the day after the booking or the opening, in Lagos. */
 const getMinDate = (scheduledAt?: string | Date, openedAt?: string | Date): string => {
@@ -258,6 +259,8 @@ export function JobCardCreateForm({
 
   return (
     <FormProvider {...form}>
+      {/* The vehicle is on an open campaign's affected list: tell the advisor once, before the job is opened. */}
+      <CampaignAlertDialog vehicleId={vehicleId} context="jobcard" />
       <form className="flex h-[calc(100dvh-10rem)] min-h-0 flex-col text-sm" onSubmit={submit} noValidate>
         <div className="contents" inert={create.isPending}>
           <header className="shrink-0 border-b border-border bg-background px-4 py-3 md:px-6">

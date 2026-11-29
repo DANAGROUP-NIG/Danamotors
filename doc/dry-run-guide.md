@@ -354,9 +354,11 @@ When the history is not regular, the officer can still choose Warranty or Goodwi
 
 ### 4.4 Recalls and campaigns
 
-A campaign (recall, free fix or service campaign) lists the VINs it covers and the labour and parts it pays for. When a job card is opened for one of those vehicles, the opening form and the job show the campaign, and the warranty officer can charge items to it. The vehicle's campaign status moves to **Scheduled** when its job opens and **Completed** when the job passes the quality check.
+A campaign (recall, field fix or service campaign) lists the VINs it covers and the labour and parts it pays for. When a job card is opened for one of those vehicles, the opening form and the job show the campaign, and the warranty officer can charge items to it. The vehicle's campaign status moves to **Scheduled** when its job opens and **Completed** when the job passes the quality check.
 
-**Campaigns** (left menu) shows each campaign's progress: affected vehicles, pending, contacted, scheduled and completed. Reception can **Log contact** (phone, outcome) and schedule an appointment from there.
+**Campaigns** (left menu) shows each campaign's progress: affected vehicles, pending, contacted, scheduled and completed. Reception can **Log contact** (phone, outcome) and schedule an appointment from there. The warranty officer can **Upload manual** (the manufacturer's campaign manual: PDF, PNG or JPEG, up to 10 MB), and everyone can download the manuals and the **Download affected VINs** list.
+
+When a vehicle on a campaign's affected list is opened (its vehicle page, the job card opening form, or check-in from a booking), a pop-up says "This vehicle has an open campaign" with what to do next. Read it, tell the customer, and click **Continue**.
 
 ### 4.5 The warranty claim (warranty officer)
 
@@ -369,10 +371,12 @@ A warranty case is opened automatically when a job card is opened for a covered 
 5. For each part line, use **Line actions**, **Edit line** to set the **Defect code** (required for parts, for example D50 Seized), the **Position** and **Batch no.** if known.
 6. Click **Start review**.
 7. Submit the claim on the Kia portal. Then click **Submit to Kia**, type the **Kia claim no.** and click **Submit claim**. The lines are locked.
-8. When Kia answers, click **Record decision**: **Approved**, **Partially approved** (set the percentage approved on each line) or **Rejected** (choose the reason). **Save decision**.
+8. When Kia answers, click **Record decision**: **Approved**, **Partially approved** (type the approved amount Kia shows for each line on its portal; the percentage is worked out for you) or **Rejected** (choose the reason). **Save decision**.
 9. If Kia asks for corrections, click **Return for correction** with what they asked, fix the lines, **Resume review** and submit again.
-10. When Kia pays, click **Record settlement**: the **Settlement ref.**, **Amount received** and **Settled on** date.
-11. Click **Close case** to finish. An open case that should not be claimed can be withdrawn with a reason.
+10. Click **Record settlement** with the amount and the **Settled on** date. The credit note or payment reference is optional at this point. If Kia has already paid, mark the reimbursement received; otherwise it stays **Reimbursement pending**.
+11. Click **Close case** to finish. A settled case can be closed while the reimbursement is still pending: when the money arrives, open the case and click **Record reimbursement** with the reference, amount and date. An open case that should not be claimed can be withdrawn with a reason.
+
+The case page also compares the parts issued from our store for the job (less returns) with what was claimed and approved, with the difference per part and in total. On the case list, the **Awaiting reimbursement** card and filter show settled claims Kia has not paid yet.
 
 The **Status History** at the bottom lists every change with who, when and remarks.
 

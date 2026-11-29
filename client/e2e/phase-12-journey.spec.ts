@@ -107,8 +107,6 @@ test("1. Booking: the advisor converts the booking into a new job card", async (
   await consent.getByRole("button", { name: "Continue to job card" }).click();
   const form = page.getByRole("dialog", { name: "Open job card" });
   await form.getByLabel("Mileage").fill("18900");
-  const ack = form.getByRole("checkbox", { name: /acknowledge|informed/i });
-  if (await ack.count()) await ack.first().check();
   const target = new Date(Date.now() + 2 * 86_400_000);
   await page.getByRole("button", { name: "Choose promised date" }).first().click();
   const calendar = page.getByRole("region", { name: "Promised date calendar" });
@@ -123,6 +121,11 @@ test("1. Booking: the advisor converts the booking into a new job card", async (
   await picker.getByRole("button", { name: "Done" }).click();
   await form.getByRole("combobox", { name: /Received by/ }).click();
   await page.getByRole("option", { name: /Chidi Eze/ }).first().click();
+  // LSR-549ST is under warranty: the advisor confirms the customer was told. Ticked last, because a new
+  // mileage reloads the warranty check and asks for the acknowledgement again.
+  const ack = form.getByRole("checkbox", { name: /I have informed the customer about the warranty coverage/ });
+  await ack.check();
+  await expect(ack).toBeChecked();
   await form.getByRole("button", { name: "Open job card" }).click();
   await expect(page.getByText(/^Job card \d+ opened\. Continue with check-in\.$/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Step 1 of 8: Check-in" })).toBeVisible();

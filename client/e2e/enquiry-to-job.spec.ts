@@ -32,8 +32,12 @@ test("1. Enquiry: the reviewer approves it and schedules a numbered booking", as
   await page.getByPlaceholder(/Type vehicle registration number/).click();
   await page.getByRole("button", { name: new RegExp(PLATE) }).first().click();
   const day = new Date(Date.now() + 3 * 86_400_000);
+  // The date starts at the customer's preferred date: replace it with 10:00 am.
   const digits = `${String(day.getDate()).padStart(2, "0")}${String(day.getMonth() + 1).padStart(2, "0")}${day.getFullYear()}1000`;
+  await page.getByPlaceholder("dd/mm/yyyy hh:mm").fill("");
   await page.getByPlaceholder("dd/mm/yyyy hh:mm").pressSequentially(digits);
+  const meridiem = page.getByRole("button", { name: /^(am|pm)$/i }).first();
+  if (/pm/i.test((await meridiem.textContent()) ?? "")) await meridiem.click();
   await page.getByRole("button", { name: "Review & Confirm" }).click();
   await page.getByRole("button", { name: "Confirm & Approve" }).click();
   await expect(page.getByText("This enquiry has been approved.")).toBeVisible();
