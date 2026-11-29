@@ -54,7 +54,8 @@ export interface CreateJobCardPayload {
   serviceTypeId: string;
   serviceAdvisorId: string;
   mileage: number;
-  promisedAt: string;
+  /** Left out when a booking is checked in: the check-in Details step sets it. */
+  promisedAt?: string;
   complaints: {
     complaintCodeId?: string;
     defectCode?: string;
@@ -68,7 +69,6 @@ export interface CreateJobCardPayload {
   repeatReason?: string;
   description: string;
   appointmentId?: string;
-  openingConsent?: { accepted: true; termsHash: string };
   customerId?: string;
   vehicleId?: string;
   acFitted?: boolean;

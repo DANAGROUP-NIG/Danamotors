@@ -95,41 +95,6 @@ test("returns count only active previous returns and never expose a negative all
 });
 
 const booking = load("features/service-transactions/booking.logic.ts");
-test("conversion starts from the saved booking and leaves an editable blank complaint for optional requests", () => {
-  const source = {
-    id: "booking",
-    customerId: "customer",
-    vehicleId: "vehicle",
-    branch: { name: "Branch" },
-    serviceTypeId: "service",
-    mileage: 42,
-    requests: [
-      {
-        description: "Saved noise",
-        complaintCodeId: null,
-        defectCode: "DEFECT",
-        estimatedParts: "0.10",
-        estimatedOil: "0.20",
-        estimatedLabour: "12.35",
-      },
-    ],
-  };
-  const values = booking.bookingOpeningValues(source);
-  assert.equal(values.appointmentId, "booking");
-  assert.equal(values.customerId, "customer");
-  assert.equal(values.vehicleId, "vehicle");
-  assert.equal(values.complaints[0].spare, 0.1);
-  assert.equal(values.complaints[0].description, "Saved noise");
-  assert.equal(
-    booking.bookingOpeningValues({ ...source, requests: [] }).complaints.length,
-    1,
-  );
-  assert.equal(
-    booking.bookingOpeningValues({ ...source, requests: [] }).complaints[0]
-      .description,
-    "",
-  );
-});
 test("converted, linked and terminal legacy bookings cannot be edited", () => {
   for (const bookingStatus of ["CONVERTED", "CANCELLED", "NO_SHOW"])
     assert.equal(
@@ -288,4 +253,60 @@ test("slip totals print with labels in a fixed order and money flagged", () => {
   assert.equal(logic.slipTotals(undefined).length, 0);
   assert.equal(logic.serviceDocumentLabel(null), "Not provided");
   assert.equal(logic.serviceDocumentLabel("goodwill"), "Goodwill");
+});
+
+// Values built inside the vm sandbox have their own Array prototype.
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+test("checking a booked vehicle in opens its job card from the booking without consent or promised delivery", () => {
+  const appointment = {
+    id: "booking",
+    customerId: "customer",
+    vehicleId: "vehicle",
+    serviceTypeId: "type",
+    serviceId: null,
+    branch: { id: "branch", name: "Main Branch" },
+    requests: [
+      { id: "r1", description: "Engine knocking", defectCode: "DM-EN01", complaintCodeId: "code", estimatedParts: "10.50", estimatedOil: "0", estimatedLabour: "2" },
+      { id: "r2", description: "Service", defectCode: null, complaintCodeId: null, estimatedParts: 0, estimatedOil: 0, estimatedLabour: 0 },
+    ],
+  };
+  const arrival = { mileage: 5200, serviceAdvisorId: "advisor", warrantyAcknowledged: true, acknowledgedCampaignIds: ["c1"] };
+  const payload = JSON.parse(JSON.stringify(booking.bookingCheckInPayload(appointment, arrival)));
+  assert.deepEqual(payload, {
+    appointmentId: "booking",
+    customerId: "customer",
+    vehicleId: "vehicle",
+    branchName: "Main Branch",
+    serviceTypeId: "type",
+    serviceAdvisorId: "advisor",
+    mileage: 5200,
+    warrantyAcknowledged: true,
+    acknowledgedCampaignIds: ["c1"],
+    complaints: [
+      { description: "Engine knocking", defectCode: "DM-EN01", complaintCodeId: "code", spare: 10.5, oil: 0, labour: 2 },
+      { description: "Service", spare: 0, oil: 0, labour: 0 },
+    ],
+    description: "Engine knocking; Service",
+  });
+  assert.equal("promisedAt" in payload, false);
+  assert.equal("openingConsent" in payload, false);
+  assert.deepEqual(plain(booking.bookingCheckInGaps(appointment, arrival)), []);
+});
+
+test("check-in asks only for what the booking is missing, and an odometer replacement needs a reason", () => {
+  const bare = { id: "b", customerId: "c", vehicleId: "v", serviceTypeId: null, requests: [] };
+  assert.deepEqual(plain(booking.bookingCheckInGaps(bare, {})), [
+    "Choose the workshop service type",
+    "Enter the customer request",
+    "Choose the service advisor receiving the vehicle",
+    "Enter the current mileage",
+  ]);
+  const arrival = { mileage: 90, serviceAdvisorId: "a", serviceTypeId: "t", request: " Brake noise ", odometerReplaced: true, odometerReplacedReason: " " };
+  assert.deepEqual(plain(booking.bookingCheckInGaps(bare, arrival)), ["Enter the reason for the odometer replacement"]);
+  const payload = booking.bookingCheckInPayload(bare, { ...arrival, odometerReplacedReason: " Cluster changed ", warrantyAcknowledged: false, acknowledgedCampaignIds: [] });
+  assert.equal(payload.serviceTypeId, "t");
+  assert.equal(payload.odometerReplacedReason, "Cluster changed");
+  assert.deepEqual(JSON.parse(JSON.stringify(payload.complaints)), [{ description: "Brake noise" }]);
+  assert.equal(payload.description, "Brake noise");
 });

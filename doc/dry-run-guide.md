@@ -88,7 +88,7 @@ Money is always shown in naira with two decimals, for example ₦152,112.50. Dat
 
 ## Part 2. Bringing the customer in: enquiries and bookings
 
-A customer reaches the workshop in one of three ways. All three end at the same **Open job card** form.
+A customer reaches the workshop in one of three ways. All three end on a job card at **Step 1 of 8: Check-in**.
 
 | How the customer came | Where it starts | Section |
 |---|---|---|
@@ -148,18 +148,15 @@ If the vehicle already has an open booking, the system says so and does not crea
 When the vehicle arrives:
 
 1. Open the booking (click its row). In the **Service booking** section you can still change the time and requests (**Save booking details**), **Cancel booking** with a reason, or click **Customer did not come**.
-2. Click **Convert to job card**.
-3. A window shows the job card terms and conditions. Scroll to the bottom; the consent box appears. Tick it and click **Continue to job card**.
-4. The **Open job card** form opens with the booking's customer, vehicle and requests filled in. "Job number assigned on save" shows at the top.
-5. Check and complete:
-   - **Mileage**: the reading on the odometer now. It cannot be lower than the last recorded reading, which is shown under the box. If the odometer was replaced, tick **Odometer was replaced** and give the reason.
-   - **Service**: the service type, for example **PAID SERVICE (RG)**. Required.
-   - **Customer requests**: edit or add.
-   - **Warranty and campaigns**: if the vehicle is under warranty or in an open campaign (recall), a card says so. Tell the customer, then tick "I have informed the customer about the warranty coverage" (and the campaigns). The job cannot be opened until you do.
-   - **Promised delivery date** and **time**. The earliest date allowed is shown in the calendar ("Earliest promised date: ..."); for a booking it is the day after the booking.
-   - **Received by (service advisor)**.
-6. Click **Open job card**.
-   You see "Job card 2026000083 opened. Continue with check-in." and the job is at **Step 1 of 8: Check-in**. Write the job number on the key tag.
+2. Click **Check in vehicle** at the top of the page. The **Check in vehicle** window shows the customer, the vehicle and the booked time. The customer, vehicle, service type and requests come from the booking; you do not type them again.
+3. Complete:
+   - **Current mileage (km)**: the reading on the odometer now. It cannot be lower than the last recorded reading, which is shown under the box. If the odometer was replaced, tick **The odometer was replaced** and give the reason.
+   - **Workshop service type** and **Customer request**: asked for only when the booking does not have them.
+   - **Received by (service advisor)**: filled with your name when you are a service advisor.
+   - **Warranty and campaigns**: if the vehicle is under warranty or in an open campaign (recall), a card says so. Tell the customer, then tick the box. The job cannot be opened until you do.
+4. Click **Check in and open job card**.
+   You see "Job card 2026000083 opened. Continue with check-in." and the job is at **Step 1 of 8: Check-in**, on the **Details** tab. Write the job number on the key tag.
+5. On **Details**, set the **Promised delivery date** and **time** with the customer, then carry on with Walk-around and Customer consent. The customer signs the job card terms on **Customer consent**; there is no separate terms window before the job card opens.
 
 If the vehicle is under warranty, a **warranty case** is opened automatically now. The warranty officer sees it under **Warranty** (Part 4).
 

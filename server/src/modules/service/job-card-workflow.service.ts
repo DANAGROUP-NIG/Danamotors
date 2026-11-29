@@ -226,7 +226,7 @@ export class JobCardWorkflowService {
       if (data.isRepeat) throw new BadRequestError("A PDI job card cannot be a repeat job").withCode("FIELD_VALIDATION", { field: "isRepeat" });
       if (!data.engineerId) throw new BadRequestError("Select the engineer for the PDI").withCode("FIELD_VALIDATION", { field: "engineerId" });
     }
-    if (!data.appointmentId) assertPromisedDate(data.promisedAt, new Date());
+    if (!data.appointmentId && data.promisedAt) assertPromisedDate(data.promisedAt, new Date());
 
     const result = await prisma.$transaction(
       async (tx) => {
@@ -317,12 +317,15 @@ export class JobCardWorkflowService {
             ).withCode("FIELD_VALIDATION", { field: "appointmentId" });
 
           assertBookable(appointment);
-          openingConsent = recordOpeningConsent(
-            await loadOpeningConsent(tx, appointment),
-            data.openingConsent,
-            createdById,
-          );
-          assertPromisedDate(data.promisedAt, appointment.scheduledAt);
+          // The customer signs the job card terms at check-in (Consent step); a proof sent at opening is still recorded.
+          if (data.openingConsent)
+            openingConsent = recordOpeningConsent(
+              await loadOpeningConsent(tx, appointment),
+              data.openingConsent,
+              createdById,
+            );
+          // Without a promised delivery the check-in Details step asks for one.
+          if (data.promisedAt) assertPromisedDate(data.promisedAt, appointment.scheduledAt);
           data.remarks =
             [appointment.notes, data.remarks].filter(Boolean).join("\n") ||
             undefined;
@@ -457,7 +460,7 @@ export class JobCardWorkflowService {
             acFitted: data.acType ? data.acType !== "NONE" : data.acFitted,
             branchId: branch.id,
             createdById,
-            promisedAt: new Date(promisedAt),
+            promisedAt: promisedAt ? new Date(promisedAt) : null,
             status: "OPEN",
             // Every job starts at check-in with its service advisor.
             stage: "CHECK_IN",
@@ -530,6 +533,11 @@ export class JobCardWorkflowService {
             where: { id: data.appointmentId },
             data: { bookingStatus: "CONVERTED" },
           });
+          // Opening the job card from the booking is the vehicle's check-in.
+          await tx.serviceAppointment.updateMany({
+            where: { id: data.appointmentId, status: "Pending" },
+            data: { status: "Checked In" },
+          });
           await tx.auditLog.create({
             data: {
               userId: createdById,
@@ -541,17 +549,18 @@ export class JobCardWorkflowService {
               }),
             },
           });
-          await tx.auditLog.create({
-            data: {
-              userId: createdById,
-              action: "JOB_OPENING_CONSENT_ACCEPTED",
-              details: JSON.stringify({
-                bookingId: data.appointmentId,
-                jobCardId: card.id,
-                termsHash: openingConsent?.termsHash,
-              }),
-            },
-          });
+          if (openingConsent)
+            await tx.auditLog.create({
+              data: {
+                userId: createdById,
+                action: "JOB_OPENING_CONSENT_ACCEPTED",
+                details: JSON.stringify({
+                  bookingId: data.appointmentId,
+                  jobCardId: card.id,
+                  termsHash: openingConsent.termsHash,
+                }),
+              },
+            });
         }
 
         await tx.vehicle.update({

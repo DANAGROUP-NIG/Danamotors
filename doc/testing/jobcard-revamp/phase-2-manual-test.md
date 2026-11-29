@@ -65,24 +65,21 @@ Sections A, C, D, E and F change their jobs. After testing, ask the developer to
    Expected: the list of bookings.
 2. Find the booking for **KJA-523ST** and open it.
    Expected: the booking page with a **Service booking** section.
-3. In the **Service booking** section, click **Convert to job card**.
-   Expected: a window with the job card opening terms and a tick box.
-4. Scroll to the end of the terms in the window (the text under them says **Scroll to the bottom of the terms to show the consent checkbox.**). Tick the box that appears and click **Continue to job card**.
-   Expected: the **Open job card** window. At the top it says **Job number assigned on save** and today's date and time, like **26 Nov 2026, 10:42**.
-5. Look at the window.
-   Expected: one page with **Vehicle**, **Warranty and campaign check**, the customer card, **Customer requests** and **Promised delivery and advisor**. There is **no Bay**, **no Technician**, **no Engineer**, **no service charge** and **no amounts (₦)** anywhere on it. The two requests from the booking are already filled in: **Periodic service (20,000 km)** and **Rattle from the rear when driving over bumps**.
-6. Under **Mileage**, check the helper text.
-   Expected: **Last recorded 16,050 km. The reading cannot go lower unless the odometer was replaced.**
-7. Type `21400` in **Mileage**.
-8. If the **Warranty and campaign check** card asks you to acknowledge, tick the acknowledgement box.
-9. In **Promised date**, choose the day after tomorrow. In **Promised time**, choose **04**, **00**, **PM** and click **Done**.
-10. In **Received by (service advisor)**, choose **Chidi Eze**.
-11. Click **Open job card**.
-    Expected: the button shows **Opening job card** and cannot be clicked twice. Then a green message **Job card (number) opened. Continue with check-in.** and the new job card page opens.
-12. Look at the page.
-    Expected: the header badge says **Check-in**, the line says **With: Chidi Eze (Service advisor) since** today's date and time, step **1 Check-in** is current, and under the heading **Step 1 of 8: Check-in** there are three tabs: **Details**, **Walk-around**, **Customer consent**. **Walk-around** is selected, with the text **Walking round the vehicle** under the heading.
+   There is no **Convert to job card**, **Create Job Card** or **Mark as ...** button and no status stepper.
+3. Click **Check in vehicle**.
+   Expected: the **Check in vehicle** window with the customer, plate and booked time. There is **no terms window**, **no Bay**, **no Technician**, **no Engineer**, **no service charge**, **no promised date** and **no amounts (₦)**.
+4. Under **Current mileage (km)**, check the helper text.
+   Expected: it starts **Last recorded 16,050 km**.
+5. Type `21400` in **Current mileage (km)**. In **Received by (service advisor)**, choose **Chidi Eze**.
+6. If the warranty card asks you to acknowledge, tick the box.
+7. Click **Check in and open job card**.
+   Expected: the button shows **Opening job card** and cannot be clicked twice. Then a green message **Job card (number) opened. Continue with check-in.** and the new job card page opens.
+8. Look at the page.
+   Expected: the header badge says **Check-in**, the line says **With: Chidi Eze (Service advisor) since** today's date and time, and under the heading **Step 1 of 8: Check-in** there are three tabs. **Details** is selected, and request 1 reads **Periodic service (20,000 km)**.
+9. In **Promised delivery date**, choose the day after tomorrow. In **Promised delivery time**, choose **04**, **00**, **PM** and click **Done**. Click **Continue to walk-around**.
+   Expected: **Details saved** and **Walk-around** is selected.
 
-**Pass if:** the job opens without a bay, technician or prices, the booking's requests and mileage carry over, and you land on Check-in.
+**Pass if:** checking in opens the job without a consent window, bay, technician or prices, the booking's requests carry over, and Details asks for the promised delivery.
 
 ## B. Details
 

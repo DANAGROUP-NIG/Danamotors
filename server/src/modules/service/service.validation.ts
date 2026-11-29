@@ -159,7 +159,8 @@ export const jobOpeningBody = z
     engineerId: z.string().uuid().optional(),
     technicianId: z.string().uuid().optional(),
     teamId: z.string().uuid().optional(),
-    promisedAt: z.string().datetime(),
+    // A job opened from a booking may leave the promised delivery to the check-in Details step.
+    promisedAt: z.string().datetime().optional(),
 
     complaints: z.array(bookingRequestBody).min(1).max(100),
 
@@ -188,7 +189,7 @@ export const jobOpeningBody = z
   })
   .strict()
   .superRefine((data, ctx) => {
-    if (data.appointmentId && !data.openingConsent) ctx.addIssue({ code: 'custom', path: ['openingConsent'], message: 'Accept the job opening terms before converting this appointment' });
+    if (!data.appointmentId && !data.promisedAt) ctx.addIssue({ code: 'custom', path: ['promisedAt'], message: 'Set the promised delivery date and time' });
     // The reason is recorded at review; at opening the advisor may add a note (repeatReason).
     if (data.isRepeat && !data.previousJobId)
       ctx.addIssue({

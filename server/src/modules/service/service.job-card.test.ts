@@ -210,6 +210,11 @@ describe("JobCard workflow", () => {
     ).toBe(false);
   });
 
+  it("leaves the promised delivery to the check-in Details step when the job comes from a booking", () => {
+    const { promisedAt: _promised, ...body } = input as Record<string, unknown>;
+    expect(createJobCardSchema.safeParse({ body: { ...body, appointmentId: id } }).success).toBe(true);
+  });
+
   it("snapshots the model service-type charge instead of the appointment catalogue price", async () => {
     (prisma.service.findFirst as jest.Mock).mockResolvedValue({ id, price: 85000 });
     await new ServiceService().createJobCard({ ...input, createdById: id });

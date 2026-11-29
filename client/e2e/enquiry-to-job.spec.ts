@@ -10,7 +10,6 @@ test.describe.configure({ mode: "serial" });
 
 const PLATE = "LSR-548ST";
 const DESKTOP = { width: 1440, height: 900 };
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const BRANCH_ID_IN_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 let bookingId = "";
@@ -65,37 +64,19 @@ test("2. Booking: the advisor opens the job card from the approved booking", asy
   const page = await pageAs(browser, "advisor", DESKTOP);
   await page.goto(`/appointments/${bookingId}`);
   await expect(page.locator("main")).not.toContainText(BRANCH_ID_IN_TEXT);
-  await page.getByRole("button", { name: "Convert to job card" }).click();
-  const consent = page.getByRole("dialog");
-  await consent.getByRole("region", { name: "Job card opening terms and conditions" }).hover();
-  await page.mouse.wheel(0, 5000);
-  await consent.getByRole("checkbox").check();
-  await consent.getByRole("button", { name: "Continue to job card" }).click();
-  const form = page.getByRole("dialog", { name: "Open job card" });
+  await page.getByRole("button", { name: "Check in vehicle" }).click();
+  const form = page.getByRole("dialog", { name: "Check in vehicle" });
   // The vehicle's last reading is 50,240 km; an online enquiry has no workshop service type, so the advisor picks one.
-  await form.getByLabel("Mileage").fill("50600");
-  const service = form.getByRole("combobox", { name: "Service", exact: true });
+  await form.getByLabel("Current mileage (km)").fill("50600");
+  const service = form.getByRole("combobox", { name: /Workshop service type/ });
   await service.click();
   await service.fill("SECOND SERVICE");
   await page.getByRole("option", { name: /SECOND SERVICE/ }).first().click();
   const ack = form.getByRole("checkbox", { name: /acknowledge|informed/i });
   if (await ack.count()) await ack.first().check();
-  // The booking is in 3 days; the promise must come after it.
-  const target = new Date(Date.now() + 5 * 86_400_000);
-  await page.getByRole("button", { name: "Choose promised date" }).first().click();
-  const calendar = page.getByRole("region", { name: "Promised date calendar" });
-  const day = calendar.getByRole("button", { name: new RegExp(`${MONTHS[target.getMonth()]} ${target.getDate()}(st|nd|rd|th)`) });
-  if (!(await day.isVisible())) await calendar.getByRole("button", { name: /next month/i }).click();
-  await day.click();
-  await page.getByRole("button", { name: "Choose promised time" }).first().click();
-  const picker = page.getByRole("region", { name: "Promised time picker" });
-  await picker.getByRole("group", { name: "Hour" }).getByRole("button", { name: "04", exact: true }).click();
-  await picker.getByRole("group", { name: "Minute" }).getByRole("button", { name: "00", exact: true }).click();
-  await picker.getByRole("group", { name: "AM or PM" }).getByRole("button", { name: "PM" }).click();
-  await picker.getByRole("button", { name: "Done" }).click();
   await form.getByRole("combobox", { name: /Received by/ }).click();
   await page.getByRole("option", { name: /Chidi Eze/ }).first().click();
-  await form.getByRole("button", { name: "Open job card" }).click();
+  await form.getByRole("button", { name: "Check in and open job card" }).click();
   await expect(page.getByText(/^Job card \d+ opened\. Continue with check-in\.$/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Step 1 of 8: Check-in" })).toBeVisible();
 

@@ -12,12 +12,9 @@ import type {
   Appointment,
   BookingExtra,
 } from "@/features/appointments/types/appointment.types";
-import { JobCardOpeningModal } from "@/features/job-cards/components/JobCardOpeningModal";
-import { BookingOpeningConsentModal } from "./BookingOpeningConsentModal";
-import type { OpeningConsentProof } from "../booking-opening-consent.logic";
 import { WorkshopPicker } from "@/features/job-cards/components/WorkshopPicker";
 import { BookingFields } from "./BookingFields";
-import { bookingExtras, bookingOpeningValues, bookingRequestPayload, bookingRequestsEqual } from "../booking.logic";
+import { bookingExtras, bookingRequestPayload, bookingRequestsEqual } from "../booking.logic";
 import {
   canEditBooking,
   lagosInput,
@@ -26,9 +23,6 @@ import {
 export function BookingPanel({ appointment }: { appointment: Appointment }) {
   const { hasPermission } = useAuth();
   const update = useUpdateAppointment(appointment.id);
-  const [open, setOpen] = useState(false);
-  const [consentOpen, setConsentOpen] = useState(false);
-  const [openingConsent, setOpeningConsent] = useState<OpeningConsentProof>();
   const [extra, setExtra] = useState<BookingExtra>(() =>
     bookingExtras(appointment),
   );
@@ -151,11 +145,6 @@ export function BookingPanel({ appointment }: { appointment: Appointment }) {
           </Button>
         </div>
       )}
-      {editable && hasPermission("jobcard:create") && (
-        <Button type="button" onClick={() => { setOpeningConsent(undefined); setConsentOpen(true); }}>
-          Convert to job card
-        </Button>
-      )}
       {(appointment.jobCards ?? []).map((card) => {
         const linked = card as { id: string; jobNumber?: string };
         return (
@@ -168,12 +157,6 @@ export function BookingPanel({ appointment }: { appointment: Appointment }) {
           </Link>
         );
       })}
-      <JobCardOpeningModal
-        isOpen={open}
-        onClose={() => { setOpen(false); setOpeningConsent(undefined); }}
-        defaultValues={{ ...bookingOpeningValues(appointment), openingConsent }}
-      />
-      <BookingOpeningConsentModal isOpen={consentOpen} appointmentId={appointment.id} onClose={() => setConsentOpen(false)} onAccept={consent => { setOpeningConsent(consent); setConsentOpen(false); setOpen(true); }} />
     </section>
   );
 }

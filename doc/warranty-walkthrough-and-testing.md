@@ -411,18 +411,18 @@ _Warranty officer or super admin._
 _Service adviser or ccuofficer._
 
 1. Create a **service appointment** for the Sportage's customer and vehicle (Appointments → New). Open it.
-2. Click **Mark as Checked In**. ✅ A **Check in vehicle** dialog opens instead of changing the status immediately.
+2. Click **Check in vehicle**. ✅ A **Check in vehicle** dialog opens. Confirming it opens the vehicle's job card.
 3. Type a mileage **lower** than the last recorded one. ✅ The field turns red: "cannot be lower". Confirm is disabled.
 4. Type a valid mileage (e.g. last recorded + 300). ✅ After a moment:
    - 🟢 **Vehicle is under warranty**
    - 🔴 **Open recall: RC-2026-014 — …**, with a **View campaign** button
    - an amber box: "Customer informed about the warranty status and open recall", marked _Required_
-5. ✅ **Confirm check-in** stays disabled until you tick the box. Tick it, then confirm.
-6. ✅ The appointment is **Checked In**. The workshop manager and advisers get "Checked in — open campaign … RC-2026-014".
+5. ✅ **Check in and open job card** stays disabled until you tick the box. Tick it, choose who received the vehicle, then confirm.
+6. ✅ The job card opens at **Step 1 of 8: Check-in** and the appointment shows **Checked In** with the linked job. The adviser gets "Open campaign on this vehicle" naming RC-2026-014; the workshop manager and advisers get the new job card notice.
    The vehicle's **last recorded mileage** now equals what you typed (check the vehicle page).
 7. Optional: try a mileage **over 100,000 km**. ✅ 🟠 "Warranty expired — mileage limit reached … unless goodwill is
    approved".
-8. Note: in **Edit appointment**, the status dropdown no longer offers "Checked In". Check-in must go through the dialog.
+8. Note: **Edit appointment** has no status dropdown. Workshop progress is shown by the job card's step, not the appointment.
 
 ## T5. Open a job card with the warranty check (the core of the feature)
 

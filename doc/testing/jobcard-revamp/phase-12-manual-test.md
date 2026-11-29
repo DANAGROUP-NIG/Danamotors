@@ -73,13 +73,12 @@ Pass if: there is no Repairs page and the job list opens.
 
 1. In the left menu click **Appointments**, then **Service Appointments**. Find the booking for **LSR-549ST** and open it.
    Expected: booking 2026000019 for Adaeze Okafor (on the developer's computer the number differs) with a **Service booking** section and the two requests.
-2. In the **Service booking** section click **Convert to job card**.
-   Expected: a window with the job card terms and the words "Scroll to the bottom of the terms to show the consent checkbox."
-3. Scroll the terms to the end, tick the checkbox and click **Continue to job card**.
-   Expected: the **Open job card** form. It shows "Job number assigned on save" and has no Bay, Technician or prices.
-4. Check **Mileage** shows 18,900 (type `18900` if empty), choose a promised date two days from today and the time **04:00 PM**, choose **Chidi Eze** under **Received by**, and click **Open job card**.
+2. Click **Check in vehicle**.
+   Expected: the **Check in vehicle** window. There is no terms window, Bay, Technician, promised date or prices.
+3. Type `18900` in **Current mileage (km)**, choose **Chidi Eze** under **Received by**, and tick "Customer informed about the warranty status."
+4. Click **Check in and open job card**.
    Expected: the message "Job card (number) opened. Continue with check-in." and the heading "Step 1 of 8: Check-in". The header says "With: Chidi Eze (Service advisor) since (today, time)". Write down the job number.
-5. Click the **Details** tab. Clear **Mileage** and click **Continue to walk-around**.
+5. On the **Details** tab choose a promised date two days from today and the time **04:00 PM**. Clear **Mileage** and click **Continue to walk-around**.
    Expected: under Mileage, "Enter the current mileage".
 6. Type `14000` in **Mileage** and click **Continue to walk-around**.
    Expected: "Mileage cannot be lower than the last recorded 14,200 km. Check the reading, or tick Odometer replaced and give a reason."
