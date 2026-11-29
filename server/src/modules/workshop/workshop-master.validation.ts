@@ -23,6 +23,11 @@ export const masterBody = z.object({
   acFitted: z.boolean().optional(),
   warrantyDays: z.number().int().nonnegative().nullable().optional(),
   warrantyKm: z.number().int().nonnegative().nullable().optional(),
+  // MODEL: Kia catalogue model and warranty policy. VARIANT: catalogue generation and engine (vehicle-master.logic.ts).
+  catalogModelId: z.string().uuid().nullable().optional(),
+  warrantyModelId: z.string().uuid().nullable().optional(),
+  catalogGenerationId: z.string().uuid().nullable().optional(),
+  catalogEngineId: z.string().uuid().nullable().optional(),
 }).strict();
 
 export const createMasterSchema = z.object({

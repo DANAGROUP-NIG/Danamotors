@@ -16,8 +16,8 @@ Each record also has a **short description** (legacy `shortdesc`). Extra legacy 
 | Legacy screen | Kind | Parent | Extra fields |
 | --- | --- | --- | --- |
 | Product | PRODUCT | Make (fixed) | include in reports |
-| Model | MODEL | Product (fixed) | model ID, basic model, product line, fuel, AC, warranty days / km |
-| Variant | VARIANT | Model (fixed) | fuel, gearbox, AC, features |
+| Model | MODEL | Product (fixed) | model ID, basic model, product line, fuel, AC, warranty days / km, Kia catalogue model, warranty policy |
+| Variant | VARIANT | Model (fixed) | fuel, gearbox, AC, features, catalogue generation and engine |
 | Miscellaneous → Colour type | COLOUR_TYPE | — | — |
 | (model colours) | COLOUR | Model (fixed) | colour type code |
 | Miscellaneous → Tyre / Battery make | TYRE_MAKE, BATTERY_MAKE | — | — |
@@ -38,6 +38,12 @@ Each record also has a **short description** (legacy `shortdesc`). Extra legacy 
 | Tax Form | TAX_FORM | — | applicable against local sale, form required |
 
 Catalogue parents (product, model, variant, colour) are fixed once saved because vehicles and rates point at them.
+
+**One vehicle master.** Make, product, model, variant and colour are the only vehicle master. A vehicle is a variant
+and a colour. A model links to its Kia catalogue model and its warranty policy (`VehicleModel`); a variant links to a
+generation and engine of that catalogue model. Vehicles take their catalogue model, generation, engine and warranty
+policy from these links, and saving a changed link updates every vehicle of the model or variant (the save toast
+says how many). See [vehicle-catalog.md](vehicle-catalog.md#one-vehicle-master).
 Other parents (for example a state's zone) can be changed.
 
 Legacy fields that are empty in all three databases (AutoEnhancer, CPDAutoEnhancer, ABJAutoEnhancer) are not

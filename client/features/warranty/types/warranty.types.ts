@@ -58,6 +58,8 @@ export type WarrantyCheck = {
     warrantyKm: number | null;
     warrantyCovered: boolean;
   } | null;
+  /** The policy comes from the vehicle's variant (its workshop model) and is changed there. */
+  policyFromVariant: boolean;
   override: { type: "EXTENDED" | "GOODWILL"; until: string | null; km: number | null; reason: string | null } | null;
   coverage: Coverage;
   reasonText: string[];
@@ -76,6 +78,8 @@ export type VehicleModel = {
   warrantyCovered: boolean;
   isActive: boolean;
   vehiclesLinked?: number;
+  /** Workshop models whose vehicles take this policy. */
+  workshopModels?: { id: string; code: string; description: string }[];
 } & ModelServiceRule;
 
 /** The model's own service history rule; null uses the warranty settings value. */

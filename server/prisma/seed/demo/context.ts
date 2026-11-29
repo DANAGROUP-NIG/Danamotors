@@ -169,6 +169,15 @@ export async function ensureReference(ctx: DemoContext): Promise<Reference> {
     warrantyModels[key] = (existing ?? (await prisma.vehicleModel.create({ data: { ...m, make: "Kia", warrantyCovered: true } }))).id;
   }
 
+  // One vehicle master: each workshop model takes its Kia catalogue model and warranty policy, so the demo
+  // vehicles get both from their variant. Links someone already set are kept.
+  for (const key of Object.keys(WORKSHOP_MODELS) as WorkshopModelKey[]) {
+    const id = workshopModels[key].modelId;
+    await prisma.workshopMaster.updateMany({ where: { id, warrantyModelId: null }, data: { warrantyModelId: warrantyModels[key] } });
+    const catalogModel = await prisma.vehicleCatalogModel.findFirst({ where: { name: WARRANTY_MODELS[key].name, make: { name: "Kia" } }, select: { id: true } });
+    if (catalogModel) await prisma.workshopMaster.updateMany({ where: { id, catalogModelId: null }, data: { catalogModelId: catalogModel.id } });
+  }
+
   const codes = {
     complaint: await codeIds(WARRANTY_CODES.complaint, (code, description) => prisma.warrantyComplaintCode.upsert({ where: { code }, update: {}, create: { code, description } })),
     defect: await codeIds(WARRANTY_CODES.defect, (code, description) => prisma.warrantyDefectCode.upsert({ where: { code }, update: {}, create: { code, description } })),

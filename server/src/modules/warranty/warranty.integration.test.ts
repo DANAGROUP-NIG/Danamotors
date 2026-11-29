@@ -254,7 +254,13 @@ describeDb("Warranty, charge types and campaigns (database)", () => {
 
     // A vehicle registered later links to its campaign row by VIN.
     const { VehicleService } = require("../vehicle/vehicle.service");
-    const registered = await new VehicleService().createVehicle({ registrationNumber: `WARRANTY-${later}`, customerId: customer.id, vin: later.toLowerCase(), customMake: "Kia", customModel: "Sportage" });
+    // One vehicle master: a vehicle is a workshop variant and colour (Make > Product > Model > Variant, Colour).
+    const node = (kind: string, description: string, parentId?: string) => prisma.workshopMaster.create({ data: { kind, code: `WRV-${kind}-${run}`, description, parentId } });
+    const make = await node("MAKE", "Kia");
+    const product = await node("PRODUCT", "Passenger", make.id);
+    const variantModel = await node("MODEL", "Sportage", product.id);
+    const identity = { catalogueId: (await node("VARIANT", "Sportage automatic", variantModel.id)).id, colourId: (await node("COLOUR", "White", variantModel.id)).id };
+    const registered = await new VehicleService().createVehicle({ registrationNumber: `WARRANTY-${later}`, customerId: customer.id, vin: later.toLowerCase(), ...identity });
     const linked = await prisma.campaignVehicle.findUniqueOrThrow({ where: { campaignId_vin: { campaignId: created.id, vin: later } } });
     expect(linked.vehicleId).toBe(registered.id);
 

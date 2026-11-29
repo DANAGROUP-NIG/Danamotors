@@ -2,6 +2,8 @@ import { Prisma, WarrantyOverrideType } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { BadRequestError, ConflictError, NotFoundError } from "../../shared/errors/appError";
 import { checkVehicleWarranty } from "./warranty.coverage";
+import { WorkshopVehicleCatalog } from "../vehicle-catalog/workshop-vehicle-catalog";
+import { assertWarrantyModelFollowsVariant } from "../vehicle-catalog/vehicle-master.logic";
 
 export type CodeType = "complaint" | "defect" | "position" | "reject";
 
@@ -35,7 +37,11 @@ export class WarrantySettingsService {
         ...(q && { OR: [{ code: q }, { name: q }, { make: q }] }),
       },
       orderBy: [{ make: "asc" }, { name: "asc" }],
-      include: { _count: { select: { vehicles: true } } },
+      include: {
+        _count: { select: { vehicles: true } },
+        // Workshop models whose vehicles take this policy (Settings, Workshop masters).
+        workshopModels: { select: { id: true, code: true, description: true }, orderBy: { code: "asc" } },
+      },
     });
     return models.map(({ _count, ...m }) => ({ ...m, vehiclesLinked: _count.vehicles }));
   }
@@ -171,8 +177,11 @@ export class WarrantySettingsService {
       override?: { type: WarrantyOverrideType; until?: Date | null; km?: number | null; reason: string } | null;
     },
   ) {
-    const vehicle = await prisma.vehicle.findUnique({ where: { id: vehicleId }, select: { id: true } });
+    const vehicle = await prisma.vehicle.findUnique({ where: { id: vehicleId }, select: { id: true, catalogueId: true } });
     if (!vehicle) throw new NotFoundError("Vehicle not found");
+    // A vehicle whose variant's model has a warranty policy keeps that one (vehicle-master.logic.ts).
+    if (data.vehicleModelId !== undefined && vehicle.catalogueId)
+      assertWarrantyModelFollowsVariant(await new WorkshopVehicleCatalog().warrantyModelOf(prisma, vehicle.catalogueId), data.vehicleModelId);
     if (data.vehicleModelId) {
       const model = await prisma.vehicleModel.findUnique({ where: { id: data.vehicleModelId }, select: { isActive: true } });
       if (!model?.isActive) throw new BadRequestError("Choose an active vehicle model");

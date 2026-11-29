@@ -16,6 +16,12 @@ import { ServiceTypeModelSettings } from "./service-type-model-settings";
 import { DefectModelEstimates } from "./defect-model-estimates";
 import { MASTER_KIND_GROUPS, MASTER_KINDS, SERVICE_CATEGORY_LABELS, type AttributeField } from "./master-kinds";
 import { NOT_PROVIDED } from "@/lib/format";
+import { toast } from "sonner";
+import { ModelLinkFields, VariantLinkFields } from "./catalogue-link-fields";
+
+/** The API's error message, or the fallback. */
+const apiMessage = (error: unknown, fallback: string) =>
+  (error as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback;
 
 type Master = {
   id: string;
@@ -25,7 +31,7 @@ type Master = {
   attributes?: Record<string, unknown> | null;
   active: boolean;
   parentId?: string | null;
-  parent?: { code: string; description: string } | null;
+  parent?: { code: string; description: string; catalogModelId?: string | null } | null;
   category?: string | null;
   chargedTo?: string;
   freeService?: boolean;
@@ -38,6 +44,11 @@ type Master = {
   acFitted?: boolean;
   warrantyDays?: number | null;
   warrantyKm?: number | null;
+  /** MODEL: Kia catalogue model and warranty policy. VARIANT: catalogue generation and engine. */
+  catalogModelId?: string | null;
+  warrantyModelId?: string | null;
+  catalogGenerationId?: string | null;
+  catalogEngineId?: string | null;
 };
 
 function AttributeInput({ field, value, onChange }: {
@@ -133,16 +144,21 @@ export function WorkshopMastersPage() {
         acFitted: record.acFitted,
         warrantyDays: record.warrantyDays,
         warrantyKm: record.warrantyKm,
+        ...(kind === "MODEL" && { catalogModelId: record.catalogModelId ?? null, warrantyModelId: record.warrantyModelId ?? null }),
+        ...(kind === "VARIANT" && { catalogGenerationId: record.catalogGenerationId ?? null, catalogEngineId: record.catalogEngineId ?? null }),
       };
 
-      return record.id ? apiPut(`/workshop-masters/${record.id}`, payload) : apiPost("/workshop-masters", {
+      return record.id ? apiPut<{ item: Master & { vehiclesUpdated?: number } }>(`/workshop-masters/${record.id}`, payload) : apiPost<{ item: Master & { vehiclesUpdated?: number } }>("/workshop-masters", {
         ...payload,
         kind,
       });
     },
 
-    onSuccess: () => {
+    onSuccess: (saved, record) => {
       setForm(null);
+      const updated = saved?.item?.vehiclesUpdated ?? 0;
+      toast.success(`${config.label} ${record.code} saved.${updated ? ` ${updated} ${updated === 1 ? "vehicle was" : "vehicles were"} updated to match.` : ""}`);
+      if (updated) queryClient.invalidateQueries({ queryKey: ["vehicle-workshop-catalogue"] });
 
       queryClient.invalidateQueries({
         queryKey: ["workshop-masters"],
@@ -153,6 +169,7 @@ export function WorkshopMastersPage() {
       });
       queryClient.invalidateQueries({ queryKey: ["job-card-service-types"] });
     },
+    onError: (error, record) => toast.error(apiMessage(error, `Could not save ${config.label.toLowerCase()} ${record.code}. Check the code is unique and the parent is selected.`)),
   });
 
   return (
@@ -163,6 +180,7 @@ export function WorkshopMastersPage() {
       <Link className="text-primary underline" href="/labour-catalogue">Labour operations</Link>
       <Link className="text-primary underline" href="/settings/labour-rates">Model labour rates</Link>
       <div className="flex gap-3"><select
+          aria-label="Master type"
           className={inputCls}
           value={kind}
           onChange={e => {
@@ -255,6 +273,12 @@ export function WorkshopMastersPage() {
             onChange={id => setForm({
               ...form,
               parentId: id || null,
+              // A variant's generation belongs to its model's catalogue model; a new model clears it.
+              ...(kind === "VARIANT" && id !== form.parentId && { parent: null, catalogGenerationId: null, catalogEngineId: null }),
+            })}
+            onSelect={row => kind === "VARIANT" && setForm(current => current && {
+              ...current,
+              parent: { code: row.code ?? "", description: row.description ?? "", catalogModelId: row.catalogModelId ?? null },
             })} />}
           {config.attributes?.map(field => <AttributeInput
             key={field.key}
@@ -323,6 +347,11 @@ export function WorkshopMastersPage() {
                   ...form,
                   [key]: v,
                 })} /></Field>)}</>}
+          {kind === "MODEL" && <ModelLinkFields catalogModelId={form.catalogModelId ?? null} warrantyModelId={form.warrantyModelId ?? null}
+            onChange={links => setForm({ ...form, ...links })} />}
+          {kind === "VARIANT" && <VariantLinkFields parentCatalogModelId={form.parent?.catalogModelId}
+            generationId={form.catalogGenerationId ?? null} engineId={form.catalogEngineId ?? null}
+            onChange={links => setForm({ ...form, ...links })} />}
           <label><input
               type="checkbox"
               checked={form.active}
@@ -330,8 +359,8 @@ export function WorkshopMastersPage() {
                 ...form,
                 active: e.target.checked,
               })} />Active</label>
-          {save.isError && <p role="alert" className="text-red-600">Could not save. Check unique code and parent selection.</p>}
-          <Button disabled={save.isPending}>Save master</Button>
+          {save.isError && <p role="alert" className="text-red-600">{apiMessage(save.error, "Could not save. Check the code is unique and the parent is selected.")}</p>}
+          <Button disabled={save.isPending}>{save.isPending ? "Saving..." : `Save ${config.label.toLowerCase()}`}</Button>
         </form>}
         {form?.id && kind === "SERVICE_TYPE" && <ServiceTypeModelSettings key={form.id} serviceTypeId={form.id} />}
         {form && !form.id && kind === "SERVICE_TYPE" && <p className="px-5 pb-5 text-sm text-muted-foreground">Save the service type first, then edit it to configure model charges.</p>}
