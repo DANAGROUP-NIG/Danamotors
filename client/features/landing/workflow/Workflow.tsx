@@ -11,7 +11,6 @@ import {
   Wrench,
   Truck,
 } from "lucide-react";
-import { workflow } from "../constants/landing.data";
 
 const stepMeta = [
   {

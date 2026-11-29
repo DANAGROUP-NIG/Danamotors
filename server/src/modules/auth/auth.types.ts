@@ -13,9 +13,3 @@ export interface LoginResponse {
   };
 }
 
-export interface UserSession {
-  userId: string;
-  email: string;
-  role: string;
-  permissions: string[];
-}

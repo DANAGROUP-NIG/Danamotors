@@ -36,7 +36,7 @@ function fmtDate(iso: string) {
 
 export default function ReceptionistDashboard() {
   const { user } = useAuth();
-  const { data, isLoading, isFetching, isError } = useDashboardStats();
+  const { data, isFetching, isError } = useDashboardStats();
   const [aptFilter, setAptFilter] = useState<AptFilter>("Today");
   const router = useRouter();
 
@@ -80,7 +80,7 @@ export default function ReceptionistDashboard() {
       {/* Header */}
       <div>
         <h1 className="text-xl font-bold text-foreground">
-          Welcome back, {user?.firstName} 👋
+          Welcome back, {user?.firstName}
         </h1>
         <p className="mt-0.5 text-sm text-muted-foreground">
           Here&apos;s your booking overview

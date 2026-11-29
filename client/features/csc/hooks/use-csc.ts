@@ -5,6 +5,7 @@ import * as api from "../api/csc.api";
 import { cscKeys } from "../api/csc.api";
 import { apiErrorMessage } from "../lib/csc.logic";
 import type { CaseListParams, FollowUpPayload, GeneratePayload, ReasonPayload, SaveRulesPayload } from "../types/csc.types";
+import { formatBookingNumber } from "@/lib/format";
 
 const LONG = 5 * 60_000;
 
@@ -74,7 +75,7 @@ export function useSaveFollowUp(id: string) {
       void client.invalidateQueries({ queryKey: cscKeys.cases() });
       void client.invalidateQueries({ queryKey: cscKeys.summary() });
       const parts = ["Follow-up saved"];
-      if (result.booking) parts.push(result.booking.linked ? `linked to booking ${result.booking.bookingNumber ?? ""}`.trim() : `booking ${result.booking.bookingNumber ?? ""} created`.trim());
+      if (result.booking) parts.push(result.booking.linked ? `linked to booking ${formatBookingNumber(result.booking.bookingNumber, "")}`.trim() : `booking ${formatBookingNumber(result.booking.bookingNumber, "")} created`.trim());
       if (result.closure) parts.push(result.closure.closureType === "FINAL" ? `case closed (${result.closure.code})` : `stage closed (${result.closure.code})`);
       toast.success(parts.join(" · "));
     },

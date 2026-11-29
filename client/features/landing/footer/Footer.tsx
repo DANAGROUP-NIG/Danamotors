@@ -1,4 +1,4 @@
-import { Gauge, Github, Linkedin, Mail, MapPin, Twitter } from "lucide-react";
+import { Github, Linkedin, Mail, MapPin, Twitter } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import HeaderLogo from "@/components/headers/HeaderLogo";
 

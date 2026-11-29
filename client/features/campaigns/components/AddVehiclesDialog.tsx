@@ -59,7 +59,7 @@ function Summary({ result, onToggleInvalid }: { result: AddVehiclesResult; onTog
       )}
       {result.notInSystem > 0 && (
         <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-amber-700">
-          <AlertTriangle className="size-4" /> {result.notInSystem.toLocaleString("en-NG")} not in system — will be tracked by VIN
+          <AlertTriangle className="size-4" /> {result.notInSystem.toLocaleString("en-NG")} not in system: will be tracked by VIN
         </span>
       )}
     </div>
@@ -214,7 +214,7 @@ export function AddVehiclesDialog({ campaign, onClose }: { campaign: Campaign; o
               className="flex flex-col items-center gap-2 rounded-lg border-2 border-dashed border-slate-200 p-8 text-sm text-slate-500 hover:bg-slate-50"
             >
               <FileUp className="size-6" />
-              {fileName ? `${fileName} — ${fileVins?.length ?? 0} VINs read` : "Choose the manufacturer's VIN list (.xlsx, .xls or .csv)"}
+              {fileName ? `${fileName}: ${fileVins?.length ?? 0} VINs read` : "Choose the manufacturer's VIN list (.xlsx, .xls or .csv)"}
             </button>
             <p className="text-xs text-slate-500">Uses a column headed “VIN” or “Chassis”, otherwise the first column.</p>
             {fileError && <p className="text-sm text-red-600">{fileError}</p>}
@@ -240,7 +240,7 @@ export function AddVehiclesDialog({ campaign, onClose }: { campaign: Campaign; o
                 <ul className="max-h-40 space-y-1 overflow-y-auto border-t border-slate-100 px-4 py-3 text-sm">
                   {result.invalid.map((i) => (
                     <li key={`${i.line}-${i.value}`}>
-                      <span className="font-medium text-red-600">Line {i.line}:</span> <span className="font-mono">{i.value}</span> — {i.error}
+                      <span className="font-medium text-red-600">Line {i.line}:</span> <span className="font-mono">{i.value}</span>: {i.error}
                     </li>
                   ))}
                 </ul>

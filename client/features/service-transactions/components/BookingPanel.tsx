@@ -1,4 +1,6 @@
 "use client";
+import { formatBookingNumber, formatDateTime, formatMoney } from "@/lib/format";
+import { bookingStatusLabel } from "@/features/appointments/lib/booking-labels";
 import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -18,10 +20,8 @@ import { BookingFields } from "./BookingFields";
 import { bookingExtras, bookingOpeningValues, bookingRequestPayload, bookingRequestsEqual } from "../booking.logic";
 import {
   canEditBooking,
-  lagosDate,
   lagosInput,
   lagosIso,
-  moneyText,
 } from "../transaction.logic";
 export function BookingPanel({ appointment }: { appointment: Appointment }) {
   const { hasPermission } = useAuth();
@@ -47,17 +47,17 @@ export function BookingPanel({ appointment }: { appointment: Appointment }) {
       <dl className="grid gap-3 text-sm sm:grid-cols-3">
         <div>
           <dt className="text-muted-foreground">Booking number</dt>
-          <dd className="break-all">
-            {appointment.bookingNumber ?? "Legacy booking"}
+          <dd className="font-medium tabular-nums">
+            {formatBookingNumber(appointment.bookingNumber, "Legacy booking")}
           </dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Status</dt>
-          <dd>{appointment.bookingStatus ?? appointment.status}</dd>
+          <dd>{bookingStatusLabel(appointment.bookingStatus) ?? appointment.status}</dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Booked on (Lagos)</dt>
-          <dd>{lagosDate(appointment.createdAt)}</dd>
+          <dd>{formatDateTime(appointment.createdAt)}</dd>
         </div>
       </dl>
       {appointment.cancelReason && (
@@ -100,7 +100,7 @@ export function BookingPanel({ appointment }: { appointment: Appointment }) {
         />
         {editable && (
           <Button disabled={update.isPending}>
-            {update.isPending ? "Saving?" : "Save booking details"}
+            {update.isPending ? "Saving booking details" : "Save booking details"}
           </Button>
         )}
       </form>
@@ -113,7 +113,7 @@ export function BookingPanel({ appointment }: { appointment: Appointment }) {
                   .replace("estimated", "")
                   .replace("Total", "Total estimate") || key}
               </dt>
-              <dd>{moneyText(value)}</dd>
+              <dd>{formatMoney(value)}</dd>
             </div>
           ))}
         </dl>
@@ -147,7 +147,7 @@ export function BookingPanel({ appointment }: { appointment: Appointment }) {
             disabled={update.isPending}
             onClick={() => update.mutate({ bookingStatus: "NO_SHOW" })}
           >
-            Mark no-show
+            Customer did not come
           </Button>
         </div>
       )}

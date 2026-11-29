@@ -69,14 +69,6 @@ export const ALLOWED_FROM: Record<IndentAction, IndentStatus[]> = {
   close: [IndentStatus.APPROVED, IndentStatus.PICKED, IndentStatus.PARTLY_DISPATCHED],
 };
 
-/** Statuses an indent may be in while STNs against it are still being received. */
-export const RECEIVABLE_STATUSES: IndentStatus[] = [
-  IndentStatus.PICKED,
-  IndentStatus.PARTLY_DISPATCHED,
-  IndentStatus.IN_TRANSIT,
-  IndentStatus.PARTIALLY_RECEIVED,
-];
-
 export interface IndentLineTally {
   approvedQuantity: number | null;
   dispatchedQuantity: number;

@@ -1,3 +1,4 @@
+import type { JobStage } from "@prisma/client";
 import { ConflictError } from "../../shared/errors/appError";
 import { BookingCreate, createBooking } from "./booking.persistence";
 import prisma from "../../prisma/client";
@@ -5,8 +6,6 @@ import { jobStatusFilter } from "./job-card-workflow.service";
 import {
   Prisma,
   ServiceAppointment,
-  JobCard,
-  Inspection,
   Estimate,
   CustomerApproval,
 } from "@prisma/client";
@@ -226,22 +225,6 @@ export class ServiceRepository {
     });
   }
 
-  async createJobCard(data: {
-    appointmentId?: string;
-    customerId?: string;
-    vehicleId?: string;
-    branchId: string;
-    jobNumber: string;
-    description: string;
-    status?: string;
-    estimatedHours?: number;
-    estimatedCost?: number;
-    assignedTo?: string;
-    createdById?: string;
-  }): Promise<JobCard> {
-    return prisma.jobCard.create({ data });
-  }
-
   async listJobCards(params?: {
     skip?: number;
     take?: number;
@@ -253,6 +236,9 @@ export class ServiceRepository {
     jobType?: "SERVICE" | "PDI" | "ALL";
     dateFrom?: string;
     dateTo?: string;
+    advisorId?: string;
+    technicianId?: string;
+    stages?: JobStage[];
   }) {
     const where: Record<string, unknown> = {};
     if (params?.jobType !== "ALL") where.jobType = params?.jobType ?? "SERVICE";
@@ -270,6 +256,9 @@ export class ServiceRepository {
     }
 
     if (params?.unassignedTechnician) where.technicianId = null;
+    if (params?.technicianId) where.technicianId = params.technicianId;
+    if (params?.advisorId) where.serviceAdvisorId = params.advisorId;
+    if (params?.stages?.length) where.stage = { in: params.stages };
 
     if (params?.search) {
       where.OR = [
@@ -357,6 +346,9 @@ export class ServiceRepository {
         technician: {
           select: { id: true, firstName: true, lastName: true },
         },
+        stageOwner: {
+          select: { id: true, firstName: true, lastName: true },
+        },
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
@@ -404,7 +396,34 @@ export class ServiceRepository {
         serviceType: true,
         bay: true,
         team: true,
-        complaints: { include: { complaintCode: true } },
+        complaints: { include: { complaintCode: true }, orderBy: { id: "asc" } },
+        // Check-in summary for the finished step and later steps. Photos and their bytes stay out.
+        checkIn: {
+          select: {
+            fuelLevel: true,
+            checklist: true,
+            checklistNote: true,
+            serviceBookSeen: true,
+            serviceBookStamps: true,
+            noValuables: true,
+            belongingsNote: true,
+            instructionsToTechnician: true,
+            completedAt: true,
+          },
+        },
+        damageMarks: { select: { id: true, type: true, x: true, y: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+        // Diagnosis summary for the finished step (phase 3): findings text and flags, and the engineer's confirmation.
+        findings: {
+          select: { id: true, complaintId: true, causeAndDefect: true, possibleWarranty: true },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        },
+        diagnosis: {
+          select: {
+            confirmedAt: true,
+            route: true,
+            confirmedBy: { select: { firstName: true, lastName: true } },
+          },
+        },
         statusHistory: {
           include: {
             actor: { select: { id: true, firstName: true, lastName: true } },
@@ -505,26 +524,6 @@ export class ServiceRepository {
     });
   }
 
-  async updateJobCard(
-    id: string,
-    data: Prisma.JobCardUncheckedUpdateInput,
-  ): Promise<JobCard> {
-    return prisma.jobCard.update({
-      where: { id },
-      data,
-    });
-  }
-
-  async addInspection(data: {
-    jobCardId: string;
-    inspectorId?: string;
-    findings: string;
-    passed?: boolean;
-    status?: string;
-    notes?: string;
-  }): Promise<Inspection> {
-    return prisma.inspection.create({ data });
-  }
 
   async addEstimate(data: {
     jobCardId: string;
@@ -553,59 +552,14 @@ export class ServiceRepository {
     });
   }
 
-  async listInspections(params: {
-    skip?: number;
-    take?: number;
-    branchId?: string;
-    status?: string;
-    search?: string;
-  }) {
-    const where: Record<string, unknown> = {};
-
-    if (params.branchId) {
-      where.jobCard = { branchId: params.branchId };
-    }
-
-    if (params.status) {
-      if (
-        ["BOOKED", "CONVERTED", "CANCELLED", "NO_SHOW"].includes(params.status)
-      )
-        where.bookingStatus = params.status;
-      else where.status = params.status;
-    }
-
-    if (params.search) {
-      where.OR = [
-        { findings: { contains: params.search, mode: "insensitive" } },
-        { bookingNumber: { contains: params.search, mode: "insensitive" } },
-        { notes: { contains: params.search, mode: "insensitive" } },
-        {
-          jobCard: {
-            jobNumber: { contains: params.search, mode: "insensitive" },
-          },
-        },
-        {
-          jobCard: {
-            customer: {
-              firstName: { contains: params.search, mode: "insensitive" },
-            },
-          },
-        },
-        {
-          jobCard: {
-            customer: {
-              lastName: { contains: params.search, mode: "insensitive" },
-            },
-          },
-        },
-      ];
-    }
-
+  async listInspections(params: InspectionListFilter & { skip?: number; take?: number }) {
+    const where = inspectionListWhere(params);
     return prisma.inspection.findMany({
       where,
       skip: params.skip,
       take: params.take,
       include: {
+        inspector: { select: { id: true, firstName: true, lastName: true } },
         jobCard: {
           select: {
             id: true,
@@ -709,4 +663,28 @@ export class ServiceRepository {
       orderBy: { createdAt: "desc" },
     });
   }
+}
+
+export interface InspectionListFilter {
+  branchId?: string;
+  /** PASSED or FAILED. */
+  result?: string;
+  search?: string;
+}
+
+/** Quality checks list: branch, result, and a search on notes, job number or customer name. */
+export function inspectionListWhere(params: InspectionListFilter): Prisma.InspectionWhereInput {
+  const where: Prisma.InspectionWhereInput = {};
+  if (params.branchId) where.jobCard = { branchId: params.branchId };
+  if (params.result === "PASSED" || params.result === "FAILED") where.result = params.result;
+  if (params.search) {
+    const search = { contains: params.search, mode: "insensitive" as const };
+    where.OR = [
+      { notes: search },
+      { jobCard: { jobNumber: search } },
+      { jobCard: { customer: { firstName: search } } },
+      { jobCard: { customer: { lastName: search } } },
+    ];
+  }
+  return where;
 }

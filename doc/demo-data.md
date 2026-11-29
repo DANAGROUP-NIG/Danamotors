@@ -23,7 +23,7 @@ Before running:
   - a **warranty officer**
   - an **admin** (or super admin)
 
-  Store and billing users are used when present; otherwise the service adviser stands in.
+  Store and billing users are used when present; otherwise the service adviser stands in. A **workshop manager** at each branch passes quality checks to the advisor when present; otherwise the admin does.
 - The two branches must exist and be active. The defaults are `Main Branch` and `Dana Motors Demo` (the Demo account's two branches). Pass other names with `-- --main-branch="…" --second-branch="…"`; for example, a local database built with `npm run prisma:seed` has `Abuja Branch` instead, so add `-- --second-branch="Abuja Branch"` there.
 
 Only the repeat job demo: `npm run prisma:seed:demo -- --repeat-only` (needs the repeat job migration). It sets
@@ -44,6 +44,27 @@ adds customers `DEMO-C51` (main branch) and `DEMO-C52` (second branch) with vehi
 `ABJ-810LD`, and finished jobs `DM-LATE-1`…`DM-LATE-10` at fixed January 2026 dates: late by date (one just after
 midnight), late by time, on time, exactly on time, not delivered, and one at the second branch. Some have reasons and
 remarks, some none. See `doc/late-deliveries-testing-guide.md`.
+
+Only the staged job card jobs (JC-S01 onward, all at the main branch): `npm run prisma:seed:demo -- --stage-only`. It
+needs staff at the main branch only, so it still runs where the second branch has no service advisor or technician (the
+shared server since 27 Nov 2026).
+
+Only the client dry run data: `npm run prisma:seed:demo -- --dry-run-only` (main branch staff only, like
+`--stage-only`; `prisma/seed/demo/dry-run.ts`). It adds copies of 17 staged scenarios as DR-S01 to DR-S35 on vehicles
+whose plates end in DR (one or two jobs per step), four pending enquiries (DEMO-C71 Ifeoma Nnadi KJA-611DR, DEMO-C74
+Uchenna Ibekwe LSR-614DR with one missed service, a new customer Kayode Bamidele, and one to reject), two walk-in
+bookings at the next working-hours slot (DEMO-C72 LSR-612DR out of warranty; DEMO-C73 KJA-613DR in the recall), the
+warranty parts and labour in the fixtures, complaint codes C230, C240, C330, C415, defect codes D50, D55, and stock
+for the parts the flows use. TEST-C79 with REH-691DR and REH-692DR is for rehearsals only. Run it again on the
+morning of the dry run: used enquiries and bookings are created again and stock is topped up. See
+`doc/dry-run-guide.md`.
+
+Every run except `--reset-test` first makes sure the job card settings exist (`prisma/seed/demo/settings.ts`): branch
+settings for the main and second branch with the job card defaults (estimation charge ₦25,000.00 or 10%, storage free
+for 48 hours then ₦2,000.00 a day, follow-up call after 2 days, step targets 30, 120, 120, 120 and 60 minutes), the
+default service history rule row, and the 12 company-wide job card terms. Each is created only when nothing is saved
+yet, so an administrator's values survive. The run prints what it created or left. See "Settings checklist" in
+`doc/job-cards.md`.
 
 Only the post-service follow-up demo: `npm run prisma:seed:demo -- --psf-only` (needs the PSF migration). It adds
 customers `DEMO-C61`…`DEMO-C65` (C62 and C65 without a phone, C65 without an address; C64 at the second branch),
@@ -130,18 +151,69 @@ Dates are relative to the day of the run. The job cards are dated across the las
 | LOC-EO5W30-4L | Engine oil 5W-30, 4 L | L (local) | 4, min 10: **low** | 8 |
 | 27301-DM020 | Ignition coil assembly | O (genuine) | **0** | 4: **other branch only** |
 
-Opening stock enters as a `RECEIVED` stock movement. The seeded job cards then issue parts through the normal part issue, which is why main-branch stock ends where it does.
+Opening stock enters as a `STOCKED` stock movement. The seeded job cards then issue parts through the normal part issue, which is why main-branch stock ends where it does.
 
 **Job cards (5 plus 2 TEST)**
 
-| Key | Vehicle / branch | Status | Estimate(s) | Bill | Warranty case |
-|---|---|---|---|---|---|
-| JC-01 | Sorento / Main | Delivered | Approved | **Paid** (₦95,350) | none (expired) |
-| JC-02 | Sportage / Main | Delivered on credit | Approved | **Unpaid** (₦59,050) | **SUBMITTED** |
-| JC-03 | Rio / Dana Motors Demo | **In progress**, technician, parts issued | **Approved** (customer approval) | none | **OPEN** |
-| JC-04 | Sorento / Main | **Ready for delivery, unbilled**. Repeat of JC-01 | Approved | none: the tester bills it | none |
-| JC-05 | Sportage / Main | **Open, unassigned** (team only). Repeat of JC-02 | Rev 1 **sent back**, rev 2 **pending** | none | **REJECTED** |
-| TEST-01 / TEST-02 | TEST vehicles / Main, Dana Motors Demo | Open | none | none | OPEN, empty |
+| Key | Vehicle / branch | Status | Step | Estimate(s) | Bill | Warranty case |
+|---|---|---|---|---|---|---|
+| JC-01 | Sorento / Main | Delivered | Closed | Approved | **Paid** (₦95,350) | none (expired) |
+| JC-02 | Sportage / Main | Delivered on credit | Closed | Approved | **Balance ₦49,050** (₦59,050 less the ₦10,000 advance) | **SUBMITTED** |
+| JC-03 | Rio / Dana Motors Demo | **In progress**, technician, parts issued | Repair | **Approved** (customer approval) | none | **OPEN** |
+| JC-04 | Sorento / Main | **Ready for delivery, unbilled**. Repeat of JC-01 | Billing | Approved | none: the tester bills it | none |
+| JC-05 | Sportage / Main | **Open, unassigned** (team only). Repeat of JC-02 | Check-in | Rev 1 **sent back**, rev 2 **pending** | none | **REJECTED** |
+| TEST-01 / TEST-02 | TEST vehicles / Main, Dana Motors Demo | Open | Check-in | none | none | OPEN, empty |
+
+Jobs reach ready through **Mark ready and notify customer** (phase 8: a phone call notice, which starts the storage counter), and an invoiced job is sent to Delivery once it is paid or on credit. Where a part runs short, the seed has the store receive what is missing first ("restock for JC-..."). Jobs that start work go through the staged job card: check-in, diagnosis, the warranty check when the vehicle needs it, the estimate, then repair. The cashier records a **₦10,000 advance** (or the suggested amount if lower) before work starts, and the technician presses **Request parts** before the store issues parts (without a store officer at the branch the request time is recorded). Every job that leaves check-in has its walk-around recorded through the check-in service (half a tank, hub caps missing, AC not working, service book seen with 3 stamps, umbrella in boot, a scratch on the rear bumper and a dent on the front right door) and instructions to the technician. Jobs seeded today (the JC-S jobs) are also signed by the owner on screen, with a drawn demo signature. The historical scenario jobs are re-dated after seeding, which would change the opening date the customer signed, so they are recorded like jobs from before signed consent (`TODO(confirm)`).
+
+**Staged job card: one job at every step (JC-S01 to JC-S36)**
+
+Customer `DEMO-C05` Adaeze Okafor (fictional) and existing demo customers, all at the main branch, each on its own vehicle. Periodic service labour only, no parts.
+
+| Key | Plate | Step | State |
+|---|---|---|---|
+| JC-S01 | KJA-482TX (Sportage, in warranty) | Check-in, Walk-around | Just opened: three customer requests, nothing on the walk-around yet. Last recorded reading 43,100 km |
+| JC-S02 | LSR-512ST | Diagnosis | No technician yet (team only): waiting for the workshop supervisor to assign one |
+| JC-S03 | LSR-513ST | Diagnosis, Findings | Technician assigned, nothing recorded yet |
+| JC-S04 | KJA-514ST (Sportage, in warranty) | Warranty | Waiting for the warranty officer |
+| JC-S05 | LSR-515ST | Estimate | Estimate waiting for the customer's approval |
+| JC-S06 | LSR-516ST | Repair | Paused for parts |
+| JC-S07 | LSR-517ST | Quality check | Waiting for the QC result |
+| JC-S08 | LSR-518ST | Billing | QC passed, waiting for the advisor to mark it ready |
+| JC-S09 | LSR-519ST | Billing (invoiced, unpaid); Delivery on databases seeded before phase 8 | Billed ₦31,550, balance ₦21,550 |
+| JC-S10 | LSR-520ST | Cancelled | Cancelled at the estimate: "Customer took the vehicle elsewhere" |
+| JC-S11 | KJA-521ST (Sportage, in warranty) | Check-in, Customer consent | Details and walk-around done, waiting for Tobi Adeyemi to sign. Last recorded 24,600 km |
+| JC-S12 | LSR-522ST | Check-in, ready to send | Signed by the owner, Lakeside Courier Services Ltd; ready to send to the workshop supervisor |
+| JC-S13 | LSR-524ST (Sorento, out of warranty) | Diagnosis, Engineer review | Findings sent to the service engineer: front pads worn (brake pads work and part), AC compressor clutch flagged **Possible warranty** (so it routes to the warranty officer), and a torn rear wiper blade the customer did not mention |
+| JC-S14 | LSR-525ST (Sorento) | Diagnosis, Findings | Returned by the service engineer: "Check the wheel alignment readings and the front suspension bushes before we quote." |
+| JC-S15 | LSR-526ST (Sorento, out of warranty) | Diagnosis, Engineer review | 100,000 km service findings, nothing warranty related: confirming sends it to the service advisor and skips the warranty step |
+| JC-S16 | KJA-527ST (Sportage, sold about 600 days ago) | Warranty check | Service history with one missed service (year 2, quarter 2: a 165-day gap between the services 175 and 10 days before the seed run). Findings: AC compressor clutch (possible warranty) with AC check labour, AC compressor and refrigerant; front brake pads (labour and part); the 25,000 km service with engine oil. No decisions yet |
+| JC-S17 | KJA-528ST (Sportage, sold about 250 days ago) | Warranty check | Regular history (services 170 and 85 days before the run), linked to the open recall RC-DM-2601: periodic service with oil, and harness rerouting labour for the recall. No decisions yet |
+| JC-S18 | KJA-529ST (Sportage) | Warranty check | No sale date recorded (cleared before the job opened), so coverage cannot be confirmed and the service history cannot be checked; AC compressor finding flagged possible warranty |
+| JC-S19 | KJA-530ST (Sportage, sold about 60 days ago) | Estimate, nothing prepared | Phase 5. Findings: front brake pads (labour and part), AC compressor clutch (AC check labour and the compressor on warranty, refrigerant customer pay) and the 5,000 km service with engine oil. The warranty officer decided who pays. Press Prepare estimate |
+| JC-S20 | LSR-531ST (Sorento, out of warranty) | Estimate, draft prepared | Phase 5. Brake pads and the periodic service with oil, priced; for a phone approval |
+| JC-S21 | LSR-532ST (Sorento, out of warranty) | Estimate, presented to the customer | Phase 5. Brake pads only; for the customer who declines everything (estimation charge, waiver) |
+| JC-S22 | KJA-533ST (Sportage, sold about 40 days ago) | Estimate, draft prepared | Phase 5. First free service (service type 1F, paid by the company, charged at zero) with the AC compressor and its labour on warranty: nothing for the customer to pay, so no advance is needed |
+| JC-S23 | KJA-534ST (Sportage, sold about 90 days ago) | Repair, work in progress | Phase 6. Approved by phone and released. The service line is done, Replace front brake pads is in progress, the AC check (warranty) waits for the compressor. Brake pads and engine oil are issued and ready to collect (2 of 3); the AC compressor is requested and not issued |
+| JC-S24 | LSR-535ST (Sorento, out of warranty) | Repair, new finding | Phase 6. The service and the brake work are done. The technician found a torn rear wiper blade (part and labour): the advisor sees the banner and prepares the supplementary estimate. Send for quality check waits for it |
+| JC-S25 | LSR-536ST (Sorento, out of warranty) | Repair, supplementary estimate presented | Phase 6. Brake work in progress; the supplementary estimate, revision 2 (rear wiper blade and its labour), is presented and waits for the customer's approval on the tablet or by phone |
+| JC-S26 | LSR-537ST (Sorento, out of warranty) | Quality check | Phase 7. 50,000 km service and front brake pads, both done and sent for the quality check by the technician. Check-in reading 48,262 km, the road test start the supervisor sees |
+| JC-S27 | LSR-538ST (Sorento, out of warranty) | Repair, returned from the quality check | Phase 7. The supervisor failed the brake pads ("Brake still noisy at low speed. Recheck front left caliper slider."): the job is back with the technician, the brake line reopened and the service line still done |
+| JC-S28 | LSR-539ST (Sorento, out of warranty) | Quality check, second check | Phase 7. Failed once on the brake pads, the technician redid them and sent the job back: the quality check shows the earlier failed check in its history |
+| JC-S29 | LSR-540ST (Sorento, out of warranty) | Billing, quality check passed | Phase 8. 50,000 km service and front brake pads, passed; the advisor has not marked the vehicle ready or told the customer yet |
+| JC-S30 | LSR-541ST (Sorento, out of warranty) | Billing, ready, not invoiced | Phase 8. Marked ready about four days before the seed ran (phone call, then an SMS reminder), washed: storage days are due and proposed when the invoice is created |
+| JC-S31 | LSR-542ST (Sorento, out of warranty) | Billing, invoiced and unpaid | Phase 8. Invoice ₦104,850.00 locally (₦83,850.00 on the shared server, whose rates differ), the ₦10,000.00 advance applied, balance ₦94,850.00 (₦73,850.00) for the cashier; then Send to delivery |
+| JC-S32 | LSR-543ST (Sorento, out of warranty) | Billing, invoiced and unpaid | Phase 8. Same invoice and balance, for the service manager to approve delivery on credit |
+| JC-S33 | LSR-544ST (Sorento, out of warranty) | Delivery, paid | Phase 9. Adaeze Okafor collects. The air filter was declined on the phone ("Declined, recommended for next visit"); the rear wiper blade was found during repair and approved on the phone (supplementary). Both estimate revisions still need the customer's signature at delivery. Eight belongings, including "Umbrella in boot". Promised 14 days after the seed ran |
+| JC-S34 | LSR-545ST (Sorento, out of warranty) | Delivery, on credit, late | Phase 9. Lakeside Courier Services Ltd; credit approved by the admin; the promised time was set 3 hours before the seed ran, so the advisor must choose late-delivery reasons. Estimate already signed. Check-in recorded without a signature (older job) |
+| JC-S35 | LSR-546ST (Sorento, out of warranty) | Delivery, paid | Phase 9. Tobi Adeyemi's brother, Kunle Adeyemi (08099900181), signed the job card at check-in, so he is offered as a collector. Estimate already signed |
+| JC-S36 | LSR-547ST (Sorento, out of warranty) | Closed, delivered | Phase 9. Delivered to the owner with the gate pass and the follow-up call two days later |
+
+Jobs past diagnosis (JC-S04 onward and the scenario jobs) are diagnosed through the services: the workshop supervisor assigns the technician and a bay (bays A1 to A4 are added when missing), the technician records a finding per request with the periodic service labour, and the service engineer confirms. The service engineer is an active Engineer at the branch, or the admin where the branch has none (`TODO(confirm)`); the seed never creates users.
+
+The earlier services of KJA-527ST and KJA-528ST are delivered paid-service (RG) jobs written directly (`DM-WTY-<plate>-<n>`, `prisma/seed/demo/warranty-check.ts`); RG is marked Periodic maintenance. KJA-528ST is added to the recall before its job opens. Jobs that pass through the warranty check on their way to the estimate get every item decided as customer pay by the warranty officer first.
+
+A booking for **KJA-523ST** (Sportage, Adaeze Okafor, last recorded 16,050 km, two requests) is left open at the main branch so testers can open a job card from it.
 
 Every estimate has parts (genuine and local) and labour: coded operations, plus general labour with a free-text description. The bills are created by the billing service. They take VAT on labour and service charge and the round-off from the branch settings (defaults: 7.5% VAT, rounded down to the nearest ₦10). The totals quoted in these docs assume the defaults; a branch with other settings shows different totals. JC-01's bill is paid by a cash receipt, and JC-02 was delivered on approved credit.
 

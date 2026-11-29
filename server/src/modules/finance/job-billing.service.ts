@@ -1,4 +1,5 @@
 import { creditDueDate, defaultCreditDays } from "./credit-terms";
+import { syncStage } from "../service/job-stage.writer";
 import {
   latestEstimateQuery,
   reviewApprovedScope,
@@ -26,9 +27,39 @@ import { lineAmount, money, sumMoney } from "./money";
 import { applyJobAdvances } from "./job-advance";
 import { lockParty } from "./party-account.service";
 import { assertJobBillingReady, BILLABLE_STATUSES } from "./job-billing.logic";
+import { QC_PASSED_WHERE, QC_STATE_SELECT, qcStateFrom } from "../service/job-qc-state";
+import {
+  STORAGE_DESCRIPTION,
+  formatNaira,
+  storageCounter,
+  storageStart,
+  type StorageCounter,
+  type StorageDecision,
+} from "../service/job-billing-step.logic";
+import { JobCardLineService } from "../job-card-line/jobCardLine.service";
+
+type Db = Prisma.TransactionClient | typeof prisma;
+
+/**
+ * Terms clause 3 for the jobs on one bill: the storage counter up to `until`, from the latest of the
+ * jobs' first ready notifications. Null when a job was never notified.
+ */
+export async function billStorage(db: Db, jobIds: string[], branchId: string, until: Date): Promise<StorageCounter | null> {
+  const firsts = await Promise.all(
+    jobIds.map((jobCardId) =>
+      db.customerContact.findFirst({ where: { jobCardId }, orderBy: [{ contactedAt: "asc" }, { id: "asc" }], select: { contactedAt: true } }),
+    ),
+  );
+  const start = storageStart(firsts.map((first) => first?.contactedAt ?? null));
+  if (!start) return null;
+  const settings = await getBranchSettings(branchId, db);
+  return storageCounter(start, { freeHours: settings.storageFreeHours, dailyRate: settings.storageDailyRate }, until);
+}
 
 const JOB_BILL_INCLUDE = {
   estimates: latestEstimateQuery,
+  estimationCharge: { select: { id: true, status: true, amount: true } },
+  inspections: QC_STATE_SELECT.inspections,
   customer: true,
   serviceType: true,
   service: { select: { name: true } },
@@ -81,6 +112,21 @@ const JOB_BILL_INCLUDE = {
 
 function isActiveBillStatus(status: string) {
   return !["CANCELLED", "CANCELED", "VOID"].includes(status.toUpperCase());
+}
+
+export const ESTIMATION_CHARGE_DESCRIPTION = "Estimation charge (terms clause 4)";
+
+/** The review shape for a bill that is only the estimation charge: nothing approved, nothing to exceed. */
+function estimationChargeReview(estimateId: string | null, lines: { type: string; referenceId?: string | null; description: string; quantity: number; amount: number }[]) {
+  return {
+    estimateId,
+    status: "Declined",
+    canBill: true,
+    issues: [] as string[],
+    rows: lines.map((line) => ({ type: line.type, referenceId: line.referenceId ?? null, partSource: null, description: line.description, approvedQuantity: 0, actualQuantity: line.quantity, approvedAmount: 0, actualAmount: line.amount, difference: line.amount, included: false, reason: null })),
+    approvedSubtotal: 0,
+    actualSubtotal: sumMoney(lines.map((line) => line.amount)),
+  };
 }
 
 export class JobBillingService {
@@ -173,7 +219,7 @@ export class JobBillingService {
   ) {
     if (jobCard.jobType === "PDI")
       throw new BadRequestError("PDI jobs are billed from the PDI menu");
-    assertJobBillingReady(jobCard);
+    assertJobBillingReady({ ...jobCard, qcState: qcStateFrom(jobCard) });
     if (
       jobCard.billedAt ||
       jobCard.invoices.some((invoice) => isActiveBillStatus(invoice.status))
@@ -185,8 +231,35 @@ export class JobBillingService {
   private getBillLines(
     jobCard: Awaited<ReturnType<JobBillingService["loadJobCard"]>>,
   ) {
+    const lines = this.collectBillLines(jobCard);
+    if (!lines.some((line) => line.customerPaid))
+      throw new BadRequestError(
+        "Record customer-paid parts, labour or a service charge before creating a job bill",
+      );
+    return lines;
+  }
+
+  /** Every chargeable line on the job, customer-paid or not. Throws only for broken records (no retail rate). */
+  private collectBillLines(
+    jobCard: Awaited<ReturnType<JobBillingService["loadJobCard"]>>,
+  ) {
     // The customer pays a line unless the service type is company-paid or the line's
     // charge type (job card lines: warranty, campaign, goodwill, internal) says otherwise.
+    // The customer declined all work: the bill is the estimation charge alone (terms clause 4).
+    if (jobCard.estimationCharge?.status === "ADDED") {
+      const amount = money(Number(jobCard.estimationCharge.amount));
+      return [
+        {
+          type: "SERVICE" as const,
+          referenceId: jobCard.estimationCharge.id,
+          description: ESTIMATION_CHARGE_DESCRIPTION,
+          quantity: 1,
+          rate: amount,
+          amount,
+          customerPaid: true,
+        },
+      ];
+    }
     const companyPaid = jobCard.serviceType?.chargedTo === "COMPANY";
     const customerPays = (chargeLine: { chargeType: string } | null) =>
       !companyPaid && (chargeLine?.chargeType ?? "CUSTOMER") === "CUSTOMER";
@@ -251,11 +324,11 @@ export class JobBillingService {
               type: "SERVICE" as const,
               referenceId: serviceChargeReference(jobCard),
               description: jobCard.service?.name
-                ? `${jobCard.service.name} ? service charge`
+                ? `${jobCard.service.name}, service charge`
                 : serviceChargeDescription(jobCard),
               quantity: 1,
-              rate: money(jobCard.serviceCharge),
-              amount: money(jobCard.serviceCharge),
+              rate: money(Number(jobCard.serviceCharge)),
+              amount: money(Number(jobCard.serviceCharge)),
               customerPaid: !companyPaid,
             },
           ];
@@ -284,10 +357,6 @@ export class JobBillingService {
       ...labourLines,
       ...serviceLines,
     ];
-    if (!lines.some((line) => line.customerPaid))
-      throw new BadRequestError(
-        "Record customer-paid parts, labour or a service charge before creating a job bill",
-      );
     if (lines.some((line) => line.amount < 0 || !Number.isFinite(line.amount)))
       throw new BadRequestError("Invalid job-card line amount");
     return lines;
@@ -295,15 +364,16 @@ export class JobBillingService {
 
   private pricedScope(
     jobCard: Awaited<ReturnType<JobBillingService["loadJobCard"]>>,
+    rawLines = this.getBillLines(jobCard).filter((line) => line.customerPaid),
   ) {
-    const rawLines = this.getBillLines(jobCard).filter(
-      (line) => line.customerPaid,
-    );
-    const review = reviewApprovedScope(
-      jobCard.estimates?.[0],
-      rawLines,
-      jobCard.customerId ?? jobCard.appointment?.customerId,
-    );
+    // An estimation charge is billed on the declined estimate; there is no approved scope to compare.
+    const review = jobCard.estimationCharge?.status === "ADDED"
+      ? estimationChargeReview(jobCard.estimates?.[0]?.id ?? null, rawLines)
+      : reviewApprovedScope(
+          jobCard.estimates?.[0],
+          rawLines,
+          jobCard.customerId ?? jobCard.appointment?.customerId,
+        );
     const lines = rawLines.map((line) => {
       const row = review.rows.find(
         (row) => row.type === line.type && row.referenceId === line.referenceId,
@@ -320,6 +390,23 @@ export class JobBillingService {
     return { lines, review };
   }
 
+  /**
+   * What the customer is charged on this job so far, priced as the bill would price it (lines included
+   * in the service charge at zero), before VAT and discounts. Empty when the customer pays nothing.
+   * Billing (phase 8) uses it for estimated against actual and for "nothing to pay"; it never checks readiness.
+   */
+  async actualCustomerLines(jobCardId: string, db: Db = prisma) {
+    const jobCard = await this.loadJobCard(jobCardId, db);
+    const raw = this.collectBillLines(jobCard).filter((line) => line.customerPaid);
+    if (!raw.length) return [];
+    return this.pricedScope(jobCard, raw).lines.map((line) => ({
+      type: line.type,
+      amount: line.amount,
+      /** PART lines: the spare part. */
+      referenceId: line.referenceId ?? null,
+    }));
+  }
+
   async listBillableJobCards(branchId?: string) {
     return prisma.jobCard.findMany({
       where: {
@@ -332,7 +419,14 @@ export class JobBillingService {
         ],
         billedAt: null,
         jobType: "SERVICE",
-        qcStatus: { equals: "PASSED", mode: "insensitive" },
+        AND: [
+          {
+            OR: [
+              QC_PASSED_WHERE,
+              { inspections: { none: { supersededAt: null } }, estimationCharge: { status: "ADDED" } },
+            ],
+          },
+        ],
         ...(branchId ? { branchId } : {}),
         invoices: {
           none: {
@@ -433,7 +527,10 @@ export class JobBillingService {
       partsDiscountPercent: input.partsDiscountPercent,
       labourDiscountPercent: input.labourDiscountPercent,
     });
+    // Terms clause 3: shown for the advisor to accept or remove; the totals above leave it out.
+    const storage = await billStorage(prisma, jobCards.map((card) => card.id), jobCard.branchId, new Date());
     return {
+      storage: storage && storage.days > 0 ? storage : null,
       jobCard,
       jobCards: jobCards.map((card) => ({
         id: card.id,
@@ -461,7 +558,13 @@ export class JobBillingService {
     serviceAdvisorId: string;
     notes?: string;
     actorId?: string;
+    /** Repeating a request returns the bill it already created. */
+    requestId?: string;
+    /** Required when a storage charge is due (terms clause 3): accept it, or remove it with a reason. */
+    storageCharge?: StorageDecision;
   }) {
+    const replay = await this.billForRequest(input.requestId, prisma, input.jobCardId);
+    if (replay) return replay;
     for (let attempt = 0; ; attempt += 1) {
       try {
         return await prisma.$transaction(
@@ -487,7 +590,19 @@ export class JobBillingService {
             await transaction.$queryRaw<Array<{ id: string }>>(
               Prisma.sql`SELECT id FROM "JobCard" WHERE id = ${input.jobCardId} FOR UPDATE`,
             );
-            const { jobCard, jobCards, lines, review } = await this.billScope(
+            const sameRequest = await this.billForRequest(input.requestId, transaction, input.jobCardId);
+            if (sameRequest) return sameRequest;
+            // Every issued part and labour line has its charge line (who pays) before the bill reads them;
+            // without one a part would be billed to the customer whatever the warranty check decided.
+            const lineService = new JobCardLineService();
+            const vehicleId = input.consolidateVehicle
+              ? (await transaction.jobCard.findUnique({ where: { id: input.jobCardId }, select: { vehicleId: true } }))?.vehicleId
+              : null;
+            const toSync = vehicleId
+              ? (await transaction.jobCard.findMany({ where: { vehicleId, billedAt: null }, select: { id: true } })).map((row) => row.id)
+              : [];
+            for (const id of new Set([input.jobCardId, ...toSync])) await lineService.syncLines(transaction, id);
+            const { jobCard, jobCards, lines: scopeLines, review } = await this.billScope(
               input,
               transaction,
             );
@@ -520,6 +635,26 @@ export class JobBillingService {
 
             if (!review.canBill)
               throw new BadRequestError(review.issues.join(" "));
+            // Terms clause 3: a due storage charge is never added or dropped silently.
+            const storage = await billStorage(transaction, jobCards.map((card) => card.id), jobCard.branchId, new Date());
+            const storageDue = storage && storage.days > 0 ? storage : null;
+            if (storageDue && !input.storageCharge)
+              throw new BadRequestError(
+                `Accept the storage charge of ${formatNaira(storageDue.proposedAmount)} (${storageDue.days} ${storageDue.days === 1 ? "day" : "days"}), or remove it with a reason.`,
+              ).withCode("FIELD_VALIDATION", { field: "storageCharge" });
+            const storageLine =
+              storageDue && input.storageCharge?.decision === "ACCEPT"
+                ? {
+                    type: "SERVICE" as const,
+                    referenceId: undefined,
+                    description: STORAGE_DESCRIPTION(storageDue.days, storageDue.dailyRate),
+                    quantity: storageDue.days,
+                    rate: money(Number(storageDue.dailyRate)),
+                    amount: money(Number(storageDue.proposedAmount)),
+                    customerPaid: true,
+                  }
+                : null;
+            const lines = storageLine ? [...scopeLines, storageLine] : scopeLines;
             const { totals, breakdown } = await this.calculateTotals(
               jobCard,
               lines,
@@ -592,6 +727,7 @@ export class JobBillingService {
                 roundOff: totals.roundOff,
                 serviceAdvisorId: advisor.id,
                 notes: input.notes,
+                requestId: input.requestId,
                 status: totals.total === 0 ? "Paid" : "Unpaid",
                 // Batch line snapshots to avoid one insert round trip per line.
                 lines: {
@@ -642,6 +778,8 @@ export class JobBillingService {
                   },
                 },
               });
+              // Billed jobs move to the delivery step.
+              await syncStage(transaction, billedCard.id, input.actorId ?? input.serviceAdvisorId);
             }
             const settled = await applyJobAdvances(
               transaction,
@@ -649,6 +787,22 @@ export class JobBillingService {
               invoice,
               jobCard.branchId,
             );
+            if (storageDue)
+              await transaction.auditLog.create({
+                data: {
+                  userId: input.actorId ?? input.serviceAdvisorId,
+                  action: storageLine ? "JOB_STORAGE_CHARGE_ADDED" : "JOB_STORAGE_CHARGE_REMOVED",
+                  details: JSON.stringify({
+                    invoiceId: invoice.id,
+                    jobCardIds: jobCards.map((card) => card.id),
+                    days: storageDue.days,
+                    dailyRate: storageDue.dailyRate,
+                    amount: storageDue.proposedAmount,
+                    freeUntil: storageDue.freeUntil.toISOString(),
+                    reason: input.storageCharge?.decision === "REMOVE" ? input.storageCharge.reason : null,
+                  }),
+                },
+              });
             await transaction.auditLog.create({
               data: {
                 userId: input.actorId ?? input.serviceAdvisorId,
@@ -709,6 +863,18 @@ export class JobBillingService {
         throw error;
       }
     }
+  }
+
+  /** The bill a client request already created, in the shape createJobBill returns. */
+  async billForRequest(requestId: string | undefined, db: Db = prisma, jobCardId?: string) {
+    if (!requestId) return null;
+    const bill = await db.invoice.findUnique({
+      where: { requestId },
+      include: { lines: true, customer: true, jobCard: true, serviceAdvisor: true },
+    });
+    if (bill && jobCardId && bill.jobCardId !== jobCardId)
+      throw new ConflictError("This request was already used for another job. Reload the page and try again.");
+    return bill;
   }
 
   // options.pdi: called from the PDI bill service. PDI and service bills are cancelled from their own menus.
@@ -810,6 +976,8 @@ export class JobBillingService {
             where: { id: linkedCard.id, billedAt: { not: null } },
             data: { billedAt: null, status: "READY" },
           });
+          // A cancelled bill returns the job to the billing step.
+          await syncStage(transaction, linkedCard.id, cancelledById);
         }
         // A cancelled PDI bill undoes "PDI done" unless another active PDI bill exists for the vehicle.
         if (pdiBill && billedJob?.vehicleId) {

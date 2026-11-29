@@ -1,25 +1,38 @@
 import { recordJobDeposit } from "./job-deposit.service";
 import { listMultiJobVehicles, multiJobBranch, multiJobVehiclesQuery } from "./multi-job-vehicles";
 import { jobOpeningSignatureRoutes } from "./job-opening-signature.routes";
+import { jobCheckInRoutes, jobPhotoRoutes } from "./job-check-in.routes";
+import { jobDiagnosisRoutes } from "./job-diagnosis.routes";
+import { jobWarrantyRoutes } from "./job-warranty.routes";
+import { jobEstimateRoutes } from "./job-estimate.routes";
+import { jobRepairRoutes, myJobsRoutes } from "./job-repair.routes";
+import { partsToIssue } from "./job-parts-issue.service";
+import { jobQualityCheckRoutes } from "./job-quality-check.routes";
+import { jobBillingRoutes } from "./job-billing-step.routes";
+import { jobDeliveryRoutes } from "./job-delivery.routes";
+import { jobPrintRoutes } from "./job-print.routes";
+import { CREDIT_APPROVERS } from "./job-billing-step.service";
 import { loadOpeningConsent } from "./job-opening-consent";
 import { assertBookable } from "./booking.logic";
 import { projectEstimatePrint } from "./estimate-print";
 import { ServiceService } from "./service.service";
-import { ConflictError } from "../../shared/errors/appError";
+import { BadRequestError, ConflictError, NotFoundError } from "../../shared/errors/appError";
+import { boardFilter, boardQuery } from "./job-board.logic";
+import { loadWorkshopBoard } from "./job-board.service";
 import { z } from "zod";
 import prisma from "../../prisma/client";
 import {
   assertBranchOwnership,
   requireRole,
-  requireAnyPermission,
 } from "../../middleware/authorize";
 import { ROLES } from "../../shared/constants/roles";
 import { JobCardWorkflowService } from "./job-card-workflow.service";
+import { JobStageService } from "./job-stage.service";
 import { RepeatJobService } from "../repeat-job/repeat-job.service";
 import { repeatActor } from "../repeat-job/repeat-job.actor";
 import { repeatPreviewSchema } from "../repeat-job/repeat-job.validation";
 import { requireMaster } from "../workshop/workshop-master.service";
-import { Router } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
 import { ServiceController } from "./service.controller";
 import { campaignAttendanceSchema } from "../campaign/campaign.validation";
 import { validateRequest } from "../../middleware/requestValidator";
@@ -33,17 +46,14 @@ import {
   createJobCardSchema,
   listJobCardsSchema,
   updateJobCardSchema,
-  createInspectionSchema,
   createEstimateSchema,
   createApprovalSchema,
   serviceIdParamSchema,
   jobCardIdParamSchema,
   estimateIdParamSchema,
-  labourLineIdParamSchema,
   createLabourItemSchema,
   updateLabourItemSchema,
-  createJobCardLabourSchema,
-  updateJobCardLabourSchema,
+  stageActionSchema,
 } from "./service.validation";
 
 const router = Router();
@@ -51,6 +61,43 @@ const controller = new ServiceController();
 
 router.use(authMiddleware);
 router.use("/job-cards/:id/opening-consent", jobOpeningSignatureRoutes);
+router.use("/job-cards/:id/check-in", jobCheckInRoutes);
+router.use("/job-cards/:id/photos", jobPhotoRoutes);
+router.use("/job-cards/:id/diagnosis", jobDiagnosisRoutes);
+router.use("/job-cards/:id/warranty", jobWarrantyRoutes);
+router.use("/job-cards/:id/estimate", jobEstimateRoutes);
+router.use("/job-cards/:id/repair", jobRepairRoutes);
+router.use("/job-cards/:id/quality-check", jobQualityCheckRoutes);
+router.use("/job-cards/:id/billing", jobBillingRoutes);
+router.use("/job-cards/:id/delivery", jobDeliveryRoutes);
+router.use("/job-cards/:id/print", jobPrintRoutes);
+router.use("/my-jobs", myJobsRoutes);
+/**
+ * @openapi
+ * /api/service/parts-to-issue:
+ *   get:
+ *     tags: [Service]
+ *     summary: The store's queue of approved parts still to issue to job cards
+ *     description: 'Requires partissuance:create. Query branchId (defaults to the signed-in staff member branch; branch-scoped users only their own). Open jobs whose approved estimates asked the store for parts that are not issued in full, oldest first, at most 100. Each part has the part number, requested, issued, still to issue, quantity available at the branch and the rack. Issue with POST /api/inventory/issuances.'
+ *     responses:
+ *       200: { description: 'status=success, data={ jobs }' }
+ *       403: { description: Another branch, or no permission to issue parts }
+ */
+router.get(
+  "/parts-to-issue",
+  requirePermission(PERMISSIONS.PARTISSUANCE_CREATE),
+  validateRequest(z.object({ query: z.object({ branchId: z.string().uuid("Choose a branch").optional() }) })),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const branchId = (req.query.branchId as string | undefined) ?? req.user!.branchId;
+      if (!branchId) throw new BadRequestError("Choose a branch to see its parts requests");
+      assertBranchOwnership(req, branchId);
+      res.json({ status: "success", statusCode: 200, data: await partsToIssue(branchId) });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 router.get(
   "/staff",
   requirePermission(PERMISSIONS.JOBCARD_READ),
@@ -179,7 +226,8 @@ router.post(
 );
 router.post(
   "/job-cards/:id/credit-approval",
-  requireRole(ROLES.ADMIN, ROLES.SUPER_ADMIN),
+  // TODO(confirm): the service manager may approve delivery on credit too (design prompt 14, phase 8).
+  requireRole(...CREDIT_APPROVERS),
   validateRequest(
     z.object({
       params: z.object({ id: z.string().uuid() }),
@@ -291,33 +339,6 @@ router.put(
  *     summary: Update a labour catalogue item
  *     responses:
  *       200: { description: Labour item updated }
- * /service/job-cards/{id}/labour:
- *   get:
- *     tags: [Service & Job Cards]
- *     summary: List labour recorded on a job card
- *     responses:
- *       200: { description: Job-card labour lines }
- *   post:
- *     tags: [Service & Job Cards]
- *     summary: Add a labour line to an open job card
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           example: { labourItemId: '550e8400-e29b-41d4-a716-446655440000', hours: 2, technicianId: '550e8400-e29b-41d4-a716-446655440001' }
- *     responses:
- *       201: { description: Job-card labour line created with a rate snapshot }
- * /service/job-card-labour/{lineId}:
- *   put:
- *     tags: [Service & Job Cards]
- *     summary: Update an unbilled job-card labour line
- *     responses:
- *       200: { description: Job-card labour line updated }
- *   delete:
- *     tags: [Service & Job Cards]
- *     summary: Remove an unbilled job-card labour line
- *     responses:
- *       200: { description: Job-card labour line removed }
  */
 router.get(
   "/labour-items",
@@ -343,30 +364,6 @@ router.put(
   requirePermission(PERMISSIONS.LABOUR_ITEM_UPDATE),
   validateRequest(updateLabourItemSchema),
   controller.updateLabourItem,
-);
-router.get(
-  "/job-cards/:id/labour",
-  requirePermission(PERMISSIONS.JOBCARD_READ),
-  validateRequest(jobCardIdParamSchema),
-  controller.listJobCardLabour,
-);
-router.post(
-  "/job-cards/:id/labour",
-  requirePermission(PERMISSIONS.JOBLABOUR_UPDATE),
-  validateRequest(createJobCardLabourSchema),
-  controller.addJobCardLabour,
-);
-router.put(
-  "/job-card-labour/:lineId",
-  requirePermission(PERMISSIONS.JOBLABOUR_UPDATE),
-  validateRequest(updateJobCardLabourSchema),
-  controller.updateJobCardLabour,
-);
-router.delete(
-  "/job-card-labour/:lineId",
-  requirePermission(PERMISSIONS.JOBLABOUR_UPDATE),
-  validateRequest(labourLineIdParamSchema),
-  controller.removeJobCardLabour,
 );
 
 /**
@@ -510,13 +507,12 @@ router.delete(
  *               description: { type: string, example: Brake inspection }
  *               serviceTypeId: { type: string, format: uuid, description: Eligible WorkshopMaster SERVICE_TYPE for this vehicle model }
  *               serviceId: { type: string, format: uuid, description: Optional separate appointment service; does not set the opening charge }
- *               bayId: { type: string, format: uuid }
+ *               bayId: { type: string, format: uuid, description: Optional. The workshop supervisor sets the bay in Diagnosis. }
  *               serviceAdvisorId: { type: string, format: uuid }
  *               technicianId: { type: string, format: uuid, description: Optional legacy assignment input. Use the workshop assign endpoint for normal assignment. }
  *               teamId: { type: string, format: uuid, description: Optional legacy team input }
  *               mileage: { type: integer, minimum: 0, example: 12500 }
  *               promisedAt: { type: string, format: date-time }
- *               checklist: { type: string, maxLength: 5000 }
  *               acType: { type: string, enum: [FACTORY, DEALER, NONE] }
  *               batteryMakeId: { type: string, format: uuid }
  *               batteryNumber: { type: string, maxLength: 100 }
@@ -636,7 +632,6 @@ router.delete(
  *             type: object
  *             properties:
  *               status: { type: string, enum: [OPEN, IN_PROGRESS, QC, READY, BILLED, DELIVERED, CANCELLED] }
- *               observations: { type: string }
  *               workDone: { type: string }
  *               remarks: { type: string, description: Required when cancelling }
  *               deliveryAdvisorId: { type: string, format: uuid }
@@ -653,43 +648,13 @@ router.delete(
  *   get:
  *     tags:
  *       - Inspections & Estimates
- *     summary: List all inspections
+ *     summary: List quality checks (inspections)
+ *     description: Requires inspection:read. Query result=PASSED or FAILED, search (notes, job number, customer), page, limit. Branch-scoped.
  *     security:
  *       - BearerAuth: []
  *     responses:
  *       200:
  *         description: Inspection list
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/StandardResponse'
- *
- * /service/job-cards/{id}/inspections:
- *   post:
- *     tags:
- *       - Inspections & Estimates
- *     summary: Add inspection to job card
- *     security:
- *       - BearerAuth: []
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema: { type: string }
- *         description: Job card ID
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [findings]
- *             properties:
- *               findings: { type: string }
- *               checklist: { type: object, additionalProperties: true }
- *     responses:
- *       201:
- *         description: Inspection created
  *         content:
  *           application/json:
  *             schema:
@@ -906,20 +871,97 @@ router.get(
     }
   },
 );
+/**
+ * @openapi
+ * /api/service/job-cards/board:
+ *   get:
+ *     tags: [Service]
+ *     summary: Workshop board, every active job of a branch by step
+ *     description: Requires jobcard:read and access to the branch (defaults to the user's branch). Columns Check-in, Diagnosis, Warranty check, Awaiting approval, In repair, Waiting parts, Quality check and Ready, each with its total, time target in minutes (null when the step has none) and at most 50 cards, longest in the step first. Summary figures In workshop, Awaiting approval, Waiting parts, Ready for collection and Overdue (promised time passed before Ready). PDI jobs are not shown.
+ *     parameters:
+ *       - { in: query, name: branchId, schema: { type: string, format: uuid } }
+ *       - { in: query, name: advisorId, schema: { type: string, format: uuid } }
+ *       - { in: query, name: technicianId, schema: { type: string, format: uuid } }
+ *       - { in: query, name: date, description: Jobs received on this day (Africa/Lagos), schema: { type: string, format: date } }
+ *     responses:
+ *       200: { description: 'status=success, data={ branchId, generatedAt, summary, columns }' }
+ *       400: { description: Invalid filter, or no branch chosen }
+ *       403: { description: Permission or branch access denied }
+ */
+router.get(
+  "/job-cards/board",
+  requirePermission(PERMISSIONS.JOBCARD_READ),
+  validateRequest(z.object({ query: boardQuery })),
+  async (req, res, next) => {
+    try {
+      const query = boardQuery.parse(req.query);
+      const branchId = query.branchId ?? req.user!.branchId;
+      if (!branchId) throw new BadRequestError("Choose a branch to see its workshop board");
+      assertBranchOwnership(req, branchId);
+      const data = await loadWorkshopBoard(boardFilter(query, branchId));
+      res.json({ status: "success", statusCode: 200, data });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 router.get(
   "/job-cards/:id",
   requirePermission(PERMISSIONS.JOBCARD_READ),
   validateRequest(jobCardIdParamSchema),
   controller.getJobCard,
 );
+
+const stageService = new JobStageService();
+/** The job must exist and belong to a branch the user can work in. */
+async function assertStageJobAccess(req: Request, id: string) {
+  const card = await prisma.jobCard.findUnique({ where: { id }, select: { branchId: true } });
+  if (!card) throw new NotFoundError("Job card not found");
+  assertBranchOwnership(req, card.branchId);
+}
+const stageActor = (req: Request) => ({ id: req.user!.userId, role: req.user!.role });
+
 /**
  * @openapi
- * /service/job-cards/{id}/request-parts:
+ * /api/service/job-cards/{id}/workspace:
+ *   get:
+ *     tags: [Service]
+ *     summary: The staged job card for the signed-in user
+ *     description: Stage, owner and since when, the current sub-step, the actions this user can take (each with an enabled flag and plain-English reasons), up to 3 alerts, summaries of completed steps, a read-only flag, the Warranty or Non-warranty tag (warrantyJob), the step activity log (newest first), the vehicle's last two earlier visits and, for a cancelled job, who cancelled it and why.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+ *     responses:
+ *       200: { description: 'status=success, data=workspace' }
+ *       401: { description: Authentication required }
+ *       403: { description: Permission or branch access denied }
+ *       404: { description: Job card not found }
+ */
+router.get(
+  "/job-cards/:id/workspace",
+  requirePermission(PERMISSIONS.JOBCARD_READ),
+  validateRequest(jobCardIdParamSchema),
+  async (req, res, next) => {
+    try {
+      await assertStageJobAccess(req, req.params.id);
+      const user = req.user!;
+      const data = await stageService.workspace(req.params.id, stageActor(req), {
+        // Matches the POST /stage check, so the screen never offers an action the server refuses.
+        canUpdate: user.role === ROLES.SUPER_ADMIN || user.permissions.includes(PERMISSIONS.JOBCARD_UPDATE),
+      });
+      res.json({ status: "success", statusCode: 200, data });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+/**
+ * @openapi
+ * /api/service/job-cards/{id}/stage:
  *   post:
- *     tags: [Service & Job Cards]
- *     summary: Queue a parts request for the branch store manager
- *     description: Requires partissuance:create or partreturn:create and job branch access. An active non-actor branch store manager must exist. Stores an idempotent outbox event and the first-request timestamp atomically; no stock or requisition is created. Delivery happens after commit through the existing worker. A successful response confirms queuing, not completed delivery. Billed/delivered/cancelled jobs are rejected. The same requestId preserves dedupe keys on retries.
- *     security: [{ BearerAuth: [] }]
+ *     tags: [Service]
+ *     summary: Pass the job to the next step, or take another step action
+ *     description: Runs one action under the job lock after its permission and gates pass. Actions that change the job status run through the existing workflow. Repeating a requestId returns the current workspace without acting again.
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
  *     requestBody:
@@ -929,30 +971,33 @@ router.get(
  *           schema:
  *             type: object
  *             additionalProperties: false
- *             required: [requestId]
+ *             required: [action, requestId]
  *             properties:
+ *               action: { type: string, enum: [SEND_TO_SUPERVISOR, SEND_TO_ENGINEER, SEND_TO_WARRANTY, SEND_TO_ADVISOR, RETURN_TO_TECHNICIAN, WARRANTY_TO_ADVISOR, RELEASE_TO_REPAIR, PAUSE_FOR_PARTS, RESUME_REPAIR, SEND_TO_QC, RETURN_TO_REPAIR, QC_PASSED_TO_ADVISOR, MARK_READY, SEND_TO_DELIVERY, CANCEL] }
+ *               note: { type: string, maxLength: 2000, description: Required for CANCEL and RETURN_TO_TECHNICIAN }
  *               requestId: { type: string, format: uuid }
- *           example: { requestId: '11111111-1111-4111-8111-111111111111' }
+ *           example: { action: SEND_TO_SUPERVISOR, requestId: '11111111-1111-4111-8111-111111111111' }
  *     responses:
- *       200: { description: 'Queued. Returns status=success, message=Parts request queued for the Branch Store Manager, data={}' }
- *       400: { description: 'Invalid fields, closed/billed job, or no eligible store manager. Validation errors include field, message and code.' }
+ *       200: { description: 'status=success, data=workspace after the action' }
+ *       400: { description: Invalid fields. Errors name the field and the fix. }
  *       401: { description: Authentication required }
- *       403: { description: Permission or branch access denied }
+ *       403: { description: 'Permission, role or branch access denied (code STAGE_ACTION_FORBIDDEN for the role rules)' }
  *       404: { description: Job card not found }
+ *       409: { description: 'Blocked: code STAGE_ACTION_BLOCKED with details.reasons, or STAGE_REQUEST_REUSED' }
  */
 router.post(
-  "/job-cards/:id/request-parts",
-  requireAnyPermission(
-    PERMISSIONS.PARTISSUANCE_CREATE,
-    PERMISSIONS.PARTRETURN_CREATE,
-  ),
-  validateRequest(
-    z.object({
-      params: z.object({ id: z.string().uuid() }),
-      body: z.object({ requestId: z.string().uuid() }).strict(),
-    }),
-  ),
-  controller.requestParts,
+  "/job-cards/:id/stage",
+  requirePermission(PERMISSIONS.JOBCARD_UPDATE),
+  validateRequest(stageActionSchema),
+  async (req, res, next) => {
+    try {
+      await assertStageJobAccess(req, req.params.id);
+      const data = await stageService.act(req.params.id, req.body, stageActor(req));
+      res.json({ status: "success", statusCode: 200, message: "Job card step updated", data });
+    } catch (error) {
+      next(error);
+    }
+  },
 );
 router.post(
   "/job-cards/:id/deposit",
@@ -993,12 +1038,6 @@ router.get(
   "/inspections",
   requirePermission(PERMISSIONS.INSPECTION_READ),
   controller.listInspections,
-);
-router.post(
-  "/job-cards/:id/inspections",
-  requirePermission(PERMISSIONS.INSPECTION_CREATE),
-  validateRequest(createInspectionSchema),
-  controller.addInspection,
 );
 router.get(
   "/estimates",

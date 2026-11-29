@@ -31,33 +31,6 @@ export const portalPasswordSchema = z
 
 export type PortalPasswordFormValues = z.infer<typeof portalPasswordSchema>;
 
-export const registerPortalVehicleSchema = z.object({
-  vin: z
-    .string()
-    .min(1, "VIN is required")
-    .refine((v) => v.length >= 11, "Enter a valid VIN (at least 11 characters)"),
-  registrationNumber: z
-    .string()
-    .trim()
-    .min(1, "Registration number is required")
-    .max(50, "Max 50 characters")
-    .transform((v) => v.toUpperCase()),
-  make: z.string().optional().or(z.literal("")),
-  model: z.string().optional().or(z.literal("")),
-  year: z
-    .string()
-    .optional()
-    .or(z.literal(""))
-    .refine(
-      (v) => !v || (!Number.isNaN(Number(v)) && Number(v) >= 1950 && Number(v) <= new Date().getFullYear() + 1),
-      "Enter a valid year",
-    ),
-  trim: z.string().optional().or(z.literal("")),
-  color: z.string().optional().or(z.literal("")),
-});
-
-export type RegisterPortalVehicleFormValues = z.infer<typeof registerPortalVehicleSchema>;
-
 export const bookPortalAppointmentSchema = z.object({
   vehicleId: z.string().min(1, "Select a vehicle"),
   serviceId: z.string().min(1, "Select a service"),
