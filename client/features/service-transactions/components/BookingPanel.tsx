@@ -147,7 +147,7 @@ export function BookingPanel({ appointment }: { appointment: Appointment }) {
             disabled={update.isPending}
             onClick={() => update.mutate({ bookingStatus: "NO_SHOW" })}
           >
-            Mark no-show
+            Customer did not come
           </Button>
         </div>
       )}

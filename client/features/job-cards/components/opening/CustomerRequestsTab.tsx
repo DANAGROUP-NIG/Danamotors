@@ -104,7 +104,8 @@ export function CustomerRequestsTab(
           }}><Plus className="mr-1.5 h-4 w-4" />Add request</Button>}>
         <div
           ref={table}
-          className="space-y-3"
+          // Sized by its own width: the check-in page shows the requests in a narrow column on wide screens.
+          className="@container space-y-3"
           onKeyDown={event => {
             if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement) || event.target.getAttribute("role") === "combobox")
               return;
@@ -130,7 +131,7 @@ export function CustomerRequestsTab(
                       },
                     });
                   }}><Trash2 className="h-4 w-4" /></button></div>
-              <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"><Controller
+              <div className="grid gap-3 @xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"><Controller
                   name={`complaints.${index}.complaintCodeId`}
                   control={control}
                   render={(
