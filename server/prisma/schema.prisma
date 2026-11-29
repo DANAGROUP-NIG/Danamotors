@@ -2478,6 +2478,17 @@ model WorkshopMaster {
   acFitted                 Boolean                   @default(false)
   warrantyDays             Int?
   warrantyKm               Int?
+  /// MODEL only: the Kia catalogue model this workshop model is. Vehicles of the model take it as Vehicle.modelId.
+  catalogModelId           String?
+  catalogModel             VehicleCatalogModel?      @relation(fields: [catalogModelId], references: [id], onDelete: Restrict)
+  /// MODEL only: the warranty policy for vehicles of this model. Vehicles take it as Vehicle.vehicleModelId.
+  warrantyModelId          String?
+  warrantyModel            VehicleModel?             @relation(fields: [warrantyModelId], references: [id], onDelete: Restrict)
+  /// VARIANT only: the catalogue generation and engine, within the parent model's catalogue model.
+  catalogGenerationId      String?
+  catalogGeneration        VehicleCatalogGeneration? @relation(fields: [catalogGenerationId], references: [id], onDelete: Restrict)
+  catalogEngineId          String?
+  catalogEngine            VehicleCatalogEngine?     @relation(fields: [catalogEngineId], references: [id], onDelete: Restrict)
   createdAt                DateTime                  @default(now())
   updatedAt                DateTime                  @updatedAt
   serviceJobs              JobCard[]                 @relation("JobServiceType")
@@ -2511,6 +2522,10 @@ model WorkshopMaster {
   @@unique([kind, code])
   @@index([kind, active])
   @@index([parentId])
+  @@index([catalogModelId])
+  @@index([warrantyModelId])
+  @@index([catalogGenerationId])
+  @@index([catalogEngineId])
 }
 
 model ServiceTypeModelSetting {
@@ -2847,6 +2862,8 @@ model VehicleCatalogModel {
   yearEnd     Int?
   generations VehicleCatalogGeneration[]
   vehicles    Vehicle[]
+  // Workshop models linked to this catalogue model.
+  workshopMasters WorkshopMaster[]
 
   @@unique([makeId, name])
   @@index([makeId, searchName])
@@ -2863,6 +2880,7 @@ model VehicleCatalogGeneration {
   sourceOrdinal Int                    @default(0)
   engines       VehicleCatalogEngine[]
   vehicles      Vehicle[]
+  workshopMasters WorkshopMaster[]
 
   @@unique([modelId, name, yearStart, sourceOrdinal])
   @@index([modelId])
@@ -2891,6 +2909,7 @@ model VehicleCatalogEngine {
   curbWeightKg            Int?
   specs                   Json
   vehicles                Vehicle[]
+  workshopMasters         WorkshopMaster[]
 
   @@unique([generationId, label, sourceOrdinal])
   @@index([generationId])
@@ -3834,6 +3853,8 @@ model VehicleModel {
 
   vehicles  Vehicle[]
   campaigns CampaignModel[]
+  // Workshop models (WorkshopMaster MODEL) whose vehicles take this policy.
+  workshopModels WorkshopMaster[]
 
   @@unique([make, name])
 }

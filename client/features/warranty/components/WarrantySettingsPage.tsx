@@ -88,21 +88,22 @@ function ModelsTable({ onEdit }: { onEdit: (m: VehicleModel) => void }) {
             <th className={thCls}>Warranty period</th>
             <th className={thCls}>Km limit</th>
             <th className={thCls}>Covered</th>
-            <th className={thCls}>Vehicles linked</th>
+            <th className={thCls}>Workshop models</th>
+            <th className={`${thCls} text-right`}>Vehicles linked</th>
             <th className={thCls} />
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
           {isLoading && (
             <tr>
-              <td colSpan={8} className="p-6">
+              <td colSpan={9} className="p-6">
                 <div className="h-20 animate-pulse rounded bg-slate-100" />
               </td>
             </tr>
           )}
           {!isLoading && models.length === 0 && (
             <tr>
-              <td colSpan={8} className="p-8 text-center text-sm text-slate-400">
+              <td colSpan={9} className="p-8 text-center text-sm text-slate-400">
                 No models yet. Add the models you sell with their warranty policy.
               </td>
             </tr>
@@ -120,7 +121,12 @@ function ModelsTable({ onEdit }: { onEdit: (m: VehicleModel) => void }) {
               <td className={tdCls}>
                 <Pill status={m.warrantyCovered ? "Covered" : "Not covered"} tone={m.warrantyCovered ? "emerald" : "gray"} />
               </td>
-              <td className={tdCls}>{m.vehiclesLinked ?? 0}</td>
+              <td className={`${tdCls} max-w-48`}>
+                {m.workshopModels?.length
+                  ? <span className="block truncate" title={m.workshopModels.map((w) => `${w.code} ${w.description}`).join(", ")}>{m.workshopModels.map((w) => w.description).join(", ")}</span>
+                  : <span className="text-slate-400">Not linked. Link it on a model in Workshop masters.</span>}
+              </td>
+              <td className={`${tdCls} text-right tabular-nums`}>{m.vehiclesLinked ?? 0}</td>
               <td className={`${tdCls} text-right`}>
                 <button type="button" aria-label={`Edit ${m.name}`} onClick={() => onEdit(m)} className="rounded-md border border-slate-200 p-1.5 hover:bg-slate-50">
                   <Pencil className="size-4" />

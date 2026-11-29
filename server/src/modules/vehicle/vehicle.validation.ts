@@ -16,10 +16,11 @@ export const vehicleBody = z.object({
   registrationNumber: z.string().trim().toUpperCase().min(1, 'Registration number is required').max(50).optional(),
   catalogueId: z.string().uuid().nullable().optional(),
   colourId: z.string().uuid().nullable().optional(),
+  // Derived from the variant (vehicle-master.logic.ts). Accepted here only so older clients get a clear refusal.
   modelId: z.string().uuid().nullable().optional(),
   generationId: z.string().uuid().nullable().optional(),
   engineId: z.string().uuid().nullable().optional(),
-  // Warranty policy model (VehicleModel); separate from the catalog modelId above.
+  // Warranty policy model (VehicleModel). Taken from the variant's model when it has one.
   vehicleModelId: z.string().uuid().nullable().optional(),
   customMake: modelText,
   customModel: modelText,
@@ -54,7 +55,9 @@ export const vehicleBody = z.object({
 }).strict();
 
 export const createVehicleSchema = z.object({
-  body: vehicleBody.refine(data => !!data.registrationNumber, { message: 'Registration number is required', path: ['registrationNumber'] }).refine(data => !!data.modelId || !!data.customModel?.trim() || (!!data.catalogueId && !!data.colourId), 'Select a catalog model or enter a custom model'),
+  body: vehicleBody.refine(data => !!data.registrationNumber, { message: 'Registration number is required', path: ['registrationNumber'] })
+    .refine(data => !!data.catalogueId, { message: 'Choose the vehicle variant', path: ['catalogueId'] })
+    .refine(data => !!data.colourId, { message: 'Choose the vehicle colour', path: ['colourId'] }),
 });
 
 export const updateVehicleBody = vehicleBody.omit({ customerId: true }).partial().extend({

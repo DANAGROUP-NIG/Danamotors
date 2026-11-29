@@ -49,6 +49,8 @@ export type PickerRecord = {
   acFitted?: boolean | null;
   requests?: { complaintCodeId?: string | null; defectCode?: string | null; description: string; estimatedParts: number | string; estimatedOil: number | string; estimatedLabour: number | string }[];
   parentId?: string | null;
+  /** Workshop MODEL: its Kia catalogue model (one vehicle master). */
+  catalogModelId?: string | null;
   currency?: string;
   lines?: { type: string; description: string; amount: number }[];
   jobCard?: {
