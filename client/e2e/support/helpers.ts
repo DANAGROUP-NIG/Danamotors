@@ -93,6 +93,9 @@ export async function expectNoHorizontalOverflow(page: Page, where: string) {
         })
       : [];
   expect(overflow, `${where} scrolls sideways by ${overflow}px: ${culprits.join(" | ")}`).toBeLessThanOrEqual(1);
+  // Only the content area scrolls. The page itself scrolling down means something escaped it.
+  const below = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+  expect(below, `${where}: the page itself scrolls down by ${below}px, outside the content area`).toBeLessThanOrEqual(1);
 }
 
 /** Saves a screenshot into the results folder, for the phase report. */

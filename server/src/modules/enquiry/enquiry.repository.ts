@@ -84,8 +84,8 @@ export class EnquiryRepository {
     return { enquiries, total };
   }
 
-  async update(id: string, data: Prisma.EnquiryUpdateInput) {
-    return prisma.enquiry.update({ where: { id }, data, select: ENQUIRY_SELECT });
+  async update(id: string, data: Prisma.EnquiryUpdateInput, tx: Prisma.TransactionClient = prisma) {
+    return tx.enquiry.update({ where: { id }, data, select: ENQUIRY_SELECT });
   }
 
   async delete(id: string) {

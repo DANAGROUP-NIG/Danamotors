@@ -15,6 +15,7 @@ import { useBranchStore } from '@/store/branch.store';
 import { useAuth } from '@/features/auth/hooks/use-auth';
 import { useReviewEnquiry } from '../hooks/use-review-enquiry';
 import type { Enquiry } from '../types/enquiry.types';
+import { formatDateTime } from '@/lib/format';
 
 // ─── Approval form schema ─────────────────────────────────────────────────────
 const approveSchema = z.object({
@@ -89,7 +90,7 @@ function ApproveConfirmDialog({
           <p className="font-semibold text-foreground">Confirm Appointment?</p>
           <p className="mt-1 text-sm text-muted-foreground">
             This will create a new appointment for <strong>{customerName}</strong> scheduled
-            for <strong>{new Date(scheduledAt).toLocaleString()}</strong>.
+            for <strong>{formatDateTime(scheduledAt)}</strong>.
           </p>
         </div>
       </div>

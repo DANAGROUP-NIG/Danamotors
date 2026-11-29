@@ -20,7 +20,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/features/auth/hooks/use-auth";
-import { NOT_PROVIDED, formatDate, formatDateTime, lagosDayKey } from "@/lib/format";
+import { NOT_PROVIDED, formatBookingNumber, formatDate, formatDateTime, lagosDayKey } from "@/lib/format";
 import { AlertBanner, DetailField, SectionCard } from "@/features/warranty/components/ui";
 import { cn } from "@/lib/utils";
 import { usePsfServiceTypes, useRecordPsfCall } from "../hooks/use-psf";
@@ -343,7 +343,7 @@ function BookingFields({ detail, draft, contacted, onChange }: { detail: PsfDeta
         <div className="mt-3 space-y-3">
           {detail.activeBooking && (
             <p className="rounded-md bg-white px-3 py-2 text-xs text-slate-600 ring-1 ring-slate-200">
-              This vehicle already has booking <span className="font-mono font-semibold">{detail.activeBooking.bookingNumber ?? NOT_PROVIDED}</span> on {formatDateTime(detail.activeBooking.scheduledAt)}. Saving links the call to it instead of creating a new one.
+              This vehicle already has booking <span className="font-mono font-semibold">{formatBookingNumber(detail.activeBooking.bookingNumber)}</span> on {formatDateTime(detail.activeBooking.scheduledAt)}. Saving links the call to it instead of creating a new one.
             </p>
           )}
           <div className="grid gap-3 sm:grid-cols-3">
@@ -414,7 +414,7 @@ function CallEntry({ call, attempt }: { call: PsfCall; attempt: number }) {
           <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-primary/5 px-2 py-1 text-xs text-slate-700">
             <CalendarPlus className="size-3.5 text-primary" /> Booked for {formatDateTime(call.bookingAt)}
             {call.bookingServiceType ? `, ${call.bookingServiceType.code}` : ""}
-            {call.appointment?.bookingNumber ? <span className="font-mono">, {call.appointment.bookingNumber}</span> : null}
+            {call.appointment?.bookingNumber ? <span className="font-mono">, {formatBookingNumber(call.appointment.bookingNumber)}</span> : null}
           </p>
         )}
       </div>

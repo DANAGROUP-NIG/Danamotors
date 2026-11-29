@@ -49,6 +49,22 @@ test('dates use Lagos time and one format', () => {
   }
 });
 
+test('booking numbers show without the branch id they are stored with', () => {
+  assert.equal(format.formatBookingNumber('8fdb1d26-6284-4122-abe1-0ca6501e84e2/2026000002'), '2026000002');
+  assert.equal(format.formatBookingNumber('B/2026/0012'), 'B/2026/0012');
+  assert.equal(format.formatBookingNumber(null, 'Legacy booking'), 'Legacy booking');
+  assert.equal(format.formatBookingNumber('  '), 'Not provided');
+});
+
+test('booking statuses read as words, never the stored value', () => {
+  const labels = load(path.join(root, 'features/appointments/lib/booking-labels.ts'));
+  assert.equal(labels.bookingStatusLabel('BOOKED'), 'Booked');
+  assert.equal(labels.bookingStatusLabel('NO_SHOW'), 'Did not come');
+  assert.equal(labels.bookingStatusLabel('CONVERTED'), 'Job card opened');
+  assert.equal(labels.bookingStatusLabel(null), null);
+  assert.equal(labels.bookingStatusLabel('Pending'), null);
+});
+
 test('formatRelative reads like "in 5 h" and "2 days ago"', () => {
   const now = new Date('2026-11-25T10:00:00Z');
   assert.equal(format.formatRelative('2026-11-25T15:00:00Z', now), 'in 5 h');

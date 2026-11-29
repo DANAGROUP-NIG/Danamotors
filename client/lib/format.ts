@@ -102,6 +102,17 @@ export function formatKm(value: number | null | undefined): string {
   return typeof value === "number" && Number.isFinite(value) ? `${whole.format(value)} km` : NOT_PROVIDED;
 }
 
+/**
+ * Booking numbers are stored as "<branch id>/<number>" so each branch counts from 1. Staff see only
+ * the number; the branch shows in its own column. Older values without a branch id show unchanged.
+ */
+export function formatBookingNumber(value: string | null | undefined, fallback: string = NOT_PROVIDED): string {
+  const text = value?.trim();
+  if (!text) return fallback;
+  const match = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/(.+)$/i.exec(text);
+  return match ? match[1] : text;
+}
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;

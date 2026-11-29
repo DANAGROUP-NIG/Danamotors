@@ -1,5 +1,6 @@
 "use client";
-import { formatDateTime, formatMoney } from "@/lib/format";
+import { formatBookingNumber, formatDateTime, formatMoney } from "@/lib/format";
+import { bookingStatusLabel } from "@/features/appointments/lib/booking-labels";
 import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -46,13 +47,13 @@ export function BookingPanel({ appointment }: { appointment: Appointment }) {
       <dl className="grid gap-3 text-sm sm:grid-cols-3">
         <div>
           <dt className="text-muted-foreground">Booking number</dt>
-          <dd className="break-all">
-            {appointment.bookingNumber ?? "Legacy booking"}
+          <dd className="font-medium tabular-nums">
+            {formatBookingNumber(appointment.bookingNumber, "Legacy booking")}
           </dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Status</dt>
-          <dd>{appointment.bookingStatus ?? appointment.status}</dd>
+          <dd>{bookingStatusLabel(appointment.bookingStatus) ?? appointment.status}</dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Booked on (Lagos)</dt>
