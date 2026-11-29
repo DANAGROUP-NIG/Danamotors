@@ -3,6 +3,7 @@ import {
   lagosDayStart,
   moveWorkLine,
   myJobNextAction,
+  outstandingParts,
   partRows,
   partsReadiness,
   pauseLine,
@@ -254,5 +255,23 @@ describe("stage rules use the repair gate", () => {
     expect(workshopRecipients("REPAIR_FINDING", card).OR).toEqual([{ id: { in: ["advisor"] }, branchId: "b" }]);
     expect(workshopRecipients("SUPPLEMENTARY_APPROVED", card).OR).toEqual([{ id: { in: ["tech"] }, branchId: "b" }]);
     expect(workshopRecipients("PARTS_ISSUED", card).OR).toEqual([{ id: { in: ["advisor", "tech"] }, branchId: "b" }]);
+  });
+});
+
+describe("outstandingParts", () => {
+  const row = (sparePartId: string, requested: number, issued: number) => ({
+    sparePartId, description: sparePartId, requested, requestedAt: null, issued, issuedAt: null, issuedBy: null,
+    collected: 0, collectedAt: null, collectedBy: null, status: "REQUESTED" as const,
+  });
+
+  it("lists only parts the store has not issued in full, with what is left", () => {
+    expect(outstandingParts([row("pads", 2, 0), row("oil", 1, 1), row("coil", 3, 1)])).toEqual([
+      { sparePartId: "pads", description: "pads", requested: 2, issued: 0, outstanding: 2 },
+      { sparePartId: "coil", description: "coil", requested: 3, issued: 1, outstanding: 2 },
+    ]);
+  });
+
+  it("leaves out parts issued beyond the request and parts never requested", () => {
+    expect(outstandingParts([row("extra", 0, 1), row("over", 1, 2)])).toEqual([]);
   });
 });

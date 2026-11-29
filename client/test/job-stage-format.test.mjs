@@ -153,3 +153,20 @@ test('every action and sub-step has plain wording', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(split.secondary.map((a) => a.action))), ['PAUSE_FOR_PARTS']);
   assert.deepEqual(JSON.parse(JSON.stringify(split.danger.map((a) => a.action))), ['CANCEL']);
 });
+
+test('parts to issue: default quantity, problems and the issue plan', () => {
+  const logic = load(path.join(root, 'features/job-cards/lib/parts-issue.logic.ts'));
+  const part = (sparePartId, outstanding, available) => ({ sparePartId, partNumber: null, description: sparePartId, requested: outstanding, issued: 0, outstanding, available, rack: null });
+  assert.equal(logic.defaultIssueQuantity(part('pads', 2, 5)), 2);
+  assert.equal(logic.defaultIssueQuantity(part('pads', 2, 1)), 1);
+  assert.equal(logic.defaultIssueQuantity(part('oil', 0.5, 4)), 1);
+  assert.equal(logic.issueQuantityProblem(part('pads', 2, 1), 2), 'Only 1 in stock at this branch. Issue 1 or fewer.');
+  assert.equal(logic.issueQuantityProblem(part('pads', 2, 0), 1), 'None in stock at this branch. Receive the part first.');
+  assert.equal(logic.issueQuantityProblem(part('pads', 2, 9), 3), 'The job needs 2. Issue that many or fewer.');
+  assert.equal(logic.issueQuantityProblem(part('pads', 2, 9), 0), null);
+  const plan = logic.issuePlan([part('pads', 2, 5), part('coil', 1, 0)], {});
+  assert.deepEqual(plan.lines.map((line) => [line.part.sparePartId, line.quantity]), [['pads', 2]]);
+  assert.equal(plan.blocked, null);
+  assert.equal(logic.issuePlan([part('coil', 1, 0)], {}).blocked, 'Nothing to issue: no part has stock, or every quantity is 0.');
+  assert.equal(logic.issuePlan([part('pads', 2, 5)], { pads: 9 }).blocked, 'Correct the quantities marked in red.');
+});

@@ -6,6 +6,7 @@ import { jobDiagnosisRoutes } from "./job-diagnosis.routes";
 import { jobWarrantyRoutes } from "./job-warranty.routes";
 import { jobEstimateRoutes } from "./job-estimate.routes";
 import { jobRepairRoutes, myJobsRoutes } from "./job-repair.routes";
+import { partsToIssue } from "./job-parts-issue.service";
 import { jobQualityCheckRoutes } from "./job-quality-check.routes";
 import { jobBillingRoutes } from "./job-billing-step.routes";
 import { jobDeliveryRoutes } from "./job-delivery.routes";
@@ -31,7 +32,7 @@ import { RepeatJobService } from "../repeat-job/repeat-job.service";
 import { repeatActor } from "../repeat-job/repeat-job.actor";
 import { repeatPreviewSchema } from "../repeat-job/repeat-job.validation";
 import { requireMaster } from "../workshop/workshop-master.service";
-import { Router, type Request } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
 import { ServiceController } from "./service.controller";
 import { campaignAttendanceSchema } from "../campaign/campaign.validation";
 import { validateRequest } from "../../middleware/requestValidator";
@@ -71,6 +72,32 @@ router.use("/job-cards/:id/billing", jobBillingRoutes);
 router.use("/job-cards/:id/delivery", jobDeliveryRoutes);
 router.use("/job-cards/:id/print", jobPrintRoutes);
 router.use("/my-jobs", myJobsRoutes);
+/**
+ * @openapi
+ * /api/service/parts-to-issue:
+ *   get:
+ *     tags: [Service]
+ *     summary: The store's queue of approved parts still to issue to job cards
+ *     description: 'Requires partissuance:create. Query branchId (defaults to the user's branch; branch-scoped users only their own). Open jobs whose approved estimates asked the store for parts that are not issued in full, oldest first, at most 100. Each part has the part number, requested, issued, still to issue, quantity available at the branch and the rack. Issue with POST /api/inventory/issuances.'
+ *     responses:
+ *       200: { description: 'status=success, data={ jobs }' }
+ *       403: { description: Another branch, or no permission to issue parts }
+ */
+router.get(
+  "/parts-to-issue",
+  requirePermission(PERMISSIONS.PARTISSUANCE_CREATE),
+  validateRequest(z.object({ query: z.object({ branchId: z.string().uuid("Choose a branch").optional() }) })),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const branchId = (req.query.branchId as string | undefined) ?? req.user!.branchId;
+      if (!branchId) throw new BadRequestError("Choose a branch to see its parts requests");
+      assertBranchOwnership(req, branchId);
+      res.json({ status: "success", statusCode: 200, data: await partsToIssue(branchId) });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 router.get(
   "/staff",
   requirePermission(PERMISSIONS.JOBCARD_READ),

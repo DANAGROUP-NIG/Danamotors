@@ -124,6 +124,22 @@ export interface PartRow {
  * One row per part: requested (the automatic parts request), issued by the store and collected by
  * the technician (signed). A part issued without a request still shows, as requested = issued.
  */
+/** A part the store still has to issue for a job. */
+export interface OutstandingPart {
+  sparePartId: string;
+  description: string;
+  requested: number;
+  issued: number;
+  outstanding: number;
+}
+
+/** What the store still has to issue: requested by the approved estimates, less what it already issued. */
+export function outstandingParts(rows: PartRow[]): OutstandingPart[] {
+  return rows
+    .filter((row) => row.requested > row.issued)
+    .map((row) => ({ sparePartId: row.sparePartId, description: row.description, requested: row.requested, issued: row.issued, outstanding: row.requested - row.issued }));
+}
+
 export function partRows(requested: RequestedPart[], issued: IssuedPart[]): PartRow[] {
   const rows = new Map<string, PartRow>();
   const row = (sparePartId: string, description: string) => {

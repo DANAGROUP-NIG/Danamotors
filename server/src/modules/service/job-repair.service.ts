@@ -166,7 +166,7 @@ export async function pauseWorkLines(tx: Tx, jobId: string, now = new Date()) {
 }
 
 /** Parts for the job: requested (automatic parts request), issued by the store, collected with a signature. */
-async function loadParts(db: Database, jobId: string) {
+export async function loadParts(db: Database, jobId: string) {
   const [requests, issuances] = await Promise.all([
     db.jobPartsRequest.findMany({ where: { jobCardId: jobId, status: "SENT" }, select: { lines: true, sentAt: true } }),
     db.partIssuance.findMany({

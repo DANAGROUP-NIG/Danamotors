@@ -25,5 +25,5 @@ export function workshopNotification(event: WorkshopEvent, payload: WorkshopNoti
   const step = payload.step ? `. Step: ${payload.step}` : '';
   const title = payload.returnNote ? 'Job returned to you' : WORKSHOP_EVENTS[event];
   const note = payload.returnNote ? `. Note: ${payload.returnNote}` : payload.detail ? `. ${payload.detail}` : '';
-  return { type: event, title, message: `${title}: ${context}${step}${note}`, link: `/job-cards/${payload.jobCardId}`, branchId: payload.branchId, dedupeKey: `${event}:${payload.dedupeKey}` };
+  return { type: event, title, message: `${title}: ${context}${step}${note}`, link: event === 'PART_REQUESTED' ? `/parts-to-issue?job=${payload.jobCardId}` : `/job-cards/${payload.jobCardId}`, branchId: payload.branchId, dedupeKey: `${event}:${payload.dedupeKey}` };
 }

@@ -154,6 +154,13 @@ export const NAV_GROUPS: NavGroup[] = [
         permissions: ["jobcard:read"],
       },
       {
+        // The store's queue of approved parts to issue to job cards.
+        label: "Parts to issue",
+        href: "/parts-to-issue",
+        icon: PackageSearch,
+        permissions: ["partissuance:create"],
+      },
+      {
         label: "PDI",
         icon: ClipboardCheck,
         permissions: ["pdi:read"],

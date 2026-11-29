@@ -38,6 +38,7 @@ const ROUTE_PERMISSIONS: Record<string, string[]> = {
   "/branches": ["branch:read"],
   "/job-cards/new": ["jobcard:create"],
   "/job-cards": ["jobcard:read"],
+  "/parts-to-issue": ["partissuance:create"],
   "/repeat-jobs": ["repeatjob:read"],
   "/late-deliveries": ["jobcard:late-reason:update"],
   "/psf": ["psf:read"],
