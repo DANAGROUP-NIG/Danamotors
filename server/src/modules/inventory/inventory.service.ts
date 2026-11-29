@@ -18,6 +18,7 @@ import { buildPartQuery } from "./partQuery";
 import { preparePriceList, type PriceListRow } from "./partCatalogue";
 import { recordBinChange, recordPartChange } from "./partHistory";
 import type { LegacyPartFields, StockAdjustType } from "./inventory.validation";
+import { JobCardLineService } from "../job-card-line/jobCardLine.service";
 
 const INHERITABLE_FIELDS = [
   "uom",
@@ -1211,7 +1212,12 @@ export class InventoryService {
     ).catch(() =>
       console.error("Low-stock notification could not be recorded"),
     );
-    if (data.jobCardId) await notifyWorkshopEvent('PARTS_ISSUED', data.jobCardId, result.issuance.id);
+    if (data.jobCardId) {
+      // The part's charge line (who pays) is created now, so the bill and the warranty claim see it.
+      const jobCardId = data.jobCardId;
+      await prisma.$transaction((tx) => new JobCardLineService().syncLines(tx, jobCardId));
+      await notifyWorkshopEvent('PARTS_ISSUED', jobCardId, result.issuance.id);
+    }
     return result.issuance;
   }
 

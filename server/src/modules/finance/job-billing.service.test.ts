@@ -1,4 +1,6 @@
 // Stage bookkeeping is covered by the job-stage tests; these tests check the calling code only.
+// Charge lines are synced by the job card line service, tested on its own.
+jest.mock("../job-card-line/jobCardLine.service", () => ({ JobCardLineService: class { syncLines = async () => undefined; } }));
 jest.mock("../service/job-stage.writer", () => ({ syncStage: jest.fn(async () => null), resetQualityCheck: jest.fn(async () => undefined) }));
 jest.mock("../../prisma/client", () => ({
   __esModule: true,

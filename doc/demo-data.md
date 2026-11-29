@@ -49,6 +49,16 @@ Only the staged job card jobs (JC-S01 onward, all at the main branch): `npm run 
 needs staff at the main branch only, so it still runs where the second branch has no service advisor or technician (the
 shared server since 27 Nov 2026).
 
+Only the client dry run data: `npm run prisma:seed:demo -- --dry-run-only` (main branch staff only, like
+`--stage-only`; `prisma/seed/demo/dry-run.ts`). It adds copies of 17 staged scenarios as DR-S01 to DR-S35 on vehicles
+whose plates end in DR (one or two jobs per step), four pending enquiries (DEMO-C71 Ifeoma Nnadi KJA-611DR, DEMO-C74
+Uchenna Ibekwe LSR-614DR with one missed service, a new customer Kayode Bamidele, and one to reject), two walk-in
+bookings at the next working-hours slot (DEMO-C72 LSR-612DR out of warranty; DEMO-C73 KJA-613DR in the recall), the
+warranty parts and labour in the fixtures, complaint codes C230, C240, C330, C415, defect codes D50, D55, and stock
+for the parts the flows use. TEST-C79 with REH-691DR and REH-692DR is for rehearsals only. Run it again on the
+morning of the dry run: used enquiries and bookings are created again and stock is topped up. See
+`doc/dry-run-guide.md`.
+
 Every run except `--reset-test` first makes sure the job card settings exist (`prisma/seed/demo/settings.ts`): branch
 settings for the main and second branch with the job card defaults (estimation charge ₦25,000.00 or 10%, storage free
 for 48 hours then ₦2,000.00 a day, follow-up call after 2 days, step targets 30, 120, 120, 120 and 60 minutes), the
@@ -141,7 +151,7 @@ Dates are relative to the day of the run. The job cards are dated across the las
 | LOC-EO5W30-4L | Engine oil 5W-30, 4 L | L (local) | 4, min 10: **low** | 8 |
 | 27301-DM020 | Ignition coil assembly | O (genuine) | **0** | 4: **other branch only** |
 
-Opening stock enters as a `RECEIVED` stock movement. The seeded job cards then issue parts through the normal part issue, which is why main-branch stock ends where it does.
+Opening stock enters as a `STOCKED` stock movement. The seeded job cards then issue parts through the normal part issue, which is why main-branch stock ends where it does.
 
 **Job cards (5 plus 2 TEST)**
 

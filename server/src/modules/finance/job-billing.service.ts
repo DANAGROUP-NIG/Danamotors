@@ -36,6 +36,7 @@ import {
   type StorageCounter,
   type StorageDecision,
 } from "../service/job-billing-step.logic";
+import { JobCardLineService } from "../job-card-line/jobCardLine.service";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -591,6 +592,16 @@ export class JobBillingService {
             );
             const sameRequest = await this.billForRequest(input.requestId, transaction, input.jobCardId);
             if (sameRequest) return sameRequest;
+            // Every issued part and labour line has its charge line (who pays) before the bill reads them;
+            // without one a part would be billed to the customer whatever the warranty check decided.
+            const lineService = new JobCardLineService();
+            const vehicleId = input.consolidateVehicle
+              ? (await transaction.jobCard.findUnique({ where: { id: input.jobCardId }, select: { vehicleId: true } }))?.vehicleId
+              : null;
+            const toSync = vehicleId
+              ? (await transaction.jobCard.findMany({ where: { vehicleId, billedAt: null }, select: { id: true } })).map((row) => row.id)
+              : [];
+            for (const id of new Set([input.jobCardId, ...toSync])) await lineService.syncLines(transaction, id);
             const { jobCard, jobCards, lines: scopeLines, review } = await this.billScope(
               input,
               transaction,
