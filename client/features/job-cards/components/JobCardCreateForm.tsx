@@ -358,7 +358,7 @@ export function JobCardCreateForm({
                   </div>
                   {vehicle && (
                     <span className="text-xs font-normal text-muted-foreground">
-                      Last recorded {vehicle.lastRecordedMileage == null ? NOT_PROVIDED.toLowerCase() : formatKm(vehicle.lastRecordedMileage)}. The reading cannot go lower unless the odometer was replaced.
+                      {vehicle.lastRecordedMileage == null ? "No earlier reading is recorded for this vehicle." : `Last recorded ${formatKm(vehicle.lastRecordedMileage)}. The reading cannot go lower unless the odometer was replaced.`}
                     </span>
                   )}
                 </OpeningField>

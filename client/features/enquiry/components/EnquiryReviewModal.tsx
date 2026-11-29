@@ -351,7 +351,7 @@ export function EnquiryReviewModal({
 
           {step === 'approve-confirm' && approveFormValues && (
             <ApproveConfirmDialog
-              customerName={selectedCustomerName || approveFormValues.customerId}
+              customerName={selectedCustomerName || `${enquiry.firstName} ${enquiry.lastName}`}
               scheduledAt={approveFormValues.scheduledAt}
               onConfirm={confirmApprove}
               onBack={() => setStep('approve-form')}

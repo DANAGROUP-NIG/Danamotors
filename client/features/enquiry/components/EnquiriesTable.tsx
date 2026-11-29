@@ -315,7 +315,7 @@ export function EnquiriesTable() {
       isFetching={isFetching}
       emptyMessage={
         statusFilter === 'Pending'
-          ? 'No pending enquiries. All caught up! 🎉'
+          ? 'No enquiries are waiting for review. New online enquiries appear here.'
           : `No ${statusFilter.toLowerCase()} enquiries found.`
       }
       rowKey={(e) => e.id}

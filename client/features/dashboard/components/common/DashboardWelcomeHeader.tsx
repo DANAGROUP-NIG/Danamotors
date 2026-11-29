@@ -23,7 +23,7 @@ export function DashboardWelcomeHeader({
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <h1 className="text-xl font-bold text-foreground">
-          Welcome back, {user?.firstName} 👋
+          Welcome back, {user?.firstName}
         </h1>
         <p className="mt-0.5 text-sm text-muted-foreground capitalize">
           {user?.role} · {today}

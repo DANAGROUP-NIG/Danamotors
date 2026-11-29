@@ -5,6 +5,7 @@ import {
   FileSpreadsheet,
   LayoutGrid,
   List,
+  Plus,
   RefreshCw,
   X,
 } from "lucide-react";
@@ -361,6 +362,15 @@ export function JobCardsPage() {
               </Button>
             )}
             {!board && <ExportJobCardsButton branchId={branchId} />}
+            {/* A customer without a booking: the same opening form, with the booking left empty. */}
+            {hasPermission("jobcard:create") && (
+              <Button asChild size="sm" className="gap-1.5">
+                <Link href="/job-cards/new">
+                  <Plus className="size-4" aria-hidden="true" />
+                  Open job card
+                </Link>
+              </Button>
+            )}
           </div>
         }
       />

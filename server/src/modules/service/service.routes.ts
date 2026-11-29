@@ -78,7 +78,7 @@ router.use("/my-jobs", myJobsRoutes);
  *   get:
  *     tags: [Service]
  *     summary: The store's queue of approved parts still to issue to job cards
- *     description: 'Requires partissuance:create. Query branchId (defaults to the user's branch; branch-scoped users only their own). Open jobs whose approved estimates asked the store for parts that are not issued in full, oldest first, at most 100. Each part has the part number, requested, issued, still to issue, quantity available at the branch and the rack. Issue with POST /api/inventory/issuances.'
+ *     description: 'Requires partissuance:create. Query branchId (defaults to the signed-in staff member branch; branch-scoped users only their own). Open jobs whose approved estimates asked the store for parts that are not issued in full, oldest first, at most 100. Each part has the part number, requested, issued, still to issue, quantity available at the branch and the rack. Issue with POST /api/inventory/issuances.'
  *     responses:
  *       200: { description: 'status=success, data={ jobs }' }
  *       403: { description: Another branch, or no permission to issue parts }

@@ -105,7 +105,10 @@ export function EstimateStep({ job, bar, readOnly }: { job: JobCard; bar: StageB
         <EstimateReadOnly step={step} />
         {/* A manager decides the waiver, or records that no advance is needed, from the read-only step. */}
         {step.estimate?.outcome === "ALL_DECLINED" && step.estimationCharge && <DeclinedAll step={step} onCloseJob={() => bar.onDangerAction("CANCEL")} />}
-        {step.estimate?.approval && step.estimate.outcome !== "ALL_DECLINED" && step.access.canExempt && <ExemptionCard step={step as DraftStep} />}
+        {/* The cashier records the advance here: they cannot edit the estimate, so they see the read-only step.
+            The advance card shows only the actions each person may take (receive, exempt). */}
+        {step.estimate?.approval && step.estimate.outcome !== "ALL_DECLINED" &&
+          (step.access.canReceive ? <AdvanceRelease step={step as DraftStep} job={job} /> : step.access.canExempt && <ExemptionCard step={step as DraftStep} />)}
         <StageActionBar {...bar} />
       </>
     );
