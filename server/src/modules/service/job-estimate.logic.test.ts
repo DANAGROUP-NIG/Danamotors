@@ -23,6 +23,7 @@ import {
   type TotalsLine,
 } from "./job-estimate.logic";
 import { signatureState, stagedContentHash } from "./estimate-signature";
+import { estimateBody } from "./service.validation";
 
 type Fixture = { name: string; vatRate: string; lines: (TotalsLine & { amount: string })[]; expected: ReturnType<typeof estimateTotals>; advance: { percent: string; amount: string } };
 const fixtures: { cases: Fixture[] } = JSON.parse(readFileSync(join(__dirname, "estimate-totals.fixtures.json"), "utf8"));
@@ -210,6 +211,11 @@ describe("input rules", () => {
     expect(errors({ ...draft, upfrontPaymentPercent: 101 })).toEqual(["The advance cannot be more than the customer total"]);
     // The advisor types an amount: its percentage of the total has up to 12 decimal places.
     expect(errors({ ...draft, upfrontPaymentPercent: 46.511627906977 })).toEqual([]);
+    // Saving a draft stores it through addEstimate, which checks estimateBody: the same rule applies there.
+    // ₦10,000.00 of ₦33,110.00, as typed on the live estimate.
+    const body = { description: "Estimate", lines: [{ type: "PART", referenceId: id(2), quantity: 1 }] };
+    expect(estimateBody.safeParse({ ...body, upfrontPaymentPercent: 30.202355783751 }).success).toBe(true);
+    expect(estimateBody.safeParse({ ...body, upfrontPaymentPercent: 101 }).success).toBe(false);
     expect(errors({ ...draft, lines: [{ ...draft.lines[0], quantity: 0 }] })).toEqual(["Quantity must be more than 0"]);
     expect(errors({ ...draft, lines: [{ ...draft.lines[0], quantity: 1.005 }] })).toEqual(["Use at most 2 decimal places for the quantity"]);
   });

@@ -698,7 +698,7 @@ router.put(
  *             required: [description, lines]
  *             properties:
  *               description: { type: string, example: Workshop estimate }
- *               upfrontPaymentPercent: { type: number, minimum: 0, maximum: 100, multipleOf: 0.01, default: 60, example: 33.33, description: 'Suggested percentage only; presets include 20, 30 and 60, and custom values are accepted.' }
+ *               upfrontPaymentPercent: { type: number, minimum: 0, maximum: 100, default: 60, example: 30.202355783751, description: 'Suggested advance as a share of the customer total, up to 12 decimal places, worked out from the naira amount typed.' }
  *               lines:
  *                 type: array
  *                 items:
