@@ -86,6 +86,25 @@ export function suggestedAdvance(total: string, percent: string | number): strin
 }
 
 /** The typed advance, without thousands separators, as the money string the helpers take. */
+export interface AdvanceReceiveState {
+  /** Whether the billing officer can take (or link) another advance payment. */
+  open: boolean;
+  /** Shown beside the Receive advance button: why it is closed, or what is left after a part payment. */
+  note: string | null;
+}
+
+/**
+ * Receive advance closes once the suggested advance is paid in full; further money is taken on the
+ * invoice at billing. After a part payment it stays open and says what is left to pay.
+ */
+export function advanceReceiveState(advance: { paidInFull: boolean; suggestedAmount: string; received: string; stillToPay: string }): AdvanceReceiveState {
+  if (advance.paidInFull)
+    return { open: false, note: `The advance of ${formatMoney(advance.suggestedAmount)} is paid in full. Take further payments on the invoice at billing.` };
+  if (Number(advance.received) > 0 && Number(advance.stillToPay) > 0)
+    return { open: true, note: `${formatMoney(advance.received)} received, ${formatMoney(advance.stillToPay)} still to pay.` };
+  return { open: true, note: null };
+}
+
 export function advanceAmountText(amount: string): string {
   return amount.replace(/,/g, "").trim();
 }

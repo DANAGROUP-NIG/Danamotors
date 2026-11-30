@@ -22,6 +22,8 @@ import {
   phoneApprovalBody,
   saveDraftBody,
   suggestedAdvance,
+  advancePaidInFull,
+  advanceStillToPay,
   waiverDecisionBody,
   waiverRequestBody,
   type EstimateOutcome,
@@ -362,6 +364,9 @@ export class JobEstimateService {
         suggestedPercent: percent,
         suggestedAmount: suggestedAdvance(payable, percent),
         received: received.toFixed(2),
+        // Once the suggested advance is received in full, Receive advance is closed for this job.
+        paidInFull: advancePaidInFull(suggestedAdvance(payable, percent), received.toFixed(2)),
+        stillToPay: advanceStillToPay(suggestedAdvance(payable, percent), received.toFixed(2)),
         balance: sumMoney([Number(payable), -received]).toFixed(2),
         receipts: data.receipts.map((receipt) => ({
           id: receipt.id,

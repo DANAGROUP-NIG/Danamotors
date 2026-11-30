@@ -1,4 +1,5 @@
-import { estimateTotals } from '../service/job-estimate.logic';
+import { advancePaidInFull, advancePaidMessage, estimateTotals, suggestedAdvance } from '../service/job-estimate.logic';
+import { formatNaira } from '../service/job-billing-step.logic';
 import { Prisma } from '@prisma/client';
 import { BadRequestError, ConflictError, NotFoundError } from '../../shared/errors/appError';
 import { money, sumMoney } from './money';
@@ -46,7 +47,12 @@ export async function prepareJobAdvance(tx: Prisma.TransactionClient, jobCardId:
   if (estimate.currency && estimate.currency !== 'NGN') throw new BadRequestError('Job advances require an NGN estimate');
   const receipts = await tx.receipt.findMany({ where: { advanceJobCardId: jobCardId, status: 'ACTIVE', mode: { not: 'CHEQUE' }, issuedAt: { lte: advanceReceiptDateLimit() } }, select: { advanceAmount: true } });
   // What the customer pays on the estimate, with VAT (the approved lines once the customer has answered).
-  const estimateTotal = Number(estimateTotals(estimate.lines, estimate.vatRate).approvedTotal);
+  const { approvedTotal } = estimateTotals(estimate.lines, estimate.vatRate);
+  const estimateTotal = Number(approvedTotal);
+  // A fully paid advance closes: further money is taken on the invoice. Checked under the job lock.
+  const suggested = suggestedAdvance(approvedTotal, estimate.upfrontPaymentPercent);
+  const alreadyReceived = sumMoney(receipts.map(row => row.advanceAmount)).toFixed(2);
+  if (advancePaidInFull(suggested, alreadyReceived)) throw new ConflictError(advancePaidMessage(suggested, formatNaira)).withCode('ADVANCE_PAID_IN_FULL');
   const coverage = advanceCoverage(estimateTotal, sumMoney([...receipts.map(row => row.advanceAmount), amount]));
   return {
     jobNumber: job.jobNumber, registrationNumber: job.vehicle?.registrationNumber ?? null,

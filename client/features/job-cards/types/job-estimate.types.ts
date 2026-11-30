@@ -110,6 +110,10 @@ export interface JobEstimateStep {
     suggestedAmount: string;
     received: string;
     balance: string;
+    /** The suggested advance has been received: no further advance is taken, the rest is paid at billing. */
+    paidInFull: boolean;
+    /** What is left of the suggested advance ("0.00" once paid in full). */
+    stillToPay: string;
     receipts: { id: string; number: string; amount: string; mode: string; at: string; recordedBy: string | null }[];
     cashiers: string[];
   };

@@ -270,6 +270,8 @@ export const STAFF_GUIDES: StaffGuide[] = [
           "Open the job and press **Receive advance**.",
           "Enter **Amount received (NGN)** and choose the **Mode**: Cash, Bank transfer, POS or Cheque. Cheques cannot be used as advances until they clear.",
           "Press **Save receipt**. The screen says \"Advance received and reserved for job ...\". The advisor can now release the job.",
+          "If the customer paid only part, the Advance card shows what was received and what is still to pay. Press **Receive advance** again when they pay the rest.",
+          "Once the suggested advance is paid in full, **Receive advance** turns grey. Take any further money on the invoice at billing.",
         ],
       },
       {

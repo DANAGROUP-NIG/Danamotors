@@ -1,7 +1,10 @@
 import { readFileSync } from "fs";
 import { join } from "path";
 import {
+  advancePaidInFull,
+  advancePaidMessage,
   advanceRequirement,
+  advanceStillToPay,
   approveBody,
   estimateContentHashV2,
   estimateOutcome,
@@ -258,5 +261,22 @@ describe("input rules", () => {
   it("stores phone numbers in one form", () => {
     expect(normalisePhone("0803 555 0142")).toBe("08035550142");
     expect(normalisePhone("+234 803 555 0142")).toBe("08035550142");
+  });
+});
+
+describe("advance paid in full", () => {
+  it("closes once the suggested advance is received, and stays open for a part payment", () => {
+    expect(advancePaidInFull("64500.00", "0.00")).toBe(false);
+    expect(advancePaidInFull("64500.00", "20000.00")).toBe(false);
+    expect(advanceStillToPay("64500.00", "20000.00")).toBe("44500.00");
+    expect(advancePaidInFull("64500.00", "64500.00")).toBe(true);
+    expect(advancePaidInFull("64500.00", "70000.00")).toBe(true);
+    expect(advanceStillToPay("64500.00", "70000.00")).toBe("0.00");
+    // No suggested amount (no priced lines yet): nothing to close.
+    expect(advancePaidInFull("0.00", "200.00")).toBe(false);
+  });
+
+  it("names the amount and where further money goes", () => {
+    expect(advancePaidMessage("64500.00", (value) => `NGN ${value}`)).toBe("The advance of NGN 64500.00 is paid in full. Take further payments on the invoice at billing.");
   });
 });

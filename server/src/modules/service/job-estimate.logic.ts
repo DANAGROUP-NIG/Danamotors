@@ -69,6 +69,27 @@ export function suggestedAdvance(total: Decimalish, percent: Decimalish): string
   return text(dec(total).times(rate).div(100));
 }
 
+/** What is still to pay of the suggested advance, never below zero. */
+export function advanceStillToPay(suggested: Decimalish, received: Decimalish): string {
+  const left = dec(suggested).minus(dec(received));
+  return text(left.isNegative() ? dec(0) : left);
+}
+
+/**
+ * The advance is paid in full once the suggested amount (above zero) is received. Then no further
+ * advance is taken on the job: the rest is paid on the invoice at billing. A part payment leaves the
+ * advance open so the customer can pay the rest before work starts; with no suggested amount (no
+ * priced lines yet) nothing is closed.
+ */
+export function advancePaidInFull(suggested: Decimalish, received: Decimalish): boolean {
+  return dec(suggested).gt(0) && dec(received).gte(dec(suggested));
+}
+
+/** Why another advance cannot be recorded, naming the amount and where the money goes instead. */
+export function advancePaidMessage(suggested: Decimalish, naira: (value: Decimalish) => string): string {
+  return `The advance of ${naira(suggested)} is paid in full. Take further payments on the invoice at billing.`;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Customer decisions
 
