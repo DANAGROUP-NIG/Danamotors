@@ -4,7 +4,7 @@ import { authFile } from "./support/accounts";
 import { apiAs, expectCleanText, expectNoHorizontalOverflow, jobIdByPlate, pageAs, shot } from "./support/helpers";
 
 /**
- * Phase 3: diagnosis (supervisor assigns, technician records findings, service engineer confirms or
+ * Phase 3: diagnosis (supervisor assigns, technician records findings, the supervisor confirms or
  * returns), following doc/testing/jobcard-revamp/phase-3-manual-test.md. Runs in order on a fresh
  * copy of the demo data.
  *   LSR-512ST (JC-S02): waiting for a technician.   LSR-513ST (JC-S03): with Tunde Akinyemi, nothing recorded.
@@ -97,7 +97,7 @@ test("B: the technician records findings on a phone, with no prices, and they su
   await open(page, id);
   await expect(page.getByText("Note from the workshop supervisor")).toBeVisible();
   await expect(page.getByText("Customer is waiting in the lounge.")).toBeVisible();
-  const send = bar(page).getByRole("button", { name: "Send to service engineer" });
+  const send = bar(page).getByRole("button", { name: "Send to workshop supervisor" });
   await expect(send).toBeDisabled();
   await expect(bar(page).getByText("Write what you found for the customer request.")).toBeVisible();
   await expect(page.locator("main")).not.toContainText("₦");
@@ -127,9 +127,9 @@ test("B: the technician records findings on a phone, with no prices, and they su
 
   await send.click();
   await expect(page.getByText(/sent to/).first()).toBeVisible();
-  await expect(page.getByText(/With: Service engineer since/)).toBeVisible();
+  await expect(page.getByText(/With: Workshop supervisor since/)).toBeVisible();
   // Now read-only for the technician.
-  await expect(page.getByText(/Waiting for the service engineer/)).toBeVisible();
+  await expect(page.getByText(/Waiting for the workshop supervisor/)).toBeVisible();
   await expect(page.getByLabel(/What did you find\?/)).toHaveCount(0);
   await page.context().close();
 });
@@ -140,14 +140,14 @@ test("C: another technician and the service advisor see someone else's step read
   await open(other, id);
   await expect(other.getByText(/Waiting for Tunde Akinyemi \(Technician\)/)).toBeVisible();
   await expect(other.getByLabel(/What did you find\?/)).toHaveCount(0);
-  await expect(bar(other).getByRole("button", { name: "Send to service engineer" })).toHaveCount(0);
+  await expect(bar(other).getByRole("button", { name: "Send to workshop supervisor" })).toHaveCount(0);
   await shot(other, "p3-other-technician-readonly");
   await other.context().close();
 
   const advisor = await pageAs(browser, "advisor");
   const waiting = await jobIdByPlate(request, "LSR-524ST");
   await open(advisor, waiting);
-  await expect(advisor.getByText(/Waiting for the service engineer/)).toBeVisible();
+  await expect(advisor.getByText(/Waiting for the workshop supervisor/)).toBeVisible();
   await expect(advisor.getByRole("button", { name: /Edit the finding/ })).toHaveCount(0);
   await advisor.context().close();
 
@@ -159,11 +159,11 @@ test("C: another technician and the service advisor see someone else's step read
   expect(response.status()).toBe(403);
 });
 
-test("D: the engineer reviews, must write a note to return, and the technician sees it", async ({ browser, request }) => {
+test("D: the workshop supervisor reviews, must write a note to return, and the technician sees it", async ({ browser, request }) => {
   const id = await jobIdByPlate(request, "LSR-512ST");
-  const page = await pageAs(browser, "engineer");
+  const page = await pageAs(browser, "workshopManager");
   await open(page, id);
-  await expect(page.getByText("Service engineer is reviewing the findings")).toBeVisible();
+  await expect(page.getByText("Workshop supervisor is reviewing the findings")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Diagnosis by Tunde Akinyemi" })).toBeVisible();
   await expect(page.getByText("Possible warranty", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("1 finding is flagged as possible warranty.")).toBeVisible();
@@ -186,27 +186,27 @@ test("D: the engineer reviews, must write a note to return, and the technician s
 
   const technician = await pageAs(browser, "technician", { width: 390, height: 844 });
   await open(technician, id);
-  await expect(technician.getByText(/^Returned by Bola Adewale, /)).toBeVisible();
+  await expect(technician.getByText(/^Returned by Rotimi Ajayi, /)).toBeVisible();
   await expect(technician.getByText("Check the spark plug on cylinder 2 as well.")).toBeVisible();
   const notices = await (await apiAs(request, "technician")).get<{ notifications: { title: string; message: string }[] }>("/notifications?limit=10");
   expect(notices.notifications.some((row) => row.title === "Job returned to you" && row.message.includes("Check the spark plug"))).toBe(true);
   await technician.getByLabel(/What did you find\?/).first().fill("Engine misfire on cylinder 2. Ignition coil failed. Spark plug worn.");
   await expect(technician.getByText(/^Saved \d{2}:\d{2}$/).first()).toBeVisible();
-  await bar(technician).getByRole("button", { name: "Send to service engineer" }).click();
-  await expect(technician.getByText(/Waiting for the service engineer/)).toBeVisible();
+  await bar(technician).getByRole("button", { name: "Send to workshop supervisor" }).click();
+  await expect(technician.getByText(/Waiting for the workshop supervisor/)).toBeVisible();
   await technician.context().close();
 
-  const engineer = await pageAs(browser, "engineer");
+  const engineer = await pageAs(browser, "workshopManager");
   await open(engineer, id);
   await bar(engineer).getByRole("button", { name: "Confirm and send to warranty officer" }).click();
   await expect(engineer.getByRole("heading", { name: "Step 3 of 8: Warranty" })).toBeVisible();
-  await expect(engineer.getByText(/Diagnosis completed by Bola Adewale/)).toBeVisible();
+  await expect(engineer.getByText(/Diagnosis completed by Rotimi Ajayi/)).toBeVisible();
   await engineer.context().close();
 });
 
 test("E: nothing warranty related goes straight to the advisor and the warranty step shows as skipped", async ({ browser, request }) => {
   const id = await jobIdByPlate(request, "LSR-526ST");
-  const page = await pageAs(browser, "engineer");
+  const page = await pageAs(browser, "workshopManager");
   await open(page, id);
   await expect(page.getByText(/is not under warranty, has no open campaign and no finding is flagged/)).toBeVisible();
   // The engineer corrects a finding in the edit dialog.
@@ -243,7 +243,7 @@ test("G: every diagnosis screen fits phone and tablet widths without sideways sc
   const cases = [
     ["workshopManager", "LSR-513ST"],
     ["technician", "LSR-513ST"],
-    ["engineer", "LSR-524ST"],
+    ["workshopManager", "LSR-524ST"],
   ] as const;
   for (const [role, plate] of cases)
     for (const width of [1024, 768, 390]) {

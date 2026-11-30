@@ -19,7 +19,7 @@ import type {
 
 export const diagnosisKey = (id: string) => [...jobCardKeys.detail(id), "diagnosis"] as const;
 
-/** Allocation, findings and the engineer's review for one job. */
+/** Allocation, findings and the workshop manager's review for one job. */
 export function useJobDiagnosis(id: string, enabled = true) {
   return useQuery({
     queryKey: diagnosisKey(id),

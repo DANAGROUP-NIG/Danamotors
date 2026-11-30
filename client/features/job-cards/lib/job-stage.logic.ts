@@ -108,8 +108,8 @@ export function summaryLine(summary: StageSummary): string {
 /** Button wording for each action. */
 export const ACTION_LABELS: Record<StageAction, string> = {
   SEND_TO_SUPERVISOR: "Send to workshop supervisor",
-  SEND_TO_ENGINEER: "Send to service engineer",
-  // Diagnosis: the service engineer confirms; routing decides which of these two is offered.
+  SEND_TO_ENGINEER: "Send to workshop supervisor",
+  // Diagnosis: the workshop manager confirms the findings; routing decides which of these two is offered.
   SEND_TO_WARRANTY: "Confirm and send to warranty officer",
   SEND_TO_ADVISOR: "Confirm and send to service advisor",
   RETURN_TO_TECHNICIAN: "Return to technician",
@@ -165,7 +165,7 @@ export const SUB_STEP_LABELS: Record<SubStep, string> = {
   SEND_TO_WORKSHOP: "Ready to send to the workshop",
   ASSIGN_TECHNICIAN: "Waiting for a technician to be assigned",
   FINDINGS: "Technician is inspecting the vehicle",
-  ENGINEER_REVIEW: "Service engineer is reviewing the findings",
+  ENGINEER_REVIEW: "Workshop supervisor is reviewing the findings",
   WARRANTY_REVIEW: "Warranty officer is checking cover",
   ESTIMATE_PREPARE: "Prepare the estimate",
   ESTIMATE_DECLINED: "The customer declined all work",

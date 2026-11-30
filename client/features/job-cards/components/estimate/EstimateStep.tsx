@@ -17,7 +17,10 @@ import {
   draftFromLines,
   draftPayload,
   estimateTitle,
-  percentProblem,
+  advanceAmountProblem,
+  advanceAmountText,
+  advancePercent,
+  suggestedAdvance,
   quantityProblem,
   type DraftLine,
   type EstimateTab,
@@ -296,13 +299,17 @@ function DraftEditor({
   const present = usePresentEstimate(job.id);
   const original = useMemo(() => draftFromLines(estimate.lines), [estimate.lines]);
   const [lines, setLines] = useState<DraftLine[]>(original);
-  const [percent, setPercent] = useState(String(Number(estimate.upfrontPaymentPercent)));
+  // The advance is typed in naira; the saved percentage of the customer total gives it back exactly.
+  const savedAdvance = suggestedAdvance(estimate.totals.customerTotal, estimate.upfrontPaymentPercent);
+  const [advance, setAdvance] = useState(savedAdvance);
   const [failure, setFailure] = useState<string | null>(null);
   useEffect(() => setLines(original), [original]);
   const editable = !decided;
-  const dirty = JSON.stringify(lines) !== JSON.stringify(original) || Number(percent) !== Number(estimate.upfrontPaymentPercent);
-  const invalid = lines.some((line) => quantityProblem(line.quantity)) || !!percentProblem(percent) || lines.length === 0;
-  const totals = dirty ? draftTotals(lines, estimate.vatRate) : estimate.totals;
+  const linesDirty = JSON.stringify(lines) !== JSON.stringify(original);
+  const totals = linesDirty ? draftTotals(lines, estimate.vatRate) : estimate.totals;
+  const advanceProblem = showAdvance ? advanceAmountProblem(advance, totals.customerTotal) : null;
+  const dirty = linesDirty || (showAdvance && (!!advanceProblem || Number(advanceAmountText(advance)) !== Number(savedAdvance)));
+  const invalid = lines.some((line) => quantityProblem(line.quantity)) || !!advanceProblem || lines.length === 0;
   const busy = save.isPending || present.isPending;
 
   async function saveDraft(silent = false) {
@@ -312,7 +319,7 @@ function DraftEditor({
     }
     setFailure(null);
     try {
-      await save.mutateAsync({ estimateId: estimate.id, updatedAt: estimate.updatedAt, upfrontPaymentPercent: Number(percent), lines: draftPayload(lines) });
+      await save.mutateAsync({ estimateId: estimate.id, updatedAt: estimate.updatedAt, upfrontPaymentPercent: Number(showAdvance ? advancePercent(advance, totals.customerTotal) : estimate.upfrontPaymentPercent), lines: draftPayload(lines) });
       if (!silent) toast.success(`Estimate saved for job ${step.jobNumber}`);
       return true;
     } catch (error) {
@@ -351,7 +358,7 @@ function DraftEditor({
             <p className="text-sm text-muted-foreground">Presented to the customer {formatDateTime(estimate.presentedAt)}. Saving a change takes it back to draft.</p>
           )}
         </StageCard>
-        <EstimateSummary totals={totals} vatRate={estimate.vatRate} percent={percent} editable={editable} saving={busy} promisedAt={job.promisedAt ?? null} onPercent={setPercent} showAdvance={showAdvance} />
+        <EstimateSummary totals={totals} vatRate={estimate.vatRate} amount={advance} editable={editable} saving={busy} promisedAt={job.promisedAt ?? null} onAmount={setAdvance} showAdvance={showAdvance} />
       </div>
       <StageActionBar
         {...bar}

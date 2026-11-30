@@ -19,7 +19,10 @@ const TECH = "tech-1";
 const technician = { id: TECH, role: ROLES.TECHNICIAN };
 const otherTechnician = { id: "tech-2", role: ROLES.TECHNICIAN };
 const supervisor = { id: "wm-1", role: ROLES.WORKSHOP_MANAGER };
-const engineer = { id: "eng-1", role: ROLES.ENGINEER };
+// The workshop manager reviews the findings (no separate service engineer).
+const engineer = { id: "eng-1", role: ROLES.WORKSHOP_MANAGER };
+/** An account still holding the old Engineer role: it has no part in the diagnosis any more. */
+const oldEngineer = { id: "eng-old", role: ROLES.ENGINEER };
 const advisor = { id: "sa-1", role: ROLES.SERVICE_ADVISOR };
 const admin = { id: "admin-1", role: ROLES.ADMIN };
 
@@ -71,15 +74,16 @@ describe("sub-step and who works it", () => {
     expect(canWorkDiagnosis("FINDINGS", technician, TECH)).toBe(true);
     expect(canWorkDiagnosis("FINDINGS", otherTechnician, TECH)).toBe(false);
     expect(canWorkDiagnosis("FINDINGS", supervisor, TECH)).toBe(true);
-    expect(canWorkDiagnosis("FINDINGS", engineer, TECH)).toBe(false);
+    expect(canWorkDiagnosis("FINDINGS", oldEngineer, TECH)).toBe(false);
     expect(canWorkDiagnosis("FINDINGS", advisor, TECH)).toBe(false);
   });
 
-  it("gives the review to the engineer (or an admin) only", () => {
+  it("gives the review to the workshop manager (or an admin) only; there is no separate engineer", () => {
     expect(canWorkDiagnosis("ENGINEER_REVIEW", engineer, TECH)).toBe(true);
+    expect(canWorkDiagnosis("ENGINEER_REVIEW", supervisor, TECH)).toBe(true);
     expect(canWorkDiagnosis("ENGINEER_REVIEW", admin, TECH)).toBe(true);
     expect(canWorkDiagnosis("ENGINEER_REVIEW", technician, TECH)).toBe(false);
-    expect(canWorkDiagnosis("ENGINEER_REVIEW", supervisor, TECH)).toBe(false);
+    expect(canWorkDiagnosis("ENGINEER_REVIEW", oldEngineer, TECH)).toBe(false);
   });
 });
 

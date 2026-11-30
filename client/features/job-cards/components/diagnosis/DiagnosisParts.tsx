@@ -71,7 +71,7 @@ const warrantyBadge = (finding: JobFinding | null) =>
   );
 
 /**
- * The findings grouped by customer request: a table on larger screens, cards on phones. The engineer
+ * The findings grouped by customer request: a table on larger screens, cards on phones. The workshop manager
  * gets an edit button per finding while reviewing; everyone else sees it read-only.
  */
 export function ReviewTable({
@@ -195,7 +195,7 @@ export function ReviewTable({
   );
 }
 
-/** Where the job goes when the engineer confirms, and why. */
+/** Where the job goes when the workshop manager confirms, and why. */
 export function RoutingCard({ routing }: { routing: DiagnosisRouting }) {
   const view = routingView(routing);
   const warranty = view.route === "WARRANTY";
@@ -266,7 +266,7 @@ export function ReturnDialog({
   );
 }
 
-/** The engineer corrects a finding. It saves as they type; Save and close waits for the last save. */
+/** The workshop manager corrects a finding. It saves as they type; Save and close waits for the last save. */
 export function EditFindingDialog({ diagnosis, finding, label, onClose }: { diagnosis: JobDiagnosis; finding: JobFinding; label: string; onClose: () => void }) {
   const autosave = useFindingAutosave(diagnosis.jobCardId, finding.complaintId, finding, diagnosis.editable);
   const [closing, setClosing] = useState(false);

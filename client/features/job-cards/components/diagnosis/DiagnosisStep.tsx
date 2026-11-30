@@ -9,7 +9,7 @@ import { useJobDiagnosis } from "../../hooks/use-job-diagnosis";
 import { useWorkshopActions } from "../../hooks/use-workshop-actions";
 import {
   assignButtonLabel,
-  engineerLine,
+  reviewerLine,
   type AllocationValues,
 } from "../../lib/diagnosis.logic";
 import type { JobCard } from "../../types/job-card.types";
@@ -28,7 +28,7 @@ import {
 } from "./DiagnosisParts";
 import { FindingsStep, type FlushRegistry } from "./FindingsStep";
 
-/** Diagnosis: the supervisor assigns, the technician records findings, the service engineer confirms. */
+/** Diagnosis: the supervisor assigns, the technician records findings, the workshop manager confirms. */
 export function DiagnosisStep({ job, bar }: { job: JobCard; bar: StageBarProps }) {
   const query = useJobDiagnosis(job.id);
   if (query.isLoading)
@@ -112,7 +112,7 @@ function DiagnosisLoaded({ job, diagnosis, bar }: { job: JobCard; diagnosis: Job
     );
   };
 
-  /** Every finding is saved before the job goes to the engineer. */
+  /** Every finding is saved before the job goes for review. */
   const onAction = async (action: StageAction) => {
     if (action === "RETURN_TO_TECHNICIAN") {
       setReturning(true);
@@ -225,7 +225,7 @@ function DiagnosisLoaded({ job, diagnosis, bar }: { job: JobCard; diagnosis: Job
         pending={flushing ? "SEND_TO_ENGINEER" : bar.pending}
         onAction={(action) => void onAction(action)}
         note={
-          subStep === "FINDINGS" ? engineerLine(diagnosis.engineers) : undefined
+          subStep === "FINDINGS" ? reviewerLine(diagnosis.reviewers) : undefined
         }
       />
 

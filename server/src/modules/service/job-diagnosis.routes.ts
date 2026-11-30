@@ -75,7 +75,7 @@ const handle =
  *   put:
  *     tags: [Service]
  *     summary: Save one finding (autosave)
- *     description: 'Requires jobcard:update; the assigned technician or the workshop supervisor while recording findings, the service engineer while reviewing. The client chooses findingId; expectedVersion 0 creates it. Body: complaintId (null for a finding the customer did not mention), causeAndDefect, possibleWarranty, items (kind LABOUR, PART or OIL, referenceId, quantity; labour is always 1; PART or OIL is decided from the part tax category). An older expectedVersion returns 409 FINDING_VERSION. Audited as JOB_FINDING_SAVED.'
+ *     description: 'Requires jobcard:update; the assigned technician or the workshop supervisor while recording findings, the workshop manager while reviewing. The client chooses findingId; expectedVersion 0 creates it. Body: complaintId (null for a finding the customer did not mention), causeAndDefect, possibleWarranty, items (kind LABOUR, PART or OIL, referenceId, quantity; labour is always 1; PART or OIL is decided from the part tax category). An older expectedVersion returns 409 FINDING_VERSION. Audited as JOB_FINDING_SAVED.'
  *     responses:
  *       200: { description: Saved finding }
  *       400: { description: Invalid fields. Errors name the field and the fix. }

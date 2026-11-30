@@ -268,7 +268,8 @@ export class JobEstimateService {
     const outcome = estimate ? outcomeOf(estimate) : null;
     const received = sumMoney(data.receipts.map((receipt) => receipt.advanceAmount));
     const payable = totals ? (approval ? totals.approvedTotal : totals.customerTotal) : "0.00";
-    const percent = estimate?.upfrontPaymentPercent.toFixed(2) ?? "60.00";
+    // Full precision: the advisor typed an amount, and the percentage must convert back to it exactly.
+    const percent = estimate ? estimate.upfrontPaymentPercent.toString() : "60";
     const requests = job.complaints.map((complaint, index) => ({ id: complaint.id, number: index + 1, description: complaint.description }));
     const partsNeeded = estimate && approval && outcome !== "ALL_DECLINED" ? partsToRequest(estimate).length : 0;
     const charge = job.estimationCharge;

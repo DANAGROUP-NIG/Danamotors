@@ -23,6 +23,7 @@ import {
   Bell,
   Car,
   LogOut,
+  CircleHelp,
   Package,
   FileText,
   BarChart2,
@@ -682,9 +683,15 @@ export const NAV_GROUPS: NavGroup[] = [
       },
     ],
   },
-  // No heading: log out sits on its own at the bottom.
+  // No heading: help and log out sit on their own at the bottom, for everyone.
   {
     items: [
+      {
+        // The staff quick guides, one per role.
+        label: "Help",
+        href: "/help",
+        icon: CircleHelp,
+      },
       {
         label: "Log out",
         href: "/logout",

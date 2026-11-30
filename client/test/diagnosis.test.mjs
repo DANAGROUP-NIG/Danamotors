@@ -139,9 +139,9 @@ test("items: no prices, quantities in plain numbers, steppers and duplicates", (
   assert.deepEqual(plain(logic.addItem([part, work], work)), [part, work]);
 });
 
-test("technician lines: engineer, returned banner and dictation", () => {
-  assert.equal(logic.engineerLine(["Kelechi Nwosu"]), "Kelechi Nwosu (Service engineer) reviews your findings next.");
-  assert.equal(logic.engineerLine([]), "The service engineer reviews your findings next.");
+test("technician lines: the reviewing workshop supervisor, returned banner and dictation", () => {
+  assert.equal(logic.reviewerLine(["Rotimi Ajayi"]), "Rotimi Ajayi (Workshop supervisor) reviews your findings next.");
+  assert.equal(logic.reviewerLine([]), "The workshop supervisor reviews your findings next.");
   assert.equal(logic.returnedBanner({ by: "Kelechi Nwosu", note: "x", at: "t" }, "26 Nov 2026, 10:00"), "Returned by Kelechi Nwosu, 26 Nov 2026, 10:00.");
   assert.equal(logic.speechRecognitionAvailable({ webkitSpeechRecognition: function Engine() {} }), true);
   assert.equal(logic.speechRecognitionAvailable({}), false);
@@ -151,12 +151,12 @@ test("technician lines: engineer, returned banner and dictation", () => {
   assert.equal(logic.appendDictation("Pads worn", "  "), "Pads worn");
 });
 
-test("stage wording: engineer actions, the review sub-step and the skipped warranty reason", () => {
-  assert.equal(stage.ACTION_LABELS.SEND_TO_ENGINEER, "Send to service engineer");
+test("stage wording: the review actions, the review sub-step and the skipped warranty reason", () => {
+  assert.equal(stage.ACTION_LABELS.SEND_TO_ENGINEER, "Send to workshop supervisor");
   assert.equal(stage.ACTION_LABELS.SEND_TO_WARRANTY, "Confirm and send to warranty officer");
   assert.equal(stage.ACTION_LABELS.SEND_TO_ADVISOR, "Confirm and send to service advisor");
   assert.equal(stage.ACTION_LABELS.RETURN_TO_TECHNICIAN, "Return to technician");
-  assert.equal(stage.SUB_STEP_LABELS.ENGINEER_REVIEW, "Service engineer is reviewing the findings");
+  assert.equal(stage.SUB_STEP_LABELS.ENGINEER_REVIEW, "Workshop supervisor is reviewing the findings");
   assert.equal(stage.summaryLine({ stage: "WARRANTY", state: "SKIPPED", by: "Kelechi Nwosu", at: null, reason: "Not under warranty" }), "Warranty skipped. Not under warranty.");
   assert.equal(stage.ownerRoleLabel("Engineer"), "Service engineer");
   assert.equal(

@@ -1018,7 +1018,9 @@ model InspectionSignature {
 
 model Estimate {
   customerRemarks       String?
-  upfrontPaymentPercent Decimal             @default(60) @db.Decimal(5, 2)
+  /// The suggested advance as a share of the customer total. The advisor types an amount; it is kept to
+  /// 12 decimal places so the amount converts back exactly.
+  upfrontPaymentPercent Decimal             @default(60) @db.Decimal(16, 12)
   remarks               String?
   version               Int                 @default(1)
   supersedesId          String?             @unique

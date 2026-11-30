@@ -8,7 +8,7 @@ import { inputCls } from "@/components/forms/FormField";
 import { StatusBadge } from "@/components/ui/table-components/StatusBadge";
 import { PaymentReceiptModal } from "@/features/invoices/components/PaymentReceiptModal";
 import { apiErrorMessage } from "@/features/warranty/lib/warranty-format";
-import { formatDateTime, formatMoney } from "@/lib/format";
+import { formatDateTime, formatMoney, formatQuantity } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useLinkJobAdvance } from "../../hooks/use-job-advances";
 import { useAdvanceExemption, useRetryPartsRequest } from "../../hooks/use-job-estimate";
@@ -55,7 +55,7 @@ export function AdvanceRelease({ step, job }: { step: Step; job: { id: string; c
           title: `Advance received: ${formatMoney(advance.received)}`,
           detail: `${MODE_LABEL[lastReceipt.mode] ? `By ${MODE_LABEL[lastReceipt.mode]}, ` : ""}receipt ${lastReceipt.number}, recorded by ${lastReceipt.recordedBy ?? "the cashier"}, ${formatDateTime(lastReceipt.at)}.`,
         }
-      : { tone: "waiting", icon: Landmark, title: "Advance not received", detail: `Suggested ${formatMoney(advance.suggestedAmount)} (${Number(advance.suggestedPercent)}%). Any positive amount is accepted.` };
+      : { tone: "waiting", icon: Landmark, title: "Advance not received", detail: `Suggested ${formatMoney(advance.suggestedAmount)} (${formatQuantity(advance.suggestedPercent)}%). Any positive amount is accepted.` };
   const parts = step.partsRequest;
   const partsRow: Row = !parts.needed
     ? { tone: "done", icon: Package, title: "No parts to request", detail: "The approved work has no parts or oil." }
@@ -146,7 +146,7 @@ function AdvanceCard({ step, job }: { step: Step; job: { id: string; customerId?
           <dd className="tabular-nums">{formatMoney(advance.payable)}</dd>
         </div>
         <div className="flex justify-between gap-3">
-          <dt>Suggested advance ({Number(advance.suggestedPercent)}%)</dt>
+          <dt>Suggested advance ({formatQuantity(advance.suggestedPercent)}%)</dt>
           <dd className="tabular-nums">{formatMoney(advance.suggestedAmount)}</dd>
         </div>
         <div className={cn("flex justify-between gap-3 rounded-lg px-3 py-2 font-semibold", !advance.required ? "bg-muted" : receivedNothing ? "bg-red-50 text-red-800" : "bg-emerald-50 text-emerald-800")}>

@@ -415,7 +415,7 @@ export interface FindingFixture {
 
 /**
  * Diagnosis for a job that stops at it (phase 3): how far it gets and what the technician found.
- * findings: recorded, not sent; review: sent to the service engineer; returned: sent back with a note;
+ * findings: recorded, not sent; review: sent to the workshop manager; returned: sent back with a note;
  * confirmed: confirmed by the engineer.
  */
 /**
@@ -830,7 +830,7 @@ const stageJob = (
   spanHours: 0,
 });
 
-/** Billing demo jobs (phase 8): the service and the brake pads, confirmed by the service engineer. */
+/** Billing demo jobs (phase 8): the service and the brake pads, confirmed by the workshop manager. */
 const BILLING_DIAGNOSIS: DiagnosisFixture = {
   stop: "confirmed",
   findings: [
@@ -932,7 +932,7 @@ export const STAGE_JOBS: JobFixture[] = [
     complaints: ["Periodic service (30,000 km)", "Wipers smear the windscreen"],
     mileage: 29_800, withTechnician: false, target: "OPEN", estimate: "none", checkIn: "walkAround", priorMileage: 24_600,
   }),
-  // Diagnosis (phase 3): with the service engineer, one finding flagged possible warranty (routes to warranty).
+  // Diagnosis (phase 3): with the workshop manager, one finding flagged possible warranty (routes to warranty).
   stageJob("JC-S13", "stgReview", {
     description: "Noise from the front left wheel when braking, and the AC is not cooling well.",
     complaints: ["Noise from front left wheel when braking", "AC not cooling well"],
@@ -946,7 +946,7 @@ export const STAGE_JOBS: JobFixture[] = [
       ],
     },
   }),
-  // Returned by the service engineer with a note; the technician sees it in a banner.
+  // Returned by the workshop manager with a note; the technician sees it in a banner.
   stageJob("JC-S14", "stgReturned", {
     description: "Steering pulls to the left on the expressway.",
     complaints: ["Steering pulls to the left"],
@@ -957,7 +957,7 @@ export const STAGE_JOBS: JobFixture[] = [
       returnNote: "Check the wheel alignment readings and the front suspension bushes before we quote.",
     },
   }),
-  // With the service engineer, nothing warranty related: confirming sends it straight to the advisor.
+  // With the workshop manager, nothing warranty related: confirming sends it straight to the advisor.
   stageJob("JC-S15", "stgPlain", {
     description: "Periodic service (100,000 km).",
     complaints: ["Periodic service (100,000 km)"],

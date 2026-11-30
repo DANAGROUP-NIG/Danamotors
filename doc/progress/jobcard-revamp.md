@@ -454,7 +454,7 @@ Built on Jayking (no phase branch, at the owner's request). No design images.
 - [x] Demo seed: journey booking LSR-549ST; the bookings now also seed in `--stage-only`. Local template `dana_demo_p12`.
 - [x] Server database, 28 Nov 2026: demo seed `--stage-only --allow-database=danagroup_danamotors_dev` run: branch settings created for Main Branch and Dana Motors Demo with the job card defaults, the 12 terms left as they were, booking 2026000019 (LSR-549ST, Adaeze Okafor) created. Read back afterwards.
 - [x] Server database: migration `20261128120000_jobcard_final_cleanup` applied with `prisma migrate deploy` on 28 Nov 2026 at the owner's request (first held, then approved). The three columns are gone, `inHouse` stays, all 193 jobs read back, `migrate status` up to date. Branches that still list the dropped columns in their Prisma schema must merge Jayking before they query job cards on this database.
-- [x] Docs: `doc/job-cards.md` ("Final state and settings checklist (phase 12)"), `doc/demo-data.md`, manual test guide `doc/testing/jobcard-revamp/phase-12-manual-test.md`, staff quick guides `doc/staff-guides/`.
+- [x] Docs: `doc/job-cards.md` ("Final state and settings checklist (phase 12)"), `doc/demo-data.md`, manual test guide `doc/testing/jobcard-revamp/phase-12-manual-test.md`, staff quick guides `doc/staff-guides/` (moved into the app's Help page on 30 Nov 2026).
 - [ ] Owner's sign-off after the full journey on the test site (section 7 of the phase 12 guide).
 
 ### Removed

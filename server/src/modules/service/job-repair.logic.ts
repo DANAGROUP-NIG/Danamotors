@@ -222,7 +222,7 @@ export type NextActionKind = "DIAGNOSIS" | "REPAIR" | "COLLECT" | "WAITING" | "V
 export function myJobNextAction(job: MyJobFacts): { kind: NextActionKind; label: string; detail: string } {
   if (job.stage === "DIAGNOSIS")
     return job.diagnosisReturned
-      ? { kind: "DIAGNOSIS", label: "Check again", detail: "The service engineer returned the findings with a note." }
+      ? { kind: "DIAGNOSIS", label: "Check again", detail: "The workshop supervisor returned the findings with a note." }
       : {
           kind: "DIAGNOSIS",
           label: "Start diagnosis",
