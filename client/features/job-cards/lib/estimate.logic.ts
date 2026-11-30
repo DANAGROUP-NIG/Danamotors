@@ -217,8 +217,8 @@ export function estimateTitle(estimate: { version: number; supplementary?: boole
 
 /** The disabled Release reason with who can fix it. */
 export function advanceMissingReason(cashiers: string[]): string {
-  if (!cashiers.length) return "Ask the cashier to record the advance. Nobody in this branch can record receipts yet.";
-  return `Ask the cashier to record the advance. Cashier on duty: ${cashiers.slice(0, 2).join(", ")}${cashiers.length > 2 ? " and others" : ""}.`;
+  if (!cashiers.length) return "Ask the billing officer to record the advance. Nobody in this branch can record receipts yet.";
+  return `Ask the billing officer to record the advance. Billing officer on duty: ${cashiers.slice(0, 2).join(", ")}${cashiers.length > 2 ? " and others" : ""}.`;
 }
 
 // ---------------------------------------------------------------------------------------------

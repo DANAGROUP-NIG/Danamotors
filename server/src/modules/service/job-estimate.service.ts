@@ -157,7 +157,7 @@ export async function vehicleDeclinedItems(db: Prisma.TransactionClient | typeof
   }));
 }
 
-/** Branch users who can record a receipt (the cashier role is not fixed by name). Admins only when nobody else can. */
+/** Branch users who can record a receipt (the billing officer, or anyone else with the receipt permission). Admins only when nobody else can. */
 async function branchCashiers(db: Prisma.TransactionClient | typeof prisma, branchId: string) {
   const users = await db.user.findMany({
     where: { branchId, isActive: true, ...holdsPermission(PERMISSIONS.RECEIPT_CREATE) },
@@ -732,7 +732,7 @@ export class JobEstimateService {
     return this.view(jobId, actor);
   }
 
-  /** "Notify cashier": an in-app notice to everyone in the branch who can record a receipt. */
+  /** "Notify billing officer": an in-app notice to everyone in the branch who can record a receipt. */
   async notifyCashier(jobId: string, actor: EstimateActor, input: z.infer<typeof notifyCashierBody>) {
     const body = notifyCashierBody.parse(input);
     const names = await prisma.$transaction(async (tx) => {
@@ -743,7 +743,7 @@ export class JobEstimateService {
       const requirement = await loadAdvanceRequirement(tx, jobId);
       if (!requirement.required) throw new BadRequestError("This job does not need an advance.");
       const cashiers = (await branchCashiers(tx, job.branchId)).filter((user) => user.id !== actor.id);
-      if (!cashiers.length) throw new BadRequestError("Nobody in this branch can record receipts. Ask an administrator to give a cashier access.");
+      if (!cashiers.length) throw new BadRequestError("Nobody in this branch can record receipts. Ask an administrator to give a billing officer access.");
       await this.notify(tx, job, cashiers, "ADVANCE_REQUESTED", body.requestId);
       await tx.auditLog.create({
         data: { userId: actor.id, action: "ADVANCE_REQUEST_SENT", details: JSON.stringify({ jobCardId: jobId, recipients: cashiers.map((user) => user.id) }) },

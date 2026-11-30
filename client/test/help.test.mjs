@@ -52,13 +52,13 @@ test("each role opens on its own guide; managers, admins and unknown roles on th
   assert.equal(logic.defaultGuideFor("Engineer"), "technician");
   assert.equal(logic.defaultGuideFor("WarrantyOfficer"), "warranty");
   assert.equal(logic.defaultGuideFor("StoreOfficer"), "store");
-  assert.equal(logic.defaultGuideFor("BillingOfficer"), "cashier");
+  assert.equal(logic.defaultGuideFor("BillingOfficer"), "billing");
   for (const role of ["ServiceManager", "SuperAdmin", "admin", "", null, undefined]) assert.equal(logic.defaultGuideFor(role), "overview");
 });
 
 test("the guide in the address bar is used only when it exists", () => {
-  assert.equal(logic.guideFromParam("cashier"), "cashier");
-  for (const value of ["", "CASHIER", "nobody", null, undefined]) assert.equal(logic.guideFromParam(value), null);
+  assert.equal(logic.guideFromParam("billing"), "billing");
+  for (const value of ["", "BILLING", "cashier", "nobody", null, undefined]) assert.equal(logic.guideFromParam(value), null);
   assert.equal(logic.guideByKey("store").title, "Store");
 });
 
@@ -90,7 +90,7 @@ test("a guide renders its title, numbered steps and bold labels, with no stray m
     assert.ok(!html.includes("**"), `${guide.key} shows raw asterisks`);
     for (const bad of ["undefined", "null", "NaN"]) assert.ok(!new RegExp(`\\b${bad}\\b`).test(html.replace(/<[^>]+>/g, " ")), `${guide.key} shows ${bad}`);
   }
-  const cashier = renderToStaticMarkup(React.createElement(GuideContent, { guide: logic.guideByKey("cashier") }));
+  const cashier = renderToStaticMarkup(React.createElement(GuideContent, { guide: logic.guideByKey("billing") }));
   assert.ok(cashier.includes("<ol"));
   assert.ok(cashier.includes('<strong class="font-semibold text-foreground">Receive advance</strong>'));
   assert.ok(cashier.includes("₦2,000.00"));

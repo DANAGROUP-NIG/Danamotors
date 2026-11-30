@@ -53,7 +53,7 @@ export function AdvanceRelease({ step, job }: { step: Step; job: { id: string; c
           tone: "done",
           icon: Landmark,
           title: `Advance received: ${formatMoney(advance.received)}`,
-          detail: `${MODE_LABEL[lastReceipt.mode] ? `By ${MODE_LABEL[lastReceipt.mode]}, ` : ""}receipt ${lastReceipt.number}, recorded by ${lastReceipt.recordedBy ?? "the cashier"}, ${formatDateTime(lastReceipt.at)}.`,
+          detail: `${MODE_LABEL[lastReceipt.mode] ? `By ${MODE_LABEL[lastReceipt.mode]}, ` : ""}receipt ${lastReceipt.number}, recorded by ${lastReceipt.recordedBy ?? "the billing officer"}, ${formatDateTime(lastReceipt.at)}.`,
         }
       : { tone: "waiting", icon: Landmark, title: "Advance not received", detail: `Suggested ${formatMoney(advance.suggestedAmount)} (${formatQuantity(advance.suggestedPercent)}%). Any positive amount is accepted.` };
   const parts = step.partsRequest;

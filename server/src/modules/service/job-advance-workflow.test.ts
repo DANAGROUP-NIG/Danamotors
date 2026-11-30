@@ -51,7 +51,7 @@ it.each(["OPEN", "WAITING_PARTS", "QC"])(
         { status: "IN_PROGRESS" },
         "actor",
       ),
-    ).rejects.toThrow("Ask the cashier to record the advance");
+    ).rejects.toThrow("Ask the billing officer to record the advance");
     expect(prisma.jobCard.update).not.toHaveBeenCalled();
   },
 );
@@ -59,7 +59,7 @@ it.each(["OPEN", "WAITING_PARTS", "QC"])(
 it("also blocks automatic reopening from parts, returns or labour edits without an advance", async () => {
   await expect(
     jobWorkUpdate(prisma, { id: "job", status: "READY" }, "actor"),
-  ).rejects.toThrow("Ask the cashier to record the advance");
+  ).rejects.toThrow("Ask the billing officer to record the advance");
   (prisma.receipt.findFirst as jest.Mock).mockResolvedValue({ id: "receipt" });
   await expect(
     jobWorkUpdate(prisma, { id: "job", status: "READY" }, "actor"),

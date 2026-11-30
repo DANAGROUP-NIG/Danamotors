@@ -108,7 +108,7 @@ export function EstimateStep({ job, bar, readOnly }: { job: JobCard; bar: StageB
         <EstimateReadOnly step={step} />
         {/* A manager decides the waiver, or records that no advance is needed, from the read-only step. */}
         {step.estimate?.outcome === "ALL_DECLINED" && step.estimationCharge && <DeclinedAll step={step} onCloseJob={() => bar.onDangerAction("CANCEL")} />}
-        {/* The cashier records the advance here: they cannot edit the estimate, so they see the read-only step.
+        {/* The billing officer records the advance here: they cannot edit the estimate, so they see the read-only step.
             The advance card shows only the actions each person may take (receive, exempt). */}
         {step.estimate?.approval && step.estimate.outcome !== "ALL_DECLINED" &&
           (step.access.canReceive ? <AdvanceRelease step={step as DraftStep} job={job} /> : step.access.canExempt && <ExemptionCard step={step as DraftStep} />)}
@@ -396,7 +396,7 @@ function ReleaseBar({ step, bar }: { step: JobEstimateStep; bar: StageBarProps }
   const advanceMissing = step.advance.required && Number(step.advance.received) <= 0;
   const blockedReason =
     bar.primary && !bar.primary.enabled
-      ? bar.primary.reasons.map((reason) => (/cashier to record the advance/i.test(reason) ? advanceMissingReason(step.advance.cashiers) : reason)).join(" ")
+      ? bar.primary.reasons.map((reason) => (/billing officer to record the advance/i.test(reason) ? advanceMissingReason(step.advance.cashiers) : reason)).join(" ")
       : undefined;
   return (
     <StageActionBar
@@ -413,11 +413,11 @@ function ReleaseBar({ step, bar }: { step: JobEstimateStep; bar: StageBarProps }
               notify
                 .mutateAsync(crypto.randomUUID())
                 .then((result) => toast.success(`Notice sent to ${result.notified.join(", ")}`))
-                .catch((error: unknown) => toast.error(apiErrorMessage(error, "The cashier was not notified. Check your connection and try again.")))
+                .catch((error: unknown) => toast.error(apiErrorMessage(error, "The billing officer was not notified. Check your connection and try again.")))
             }
           >
             {notify.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Bell aria-hidden="true" />}
-            Notify cashier
+            Notify billing officer
           </Button>
         ) : undefined
       }

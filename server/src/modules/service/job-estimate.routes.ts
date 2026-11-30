@@ -177,5 +177,5 @@ jobEstimateRoutes.post(
   "/notify-cashier",
   update,
   route(notifyCashierBody),
-  handle((req) => service.notifyCashier(req.params.id, actor(req), req.body), "Cashier notified"),
+  handle((req) => service.notifyCashier(req.params.id, actor(req), req.body), "Billing officer notified"),
 );

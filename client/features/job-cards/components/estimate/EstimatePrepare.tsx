@@ -301,7 +301,7 @@ export function EstimateSummary({
       </dl>
       {showAdvance && <fieldset className="space-y-3" disabled={!editable || saving}>
         <legend className="text-sm font-semibold">Suggested advance</legend>
-        <p className="text-xs text-muted-foreground">The cashier asks for this before work starts. Any positive amount is accepted.</p>
+        <p className="text-xs text-muted-foreground">The billing officer asks for this before work starts. Any positive amount is accepted.</p>
         <div>
           <label htmlFor={`${errorId}-amount`} className="text-sm font-medium">
             Advance amount (₦)

@@ -27,9 +27,8 @@ This phase finishes the new job card. Nothing new appears on the eight steps; in
 | Service advisor | advisor1@danamotors.com | Chidi Eze | advisor1@kiamotors.com (Chidi Eze) |
 | Workshop supervisor | wm.lagos@danamotors.com | Rotimi Ajayi | wm.lagos@kiaamotors.com (Rotimi Ajayi) |
 | Technician | tech1@danamotors.com | Tunde Akinyemi | tech1@kiamotors.com (Tunde Akinyemi) |
-| Service engineer | admin.lagos@danamotors.com (Main Branch has no engineer account on the test site; an administrator may act as the engineer) | Adaeze Okonkwo | engineer1@kiamotors.com (Bola Adewale) |
 | Warranty officer | warranty@kiamotors.com | Madam Kemi | warranty@kiamotors.com (Folake Adebayo) |
-| Cashier (billing officer) | financemgr@kiamotors.com | Joseph Stan | superadmin@danamotors.com (Super Admin) |
+| Billing officer | financemgr@kiamotors.com | Joseph Stan | superadmin@danamotors.com (Super Admin) |
 | Administrator (settings) | the administrator account you normally use | | admin.lagos@danamotors.com |
 
 **Demo data.** Everything is at **Main Branch**; customers are fictional.
@@ -95,7 +94,7 @@ Pass if: there is no Repairs page and the job list opens.
 
 Pass if: every message above appeared, dates show like "30 Nov 2026, 16:00", and the job moved to Diagnosis.
 
-### C. Diagnosis (supervisor on a computer, technician on a phone, engineer)
+### C. Diagnosis (supervisor on a computer, technician on a phone)
 
 1. Sign in as the workshop supervisor. Click the bell.
    Expected: a notice "Job sent to you" naming LSR-549ST and "Step: Diagnosis".
@@ -104,17 +103,17 @@ Pass if: every message above appeared, dates show like "30 Nov 2026, 16:00", and
 3. Choose **Tunde Akinyemi**, choose a bay marked "(free)", and click **Assign and send to Tunde Akinyemi**.
    Expected: "With: Tunde Akinyemi (Technician)" in the header.
 4. Sign in as the technician and make the browser phone size (iPhone 12 Pro). Open **My jobs** and tap the job.
-   Expected: "Step 2 of 8: Diagnosis", the two customer requests as cards, and no ₦ prices anywhere. The action bar button **Send to service engineer** is grey with "Write what you found for every customer request (2 of 2 still empty)."
+   Expected: "Step 2 of 8: Diagnosis", the two customer requests as cards, and no ₦ prices anywhere. The action bar button **Send to workshop supervisor** is grey with "Write what you found for every customer request (2 of 2 still empty)."
 5. In the first request, under "What did you find?", type `Periodic service due. Engine misfire on cylinder 2, ignition coil weak.` Tap **Add work**, search `ignition` and choose **Replace ignition coil and spark plugs**.
    Expected: the work appears under "Work needed" and "Saved (time)" shows.
 6. Tap the second request "Engine shakes when cold in the morning" and type `Misfire confirmed on a cold start. Same cause as the weak ignition coil.`
    Expected: "Saved (time)".
 7. Tap **Add a finding the customer did not mention**, type `Front brake pads worn to 3 mm.`, tap **Add work**, search `brake`, choose **Replace front brake pads**.
    Expected: the third finding is saved. The page does not scroll sideways.
-8. Tap **Send to service engineer**.
-   Expected: "With: Service engineer since (time)" and the findings are now read-only for you.
-9. Sign in as the service engineer (on the test site, the administrator). Open the job.
-   Expected: "Service engineer is reviewing the findings" and the three findings. The button **Confirm and send to warranty officer** (the vehicle is under warranty).
+8. Tap **Send to workshop supervisor**.
+   Expected: "With: Workshop supervisor since (time)" and the findings are now read-only for you.
+9. Sign in as the workshop supervisor. Click the bell, then open the job.
+   Expected: a notice that the job was sent to you; on the job, "Workshop supervisor is reviewing the findings" and the three findings. The button **Confirm and send to warranty officer** (the vehicle is under warranty).
 10. Click **Return to technician**, then **Return to technician** in the window without a note.
     Expected: "Write what the technician should check again." Clicking outside the window does not close it.
 11. Click **Cancel** (or the close button) to keep the job, then click **Confirm and send to warranty officer**.
@@ -135,7 +134,7 @@ Pass if: the technician never saw prices, every message matched, and the job rea
 
 Pass if: the officer had to decide every item and the job went back to the advisor.
 
-### E. Estimate, approval, advance and release (advisor on a tablet, cashier)
+### E. Estimate, approval, advance and release (advisor on a tablet, billing officer)
 
 1. Sign in as the advisor and open the job. Click **Prepare estimate**.
    Expected: "Estimate prepared for job (number)" and "Estimate, revision 1, draft". Prices show as ₦ with two decimals, for example ₦12,500.00, lined up on the right. VAT shows as "VAT (7.5%)".
@@ -146,10 +145,10 @@ Pass if: the officer had to decide every item and the job went back to the advis
 4. Tap **Approve and sign** without signing.
    Expected: "Ask the customer to sign in the box" and "The customer must accept the estimate terms".
 5. Choose **Owner**, tap "I approve the work above at the prices shown", sign, and tap **Approve and sign**.
-   Expected: "Estimate approved and signed for job (number)". Under "Before work starts": the customer approved items and "Advance not received". **Release to workshop** is grey with "Ask the cashier to record the advance. Cashier on duty: Joseph Stan."
-6. Click **Notify cashier**.
+   Expected: "Estimate approved and signed for job (number)". Under "Before work starts": the customer approved items and "Advance not received". **Release to workshop** is grey with "Ask the billing officer to record the advance. Billing officer on duty: Joseph Stan."
+6. Click **Notify billing officer**.
    Expected: "Notice sent to Joseph Stan".
-7. Sign in as the cashier and open the job. Click **Receive advance**, type `20000` in **Amount received (NGN)**, choose **Cash** under **Mode**, and click **Save receipt**.
+7. Sign in as the billing officer and open the job. Click **Receive advance**, type `20000` in **Amount received (NGN)**, choose **Cash** under **Mode**, and click **Save receipt**.
    Expected: "Advance received and reserved for job (number)."
 8. Sign in as the advisor and open the job.
    Expected: "Advance received: ₦20,000.00", and **Release to workshop** is enabled with "Tunde Akinyemi will be notified."
@@ -200,7 +199,7 @@ Pass if: the extra part waited for the customer's answer and the job reached Qua
 
 Pass if: the failed check went back to the technician with the note and the second check passed.
 
-### H. Billing (advisor, cashier)
+### H. Billing (advisor, billing officer)
 
 1. Sign in as the advisor and open the job.
    Expected: "Step 7 of 8: Billing" with **Customer notified**, **Estimated and actual** and **Invoice**. "Storage charge of ₦2,000.00 per day starts 48 hours after the customer is told the vehicle is ready (terms clause 3)."
@@ -208,7 +207,7 @@ Pass if: the failed check went back to the technician with the note and the seco
    Expected: "Choose how you told the customer: phone call or SMS."
 3. Choose **Phone call** and click **Mark ready and save notice**.
    Expected: "(number) marked ready. The customer notice is recorded." and "Phone call to Adaeze Okafor on (date, time)". **Send to delivery** is grey with "Create the invoice before sending the job to delivery."
-4. Sign in as the cashier and open the job. On the **Invoice** card click **Create invoice**, then **Create invoice** in the window.
+4. Sign in as the billing officer and open the job. On the **Invoice** card click **Create invoice**, then **Create invoice** in the window.
    Expected: "Invoice (number) created." and the card shows **Unpaid**.
 5. Click **Record payment**, choose **Cash** under **Mode**, and click **Save receipt**.
    Expected: "Payment receipt created" and the card shows **Paid** and "The invoice is paid in full."
@@ -305,7 +304,6 @@ Report any of these, wherever you see them:
 ## 5. Not in this phase
 
 - SMS to the customer is not sent; **SMS** only records that you sent one yourself. A provider is not chosen yet.
-- On the test site, Main Branch has no service engineer account, so the administrator confirms diagnoses. An engineer account will be added before going live.
 - The customer portal shows the step only; it does not list the job's work lines.
 - Some screens outside the job card (for example older dashboards and reports) still use their own date and money formats. They are not part of the job card revamp.
 
