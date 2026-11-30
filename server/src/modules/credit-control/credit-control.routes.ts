@@ -1,0 +1,170 @@
+import { Router } from "express";
+import { z } from "zod";
+import { authMiddleware } from "../../middleware/authMiddleware";
+import { requireAnyPermission, requirePermission } from "../../middleware/authorize";
+import { validateRequest } from "../../middleware/requestValidator";
+import { PERMISSIONS } from "../../shared/constants/roles";
+import { decideEstimateCreditCheck, listEstimateCreditChecks } from "./credit-check.service";
+
+import { decideCreditRequest, getCreditDocument, listCreditRequests, raiseCreditRequest, requiredCreditDocuments } from "./credit-requests.service";
+import { listCreditCustomers } from "./credit-customers.service";
+
+const router = Router();
+const decisionSchema = z.object({
+  params: z.object({ id: z.string().uuid() }),
+  query: z.object({}),
+  body: z.object({ approve: z.boolean(), comment: z.string().trim().min(1).max(2000) }).strict(),
+});
+
+const checkListSchema = z.object({
+  query: z.object({
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(25),
+  }),
+  params: z.object({}),
+});
+
+router.get(
+  "/checks",
+  authMiddleware,
+  requirePermission(PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE),
+  validateRequest(checkListSchema),
+  async (req, res, next) => {
+    try {
+      const { query } = checkListSchema.parse(req);
+      const data = await listEstimateCreditChecks(req.user!, query.page, query.limit);
+      res.json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+const creditCustomerListSchema = checkListSchema.extend({
+  query: checkListSchema.shape.query.extend({
+    creditType: z.enum(["SIGNED_MOU", "ONE_TIME_APPROVED"]).optional(),
+  }),
+});
+
+router.get(
+  "/customers",
+  authMiddleware,
+  requirePermission(PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE),
+  validateRequest(creditCustomerListSchema),
+  async (req, res, next) => {
+    try {
+      const { query } = creditCustomerListSchema.parse(req);
+      const data = await listCreditCustomers(req.user!, query);
+      res.json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+router.post(
+  "/checks/:id/decision",
+  authMiddleware,
+  requirePermission(PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE),
+  validateRequest(decisionSchema),
+  async (req, res, next) => {
+    try {
+      const { params, body } = decisionSchema.parse(req);
+      const data = await decideEstimateCreditCheck(params.id, req.user!, body.approve, body.comment);
+      res.json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+const baseRequest = z.object({
+  customerId: z.string().uuid(),
+  amount: z.number().positive().max(1e12),
+  reason: z.string().trim().min(1).max(2000),
+});
+const newCreditRequest = z.object({
+  params: z.object({}),
+  query: z.object({}),
+  body: z.discriminatedUnion("kind", [
+    baseRequest.extend({
+      kind: z.literal("ONE_TIME"),
+      creditDays: z.number().int().min(10).max(15),
+      jobCardId: z.string().uuid().optional(),
+      estimateId: z.string().uuid().optional(),
+    }).strict(),
+    baseRequest.extend({
+      kind: z.literal("SIGNED_MOU"),
+      creditDays: z.number().int().min(0).max(3650).default(30),
+      documents: z.array(z.object({
+        type: z.enum(requiredCreditDocuments),
+        url: z.string().url().max(2000).regex(/^https:\/\//, "Use an HTTPS file link").optional(),
+        pdf: z.string().max(2097152).regex(/^[A-Za-z0-9+/]+={0,2}$/, "Upload a valid PDF file").optional(),
+      }).strict().refine(document => Boolean(document.pdf) !== Boolean(document.url),
+        "Provide one document file or link")).max(requiredCreditDocuments.length).optional(),
+    }).strict(),
+  ]),
+});
+
+router.get("/requests", authMiddleware, requireAnyPermission(PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE, PERMISSIONS.CREDIT_CONTROL_REQUEST_APPROVE), validateRequest(checkListSchema), async (req, res, next) => {
+  try {
+    const { query } = checkListSchema.parse(req);
+    const data = await listCreditRequests(req.user!, query.page, query.limit);
+    res.json({ success: true, data: { ...data, requiredCreditDocuments } });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/requests", authMiddleware, requireAnyPermission(PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE, PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE), validateRequest(newCreditRequest), async (req, res, next) => {
+  try {
+    const { body } = newCreditRequest.parse(req);
+    const data = await raiseCreditRequest(body, req.user!);
+    res.status(201).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+const requestDecisionSchema = decisionSchema.extend({
+  body: z.object({
+    status: z.enum(["UNDER_REVIEW", "RECOMMENDED", "NOT_RECOMMENDED", "APPROVED", "DECLINED"]),
+    comment: z.string().trim().min(1).max(2000),
+  }).strict(),
+});
+
+router.post(
+  "/requests/:id/decision",
+  authMiddleware,
+  requireAnyPermission(PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE, PERMISSIONS.CREDIT_CONTROL_REQUEST_APPROVE),
+  validateRequest(requestDecisionSchema),
+  async (req, res, next) => {
+    try {
+      const { params, body } = requestDecisionSchema.parse(req);
+      const data = await decideCreditRequest(params.id, body.status, body.comment, req.user!);
+      res.json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+router.get("/documents/:id", authMiddleware,
+  requireAnyPermission(PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE, PERMISSIONS.CREDIT_CONTROL_REQUEST_APPROVE),
+  async (req, res, next) => {
+    try {
+      const id = z.string().uuid().safeParse(req.params.id);
+      if (!id.success) {
+        res.sendStatus(404);
+        return;
+      }
+      const pdf = await getCreditDocument(id.data, req.user!);
+      res.attachment("credit-document.pdf").type("application/pdf")
+        .set("Cache-Control", "private, no-store").set("X-Content-Type-Options", "nosniff").send(pdf);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+export default router;

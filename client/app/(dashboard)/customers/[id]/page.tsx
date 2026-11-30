@@ -1,4 +1,6 @@
 "use client";
+import { CreditSummaryDetails, RequestCreditLink } from "@/features/credit-control/credit-summary";
+import { useAuth } from "@/features/auth/hooks/use-auth";
 import { LoadingSkeleton } from "@/components/ui/loading-skeleton";
 
 import { useState } from "react";
@@ -26,6 +28,7 @@ import {
 } from "lucide-react";
 
 export default function CustomerDetailPage() {
+  const { hasPermission } = useAuth();
   const [tab, setTab] = useState<"profile" | "account">("profile");
   const { id } = useParams<{ id: string }>();
   const activeBranch = useBranchStore((s) => s.activeBranch);
@@ -119,6 +122,10 @@ export default function CustomerDetailPage() {
         </div>
       </div>
 
+      {customer.creditControl && <CreditSummaryDetails summary={customer.creditControl} />}
+      {!customer.creditControl && hasPermission("creditcontrol:request:raise") && (
+        <RequestCreditLink customerId={customer.id} />
+      )}
       <CustomerPortalAccessCard customer={customer} />
 
 

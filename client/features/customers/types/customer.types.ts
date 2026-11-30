@@ -1,6 +1,8 @@
+import type { CreditSummary } from "@/features/credit-control/use-credit-control";
 import type { CustomerCategory } from "../lib/customer-category";
 
 export type Customer = {
+  creditControl?: CreditSummary | null;
   residencePhone?: string | null;
   fax?: string | null;
   stdCode?: string | null;

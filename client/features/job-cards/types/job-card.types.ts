@@ -1,3 +1,4 @@
+import type { CreditSummary } from "@/features/credit-control/use-credit-control";
 import type { JobCardStatus } from "./job-card-status";
 import type {
   CampaignType,
@@ -151,6 +152,8 @@ export type JobCardInvoice = {
 };
 
 export type JobCard = {
+  creditControl?: CreditSummary | null;
+  creditChecks?: Record<string, NonNullable<CreditSummary["checkStatus"]>>;
   openingSignatureRequired?: boolean;
   openingSignatureCurrent?: boolean;
   canStartWork?: boolean;

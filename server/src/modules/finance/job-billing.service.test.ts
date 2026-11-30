@@ -81,6 +81,7 @@ const card = {
 describe("Job billing after delivery on credit", () => {
   beforeEach(() => {
     jest.resetAllMocks();
+    (prisma.$queryRaw as jest.Mock).mockResolvedValue([]);
     (prisma.customer.findUniqueOrThrow as jest.Mock).mockResolvedValue({
       creditDays: null,
     });
@@ -201,7 +202,7 @@ describe("Job billing after delivery on credit", () => {
       }),
     );
     expect(prisma.jobCard.update).toHaveBeenCalledTimes(2);
-    expect(prisma.$queryRaw).toHaveBeenCalledTimes(5);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(7);
   });
 
   it.each(["PENDING", "FAILED", null])(
@@ -593,6 +594,7 @@ const prismaFailure = (code: string) =>
 describe("Job-bill transaction resilience", () => {
   beforeEach(() => {
     jest.resetAllMocks();
+    (prisma.$queryRaw as jest.Mock).mockResolvedValue([]);
     (prisma.customer.findUniqueOrThrow as jest.Mock).mockResolvedValue({
       creditDays: null,
     });

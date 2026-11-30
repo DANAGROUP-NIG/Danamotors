@@ -1,3 +1,4 @@
+import { customerCreditSummary, estimateCreditStatuses } from "../credit-control/credit-exposure";
 import { scopeJobCard } from "./job-card-visibility";
 import { Request, Response, NextFunction } from "express";
 import { ServiceService } from "./service.service";
@@ -6,7 +7,7 @@ import {
   canAccessAllBranches,
   isGeneralDepartmentManager,
 } from "../../middleware/authorize";
-import { ROLES } from "../../shared/constants/roles";
+import { PERMISSIONS, ROLES } from "../../shared/constants/roles";
 import prisma from "../../prisma/client";
 import { ForbiddenError, NotFoundError } from "../../shared/errors/appError";
 import { LabourService } from "./labour.service";
@@ -481,10 +482,16 @@ export class ServiceController {
         req.user?.userId,
       );
       assertBranchOwnership(req, result.branchId);
+      const latestEstimate = result.estimates?.[0];
+      const creditControl = result.customerId && req.user?.permissions.includes(PERMISSIONS.ESTIMATE_READ)
+        ? await customerCreditSummary(prisma, result.customerId, latestEstimate?.id,
+          canAccessAllBranches(req.user) ? undefined : req.user.branchId ?? null)
+        : null;
+      const creditChecks = creditControl ? await estimateCreditStatuses(prisma, id) : undefined;
       res.status(200).json({
         status: "success",
         statusCode: 200,
-        data: { jobCard: result },
+        data: { jobCard: { ...result, creditControl, creditChecks } },
       });
     } catch (error) {
       next(error);

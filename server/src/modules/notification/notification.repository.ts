@@ -13,8 +13,8 @@ export interface CreateNotificationData {
 }
 
 export class NotificationRepository {
-  async createMany(data: CreateNotificationData[]) {
-    return prisma.notification.createMany({
+  async createMany(data: CreateNotificationData[], tx: Prisma.TransactionClient = prisma) {
+    return tx.notification.createMany({
       data,
       skipDuplicates: true,
     });

@@ -8,6 +8,8 @@ export const ROLES = {
   ACCOUNTANT: "Accountant",
   ACCOUNT_OFFICER: "AccountOfficer",
   ACCOUNT_MANAGER: "AccountManager",
+  CREDIT_CONTROL: "CreditControl",
+  COO: "COO",
   GENERAL_ACCOUNT_MANAGER: "GeneralAccountManager",
   BILLING_OFFICER: "BillingOfficer",
   BILLING_MANAGER: "BillingManager",
@@ -41,6 +43,7 @@ export const OWN_BRANCH_DEPARTMENT_ROLES = new Set<string>([
   ROLES.WORKSHOP_MANAGER,
   ROLES.ACCOUNT_OFFICER,
   ROLES.ACCOUNT_MANAGER,
+  ROLES.CREDIT_CONTROL,
   ROLES.BILLING_OFFICER,
   ROLES.BILLING_MANAGER,
   ROLES.CCU_MANAGER,
@@ -288,6 +291,9 @@ export const PERMISSIONS = {
   CUSTOMER_TALLY_MAPPING: "customer:tally-mapping",
 
   // ── Credit ────────────────────────────────────────────────────────────────
+  CREDIT_CONTROL_REQUEST_RAISE: "creditcontrol:request:raise",
+  CREDIT_CONTROL_REQUEST_APPROVE: "creditcontrol:request:approve",
+  CREDIT_CONTROL_CHECK_DECIDE: "creditcontrol:check:decide",
   CREDIT_APPLICATION_CREATE: "credit:application:create",
   CREDIT_ADJUST: "credit:adjust",
 
@@ -1201,4 +1207,19 @@ const newRolePermissions = Object.fromEntries(
 export const ROLE_PERMISSIONS: Record<RoleType, PermissionType[]> = {
   ...existingRolePermissions,
   ...newRolePermissions,
+  [ROLES.CREDIT_CONTROL]: [PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE, PERMISSIONS.CUSTOMER_READ],
+  [ROLES.COO]: [PERMISSIONS.CREDIT_CONTROL_REQUEST_APPROVE],
+  [ROLES.CCU_MANAGER]: [...existingRolePermissions[ROLES.CCU_MANAGER], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
+  [ROLES.GENERAL_CCU_MANAGER]: [...newRolePermissions[ROLES.GENERAL_CCU_MANAGER], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
+  [ROLES.CCU_OFFICER]: [...existingRolePermissions[ROLES.CCU_OFFICER], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
+  [ROLES.SERVICE_MANAGER]: [...existingRolePermissions[ROLES.SERVICE_MANAGER], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
+  [ROLES.SERVICE_ADVISOR]: [...existingRolePermissions[ROLES.SERVICE_ADVISOR], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
+  [ROLES.ACCOUNT_MANAGER]: [
+    ...newRolePermissions[ROLES.ACCOUNT_MANAGER],
+    PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE,
+  ],
+  [ROLES.GENERAL_ACCOUNT_MANAGER]: [
+    ...newRolePermissions[ROLES.GENERAL_ACCOUNT_MANAGER],
+    PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE,
+  ],
 };

@@ -52,6 +52,7 @@ app.use("/api/handheld", express.json({ limit: "2mb" }));
 app.use("/api/inventory/part-catalogue/import", express.json({ limit: "2mb" }));
 // Mobis price bulletins (a few thousand part numbers and list prices).
 app.use("/api/finance/mobis-pricing", express.json({ limit: "5mb" }));
+app.use("/api/credit-control/requests", express.json({ limit: "9mb" }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
