@@ -134,7 +134,7 @@ export default function EnquiryPage() {
                 label="Name"
                 value={`${enquiry.firstName} ${enquiry.lastName}`}
               />
-              <DetailField label="Email" value={enquiry.email || "Loading"} />
+              <DetailField label="Email" value={enquiry.email || NOT_PROVIDED} />
               <DetailField label="Phone" value={enquiry.phoneNumber ?? null} />
             </div>
           </div>
@@ -151,13 +151,13 @@ export default function EnquiryPage() {
               />
               <DetailField
                 label="Vehicle Reg No"
-                value={enquiry.vehicleRegNumber ?? "Loading"}
+                value={enquiry.vehicleRegNumber || NOT_PROVIDED}
               />
               <DetailField
                 label="Model Year"
                 value={enquiry.vehicleYear ?? undefined}
               />
-              <DetailField label="VIN" value={enquiry.vin || "Loading"} />
+              <DetailField label="VIN" value={enquiry.vin || NOT_PROVIDED} />
             </div>
           </div>
 
@@ -167,7 +167,7 @@ export default function EnquiryPage() {
               title="Branch"
             />
             <div className="grid gap-3 sm:grid-cols-2">
-              <DetailField label="Branch" value={enquiry.branch?.name ?? "Loading"} />
+              <DetailField label="Branch" value={enquiry.branch?.name ?? NOT_PROVIDED} />
             </div>
           </div>
 
