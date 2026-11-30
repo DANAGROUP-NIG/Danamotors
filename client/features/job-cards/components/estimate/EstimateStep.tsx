@@ -328,6 +328,13 @@ function DraftEditor({
     }
   }
 
+  // The customer approves the saved estimate, so a changed line or advance is saved first.
+  async function recordPhoneApproval() {
+    if (busy) return;
+    if (dirty && !(await saveDraft(true))) return;
+    onPhone();
+  }
+
   async function presentToCustomer() {
     if (busy) return;
     if (dirty && !(await saveDraft(true))) return;
@@ -378,7 +385,7 @@ function DraftEditor({
         }
         extra={
           editable && step.access.canSign ? (
-            <Button type="button" variant="outline" disabled={busy} onClick={onPhone}>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => void recordPhoneApproval()}>
               <Phone aria-hidden="true" />
               <span className="hidden sm:inline">Record phone approval</span>
               <span className="sm:hidden">Phone approval</span>
