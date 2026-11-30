@@ -13,7 +13,7 @@ import { GuideContent } from "./GuideContent";
 
 /**
  * Help: the staff quick guides, one tab per role. It opens on the signed-in person's own guide;
- * the chosen guide is kept in the address bar (?guide=cashier) so a link opens the same one.
+ * the chosen guide is kept in the address bar (?guide=billing) so a link opens the same one.
  */
 export function HelpPage() {
   const { role } = useAuth();

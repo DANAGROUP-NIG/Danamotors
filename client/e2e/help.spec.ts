@@ -24,8 +24,8 @@ test("the advisor finds Help in the menu and lands on the service advisor guide"
 
 test("tabs switch with a click and with the arrow keys, and the address bar keeps the guide", async ({ page }) => {
   await page.goto("/help");
-  await tab(page, "Cashier").click();
-  await expect(page).toHaveURL(/\?guide=cashier$/);
+  await tab(page, "Billing officer").click();
+  await expect(page).toHaveURL(/\?guide=billing$/);
   await expect(page.getByRole("tabpanel")).toContainText("Receive advance");
   await expect(page.getByRole("tabpanel")).toContainText("₦2,000.00");
   await page.keyboard.press("ArrowLeft");
@@ -63,14 +63,14 @@ test("other roles open on their own guide; a technician on a phone reads it with
 });
 
 test("printing shows only the open guide, without the menu, tabs or print button", async ({ page }) => {
-  await page.goto("/help?guide=cashier");
+  await page.goto("/help?guide=billing");
   await expect(page.getByRole("tabpanel")).toContainText("Receive advance");
   await page.emulateMedia({ media: "print" });
   await expect(page.getByRole("tablist")).toBeHidden();
   await expect(page.getByRole("button", { name: "Print this guide" })).toBeHidden();
   await expect(page.getByText("Dana Motors quick guide")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Cashier" })).toBeVisible();
-  await shot(page, "help-cashier-print");
+  await expect(page.getByRole("heading", { name: "Billing officer" })).toBeVisible();
+  await shot(page, "help-billing-print");
   const pdf = await page.pdf({ format: "A4" });
   expect(pdf.length).toBeGreaterThan(1000);
 });

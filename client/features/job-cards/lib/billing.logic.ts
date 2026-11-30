@@ -91,7 +91,7 @@ export function invoiceBlockedReason(step: JobBillingStep): string | null {
 export function paymentBlockedReason(step: JobBillingStep): string | null {
   if (!step.invoice) return step.nothingToPay ? "Nothing to pay on this job." : "Create the invoice first.";
   if (Number(step.invoice.balanceDue) <= 0) return "The invoice is paid in full.";
-  if (!step.access.canRecordPayment) return "Only cashiers can record payments.";
+  if (!step.access.canRecordPayment) return "Only billing officers can record payments.";
   return null;
 }
 

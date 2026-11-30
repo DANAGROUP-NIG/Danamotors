@@ -4,7 +4,7 @@
  * when a button or menu label changes, change it here too.
  */
 
-export type GuideKey = "overview" | "advisor" | "supervisor" | "technician" | "warranty" | "store" | "cashier";
+export type GuideKey = "overview" | "advisor" | "supervisor" | "technician" | "warranty" | "store" | "billing";
 
 export interface GuideSection {
   heading: string;
@@ -48,10 +48,10 @@ export const STAFF_GUIDES: StaffGuide[] = [
           "**Check-in**, service advisor: details, walk-around and the customer's signature.",
           "**Diagnosis**, workshop supervisor and technician: the supervisor assigns, the technician writes the findings, the supervisor confirms them.",
           "**Warranty**, warranty officer: who pays for each item. Skipped when nothing can be warranty.",
-          "**Estimate**, service advisor and cashier: customer approval, advance, release to the workshop.",
+          "**Estimate**, service advisor and billing officer: customer approval, advance, release to the workshop.",
           "**Repair**, technician: the approved work, parts collected from the store.",
           "**Quality check**, workshop supervisor: pass, or fail back to the technician.",
-          "**Billing**, service advisor and cashier: ready notice, invoice, payment.",
+          "**Billing**, service advisor and billing officer: ready notice, invoice, payment.",
           "**Delivery**, service advisor: belongings, the collector's signature and the gate pass.",
         ],
       },
@@ -61,7 +61,7 @@ export const STAFF_GUIDES: StaffGuide[] = [
           "**Job Cards** in the menu shows every job. Supervisors see the **Board**, one column per step; others see the table. Press **Board** or **Table** to switch.",
           "Technicians use **My jobs**, made for a phone.",
           "The bell at the top right shows a notice whenever a job is sent to you.",
-          "A grey button always says why underneath, for example \"Ask the cashier to record the advance.\" Do what it says, then try again.",
+          "A grey button always says why underneath, for example \"Ask the billing officer to record the advance.\" Do what it says, then try again.",
         ],
       },
     ],
@@ -107,7 +107,7 @@ export const STAFF_GUIDES: StaffGuide[] = [
           "Under **Suggested advance**, type the amount the customer should pay before work starts in **Advance amount (₦)**, or press **30%**, **50%**, **60%** or **100%** to fill it in. The screen shows what share of the customer total it is.",
           "Press **Present to customer** and hand over the tablet. The customer can **Decline** any item, ticks \"I approve the work above at the prices shown\", signs and presses **Approve and sign**.",
           "If the customer approves by phone, use **Record phone approval** instead. They sign for it at delivery.",
-          "If an advance is needed, press **Notify cashier**. When the advance is received, press **Release to workshop**.",
+          "If an advance is needed, press **Notify billing officer**. When the advance is received, press **Release to workshop**.",
         ],
       },
       {
@@ -259,14 +259,14 @@ export const STAFF_GUIDES: StaffGuide[] = [
     ],
   },
   {
-    key: "cashier",
-    title: "Cashier",
+    key: "billing",
+    title: "Billing officer",
     summary: "You take the advance before work starts and the payment before the vehicle leaves. Anyone with the receipt permission can do this.",
     sections: [
       {
         heading: "Advance (step 4)",
         steps: [
-          "The service advisor presses **Notify cashier**; you get a notice with the job number.",
+          "The service advisor presses **Notify billing officer**; you get a notice with the job number.",
           "Open the job and press **Receive advance**.",
           "Enter **Amount received (NGN)** and choose the **Mode**: Cash, Bank transfer, POS or Cheque. Cheques cannot be used as advances until they clear.",
           "Press **Save receipt**. The screen says \"Advance received and reserved for job ...\". The advisor can now release the job.",

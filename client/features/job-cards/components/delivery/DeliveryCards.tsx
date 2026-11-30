@@ -347,7 +347,7 @@ export function PaymentBlockedCard({ problem, invoiceId }: { problem: string; in
       <p className="flex min-w-0 items-start gap-2">
         <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <span>
-          {problem} The vehicle can be delivered once the cashier records the payment or a manager approves credit.
+          {problem} The vehicle can be delivered once the billing officer records the payment or a manager approves credit.
         </span>
       </p>
       {invoiceId && (

@@ -115,8 +115,8 @@ test("B: on a tablet the customer declines one item, the total drops, mistakes a
   await expect(checklist.getByText(/^Parts request sent to store automatically: 3 items$/)).toBeVisible();
   const release = bar(page).getByRole("button", { name: "Release to workshop" });
   await expect(release).toBeDisabled();
-  await expect(bar(page).getByText("Ask the cashier to record the advance. Cashier on duty: Super Admin.")).toBeVisible();
-  await bar(page).getByRole("button", { name: "Notify cashier" }).click();
+  await expect(bar(page).getByText("Ask the billing officer to record the advance. Billing officer on duty: Super Admin.")).toBeVisible();
+  await bar(page).getByRole("button", { name: "Notify billing officer" }).click();
   await expect(page.getByText("Notice sent to Super Admin")).toBeVisible();
   await shot(page, "p5-e-advance-missing-768");
   await page.context().close();
@@ -287,10 +287,10 @@ test("H: phone width shows the estimate without sideways scrolling, and keyboard
       return !!button && button.getBoundingClientRect().bottom <= document.querySelector("main")!.getBoundingClientRect().bottom;
     });
     expect(fits, `Release to workshop is fully above the bottom menu at ${width} px`).toBe(true);
-    await expect(bar(page).getByRole("button", { name: "Notify cashier" })).toBeInViewport();
-    // Keyboard: Tab reaches Notify cashier, and Enter on it sends the notice.
-    await bar(page).getByRole("button", { name: "Notify cashier" }).focus();
-    await expect(bar(page).getByRole("button", { name: "Notify cashier" })).toBeFocused();
+    await expect(bar(page).getByRole("button", { name: "Notify billing officer" })).toBeInViewport();
+    // Keyboard: Tab reaches Notify billing officer, and Enter on it sends the notice.
+    await bar(page).getByRole("button", { name: "Notify billing officer" }).focus();
+    await expect(bar(page).getByRole("button", { name: "Notify billing officer" })).toBeFocused();
     await expectCleanText(page, `advance and release at ${width} px`);
     await shot(page, `p5-h-advance-${width}`);
     await page.context().close();

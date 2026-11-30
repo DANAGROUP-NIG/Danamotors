@@ -127,9 +127,9 @@ test("form checks name the field and the fix", () => {
   assert.equal(logic.waiverReasonProblem("no"), "Write the reason for the waiver (at least 5 characters)");
 });
 
-test("the release reason names the cashier", () => {
-  assert.equal(logic.advanceMissingReason(["Bisi Lawal"]), "Ask the cashier to record the advance. Cashier on duty: Bisi Lawal.");
-  assert.equal(logic.advanceMissingReason([]), "Ask the cashier to record the advance. Nobody in this branch can record receipts yet.");
+test("the release reason names the billing officer", () => {
+  assert.equal(logic.advanceMissingReason(["Bisi Lawal"]), "Ask the billing officer to record the advance. Billing officer on duty: Bisi Lawal.");
+  assert.equal(logic.advanceMissingReason([]), "Ask the billing officer to record the advance. Nobody in this branch can record receipts yet.");
 });
 
 test("the advance is typed in naira; its percentage converts back to the same amount, to the kobo", () => {

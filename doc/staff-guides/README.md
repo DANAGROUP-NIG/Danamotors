@@ -6,12 +6,11 @@ The quick guides are in the app: sign in and choose **Help** at the bottom of th
 - Service advisor
 - Workshop supervisor
 - Technician
-- Service engineer
 - Warranty officer
 - Store
-- Cashier
+- Billing officer
 
-**Print this guide** on the Help page prints the open guide on its own, without the menus. A link such as `/help?guide=cashier` opens a given guide directly.
+**Print this guide** on the Help page prints the open guide on its own, without the menus. A link such as `/help?guide=billing` opens a given guide directly.
 
 ## Changing a guide
 

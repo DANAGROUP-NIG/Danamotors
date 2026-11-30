@@ -207,7 +207,7 @@ describeDb("Estimate, approval, advance and release on isolated local PostgreSQL
     let workspace = await stages.workspace(job.id, users.advisor);
     let release = workspace.actions.find((action) => action.action === "RELEASE_TO_REPAIR")!;
     expect(release.enabled).toBe(false);
-    expect(release.reasons).toEqual(["Ask the cashier to record the advance before work starts"]);
+    expect(release.reasons).toEqual(["Ask the billing officer to record the advance before work starts"]);
     expect(workspace.subStep).toBe("ADVANCE_PAYMENT");
     const notice = await estimates.notifyCashier(job.id, advisor(), { requestId: randomUUID() });
     expect(notice.notified).toEqual(["cashier Synthetic"]);

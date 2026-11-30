@@ -40,7 +40,7 @@ export async function assertDepositPaid(
   });
   if (!receipt)
     throw new BadRequestError(
-      "Ask the cashier to record the advance before work starts",
+      "Ask the billing officer to record the advance before work starts",
     );
 }
 

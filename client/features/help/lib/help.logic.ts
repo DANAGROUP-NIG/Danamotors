@@ -12,9 +12,9 @@ const ROLE_GUIDES: Record<string, GuideKey> = {
   storeofficer: "store",
   branchstoremanager: "store",
   generalstoremanager: "store",
-  billingofficer: "cashier",
-  billingmanager: "cashier",
-  generalbillingmanager: "cashier",
+  billingofficer: "billing",
+  billingmanager: "billing",
+  generalbillingmanager: "billing",
 };
 
 /** The guide a person sees first: their own role's, or the overview for managers, admins and everyone else. */
@@ -23,7 +23,7 @@ export function defaultGuideFor(role: string | null | undefined): GuideKey {
   return ROLE_GUIDES[normalised] ?? "overview";
 }
 
-/** The guide named in the address bar (?guide=cashier), or null when it is missing or unknown. */
+/** The guide named in the address bar (?guide=billing), or null when it is missing or unknown. */
 export function guideFromParam(value: string | null | undefined): GuideKey | null {
   return STAFF_GUIDES.some((guide) => guide.key === value) ? (value as GuideKey) : null;
 }

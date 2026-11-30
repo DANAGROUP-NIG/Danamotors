@@ -115,7 +115,7 @@ it.each([0.01, 10, 60, 80, 120])(
 it("requires an active positive non-cheque receipt on every start and does not consult the suggested percentage", async () => {
   (prisma.receipt.findFirst as jest.Mock).mockResolvedValue(null);
   await expect(assertDepositPaid(prisma, "job")).rejects.toThrow(
-    "Ask the cashier to record the advance",
+    "Ask the billing officer to record the advance",
   );
   expect(prisma.receipt.findFirst).toHaveBeenCalledWith({
     where: {
