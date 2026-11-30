@@ -147,3 +147,17 @@ test("the advance is typed in naira; its percentage converts back to the same am
   assert.equal(logic.suggestedAdvance("107500.00", 30), "32250.00");
   assert.equal(logic.advanceAmountText(" 50,000.50 "), "50000.50");
 });
+
+test("Receive advance closes once the suggested advance is paid, and says what is left after a part payment", () => {
+  const advance = { paidInFull: false, suggestedAmount: "64500.00", received: "0.00", stillToPay: "64500.00" };
+  const state = (value) => ({ ...logic.advanceReceiveState(value) });
+  assert.deepEqual(state(advance), { open: true, note: null });
+  assert.deepEqual(state({ ...advance, received: "20000.00", stillToPay: "44500.00" }), {
+    open: true,
+    note: "₦20,000.00 received, ₦44,500.00 still to pay.",
+  });
+  assert.deepEqual(state({ ...advance, paidInFull: true, received: "64500.00", stillToPay: "0.00" }), {
+    open: false,
+    note: "The advance of ₦64,500.00 is paid in full. Take further payments on the invoice at billing.",
+  });
+});
