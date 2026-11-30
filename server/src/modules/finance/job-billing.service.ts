@@ -1,3 +1,4 @@
+import { creditDeliveryAuthorization } from "../credit-control/estimate-credit";
 import { creditDueDate, defaultCreditDays } from "./credit-terms";
 import {
   latestEstimateQuery,
@@ -561,6 +562,21 @@ export class JobBillingService {
               transaction,
               jobCards,
             );
+            const authorizations = await Promise.all(jobCards.map(
+              card => creditDeliveryAuthorization(transaction, card.customerId ?? card.appointment?.customerId ?? null, card.id),
+            ));
+            if (authorizations.some(authorization => authorization && !authorization.limit)) {
+              throw new BadRequestError("Credit Control must approve the latest estimate before billing.");
+            }
+            const creditAuthorizations = authorizations.filter(authorization => authorization !== null);
+            if (creditAuthorizations.length && (
+              creditAuthorizations.length !== jobCards.length ||
+              creditAuthorizations.reduce(
+                (sum, authorization) => sum.plus(authorization.limit ?? 0), new Prisma.Decimal(0),
+              ).lt(totals.total)
+            )) {
+              throw new BadRequestError("The final bill exceeds the amount approved by Credit Control.");
+            }
             const invoiceNumber = await nextDocumentNumber(
               transaction,
               "JOB_BILL",
@@ -582,7 +598,7 @@ export class JobBillingService {
                 invoiceNumber,
                 billType: input.consolidateVehicle
                   ? "WARRANTY"
-                  : jobCard.creditApprovedById
+                  : (creditAuthorizations.length > 0 || jobCard.creditApprovedById)
                     ? "CREDIT"
                     : "CASH",
                 ...(input.consolidateVehicle

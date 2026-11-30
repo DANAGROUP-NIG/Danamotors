@@ -623,6 +623,16 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    label: "Credit Control",
+    permissions: ["creditcontrol:check:decide", "creditcontrol:request:approve"],
+    items: [{
+      label: "Credit Control",
+      href: "/credit-control",
+      icon: Wallet,
+      permissions: ["creditcontrol:check:decide", "creditcontrol:request:approve"],
+    }],
+  },
+  {
     label: "Admin",
     permissions: [
       "branch:read",

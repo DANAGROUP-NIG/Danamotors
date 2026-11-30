@@ -1,3 +1,4 @@
+import { assertNewServiceAllowed } from "../credit-control/service-opening-credit";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import prisma from "../../prisma/client";
@@ -118,7 +119,7 @@ export async function createBooking(
   } = data;
   const write = async (tx: Prisma.TransactionClient) => {
     // Match the customer merge lock order and keep the customer details stable until commit.
-    await tx.$queryRaw`SELECT id FROM "Customer" WHERE id = ${data.customerId} FOR NO KEY UPDATE`;
+    await assertNewServiceAllowed(tx, data.customerId);
     // The locking read also establishes existence; keep duplicate detection under this lock.
     const vehicles = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Vehicle" WHERE id = ${data.vehicleId} FOR UPDATE`;
     if (vehicles.length === 0)

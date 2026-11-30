@@ -83,7 +83,7 @@ it('loads signature evidence through the operation gate without loading the imag
       signature: query.include.approvals.include.signature.select.contentHash ? approval.signature : undefined,
     })),
   }]);
-  const tx = { estimate: { findMany } } as unknown as Prisma.TransactionClient;
+  const tx = { $queryRaw: jest.fn().mockResolvedValue([]), estimate: { findMany } } as unknown as Prisma.TransactionClient;
   await expect(assertApprovedOperation(tx, 'job', 'customer', [service, part, labour])).resolves.toMatchObject({ canBill: true });
   expect(findMany).toHaveBeenCalledWith({ where: { jobCardId: 'job' }, ...latestEstimateQuery });
   expect(latestEstimateQuery.orderBy[0]).toEqual({ version: 'desc' });

@@ -1,3 +1,6 @@
+import { creditExposure } from "../credit-control/credit-exposure";
+import { assertNewServiceAllowed } from "../credit-control/service-opening-credit";
+import { creditDeliveryAuthorization } from "../credit-control/estimate-credit";
 import { drainJobcardNotifications } from "../notification/jobcard-notification-router";
 import { JOB_TRANSITION_ROLES, assertTransitionRole } from "./job-transitions";
 import { assertDepositPaid } from "./job-deposit.service";
@@ -265,6 +268,7 @@ export class JobCardWorkflowService {
             { field: "branchName" },
           );
 
+        await assertNewServiceAllowed(tx, data.customerId);
         await tx.$queryRaw(
           Prisma.sql`SELECT id FROM "Vehicle" WHERE id = ${data.vehicleId} FOR UPDATE`,
         );
@@ -666,6 +670,15 @@ export class JobCardWorkflowService {
 
     const card = await prisma.$transaction(
       async (tx) => {
+        if (data.status === "DELIVERED") {
+          await tx.$queryRaw`
+            SELECT customer.id FROM "Customer" customer
+            JOIN "JobCard" job ON job.id = ${id}
+            LEFT JOIN "ServiceAppointment" booking ON booking.id = job."appointmentId"
+            WHERE customer.id = COALESCE(job."customerId", booking."customerId")
+            FOR UPDATE OF customer
+          `;
+        }
         await tx.$queryRaw(
           Prisma.sql`SELECT id FROM "JobCard" WHERE id = ${id} FOR UPDATE`,
         );
@@ -677,7 +690,8 @@ export class JobCardWorkflowService {
 
           include: {
             invoices: true,
-            consolidatedInvoices: true,
+            consolidatedInvoices: { include: { jobCards: { select: { id: true } } } },
+            appointment: { select: { customerId: true } },
           },
         });
 
@@ -798,19 +812,45 @@ export class JobCardWorkflowService {
           );
 
           if (data.status === "DELIVERED") {
-            if (
-              (!billed ||
-                current.invoices.some(
-                  (invoice) =>
-                    !["CANCELLED", "CANCELED", "VOID"].includes(
-                      invoice.status.toUpperCase(),
-                    ) && invoice.outstandingAmount > 0,
-                )) &&
-              !current.creditApprovedById
-            )
-              throw new BadRequestError(
-                "Delivery requires a fully paid bill or approved credit",
-              );
+            const activeBills = [...new Map(current.invoices.map(invoice => [invoice.id, invoice])).values()]
+              .filter(invoice => !["CANCELLED", "CANCELED", "VOID"].includes(invoice.status.toUpperCase()));
+            const paymentRequired = !billed || activeBills.length === 0 || activeBills.some(invoice => invoice.outstandingAmount > 0);
+            if (paymentRequired) {
+              const customerId = current.customerId ?? current.appointment?.customerId ?? activeBills[0]?.customerId ?? null;
+              const authorization = await creditDeliveryAuthorization(tx, customerId, id);
+              let approvedLimit = authorization?.limit ?? null;
+              if (approvedLimit && current.consolidatedInvoices?.length) {
+                const activeIds = new Set(activeBills.map(bill => bill.id));
+                const relatedJobIds = new Set(current.consolidatedInvoices
+                  .filter(invoice => activeIds.has(invoice.id))
+                  .flatMap(invoice => (invoice.jobCards ?? []).map(card => card.id))
+                  .filter(jobCardId => jobCardId !== id));
+                for (const relatedJobId of relatedJobIds) {
+                  const related = await creditDeliveryAuthorization(tx, customerId, relatedJobId);
+                  if (!related?.limit) {
+                    approvedLimit = null;
+                    break;
+                  }
+                  approvedLimit = approvedLimit.plus(related.limit);
+                }
+              }
+              const permitted = authorization
+                ? billed && activeBills.length > 0 && approvedLimit?.gte(
+                    activeBills.reduce((total, invoice) => total.plus(invoice.total), new Prisma.Decimal(0)),
+                  )
+                : Boolean(current.creditApprovedById);
+              if (!permitted) {
+                throw new BadRequestError(
+                  "Delivery requires a fully paid bill or approved credit covering the final bill.",
+                );
+              }
+              if (authorization && customerId) {
+                const exposure = (await creditExposure(tx, [customerId])).get(customerId);
+                if (!exposure || exposure.available < 0) {
+                  throw new BadRequestError("Clear the amount above the credit limit before delivery.");
+                }
+              }
+            }
 
             if (!data.deliveryAdvisorId)
               throw new BadRequestError("Select a delivery advisor");
@@ -933,6 +973,16 @@ export class JobCardWorkflowService {
   /** Authorizes delivery before full payment. Allowed once, on a READY or BILLED job. */
   async approveCredit(id: string, actorId: string, remarks: string) {
     return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "JobCard" WHERE id = ${id} FOR UPDATE`;
+      const card = await tx.jobCard.findUnique({
+        where: { id },
+        select: { customerId: true, appointment: { select: { customerId: true } } },
+      });
+      if (!card) throw new NotFoundError("Job card not found");
+      if (await creditDeliveryAuthorization(tx, card.customerId ?? card.appointment?.customerId ?? null, id)) {
+        throw new BadRequestError("Credit Control must approve credit for this customer.");
+      }
+
       const updated = await tx.jobCard.updateMany({
         where: {
           id,

@@ -1,3 +1,4 @@
+import { assertEstimateCreditApproved, recordEstimateCreditCheck } from "../credit-control/estimate-credit";
 import { getPdiSettings } from "../pdi/pdi.settings.service";
 import { BookingCreate, BookingFields, bookingRelations } from "./booking.persistence";
 import {
@@ -898,6 +899,11 @@ export class ServiceService {
     return prisma.$transaction(
       async (tx) => {
         await setNotificationActor(tx, actorId);
+        await tx.$queryRaw`
+          SELECT customer.id FROM "Customer" customer
+          JOIN "JobCard" job ON job."customerId" = customer.id
+          WHERE job.id = ${jobCardId} FOR UPDATE OF customer
+        `;
         await tx.$queryRaw(
           Prisma.sql`SELECT id FROM "JobCard" WHERE id = ${jobCardId} FOR UPDATE`,
         );
@@ -1118,7 +1124,7 @@ export class ServiceService {
         const createdAt = new Date(
           Math.max(Date.now(), (previous?.createdAt?.getTime() ?? 0) + 1),
         );
-        return tx.estimate.create({
+        const estimate = await tx.estimate.create({
           data: {
             createdAt,
             estimateDate: createdAt,
@@ -1136,6 +1142,8 @@ export class ServiceService {
           },
           include: { lines: true },
         });
+        await recordEstimateCreditCheck(tx, card.customerId, estimate.id, previous?.id, quoteTotal);
+        return estimate;
       },
       { maxWait: 5000, timeout: 15000 },
     );
@@ -1203,6 +1211,7 @@ export class ServiceService {
           );
         if (!data.approved && !data.comments?.trim())
           throw new BadRequestError("A decline reason is required");
+        if (data.approved) await assertEstimateCreditApproved(tx, card.customerId, estimate.id);
         const hash = estimateContentHash(estimate);
         if (
           data.expectedVersion !== estimate.version ||

@@ -197,7 +197,7 @@ function sanitizeDetails(body: unknown): string | undefined {
 
   const SENSITIVE_FIELDS = [
     'password', 'passwordHash', 'token', 'refreshToken',
-    'resetTokenHash', 'accessToken', 'newPassword', 'currentPassword', 'tin', 'nin',
+    'resetTokenHash', 'accessToken', 'newPassword', 'currentPassword', 'tin', 'nin', 'pdf',
   ];
 
   try {

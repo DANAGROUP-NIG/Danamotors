@@ -1,4 +1,5 @@
 "use client";
+import { CreditCheckBadge, CreditSummaryDetails, RequestCreditLink } from "@/features/credit-control/credit-summary";
 import Image from "next/image";
 import { Printer, PenLine } from "lucide-react";
 import { EstimateApprovalCard } from "./EstimateApprovalCard";
@@ -163,6 +164,15 @@ export function JobCardEstimateSection({ jobCard }: { jobCard: JobCard }) {
     ) : null;
   return (
     <div id="estimate-approval" className="min-w-0 space-y-5 print:hidden">
+      {jobCard.creditControl && (
+        <div className="space-y-3">
+          <CreditCheckBadge status={jobCard.creditControl.checkStatus} />
+          <CreditSummaryDetails summary={jobCard.creditControl} />
+        </div>
+      )}
+      {open && jobCard.customerId && !jobCard.creditControl && hasPermission("creditcontrol:request:raise") && (
+        <RequestCreditLink customerId={jobCard.customerId} jobCardId={jobCard.id} estimateId={latest?.id} />
+      )}
       <EstimateApprovalCard
         estimate={view}
         printAction={printAction}
@@ -172,6 +182,7 @@ export function JobCardEstimateSection({ jobCard }: { jobCard: JobCard }) {
               !editing &&
               latest &&
               !latest.approvals?.length &&
+              (!jobCard.creditControl || jobCard.creditControl.checkStatus === "APPROVED") &&
               hasPermission("estimate:sign") && (
                 <Button onClick={() => setSigning(true)}>
                   <PenLine aria-hidden="true" />
@@ -442,35 +453,39 @@ export function JobCardEstimateSection({ jobCard }: { jobCard: JobCard }) {
           </summary>
           <div className="space-y-4">
             {estimates.slice(1).map((estimate) => (
-              <EstimateApprovalCard
-                key={estimate.id}
-                estimate={toEstimateViewModel(estimate)}
-                latest={false}
-                printAction={
-                  hasPermission("estimate:print") ? (
-                    <Button asChild variant="outline">
-                      <a
-                        href={`/job-cards/${jobCard.id}/estimates/${estimate.id}/print`}
-                      >
-                        <Printer aria-hidden="true" />
-                        {COPY.print}
-                      </a>
-                    </Button>
-                  ) : null
-                }
-              >
-                {estimate.approvals?.map(
-                  (approval) =>
-                    approval.signature && (
-                      <details key={approval.id}>
-                        <summary className="cursor-pointer rounded-lg py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                          {COPY.viewSignature}
-                        </summary>
-                        <SignatureEvidence signature={approval.signature} />
-                      </details>
-                    ),
+              <div key={estimate.id}>
+                {jobCard.creditChecks?.[estimate.id] && (
+                  <div className="mb-2"><CreditCheckBadge status={jobCard.creditChecks[estimate.id]} /></div>
                 )}
-              </EstimateApprovalCard>
+                <EstimateApprovalCard
+                  estimate={toEstimateViewModel(estimate)}
+                  latest={false}
+                  printAction={
+                    hasPermission("estimate:print") ? (
+                      <Button asChild variant="outline">
+                        <a
+                          href={`/job-cards/${jobCard.id}/estimates/${estimate.id}/print`}
+                        >
+                          <Printer aria-hidden="true" />
+                          {COPY.print}
+                        </a>
+                      </Button>
+                    ) : null
+                  }
+                >
+                  {estimate.approvals?.map(
+                    (approval) =>
+                      approval.signature && (
+                        <details key={approval.id}>
+                          <summary className="cursor-pointer rounded-lg py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                            {COPY.viewSignature}
+                          </summary>
+                          <SignatureEvidence signature={approval.signature} />
+                        </details>
+                      ),
+                  )}
+                </EstimateApprovalCard>
+              </div>
             ))}
           </div>
         </details>

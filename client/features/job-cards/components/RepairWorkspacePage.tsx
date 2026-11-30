@@ -1,4 +1,5 @@
 "use client";
+import { CreditCheckBadge } from "@/features/credit-control/credit-summary";
 import { ServiceTransactions } from "@/features/service-transactions/components/ServiceTransactions";
 import { LoadingSkeleton } from "@/components/ui/loading-skeleton";
 import { Button } from "@/components/ui/button";
@@ -29,7 +30,10 @@ export function RepairWorkspacePage({ id }: { id: string }) {
     );
   return (
     <section className="min-w-0 space-y-7 rounded-2xl border border-border bg-muted/40 p-4 text-foreground sm:p-6 print:hidden">
-      <WorkspaceHeader status={jobCard.status} />
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <WorkspaceHeader status={jobCard.status} />
+        {jobCard.creditControl && <CreditCheckBadge status={jobCard.creditControl.checkStatus} />}
+      </div>
       <JobProgressStepper status={jobCard.status} />
       <ServiceTransactions job={jobCard} />
       {(jobCard.advanceSummary || jobCard.advanceReceipts) && <JobAdvanceSection jobCard={jobCard} open={!hasJobBill(jobCard) && !['BILLED', 'DELIVERED', 'CANCELLED'].includes(canonicalJobStatus(jobCard.status))} />}
