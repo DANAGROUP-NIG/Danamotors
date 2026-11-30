@@ -1,6 +1,7 @@
 import { notifyWorkshopEvent } from '../notification/workshop-notifications';
 import { resetQualityCheck } from '../service/job-stage.writer';
 import { setNotificationActor } from '../notification/jobcard-notification-router';
+import { enqueueWorkshopNotification } from '../notification/workshop-notification-outbox';
 import { assertPartsRequested } from '../service/jobcard-parts-request.logic';
 import { assertApprovedOperation } from '../service/estimate-approval';
 import { defaultSourceCategory, sourceLabel, sourceRecordProblem } from './partSource';
@@ -1180,6 +1181,12 @@ export class InventoryService {
       if (data.jobCardId) await resetQualityCheck(tx, data.jobCardId, data.issuedById);
       // partSource is a snapshot of the issued record's source, kept for reporting.
       const issuance = await tx.partIssuance.create({ data: { ...data, partSource: sparePart.partFlag } });
+      if (data.jobCardId) {
+        // "Parts ready to collect" for the technician and advisor, delivered from the outbox after commit.
+        // One notice per issued part (the occurrence is the issuance).
+        const job = await tx.jobCard.findUniqueOrThrow({ where: { id: data.jobCardId } });
+        await enqueueWorkshopNotification(tx, 'PARTS_ISSUED', job, issuance.id, data.issuedById);
+      }
       await tx.stockTransaction.create({
         data: {
           branchId: data.branchId,
