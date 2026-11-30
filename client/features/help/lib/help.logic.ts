@@ -6,7 +6,8 @@ const ROLE_GUIDES: Record<string, GuideKey> = {
   workshopmanager: "supervisor",
   generalworkshopmanager: "supervisor",
   technician: "technician",
-  engineer: "engineer",
+  // There is no separate service engineer: anyone still holding that role sees the technician guide.
+  engineer: "technician",
   warrantyofficer: "warranty",
   storeofficer: "store",
   branchstoremanager: "store",

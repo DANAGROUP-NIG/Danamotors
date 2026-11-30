@@ -1,7 +1,7 @@
 import type { JobStage } from "@prisma/client";
 import { allGateReasons, checkInStep, type CheckInGates } from "./job-check-in.logic";
 import { ROLES } from "../../shared/constants/roles";
-import { DIAGNOSIS_ENGINEERS, WARRANTY_SKIPPED_REASON } from "./job-diagnosis.logic";
+import { DIAGNOSIS_REVIEWERS, WARRANTY_SKIPPED_REASON } from "./job-diagnosis.logic";
 import type { QcState } from "./job-quality-check.logic";
 
 /**
@@ -190,7 +190,7 @@ export interface OwnerFacts {
   technicianId: string | null;
   qualityInspectorId: string | null;
   deliveryAdvisorId: string | null;
-  /** Diagnosis: the technician has sent the findings to the service engineer. */
+  /** Diagnosis: the technician has sent the findings to the workshop manager. */
   diagnosisSubmitted?: boolean;
 }
 
@@ -201,8 +201,8 @@ export interface StageOwner {
 
 /**
  * Who holds the job at a stage. Role names follow "Default business decisions":
- * workshop supervisor = WorkshopManager, service engineer = Engineer.
- * TODO(confirm): supervisor and engineer role mapping, see doc/plans/jobcard-revamp-implementation.md.
+ * workshop supervisor = WorkshopManager, who also reviews the technician's findings (no separate
+ * service engineer since 30 Nov 2026).
  */
 export function stageOwnerFor(stage: JobStage, job: OwnerFacts): StageOwner {
   const advisor = { ownerId: job.serviceAdvisorId, ownerRole: ROLES.SERVICE_ADVISOR };
@@ -214,8 +214,8 @@ export function stageOwnerFor(stage: JobStage, job: OwnerFacts): StageOwner {
     case "ESTIMATE":
       return advisor;
     case "DIAGNOSIS":
-      // Once the findings are sent, the service engineer holds the job until they confirm or return it.
-      return job.diagnosisSubmitted ? { ownerId: null, ownerRole: ROLES.ENGINEER } : workshop;
+      // Once the findings are sent, the workshop manager holds the job until they confirm or return it.
+      return job.diagnosisSubmitted ? { ownerId: null, ownerRole: ROLES.WORKSHOP_MANAGER } : workshop;
     case "REPAIR":
       return workshop;
     case "WARRANTY":
@@ -280,9 +280,9 @@ export interface StageFacts {
   depositProblem: string | null;
   /** In warranty, an open campaign, a warranty case, or a finding flagged "possible warranty" (diagnosisRoute). */
   warrantyRelevant: boolean;
-  /** Diagnosis: the findings have been sent to the service engineer. */
+  /** Diagnosis: the findings have been sent to the workshop manager. */
   diagnosisSubmitted: boolean;
-  /** Diagnosis: what stops the findings going to the engineer (findingProblems). Empty elsewhere. */
+  /** Diagnosis: what stops the findings going for review (findingProblems). Empty elsewhere. */
   findingProblems: string[];
   /** Warranty check: what stops the officer returning the job (decisionProblems). Empty elsewhere. */
   warrantyProblems: string[];
@@ -360,7 +360,7 @@ interface ActionRule {
 const TECHNICIAN_GATE = (facts: StageFacts) =>
   facts.technicianId ? [] : ["Assign a technician to this job first."];
 const SUBMITTED_GATE = (facts: StageFacts) =>
-  facts.diagnosisSubmitted ? [] : ["The technician has not sent the findings to the service engineer yet."];
+  facts.diagnosisSubmitted ? [] : ["The technician has not sent the findings to the workshop supervisor yet."];
 /** The technician sends the findings; the supervisor can do it for a technician without a device. */
 const FINDINGS_SENDERS = [ROLES.TECHNICIAN, ...SUPERVISORS];
 const problems = (...values: (string | null)[]) => values.filter((value): value is string => !!value);
@@ -382,11 +382,11 @@ export const ACTION_RULES: Record<StageAction, ActionRule> = {
     when: (facts) => !!facts.technicianId && !facts.diagnosisSubmitted,
     gates: (facts) => facts.findingProblems,
   },
-  // The engineer confirms the diagnosis; routing (diagnosisRoute) decides which of these two is offered.
+  // The workshop manager confirms the diagnosis; routing (diagnosisRoute) decides which of these two is offered.
   SEND_TO_WARRANTY: {
     from: ["DIAGNOSIS"],
     to: "WARRANTY",
-    roles: DIAGNOSIS_ENGINEERS,
+    roles: DIAGNOSIS_REVIEWERS,
     kind: "handoff",
     when: (facts) => facts.warrantyRelevant && facts.diagnosisSubmitted,
     gates: (facts) => [...TECHNICIAN_GATE(facts), ...SUBMITTED_GATE(facts)],
@@ -394,7 +394,7 @@ export const ACTION_RULES: Record<StageAction, ActionRule> = {
   SEND_TO_ADVISOR: {
     from: ["DIAGNOSIS"],
     to: "ESTIMATE",
-    roles: DIAGNOSIS_ENGINEERS,
+    roles: DIAGNOSIS_REVIEWERS,
     kind: "handoff",
     when: (facts) => !facts.warrantyRelevant && facts.diagnosisSubmitted,
     gates: (facts) => [...TECHNICIAN_GATE(facts), ...SUBMITTED_GATE(facts)],
@@ -402,7 +402,7 @@ export const ACTION_RULES: Record<StageAction, ActionRule> = {
   RETURN_TO_TECHNICIAN: {
     from: ["DIAGNOSIS"],
     to: "SAME",
-    roles: DIAGNOSIS_ENGINEERS,
+    roles: DIAGNOSIS_REVIEWERS,
     kind: "secondary",
     requiresNote: true,
     when: (facts) => facts.diagnosisSubmitted,

@@ -15,7 +15,7 @@ import type {
 } from "../types/job-diagnosis.types";
 
 /**
- * Diagnosis screens (job card revamp phase 3): allocation, technician findings, engineer review.
+ * Diagnosis screens (job card revamp phase 3): allocation, technician findings, the workshop manager's review.
  * Pure rules and wording only; the components stay presentational.
  */
 
@@ -147,7 +147,7 @@ export function findingSummary(draft: FindingDraft): string {
   return draft.causeAndDefect.trim() || "No finding written yet";
 }
 
-/** For the engineer's table: findings grouped under the request they answer, extras last. */
+/** For the reviewer's table: findings grouped under the request they answer, extras last. */
 export function reviewRows(diagnosis: Pick<JobDiagnosis, "requests" | "findings">) {
   const rows: { key: string; request: CustomerRequest | null; finding: JobFinding | null }[] = requestCards(diagnosis).map(
     ({ request, finding }) => ({ key: request.id, request, finding }),
@@ -193,15 +193,15 @@ export function routingView(routing: DiagnosisRouting): RoutingView {
   };
 }
 
-/** "Kelechi Nwosu (Service engineer)" under the technician's button, or the role when none is set up. */
-export function engineerLine(engineers: string[]): string {
-  if (!engineers.length) return "The service engineer reviews your findings next.";
-  return `${engineers[0]} (Service engineer) reviews your findings next.`;
+/** "Rotimi Ajayi (Workshop manager)" under the technician's button, or the role when none is set up. */
+export function reviewerLine(reviewers: string[]): string {
+  if (!reviewers.length) return "The workshop supervisor reviews your findings next.";
+  return `${reviewers[0]} (Workshop supervisor) reviews your findings next.`;
 }
 
-/** The banner on the technician's view after the engineer sent the job back. */
+/** The banner on the technician's view after the workshop manager sent the job back. */
 export function returnedBanner(returned: NonNullable<JobDiagnosis["returned"]>, when: string): string {
-  const who = returned.by ?? "The service engineer";
+  const who = returned.by ?? "The workshop supervisor";
   return `Returned by ${who}, ${when}.`;
 }
 

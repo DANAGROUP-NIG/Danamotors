@@ -225,7 +225,7 @@ export default function EstimatePrintPage() {
         Number.isFinite(estimate.upfrontAmount) && (
           <section className="space-y-1 text-right text-sm">
             <p>
-              Suggested advance ({estimate.upfrontPaymentPercent ?? 60}%):{" "}
+              Suggested advance ({formatQuantity(estimate.upfrontPaymentPercent ?? 60)}%):{" "}
               {formatMoney(estimate.upfrontAmount)}
             </p>
             <p>

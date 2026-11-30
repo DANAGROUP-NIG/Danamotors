@@ -56,7 +56,8 @@ export interface JobDiagnosis {
   confirmed: { by: string | null; at: string; route: "WARRANTY" | "ESTIMATE" | null } | null;
   routing: DiagnosisRouting;
   gates: string[];
-  engineers: string[];
+  /** Workshop managers at the branch, who review the findings. */
+  reviewers: string[];
 }
 
 /** What the findings autosave sends for one finding. */

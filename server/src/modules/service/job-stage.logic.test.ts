@@ -50,7 +50,10 @@ const otherTechnician = { id: "tech-2", role: ROLES.TECHNICIAN };
 const warrantyOfficer = { id: "wo-1", role: ROLES.WARRANTY_OFFICER };
 const billing = { id: "bo-1", role: ROLES.BILLING_OFFICER };
 const ccu = { id: "ccu-1", role: ROLES.CCU_OFFICER };
-const engineer = { id: "eng-1", role: ROLES.ENGINEER };
+// The workshop manager reviews the findings (no separate service engineer).
+const engineer = { id: "eng-1", role: ROLES.WORKSHOP_MANAGER };
+/** An account still holding the old Engineer role: it has no part in the diagnosis any more. */
+const oldEngineer = { id: "eng-old", role: ROLES.ENGINEER };
 
 describe("status spellings and the stage mapping", () => {
   it.each([
@@ -226,35 +229,37 @@ describe("allowed and blocked moves", () => {
     expect(checkStageAction("SEND_TO_SUPERVISOR", facts(), warrantyOfficer)).toMatchObject({ ok: false, kind: "forbidden" });
   });
 
-  it("diagnosis: the technician sends the findings to the engineer once every request has one", () => {
+  it("diagnosis: the technician sends the findings to the workshop manager once every request has one", () => {
     const recording = facts({ stage: "DIAGNOSIS", findingProblems: ["Write what you found for the customer request."] });
     expect(availableActions(recording, technician)).toEqual([
       { action: "SEND_TO_ENGINEER", kind: "primary", enabled: false, reasons: ["Write what you found for the customer request."], requiresNote: false },
     ]);
     expect(checkStageAction("SEND_TO_ENGINEER", facts({ stage: "DIAGNOSIS" }), technician)).toEqual({ ok: true, to: "DIAGNOSIS", toStatus: undefined });
-    // The supervisor can send them for a technician without a device; the engineer cannot.
+    // The supervisor can send them for a technician without a device; an old Engineer account cannot act.
     expect(names(availableActions(facts({ stage: "DIAGNOSIS" }), supervisor))).toEqual(["SEND_TO_ENGINEER", "CANCEL"]);
-    expect(availableActions(facts({ stage: "DIAGNOSIS" }), engineer)).toEqual([]);
+    expect(availableActions(facts({ stage: "DIAGNOSIS" }), oldEngineer)).toEqual([]);
     expect(checkStageAction("SEND_TO_WARRANTY", facts({ stage: "DIAGNOSIS", warrantyRelevant: true }), engineer)).toMatchObject({
       ok: false,
       kind: "unavailable",
     });
   });
 
-  it("diagnosis: the engineer confirms to warranty when relevant, else to the advisor, or returns with a note", () => {
+  it("diagnosis: the workshop manager confirms to warranty when relevant, else to the advisor, or returns with a note", () => {
     const relevant = facts({ stage: "DIAGNOSIS", warrantyRelevant: true, diagnosisSubmitted: true });
     expect(availableActions(relevant, engineer).map((view) => [view.action, view.kind, view.requiresNote])).toEqual([
       ["SEND_TO_WARRANTY", "primary", false],
       ["RETURN_TO_TECHNICIAN", "secondary", true],
+      // The workshop manager is also the supervisor, who can cancel a job with a reason.
+      ["CANCEL", "danger", true],
     ]);
     expect(checkStageAction("SEND_TO_ADVISOR", relevant, engineer)).toMatchObject({ ok: false, kind: "unavailable" });
     const plain = facts({ stage: "DIAGNOSIS", diagnosisSubmitted: true });
-    expect(names(availableActions(plain, engineer))).toEqual(["SEND_TO_ADVISOR", "RETURN_TO_TECHNICIAN"]);
+    expect(names(availableActions(plain, engineer))).toEqual(["SEND_TO_ADVISOR", "RETURN_TO_TECHNICIAN", "CANCEL"]);
     expect(checkStageAction("SEND_TO_ADVISOR", plain, engineer)).toEqual({ ok: true, to: "ESTIMATE", toStatus: undefined });
     expect(checkStageAction("RETURN_TO_TECHNICIAN", plain, engineer)).toEqual({ ok: true, to: "DIAGNOSIS", toStatus: undefined });
-    // Once sent, the technician has nothing to press and the supervisor cannot confirm.
+    // Once sent, the technician has nothing to press and an old Engineer account cannot confirm.
     expect(availableActions(plain, technician)).toEqual([]);
-    expect(checkStageAction("SEND_TO_ADVISOR", plain, supervisor)).toMatchObject({ ok: false, kind: "forbidden" });
+    expect(checkStageAction("SEND_TO_ADVISOR", plain, oldEngineer)).toMatchObject({ ok: false, kind: "forbidden" });
   });
 
   it("diagnosis needs an assigned technician, and only that technician can act", () => {
@@ -273,7 +278,7 @@ describe("allowed and blocked moves", () => {
   it("diagnosis: the engineer holds the job while the findings are with them", () => {
     const job = { status: "OPEN", serviceAdvisorId: "advisor-1", technicianId: TECH, qualityInspectorId: null, deliveryAdvisorId: null };
     expect(stageOwnerFor("DIAGNOSIS", job)).toEqual({ ownerId: TECH, ownerRole: ROLES.TECHNICIAN });
-    expect(stageOwnerFor("DIAGNOSIS", { ...job, diagnosisSubmitted: true })).toEqual({ ownerId: null, ownerRole: ROLES.ENGINEER });
+    expect(stageOwnerFor("DIAGNOSIS", { ...job, diagnosisSubmitted: true })).toEqual({ ownerId: null, ownerRole: ROLES.WORKSHOP_MANAGER });
     expect(currentSubStep(facts({ stage: "DIAGNOSIS" }))).toBe("FINDINGS");
     expect(currentSubStep(facts({ stage: "DIAGNOSIS", diagnosisSubmitted: true }))).toBe("ENGINEER_REVIEW");
   });

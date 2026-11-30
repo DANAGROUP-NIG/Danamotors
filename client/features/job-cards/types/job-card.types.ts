@@ -199,7 +199,7 @@ export type JobCard = {
   } | null;
   /** x and y arrive as decimal strings (percentages of the diagram). */
   damageMarks?: { id: string; type: DamageType; x: number | string; y: number | string }[];
-  /** Diagnosis (phase 3): the technician's findings and the service engineer's confirmation. */
+  /** Diagnosis (phase 3): the technician's findings and the workshop manager's confirmation. */
   findings?: { id: string; complaintId: string | null; causeAndDefect: string; possibleWarranty: boolean }[];
   diagnosis?: {
     confirmedAt: string | null;

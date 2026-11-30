@@ -16,7 +16,7 @@ import { WarrantyCheckPanel, ackRequiredCheck } from "@/features/warranty/compon
 import type { WarrantyCheck } from "@/features/warranty/types/warranty.types";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { apiGet } from "@/lib/api/apiClient";
-import { NOT_PROVIDED, formatDate, formatDateTime, formatKm, lagosDayKey } from "@/lib/format";
+import { formatDate, formatDateTime, formatKm, lagosDayKey } from "@/lib/format";
 import { getCustomerRequest } from "@/features/customers/api/customer.api";
 import { getVehicleRequest } from "@/features/vehicles/api/vehicle.api";
 import { OpeningRepeatCheck } from "@/features/repeat-jobs/components/OpeningRepeatCheck";

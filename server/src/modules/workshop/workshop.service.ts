@@ -279,7 +279,7 @@ export class WorkshopService {
         const actor = { id: actorId ?? "", role: allocation.actorRole ?? "" };
         if (!canAllocate(subStep, actor))
           throw (DIAGNOSIS_SUPERVISORS.includes(actor.role)
-            ? new ConflictError("The service engineer is reviewing the findings. The technician can be changed after the engineer returns the job.")
+            ? new ConflictError("The workshop supervisor is reviewing the findings. The technician can be changed after they return the job.")
             : new ForbiddenError("Only the workshop supervisor can assign the technician and bay.")
           ).withCode("ALLOCATION_LOCKED");
         if (!allocation.bayId && !current.bayId)

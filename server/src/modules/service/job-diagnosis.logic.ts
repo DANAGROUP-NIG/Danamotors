@@ -7,7 +7,7 @@ import type { StageActor } from "./job-stage.logic";
 /**
  * Diagnosis (job card revamp phase 3): the workshop supervisor assigns a technician and bay, the
  * technician records what they found with the work and parts needed (never prices), and the
- * service engineer confirms. Pure rules only; job-diagnosis.service.ts loads the facts and writes.
+ * workshop manager confirms. Pure rules only; job-diagnosis.service.ts loads the facts and writes.
  */
 
 export const FINDING_TEXT_MAX = 2000;
@@ -27,10 +27,10 @@ const ADMINS = [ROLES.SUPER_ADMIN, ROLES.ADMIN];
 /** The workshop supervisor role and the managers who can stand in for it (same as the stage rules). */
 export const DIAGNOSIS_SUPERVISORS: readonly string[] = [ROLES.WORKSHOP_MANAGER, ROLES.GENERAL_WORKSHOP_MANAGER, ROLES.SERVICE_MANAGER, ...ADMINS];
 /**
- * Who confirms or returns the diagnosis: the service engineer (Engineer role), or an admin.
- * TODO(confirm): whether a workshop manager may confirm at a branch without an engineer.
+ * Who confirms or returns the technician's findings: the workshop manager (and the managers who stand
+ * in for them). There is no separate service engineer: the technician does that work (owner, 30 Nov 2026).
  */
-export const DIAGNOSIS_ENGINEERS: readonly string[] = [ROLES.ENGINEER, ...ADMINS];
+export const DIAGNOSIS_REVIEWERS: readonly string[] = DIAGNOSIS_SUPERVISORS;
 
 const uuid = (message: string) => z.string().uuid(message);
 
@@ -111,7 +111,7 @@ export function diagnosisSubStep(technicianId: string | null, diagnosis: Diagnos
   return diagnosis?.submittedAt ? "ENGINEER_REVIEW" : "FINDINGS";
 }
 
-/** The technician sees the engineer's note while the job is back with them. */
+/** The technician sees the workshop manager's note while the job is back with them. */
 export function isReturned(diagnosis: DiagnosisState | null) {
   return !!diagnosis?.returnedAt && !diagnosis.submittedAt;
 }
@@ -127,11 +127,11 @@ export function canWorkDiagnosis(subStep: DiagnosisSubStep, actor: StageActor, t
       // The supervisor can record findings for a technician who has no device.
       return isAssignedTechnician(actor, technicianId) || DIAGNOSIS_SUPERVISORS.includes(actor.role);
     case "ENGINEER_REVIEW":
-      return DIAGNOSIS_ENGINEERS.includes(actor.role);
+      return DIAGNOSIS_REVIEWERS.includes(actor.role);
   }
 }
 
-/** The supervisor may change the technician and bay until the findings are sent to the engineer. */
+/** The supervisor may change the technician and bay until the findings are sent for review. */
 export function canAllocate(subStep: DiagnosisSubStep, actor: StageActor) {
   return subStep !== "ENGINEER_REVIEW" && DIAGNOSIS_SUPERVISORS.includes(actor.role);
 }
@@ -142,7 +142,7 @@ export interface FindingFact {
 }
 
 /**
- * What stops the findings going to the engineer: every customer request needs a written finding,
+ * What stops the findings going to the workshop manager: every customer request needs a written finding,
  * and a finding the customer did not mention needs words or has to be removed.
  */
 export function findingProblems(complaintIds: string[], findings: FindingFact[]): string[] {

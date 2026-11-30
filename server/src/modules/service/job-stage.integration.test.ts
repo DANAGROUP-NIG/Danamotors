@@ -62,7 +62,7 @@ describeDb('Staged job card on isolated local PostgreSQL', () => {
     await person('supervisor', 'WorkshopManager', 'Supervisor');
     await person('technician', 'Technician', 'Technician');
     await person('otherTechnician', 'Technician', 'Other');
-    await person('engineer', 'Engineer', 'Engineer');
+    await person('engineer', 'WorkshopManager', 'Reviewer');
     await person('warranty', 'WarrantyOfficer', 'Warranty');
     await person('billing', 'BillingOfficer', 'Billing');
     await person('admin', 'Admin', 'Admin');
@@ -142,7 +142,7 @@ describeDb('Staged job card on isolated local PostgreSQL', () => {
     expect(await expectAt(card.id, 'DIAGNOSIS', 'OPEN')).toMatchObject({ stageOwnerId: users.technician.id, stageOwnerRole: 'Technician' });
 
     await sendFindings(card.id);
-    expect(await expectAt(card.id, 'DIAGNOSIS', 'OPEN')).toMatchObject({ stageOwnerId: null, stageOwnerRole: 'Engineer' });
+    expect(await expectAt(card.id, 'DIAGNOSIS', 'OPEN')).toMatchObject({ stageOwnerId: null, stageOwnerRole: 'WorkshopManager' });
     await act(card.id, 'SEND_TO_ADVISOR', 'engineer');
     expect(await expectAt(card.id, 'ESTIMATE', 'OPEN')).toMatchObject({ stageOwnerId: users.advisor.id });
 
@@ -229,7 +229,7 @@ describeDb('Staged job card on isolated local PostgreSQL', () => {
     const card = await job('DIAGNOSIS', 'OPEN', { warrantyStatusAtCreation: 'ACTIVE' });
     await sendFindings(card.id);
     const view = await stages.workspace(card.id, users.engineer);
-    expect(view.actions.map(a => a.action)).toEqual(['SEND_TO_WARRANTY', 'RETURN_TO_TECHNICIAN']);
+    expect(view.actions.map(a => a.action)).toEqual(['SEND_TO_WARRANTY', 'RETURN_TO_TECHNICIAN', 'CANCEL']);
     expect(view.warrantyJob).toBe(true);
     await expect(act(card.id, 'SEND_TO_ADVISOR', 'engineer')).rejects.toMatchObject({ statusCode: 409, code: 'STAGE_ACTION_BLOCKED' });
 

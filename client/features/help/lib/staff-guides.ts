@@ -4,7 +4,7 @@
  * when a button or menu label changes, change it here too.
  */
 
-export type GuideKey = "overview" | "advisor" | "supervisor" | "technician" | "engineer" | "warranty" | "store" | "cashier";
+export type GuideKey = "overview" | "advisor" | "supervisor" | "technician" | "warranty" | "store" | "cashier";
 
 export interface GuideSection {
   heading: string;
@@ -46,7 +46,7 @@ export const STAFF_GUIDES: StaffGuide[] = [
         heading: "The 8 steps",
         steps: [
           "**Check-in**, service advisor: details, walk-around and the customer's signature.",
-          "**Diagnosis**, workshop supervisor, technician and service engineer: assign, findings, confirmation.",
+          "**Diagnosis**, workshop supervisor and technician: the supervisor assigns, the technician writes the findings, the supervisor confirms them.",
           "**Warranty**, warranty officer: who pays for each item. Skipped when nothing can be warranty.",
           "**Estimate**, service advisor and cashier: customer approval, advance, release to the workshop.",
           "**Repair**, technician: the approved work, parts collected from the store.",
@@ -103,7 +103,8 @@ export const STAFF_GUIDES: StaffGuide[] = [
       {
         heading: "Step 4: Estimate",
         steps: [
-          "When the job comes back to you, press **Prepare estimate**. Check the quantities and the advance.",
+          "When the job comes back to you, press **Prepare estimate** and check the quantities.",
+          "Under **Suggested advance**, type the amount the customer should pay before work starts in **Advance amount (₦)**, or press **30%**, **50%**, **60%** or **100%** to fill it in. The screen shows what share of the customer total it is.",
           "Press **Present to customer** and hand over the tablet. The customer can **Decline** any item, ticks \"I approve the work above at the prices shown\", signs and presses **Approve and sign**.",
           "If the customer approves by phone, use **Record phone approval** instead. They sign for it at delivery.",
           "If an advance is needed, press **Notify cashier**. When the advance is received, press **Release to workshop**.",
@@ -135,7 +136,7 @@ export const STAFF_GUIDES: StaffGuide[] = [
   {
     key: "supervisor",
     title: "Workshop supervisor",
-    summary: "You give each job to a technician and a bay, watch the workshop on the board, and do the quality check. You own the start of step 2 and step 6.",
+    summary: "You give each job to a technician and a bay, confirm the technician's findings, watch the workshop on the board, and do the quality check. You own step 2 with the technician, and step 6.",
     sections: [
       {
         heading: "The workshop board",
@@ -154,7 +155,17 @@ export const STAFF_GUIDES: StaffGuide[] = [
           "Choose a **Bay**. Each bay says \"(free)\" or which job is in it.",
           "Add a note for the technician if needed and press **Assign and send to** (the technician's name).",
         ],
-        points: ["You can still press **Change technician or bay** until the findings go to the engineer."],
+        points: ["You can still press **Change technician or bay** until the technician sends the findings to you."],
+      },
+      {
+        heading: "Step 2: confirm the technician's findings",
+        steps: [
+          "When the technician presses **Send to workshop supervisor**, you get a notice and the job shows \"Workshop supervisor is reviewing the findings\".",
+          "Open the job and read each finding, the work and parts added, and any photos. You can correct a finding.",
+          "If anything is flagged \"Possible warranty\", or the vehicle is under warranty, the job goes to the warranty officer next.",
+          "If the findings are right, press **Confirm and send to warranty officer** (or **Confirm and send to service advisor** when nothing can be warranty).",
+          "If something must be checked again, press **Return to technician**, write what to check and press **Return to technician**. The note is required.",
+        ],
       },
       {
         heading: "Step 6: quality check",
@@ -188,9 +199,9 @@ export const STAFF_GUIDES: StaffGuide[] = [
           "Press **Add work** and **Add part** to add what is needed. You never see prices.",
           "If the manufacturer may cover it, switch on **Possible warranty**. Add a photo if it helps.",
           "Found something the customer did not mention? Press **Add a finding the customer did not mention**.",
-          "It saves by itself. Press **Send to service engineer**.",
+          "It saves by itself. Press **Send to workshop supervisor**.",
         ],
-        points: ["If the engineer sends it back, their note is at the top. Fix it and send it again."],
+        points: ["If the workshop supervisor sends it back, their note is at the top. Fix it and send it again."],
       },
       {
         heading: "Step 5: repair",
@@ -207,25 +218,6 @@ export const STAFF_GUIDES: StaffGuide[] = [
         points: [
           "The job comes back with \"Returned from quality check\" and the supervisor's note. Only the failed items need redoing. Press **Start**, **Done**, then **Send for quality check** again.",
         ],
-      },
-    ],
-  },
-  {
-    key: "engineer",
-    title: "Service engineer",
-    summary: "You check the technician's findings before the job goes on. You own the end of step 2.",
-    sections: [
-      {
-        heading: "Reviewing findings",
-        steps: [
-          "Open **Job Cards** and look for jobs with **With: Service engineer**. You also get a notice when one arrives.",
-          "Open the job. The heading says \"Service engineer is reviewing the findings\".",
-          "Read each finding, the work and parts the technician added, and any photos.",
-          "If anything is flagged \"Possible warranty\", or the vehicle is under warranty, the screen says the job goes to the warranty officer next.",
-          "If the findings are right, press **Confirm and send to warranty officer** (or **Confirm and send to service advisor** when nothing can be warranty).",
-          "If something must be checked again, press **Return to technician**, write what to check and press **Return to technician**. The note is required.",
-        ],
-        points: ["The printed job card shows the confirmed findings in the \"Cause and nature of defect\" box, as on the paper card."],
       },
     ],
   },

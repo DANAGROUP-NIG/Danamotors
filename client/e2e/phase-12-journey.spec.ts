@@ -155,7 +155,7 @@ test("2. Check-in: details, walk-around and the customer's consent, then to the 
   await page.context().close();
 });
 
-test("3. Diagnosis: assign, the technician's findings on a phone, the engineer confirms", async ({ browser, request }) => {
+test("3. Diagnosis: assign, the technician's findings on a phone, the supervisor confirms", async ({ browser, request }) => {
   const supervisor = await as(browser, "workshopManager", "Step 2 of 8: Diagnosis");
   await expect(supervisor.getByText(/^With: Workshop supervisor since /)).toBeVisible();
   await atEverySize(supervisor, "Step 2 of 8: Diagnosis", "2-diagnosis-assign");
@@ -183,11 +183,11 @@ test("3. Diagnosis: assign, the technician's findings on a phone, the engineer c
   await pick(technician, "last", "Add work", "brake", /Replace front brake pads/);
   await expect(technician.getByText(/^Saved \d{2}:\d{2}$/).last()).toBeVisible();
   await atEverySize(technician, "Step 2 of 8: Diagnosis", "2-diagnosis-findings");
-  await bar(technician).getByRole("button", { name: "Send to service engineer" }).click();
-  await expect(technician.getByText(/With: Service engineer since/)).toBeVisible();
+  await bar(technician).getByRole("button", { name: "Send to workshop supervisor" }).click();
+  await expect(technician.getByText(/With: Workshop supervisor since/)).toBeVisible();
   await technician.context().close();
 
-  const engineer = await as(browser, "engineer", "Step 2 of 8: Diagnosis");
+  const engineer = await as(browser, "workshopManager", "Step 2 of 8: Diagnosis");
   await atEverySize(engineer, "Step 2 of 8: Diagnosis", "2-diagnosis-engineer");
   await bar(engineer).getByRole("button", { name: "Confirm and send to warranty officer" }).click();
   await expect(engineer.getByRole("heading", { name: "Step 3 of 8: Warranty" })).toBeVisible();

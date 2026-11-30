@@ -204,7 +204,9 @@ describe("input rules", () => {
       return result.success ? [] : result.error.issues.map((issue) => issue.message);
     };
     expect(errors({ ...draft, lines: [] })).toEqual(["Add at least one line to the estimate"]);
-    expect(errors({ ...draft, upfrontPaymentPercent: 101 })).toEqual(["The advance percentage must be between 0 and 100"]);
+    expect(errors({ ...draft, upfrontPaymentPercent: 101 })).toEqual(["The advance cannot be more than the customer total"]);
+    // The advisor types an amount: its percentage of the total has up to 12 decimal places.
+    expect(errors({ ...draft, upfrontPaymentPercent: 46.511627906977 })).toEqual([]);
     expect(errors({ ...draft, lines: [{ ...draft.lines[0], quantity: 0 }] })).toEqual(["Quantity must be more than 0"]);
     expect(errors({ ...draft, lines: [{ ...draft.lines[0], quantity: 1.005 }] })).toEqual(["Use at most 2 decimal places for the quantity"]);
   });

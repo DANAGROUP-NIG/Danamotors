@@ -428,7 +428,7 @@ async function walkToEstimate(ctx: DemoContext, ref: Reference, fx: JobFixture, 
       await completeCheckIn(fx, id, staff.advisor.id, "signed");
       await stageAction(fx, id, "SEND_TO_SUPERVISOR", staff.advisor.id);
     } else if (job.stage === "DIAGNOSIS") {
-      // Supervisor assigns, technician records findings, service engineer confirms (phase 3).
+      // Supervisor assigns, technician records findings, the workshop manager confirms (phase 3).
       await diagnose(ctx, ref, fx, id, fx.diagnosis?.stop === "confirmed" ? fx.diagnosis : null);
     } else {
       // The warranty officer decides who pays for every item first (phase 4).

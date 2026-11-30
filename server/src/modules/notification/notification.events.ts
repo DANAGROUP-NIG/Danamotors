@@ -15,7 +15,7 @@ export interface WorkshopNotificationPayload {
   dedupeKey: string; jobCardId: string; jobNumber: string; customer?: string; registration: string; branchId: string;
   /** The job card step, for stage handoffs. */
   step?: string;
-  /** Why the job was sent back, for a handoff that returns it (for example by the service engineer). */
+  /** Why the job was sent back, for a handoff that returns it (for example by the workshop manager). */
   returnNote?: string;
   /** What the technician found during repair, for a new finding. */
   detail?: string;

@@ -100,8 +100,10 @@ test("form checks name the field and the fix", () => {
   assert.equal(logic.quantityProblem(""), "Enter the quantity");
   assert.equal(logic.quantityProblem("1.005"), "Enter the quantity as a number with at most 2 decimal places");
   assert.equal(logic.quantityProblem("0"), "Quantity must be more than 0");
-  assert.equal(logic.percentProblem("101"), "The advance percentage must be between 0 and 100");
-  assert.equal(logic.percentProblem("abc"), "Enter the advance percentage as a number, for example 60");
+  assert.equal(logic.advanceAmountProblem("abc", "107500.00"), "Enter the advance in naira, for example 50000");
+  assert.equal(logic.advanceAmountProblem("-5", "107500.00"), "Enter the advance in naira, for example 50000");
+  assert.equal(logic.advanceAmountProblem("120,000", "107500.00"), "The advance cannot be more than the customer total of ₦107,500.00");
+  assert.equal(logic.advanceAmountProblem("50,000", "107500.00"), null);
   assert.equal(logic.phoneProblem("0803 555 0142"), null);
   assert.equal(logic.phoneProblem("12345"), "Enter a Nigerian mobile number, for example 0803 555 0142");
   const now = new Date("2026-11-25T11:00:00+01:00");
@@ -128,4 +130,20 @@ test("form checks name the field and the fix", () => {
 test("the release reason names the cashier", () => {
   assert.equal(logic.advanceMissingReason(["Bisi Lawal"]), "Ask the cashier to record the advance. Cashier on duty: Bisi Lawal.");
   assert.equal(logic.advanceMissingReason([]), "Ask the cashier to record the advance. Nobody in this branch can record receipts yet.");
+});
+
+test("the advance is typed in naira; its percentage converts back to the same amount, to the kobo", () => {
+  assert.equal(logic.advancePercent("50,000", "107500.00"), "46.511627906977");
+  assert.equal(logic.suggestedAdvance("107500.00", logic.advancePercent("50,000", "107500.00")), "50000.00");
+  assert.equal(logic.advancePercent("107500", "107500.00"), "100");
+  assert.equal(logic.advancePercent("0", "107500.00"), "0");
+  assert.equal(logic.advancePercent("0", "0.00"), "0");
+  // Awkward totals and amounts, up to a billion naira, all come back exactly.
+  for (const [amount, total] of [["1.00", "3.00"], ["33333.33", "99999.99"], ["123456789.01", "987654321.99"], ["0.01", "1000000000.00"], ["64500.00", "107500.00"]])
+    assert.equal(logic.suggestedAdvance(total, logic.advancePercent(amount, total)), amount, `${amount} of ${total}`);
+  // The quick buttons fill in a share of the customer total; older saved percentages still work.
+  assert.deepEqual([...logic.ADVANCE_PRESETS], ["30", "50", "60", "100"]);
+  assert.equal(logic.suggestedAdvance("107500.00", "60"), "64500.00");
+  assert.equal(logic.suggestedAdvance("107500.00", 30), "32250.00");
+  assert.equal(logic.advanceAmountText(" 50,000.50 "), "50000.50");
 });

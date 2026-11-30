@@ -56,7 +56,7 @@ describeDb("Diagnosis on isolated local PostgreSQL (job card revamp phase 3)", (
     await person("supervisor", "WorkshopManager");
     await person("technician", "Technician");
     await person("otherTechnician", "Technician");
-    await person("engineer", "Engineer");
+    await person("engineer", "WorkshopManager");
     await db.employee.create({
       data: { code: `DX-E-${run}`, name: "technician Synthetic", branchId, teamId, userId: users.technician.id },
     });
@@ -200,19 +200,21 @@ describeDb("Diagnosis on isolated local PostgreSQL (job card revamp phase 3)", (
 
     // Sent to the engineer: the engineer holds the job and the technician can no longer change it.
     let workspace = await stages.act(job.id, { action: "SEND_TO_ENGINEER", requestId: randomUUID() }, users.technician);
-    expect(workspace).toMatchObject({ stage: "DIAGNOSIS", subStep: "ENGINEER_REVIEW", owner: { role: "Engineer" }, readOnly: true });
+    expect(workspace).toMatchObject({ stage: "DIAGNOSIS", subStep: "ENGINEER_REVIEW", owner: { role: "WorkshopManager" }, readOnly: true });
     await expect(diagnosis.saveFinding(job.id, first, finding(job.requests[0], "Late change", { expectedVersion: 1 }), users.technician)).rejects.toMatchObject({
       statusCode: 409,
       code: "DIAGNOSIS_LOCKED",
     });
     await expect(assign(job.id, { bayId: otherBayId })).rejects.toMatchObject({ statusCode: 409, code: "ALLOCATION_LOCKED" });
-    expect(await db.jobcardNotificationEvent.count({ where: { jobCardId: job.id, after: { path: ["stageOwnerRole"], equals: "Engineer" } } })).toBe(1);
+    // The job reached the workshop manager twice: to assign it, then to review the findings.
+    expect(await db.jobcardNotificationEvent.count({ where: { jobCardId: job.id, after: { path: ["stageOwnerRole"], equals: "WorkshopManager" } } })).toBe(2);
 
-    // The engineer returns it: a note is required and reaches the technician.
+    // The workshop manager returns it: a note is required and reaches the technician.
     const engineerView = await stages.workspace(job.id, users.engineer);
     expect(engineerView.actions.map((view) => [view.action, view.kind])).toEqual([
       ["SEND_TO_WARRANTY", "primary"],
       ["RETURN_TO_TECHNICIAN", "secondary"],
+      ["CANCEL", "danger"],
     ]);
     await expect(stages.act(job.id, { action: "RETURN_TO_TECHNICIAN", requestId: randomUUID() }, users.engineer)).rejects.toMatchObject({
       statusCode: 400,
@@ -231,7 +233,7 @@ describeDb("Diagnosis on isolated local PostgreSQL (job card revamp phase 3)", (
     workspace = await stages.act(job.id, { action: "SEND_TO_WARRANTY", requestId: randomUUID() }, users.engineer);
     expect(workspace).toMatchObject({ stage: "WARRANTY", status: "OPEN", owner: { role: "WarrantyOfficer" } });
     const done = await db.jobCard.findUniqueOrThrow({ where: { id: job.id }, include: { diagnosis: true } });
-    expect(done).toMatchObject({ status: "OPEN", engineerId: users.engineer.id, diagnosis: { route: "WARRANTY", confirmedById: users.engineer.id } });
+    expect(done).toMatchObject({ status: "OPEN", engineerId: users.technician.id, diagnosis: { route: "WARRANTY", confirmedById: users.engineer.id } });
     expect(await db.auditLog.count({ where: { action: "JOB_DIAGNOSIS_CONFIRMED", details: { contains: job.id } } })).toBe(1);
     // Diagnosis is locked once the job has moved on.
     await expect(diagnosis.saveFinding(job.id, first, finding(job.requests[0], "x", { expectedVersion: 2 }), users.engineer)).rejects.toMatchObject({
@@ -247,8 +249,8 @@ describeDb("Diagnosis on isolated local PostgreSQL (job card revamp phase 3)", (
     await stages.act(job.id, { action: "SEND_TO_ENGINEER", requestId: randomUUID() }, users.technician);
     const view = await diagnosis.get(job.id, users.engineer, { canUpdate: true });
     expect(view.routing).toEqual({ coverageActive: false, openCampaigns: 0, warrantyCase: false, flaggedFindings: 0, route: "ESTIMATE" });
-    // A supervisor cannot confirm in the engineer's place.
-    await expect(stages.act(job.id, { action: "SEND_TO_ADVISOR", requestId: randomUUID() }, users.supervisor)).rejects.toMatchObject({ statusCode: 403 });
+    // The service advisor cannot confirm the findings; the workshop manager does.
+    await expect(stages.act(job.id, { action: "SEND_TO_ADVISOR", requestId: randomUUID() }, users.advisor)).rejects.toMatchObject({ statusCode: 403 });
     const workspace = await stages.act(job.id, { action: "SEND_TO_ADVISOR", requestId: randomUUID() }, users.engineer);
     expect(workspace).toMatchObject({ stage: "ESTIMATE", owner: { id: users.advisor.id } });
     expect(workspace.summaries.find((row) => row.stage === "WARRANTY")).toMatchObject({ state: "SKIPPED", reason: "Not under warranty" });
@@ -257,7 +259,7 @@ describeDb("Diagnosis on isolated local PostgreSQL (job card revamp phase 3)", (
   it("someone else's job: read-only for another technician and the advisor", async () => {
     const job = await jobAtDiagnosis(["Steering wheel vibrates above 100 km/h"]);
     await assign(job.id, { bayId });
-    for (const actor of [users.otherTechnician, users.advisor, users.engineer]) {
+    for (const actor of [users.otherTechnician, users.advisor]) {
       const view = await diagnosis.get(job.id, actor, { canUpdate: true });
       expect(view).toMatchObject({ editable: false, canAllocate: false });
       expect((await stages.workspace(job.id, actor)).readOnly).toBe(true);

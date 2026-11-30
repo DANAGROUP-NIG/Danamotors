@@ -46,7 +46,7 @@ export interface StageWrite {
   eventId: string;
 }
 
-/** The owner facts of a locked job, including whether its findings are with the service engineer. */
+/** The owner facts of a locked job, including whether its findings are with the workshop manager. */
 const ownerOf = (stage: JobStage, job: StageJob) => stageOwnerFor(stage, { ...job, diagnosisSubmitted: !!job.diagnosis?.submittedAt });
 
 async function lockStageJob(tx: Prisma.TransactionClient, jobCardId: string) {
@@ -121,7 +121,7 @@ async function writeStage(
       stage: toStage,
       stageOwnerId: owner.ownerId,
       stageOwnerRole: owner.ownerRole,
-      // A job sent back (for example by the service engineer) tells the person why.
+      // A job sent back (for example by the workshop manager) tells the person why.
       ...(ctx?.action === "RETURN_TO_TECHNICIAN" && ctx.note?.trim() ? { returnNote: ctx.note.trim() } : {}),
     });
   return { ...updated, eventId: event.id };

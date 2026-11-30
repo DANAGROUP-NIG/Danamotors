@@ -138,7 +138,7 @@ export function visitLines(data: JobCardPrintData): { label: string; text: strin
   });
 }
 
-/** "Confirmed by Kelechi Nwosu, 25 Nov 2026." under the findings, when the engineer confirmed them. */
+/** "Confirmed by Kelechi Nwosu, 25 Nov 2026." under the findings, when the workshop manager confirmed them. */
 export function signedLine(prefix: string, sign: { by: string | null; at: string } | null): string | null {
   if (!sign) return null;
   return `${prefix} ${text(sign.by)}, ${formatDate(sign.at)}.`;

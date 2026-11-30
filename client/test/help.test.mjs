@@ -49,7 +49,7 @@ test("each role opens on its own guide; managers, admins and unknown roles on th
   assert.equal(logic.defaultGuideFor("ServiceAdviser"), "advisor");
   assert.equal(logic.defaultGuideFor("WorkshopManager"), "supervisor");
   assert.equal(logic.defaultGuideFor("technician"), "technician");
-  assert.equal(logic.defaultGuideFor("Engineer"), "engineer");
+  assert.equal(logic.defaultGuideFor("Engineer"), "technician");
   assert.equal(logic.defaultGuideFor("WarrantyOfficer"), "warranty");
   assert.equal(logic.defaultGuideFor("StoreOfficer"), "store");
   assert.equal(logic.defaultGuideFor("BillingOfficer"), "cashier");

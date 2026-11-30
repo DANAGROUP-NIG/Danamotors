@@ -44,7 +44,7 @@ test("other roles open on their own guide; a technician on a phone reads it with
   const technician = await pageAs(browser, "technician", { width: 390, height: 844 });
   await technician.goto("/help");
   await expect(tab(technician, "Technician")).toHaveAttribute("aria-selected", "true");
-  await expect(technician.getByRole("tabpanel")).toContainText("Collect and sign");
+  await expect(technician.getByRole("tabpanel")).toContainText("Send to workshop supervisor");
   await expectNoHorizontalOverflow(technician, "Help at 390 px");
   await expectCleanText(technician, "Help, technician guide");
   await shot(technician, "help-technician-390");
