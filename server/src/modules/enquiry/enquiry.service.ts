@@ -1,7 +1,7 @@
 import prisma from "../../prisma/client";
 import { EnquiryRepository, CreateEnquiryData } from "./enquiry.repository";
 import { NotificationService } from "../notification/notification.service";
-import { ServiceRepository } from "../service/service.repository";
+import { createBooking } from "../service/booking.persistence";
 import {
   NotFoundError,
   BadRequestError,
@@ -9,10 +9,20 @@ import {
 } from "../../shared/errors/appError";
 import { ROLES } from "../../shared/constants/roles";
 
+const LAGOS_DATE_TIME = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Africa/Lagos",
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
+/** The enquiry's own words as the booking's customer request (requests hold at most 2000 characters). */
+export function enquiryRequestText(serviceDescription: string): string {
+  return serviceDescription.trim().slice(0, 2000) || "Service requested online";
+}
+
 export class EnquiryService {
   private enquiryRepo = new EnquiryRepository();
   private notificationService = new NotificationService();
-  private serviceRepo = new ServiceRepository();
 
   async createEnquiry(data: CreateEnquiryData) {
     const branch = await prisma.branch.findFirst({
@@ -135,7 +145,7 @@ export class EnquiryService {
     });
     if (!customer)
       throw new NotFoundError(
-        "Customer not found — please create the customer record first.",
+        "Customer not found. Create the customer record first.",
       );
 
     const vehicle = await prisma.vehicle.findUnique({
@@ -143,7 +153,7 @@ export class EnquiryService {
     });
     if (!vehicle)
       throw new NotFoundError(
-        "Vehicle not found — please create the vehicle record first.",
+        "Vehicle not found. Create the vehicle record first.",
       );
 
     if (vehicle.customerId !== customer.id) {
@@ -167,33 +177,46 @@ export class EnquiryService {
       );
     }
 
-    const appointment = await this.serviceRepo.createAppointment({
-      customerId: customer.id,
-      vehicleId: vehicle.id,
-      branchId: enquiry.branch.id,
-      serviceId: data.serviceId,
-      createdById: reviewedById,
-      scheduledAt: new Date(data.scheduledAt!),
-      durationMins: data.durationMins,
-      notes: data.notes ?? enquiry.serviceDescription,
-      // A booking needs at least one customer request; the enquiry's service description is it.
-      requests: [{ description: enquiry.serviceDescription.trim() }],
-      status: "Pending",
-      source: "OnlineBooking",
-    });
-
-    const updatedEnquiry = await this.enquiryRepo.update(id, {
-      status: "Approved",
-      reviewedBy: { connect: { id: reviewedById } },
-      reviewNotes: data.reviewNotes,
-      reviewedAt: new Date(),
-      appointment: { connect: { id: appointment.id } },
-    });
+    // The booking and the enquiry's approval are saved together, so neither exists without the other.
+    // The customer's own words become the booking's customer request, which every booking needs.
+    const { appointment, updatedEnquiry } = await prisma.$transaction(
+      async (tx) => {
+        const appointment = await createBooking(
+          {
+            customerId: customer.id,
+            vehicleId: vehicle.id,
+            branchId: enquiry.branch.id,
+            serviceId: data.serviceId,
+            createdById: reviewedById,
+            scheduledAt: new Date(data.scheduledAt!),
+            durationMins: data.durationMins,
+            notes: data.notes ?? enquiry.serviceDescription,
+            status: "Pending",
+            source: "OnlineBooking",
+            requests: [{ description: enquiryRequestText(enquiry.serviceDescription) }],
+          },
+          tx,
+        );
+        const updatedEnquiry = await this.enquiryRepo.update(
+          id,
+          {
+            status: "Approved",
+            reviewedBy: { connect: { id: reviewedById } },
+            reviewNotes: data.reviewNotes,
+            reviewedAt: new Date(),
+            appointment: { connect: { id: appointment.id } },
+          },
+          tx,
+        );
+        return { appointment, updatedEnquiry };
+      },
+      { timeout: 10000 },
+    );
 
     const approvedPayload = {
       type: "APPOINTMENT_APPROVED",
       title: "Enquiry approved & appointment created",
-      message: `${enquiry.firstName} ${enquiry.lastName}'s enquiry has been approved. Appointment scheduled for ${new Date(appointment.scheduledAt).toLocaleString()}.`,
+      message: `${enquiry.firstName} ${enquiry.lastName}'s enquiry has been approved. Appointment scheduled for ${LAGOS_DATE_TIME.format(new Date(appointment.scheduledAt))}.`,
       link: `/enquiries/${id}`,
       branchId: enquiry.branch.id,
     };

@@ -262,16 +262,6 @@ export const CASE_TRANSITIONS: Record<WarrantyCaseAction, { from: WarrantyCaseSt
 /** Statuses in which claim lines and header details may be edited. */
 export const EDITABLE_CASE_STATUSES: WarrantyCaseStatus[] = [S.OPEN, S.IN_REVIEW, S.RETURNED];
 
-/** Statuses counted as "open work" (not finished). */
-export const ACTIVE_CASE_STATUSES: WarrantyCaseStatus[] = [
-  S.OPEN,
-  S.IN_REVIEW,
-  S.SUBMITTED,
-  S.RETURNED,
-  S.APPROVED,
-  S.PARTIALLY_APPROVED,
-];
-
 export function allowedActions(status: WarrantyCaseStatus): WarrantyCaseAction[] {
   return (Object.keys(CASE_TRANSITIONS) as WarrantyCaseAction[]).filter((a) => CASE_TRANSITIONS[a].from.includes(status));
 }

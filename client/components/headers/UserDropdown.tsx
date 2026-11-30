@@ -2,7 +2,6 @@
 
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { useLogout } from "@/features/auth/hooks/use-logout";
 import { cn } from "@/lib/utils";
@@ -11,7 +10,6 @@ import { ChevronDown, User, Settings, LogOut } from "lucide-react";
 export default function UserDropdown() {
   const { user } = useAuth();
   const logout = useLogout();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 

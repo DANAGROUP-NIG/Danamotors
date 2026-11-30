@@ -92,6 +92,15 @@ export default async function seedWarranty(prisma: PrismaClient) {
     });
   }
 
+  // One vehicle master: workshop models named like a policy take it and the matching Kia catalogue model
+  // (the catalogue seed runs earlier). Links someone already set are kept.
+  for (const [name, id] of Object.entries(modelIds)) {
+    const where = { kind: "MODEL", description: { equals: name, mode: "insensitive" as const } };
+    await prisma.workshopMaster.updateMany({ where: { ...where, warrantyModelId: null }, data: { warrantyModelId: id } });
+    const catalogModel = await prisma.vehicleCatalogModel.findFirst({ where: { name, make: { name: "Kia" } }, select: { id: true } });
+    if (catalogModel) await prisma.workshopMaster.updateMany({ where: { ...where, catalogModelId: null }, data: { catalogModelId: catalogModel.id } });
+  }
+
   // Demo vehicle under warranty, owned by the first seeded customer.
   const customer = await prisma.customer.findFirst({ orderBy: { createdAt: "asc" } });
   const demoVin = "KNAPU81BDP7123456";

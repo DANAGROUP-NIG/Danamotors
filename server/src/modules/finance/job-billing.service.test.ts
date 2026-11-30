@@ -1,3 +1,7 @@
+// Stage bookkeeping is covered by the job-stage tests; these tests check the calling code only.
+// Charge lines are synced by the job card line service, tested on its own.
+jest.mock("../job-card-line/jobCardLine.service", () => ({ JobCardLineService: class { syncLines = async () => undefined; } }));
+jest.mock("../service/job-stage.writer", () => ({ syncStage: jest.fn(async () => null), resetQualityCheck: jest.fn(async () => undefined) }));
 jest.mock("../../prisma/client", () => ({
   __esModule: true,
   default: {
@@ -13,6 +17,8 @@ jest.mock("../../prisma/client", () => ({
     financeSetting: { findUnique: jest.fn() },
     branchSettings: { findUnique: jest.fn() },
     documentSequence: { upsert: jest.fn() },
+    // Phase 8: no ready notice in these fixtures, so no storage is proposed.
+    customerContact: { findFirst: jest.fn(async () => null) },
   },
 }));
 
@@ -59,7 +65,8 @@ const card = {
   customerId: "customer",
   branchId: "branch",
   status: "DELIVERED",
-  qcStatus: "PASSED",
+  // The current inspection (phase 7): a passed quality check.
+  inspections: [{ result: "PASSED" }],
   creditApprovedById: "admin",
   gatePassNumber: "GP-1",
   deliveredAt: new Date("2026-01-01"),
@@ -145,7 +152,15 @@ describe("Job billing after delivery on credit", () => {
         where: expect.objectContaining({
           branchId: "branch",
           billedAt: null,
-          qcStatus: { equals: "PASSED", mode: "insensitive" },
+          // A passed QC, or no QC needed because only the estimation charge is billed.
+          AND: [
+            {
+              OR: [
+                { inspections: { some: { supersededAt: null, result: "PASSED" } } },
+                { inspections: { none: { supersededAt: null } }, estimationCharge: { status: "ADDED" } },
+              ],
+            },
+          ],
         }),
       }),
     );
@@ -188,7 +203,7 @@ describe("Job billing after delivery on credit", () => {
       (prisma.jobCard.findUnique as jest.Mock).mockResolvedValue({
         ...card,
         status: "READY",
-        qcStatus,
+        inspections: qcStatus === "FAILED" ? [{ result: "FAILED" }] : [],
       });
       const service = new JobBillingService();
       await expect(service.previewJobBill(input)).rejects.toThrow(
@@ -212,7 +227,7 @@ describe("Job billing after delivery on credit", () => {
     (prisma.jobCard.findUnique as jest.Mock).mockResolvedValue(first);
     (prisma.jobCard.findMany as jest.Mock).mockResolvedValue([
       first,
-      { ...first, id: "job2", qcStatus: "FAILED" },
+      { ...first, id: "job2", inspections: [{ result: "FAILED" }] },
     ]);
     await expect(
       new JobBillingService().createJobBill({
@@ -231,7 +246,7 @@ describe("Job billing after delivery on credit", () => {
     expect((await service.previewJobBill(input)).review.canBill).toBe(true);
     (prisma.jobCard.findUnique as jest.Mock).mockResolvedValue({
       ...first,
-      qcStatus: "PENDING",
+      inspections: [],
     });
     await expect(service.createJobBill(input)).rejects.toThrow(
       "passed quality check",
@@ -413,7 +428,7 @@ describe("Job billing after delivery on credit", () => {
     const data = (prisma.invoice.create as jest.Mock).mock.calls[0][0].data;
     expect(preview.lines.filter((line) => line.type === "SERVICE")).toEqual([
       expect.objectContaining({
-        description: "Full service ? service charge",
+        description: "Full service, service charge",
         amount: 200,
         quantity: 1,
       }),

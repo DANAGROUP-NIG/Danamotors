@@ -29,7 +29,7 @@ export function CampaignStatusPill({ status }: { status: CampaignStatus }) {
 }
 
 function period(c: Pick<Campaign, "startDate" | "endDate">) {
-  return `${fmtDate(c.startDate)} – ${c.endDate ? fmtDate(c.endDate) : "open"}`;
+  return `${fmtDate(c.startDate)} to ${c.endDate ? fmtDate(c.endDate) : "open"}`;
 }
 
 /** Screen 08: recalls, field fixes and service campaigns with progress. */
@@ -169,9 +169,9 @@ export function CampaignsPage() {
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard icon={<Megaphone />} label="Active campaigns" value={s?.activeCampaigns ?? "—"} />
-        <KpiCard icon={<Car />} label="Affected vehicles" value={s ? s.affected.toLocaleString("en-NG") : "—"} />
-        <KpiCard icon={<CheckCircle2 />} label="Completed" value={s ? s.completed.toLocaleString("en-NG") : "—"}>
+        <KpiCard icon={<Megaphone />} label="Active campaigns" value={s?.activeCampaigns ?? "Loading"} />
+        <KpiCard icon={<Car />} label="Affected vehicles" value={s ? s.affected.toLocaleString("en-NG") : "Loading"} />
+        <KpiCard icon={<CheckCircle2 />} label="Completed" value={s ? s.completed.toLocaleString("en-NG") : "Loading"}>
           {s && (
             <div className="mt-2 flex items-center gap-2">
               <Meter percent={s.percentComplete} className="[&>div]:bg-emerald-500" />
@@ -179,7 +179,7 @@ export function CampaignsPage() {
             </div>
           )}
         </KpiCard>
-        <KpiCard icon={<Clock />} label="Outstanding" value={s ? s.outstanding.toLocaleString("en-NG") : "—"} dot="amber" />
+        <KpiCard icon={<Clock />} label="Outstanding" value={s ? s.outstanding.toLocaleString("en-NG") : "Loading"} dot="amber" />
       </div>
 
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4">

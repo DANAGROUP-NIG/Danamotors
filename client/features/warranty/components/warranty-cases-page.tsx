@@ -31,6 +31,7 @@ import {
 import type { CaseListParams, CaseStatus, ReimbursementStatus, WarrantyCaseListItem } from "../types/warranty.types";
 import { OpenCaseDialog } from "./OpenCaseDialog";
 import { FilterPills, KpiCard, Pill } from "./ui";
+import { NOT_PROVIDED } from "@/lib/format";
 
 const PAGE_SIZE = 10;
 const selectCls = cn(inputCls, "w-auto pr-8");

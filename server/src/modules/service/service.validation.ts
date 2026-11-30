@@ -1,3 +1,4 @@
+import { STAGE_ACTIONS } from "./job-stage.logic";
 import { z } from "zod";
 import { MAX_MILEAGE } from "../warranty/warranty.logic";
 import { openingConsentProof } from "./job-opening-consent";
@@ -93,18 +94,6 @@ export const updateAppointmentSchema = z.object({
   }),
 });
 
-export const jobCardStatus = z.enum([
-  "Open",
-  "Pending",
-  "In Progress",
-  "On Hold",
-  "Quality Check",
-  "Ready",
-  "Completed",
-  "Closed",
-  "Cancelled",
-]);
-
 const jobCardDate = z
   .string()
   .refine(
@@ -129,6 +118,16 @@ export const listJobCardsSchema = z.object({
       jobType: z.enum(["SERVICE", "PDI", "ALL", "HISTORY"]).optional(),
       dateFrom: jobCardDate.optional(),
       dateTo: jobCardDate.optional(),
+      // Workshop board, Table view (phase 10).
+      advisorId: z.string().uuid("Choose a service advisor from the list").optional(),
+      technicianId: z.string().uuid("Choose a technician from the list").optional(),
+      stage: z
+        .string()
+        .regex(
+          /^(CHECK_IN|DIAGNOSIS|WARRANTY|ESTIMATE|REPAIR|QUALITY_CHECK|BILLING|DELIVERY|CLOSED|CANCELLED)(,(CHECK_IN|DIAGNOSIS|WARRANTY|ESTIMATE|REPAIR|QUALITY_CHECK|BILLING|DELIVERY|CLOSED|CANCELLED))*$/,
+          "Choose job steps from the list",
+        )
+        .optional(),
     })
     .refine(
       (q) =>
@@ -154,12 +153,14 @@ export const jobOpeningBody = z
     odometerReplaced: z.boolean().optional(),
     odometerReplacedReason: z.string().trim().max(300).optional(),
     ...acknowledgementFields,
-    bayId: z.string().uuid(),
+    // The workshop supervisor sets the bay and technician in Diagnosis; both stay optional at opening.
+    bayId: z.string().uuid().optional(),
     serviceAdvisorId: z.string().uuid(),
     engineerId: z.string().uuid().optional(),
     technicianId: z.string().uuid().optional(),
     teamId: z.string().uuid().optional(),
-    promisedAt: z.string().datetime(),
+    // A job opened from a booking may leave the promised delivery to the check-in Details step.
+    promisedAt: z.string().datetime().optional(),
 
     complaints: z.array(bookingRequestBody).min(1).max(100),
 
@@ -184,17 +185,11 @@ export const jobOpeningBody = z
     batteryNumber: z.string().trim().toUpperCase().max(100).optional(),
     customField1: z.string().trim().max(500).optional(),
     acType: z.enum(["FACTORY", "DEALER", "NONE"]).optional(),
-    checklist: z.string().trim().max(5000).optional(),
-    estimatedParts: z.number().min(0).max(1e12).multipleOf(0.01).optional(),
-    estimatedOil: z.number().min(0).max(1e12).multipleOf(0.01).optional(),
-    estimatedLabour: z.number().min(0).max(1e12).multipleOf(0.01).optional(),
     serviceCharge: z.number().min(0).max(1e12).multipleOf(0.01).optional(),
-    estimatedHours: z.number().nonnegative().optional(),
-    estimatedCost: z.number().nonnegative().optional(),
   })
   .strict()
   .superRefine((data, ctx) => {
-    if (data.appointmentId && !data.openingConsent) ctx.addIssue({ code: 'custom', path: ['openingConsent'], message: 'Accept the job opening terms before converting this appointment' });
+    if (!data.appointmentId && !data.promisedAt) ctx.addIssue({ code: 'custom', path: ['promisedAt'], message: 'Set the promised delivery date and time' });
     // The reason is recorded at review; at opening the advisor may add a note (repeatReason).
     if (data.isRepeat && !data.previousJobId)
       ctx.addIssue({
@@ -226,7 +221,6 @@ export const jobUpdateBody = z
   .object({
     serviceCharge: z.number().finite().min(0).max(1e12).multipleOf(0.01).optional(),
     description: z.string().trim().min(1).max(5000).optional(),
-    observations: z.string().trim().max(10000).optional(),
     workDone: z.string().trim().max(10000).optional(),
     status: z
       .enum(["IN_PROGRESS", "WAITING_PARTS", "QC", "READY", "DELIVERED", "CANCELLED"])
@@ -256,20 +250,6 @@ export const updateJobCardSchema = z.object({
   }),
 });
 
-export const createInspectionSchema = z.object({
-  body: z.object({
-    inspectorId: z.string().uuid("Invalid inspector ID").optional(),
-    findings: z.string().min(1, "Findings are required"),
-    passed: z.boolean().optional(),
-    status: z.string().optional(),
-    notes: z.string().optional(),
-  }),
-
-  params: z.object({
-    id: z.string().uuid("Invalid job card ID"),
-  }),
-});
-
 export const estimateBody = z
   .object({
     description: z.string().trim().min(1).max(2000),
@@ -284,6 +264,10 @@ export const estimateBody = z
             description: z.string().trim().max(2000).optional(),
             quantity: z.number().finite().positive().max(1e6).default(1),
             includedInService: z.boolean().optional(),
+            /** Staged estimate: who pays, and the diagnosed item and customer request the line comes from. */
+            payer: z.enum(["CUSTOMER", "WARRANTY", "GOODWILL", "CAMPAIGN"]).optional(),
+            findingItemId: z.string().uuid().nullable().optional(),
+            complaintId: z.string().uuid().nullable().optional(),
           })
           .strict(),
       )
@@ -318,12 +302,6 @@ export const createApprovalSchema = z.object({
 
   params: z.object({
     id: z.string().uuid("Invalid estimate ID"),
-  }),
-});
-
-export const labourLineIdParamSchema = z.object({
-  params: z.object({
-    lineId: z.string().uuid("Invalid labour line ID"),
   }),
 });
 
@@ -380,42 +358,22 @@ export const updateLabourItemSchema = z.object({
   }),
 });
 
-export const createJobCardLabourSchema = z.object({
+/** POST /service/job-cards/:id/stage: one staged job card action. */
+export const stageActionSchema = z.object({
+  params: z.object({ id: z.string().uuid("Invalid job card ID") }),
   body: z
     .object({
-      labourItemId: z.string().uuid("Invalid labour item ID"),
-      hours: z.number().positive().optional(),
-      rate: z.number().nonnegative().optional(),
-      technicianId: z.string().uuid("Invalid technician ID").optional(),
-      mechanicId: z.string().uuid("Invalid mechanic ID").optional(),
-    })
-    .strict(),
-
-  params: z.object({
-    id: z.string().uuid("Invalid job card ID"),
-  }),
-});
-
-export const updateJobCardLabourSchema = z.object({
-  body: z
-    .object({
-      labourItemId: z.string().uuid("Invalid labour item ID").optional(),
-      hours: z.number().positive().optional(),
-      rate: z.number().nonnegative().optional(),
-      technicianId: z
-        .string()
-        .uuid("Invalid technician ID")
-        .nullable()
-        .optional(),
-      mechanicId: z.string().uuid("Invalid mechanic ID").nullable().optional(),
+      action: z.enum(STAGE_ACTIONS, {
+        errorMap: () => ({ message: "Choose one of the actions shown for this step" }),
+      }),
+      note: z.string().trim().max(2000, "Keep the note to 2,000 characters or fewer").optional(),
+      requestId: z
+        .string({ required_error: "Send the request ID the app generates for each step action" })
+        .uuid("The request ID must be a UUID generated by the app"),
     })
     .strict()
-    .refine(
-      (body) => Object.keys(body).length > 0,
-      "At least one field is required",
-    ),
-
-  params: z.object({
-    lineId: z.string().uuid("Invalid labour line ID"),
-  }),
+    .superRefine((body, context) => {
+      if (body.action === "CANCEL" && !body.note)
+        context.addIssue({ code: "custom", path: ["note"], message: "Give the reason for cancelling the job." });
+    }),
 });

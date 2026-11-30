@@ -52,7 +52,7 @@ Return the cohort JSON for verified mapping and an import dry run. Target databa
 
 Reviewed the July 2026 cohort: 104 jobs, 100 bookings, 75 bills (74 active), 140 requisition part lines, 86 labour lines and 64 estimates. All ten checked billing/requisition/labour/estimate/catalogue joins match, and seven checked parent keys have no duplicates. Source active bill total is NGN 7,422,930. This is a capped sample (177 matching period jobs, 166 bookings), not a complete monthly reconciliation. No warranty claims were exported.
 
-Aggregate evidence is in `issue-79-kia-plaza-cohort-summary.json`. The raw export remains outside the repository. The offline validator `server/prisma/legacy/validate-monthly-report-cohort.cjs` checks format/counts, composite joins, duplicate keys, flag frequencies and stored amounts. Valid export, orphan, count mismatch and duplicate detection checks passed.
+The aggregate evidence JSON (removed in the 28 Nov 2026 clean-up; it is in the git history). The raw export remains outside the repository. The offline validator `server/prisma/legacy/validate-monthly-report-cohort.cjs` checks format/counts, composite joins, duplicate keys, flag frequencies and stored amounts. Valid export, orphan, count mismatch and duplicate detection checks passed.
 
 Read-only target connection checks failed both inside and outside the sandbox at 209.74.93.26:5432. Await restored target access and verified source meanings for cashinv I/Z and taxcategory A/B/C. No target import, migration or writes performed. Do not interpret these flags from payment status or invent historical VAT snapshots.
 
@@ -126,4 +126,4 @@ The live runner also supplies standalone-estimate customer identity from the exp
 
 Applied to existing KIA PLAZA - KP in danagroup_danamotors_dev. Stored fields match the planned data, allowing only machine-precision double differences; a one-kobo difference is rejected. The database marks the 11 zero-value active bills Paid. All 74 active bills total NGN 7,422,930, matching source. A repeat dry run creates zero records.
 
-Final counts and skipped records are recorded in `issue-79-kia-plaza-import-verification.json`. One incomplete booking and three fully returned/zero-net part lines were skipped. Stock, accounts and settings were not changed by the seed. Use branch KIA PLAZA - KP and July 2026 for sample report testing. Historical limitations in the preceding sections still apply; no complete-month financial/category or warranty parity is claimed.
+The final-counts JSON (removed in the 28 Nov 2026 clean-up; it is in the git history). One incomplete booking and three fully returned/zero-net part lines were skipped. Stock, accounts and settings were not changed by the seed. Use branch KIA PLAZA - KP and July 2026 for sample report testing. Historical limitations in the preceding sections still apply; no complete-month financial/category or warranty parity is claimed.

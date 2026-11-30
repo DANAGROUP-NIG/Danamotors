@@ -66,13 +66,14 @@ export class WorkshopController {
   ): Promise<void> => {
     try {
       const { id } = req.params;
-      const { technicianId, qualityInspectorId } = req.body;
+      const { technicianId, qualityInspectorId, bayId, note, requestId } = req.body;
       await assertJobAccess(req);
       const result = await this.workshopService.assignTechnician(
         id,
         technicianId,
         qualityInspectorId,
         req.user?.userId,
+        { bayId, note, requestId, actorRole: req.user?.role },
       );
       res.status(200).json({
         status: "success",
@@ -85,57 +86,6 @@ export class WorkshopController {
     }
   };
 
-  updateProgress = async (
-    req: Request,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> => {
-    try {
-      const { id } = req.params;
-      const { progress, status } = req.body;
-      await assertJobAccess(req);
-      const result = await this.workshopService.updateProgress(
-        id,
-        progress,
-        status,
-        req.user?.userId,
-      );
-      res.status(200).json({
-        status: "success",
-        statusCode: 200,
-        message: "Job progress updated successfully",
-        data: { jobCard: result },
-      });
-    } catch (error) {
-      next(error);
-    }
-  };
-
-  updateQC = async (
-    req: Request,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> => {
-    try {
-      const { id } = req.params;
-      const { qcStatus, qcNotes } = req.body;
-      await assertJobAccess(req);
-      const result = await this.workshopService.updateQC(
-        id,
-        qcStatus,
-        qcNotes,
-        req.user?.userId,
-      );
-      res.status(200).json({
-        status: "success",
-        statusCode: 200,
-        message: "QC status updated successfully",
-        data: { jobCard: result },
-      });
-    } catch (error) {
-      next(error);
-    }
-  };
 }
 
 export default WorkshopController;

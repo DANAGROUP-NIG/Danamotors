@@ -16,11 +16,6 @@ export async function getPurchaseRequestsRequest(params?: {
   return apiGet<PurchaseRequestListResponse>(`${BASE}${qs ? `?${qs}` : ""}`);
 }
 
-export async function getPurchaseRequestRequest(id: string): Promise<PurchaseRequest> {
-  const data = await apiGet<{ purchaseRequest: PurchaseRequest }>(`${BASE}/${id}`);
-  return data.purchaseRequest;
-}
-
 export async function updatePurchaseRequestStatusRequest(
   id: string,
   payload: { status: "Approved" | "Rejected"; approvalNotes?: string },

@@ -49,6 +49,7 @@ import { CaseLineDialog } from "./CaseLineDialog";
 import { IssuedPartsCard } from "./IssuedPartsCard";
 import { RecordDecisionDialog } from "./RecordDecisionDialog";
 import { DetailField, PageState, Pill, SectionCard, Stepper, tdCls, thCls } from "./ui";
+import { NOT_PROVIDED } from "@/lib/format";
 
 type LineDialog = { mode: { kind: "PART"; role: "CAUSAL" | "CONSEQUENTIAL" } | { kind: "LABOUR" }; line?: CaseLine } | null;
 

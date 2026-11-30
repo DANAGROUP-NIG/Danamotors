@@ -18,7 +18,7 @@ import type { Campaign, CampaignPayload, CampaignType, CoveredItem } from "../ty
 import { CAMPAIGN_STATUS_LABELS } from "./campaigns-page";
 
 const TYPES: { value: CampaignType; title: string; text: string; icon: ReactNode }[] = [
-  { value: "RECALL", title: "Recall", text: "Known defect — vehicles must be called back", icon: <Siren /> },
+  { value: "RECALL", title: "Recall", text: "Known defect: vehicles must be called back", icon: <Siren /> },
   { value: "FREE_FIX", title: "Field fix", text: "Repair at no cost to the customer", icon: <Wrench /> },
   { value: "SERVICE_CAMPAIGN", title: "Service campaign", text: "Free or discounted services", icon: <CalendarCheck /> },
   { value: "FPC", title: "FPC bulletin", text: "Manufacturer field product check on a VIN range", icon: <ClipboardCheck /> },
@@ -277,7 +277,7 @@ export function CampaignForm({ campaign, defaultType = "RECALL" }: { campaign?: 
                   value={m.yearFrom}
                   onChange={(e) => setModels((rows) => rows.map((r, i) => (i === idx ? { ...r, yearFrom: e.target.value.replace(/\D/g, "").slice(0, 4) } : r)))}
                 />
-                <span className="text-slate-400">–</span>
+                <span className="text-slate-400">to</span>
                 <input
                   className={cn(inputCls, "h-8 w-20")}
                   inputMode="numeric"

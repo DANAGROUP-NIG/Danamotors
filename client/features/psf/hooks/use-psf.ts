@@ -5,6 +5,7 @@ import { apiErrorMessage } from "@/features/late-deliveries/lib/late-delivery.lo
 import * as api from "../api/psf.api";
 import { psfKeys, type PsfListParams } from "../api/psf.api";
 import type { PsfCallPayload } from "../types/psf.types";
+import { formatBookingNumber } from "@/lib/format";
 
 export const usePsfJobs = (params: PsfListParams) => useQuery({ queryKey: psfKeys.list(params), queryFn: () => api.getPsfJobs(params), placeholderData: keepPreviousData });
 
@@ -22,7 +23,7 @@ export function useRecordPsfCall(id: string) {
     mutationFn: (payload: PsfCallPayload) => api.recordPsfCall(id, payload),
     onSuccess: (result) => {
       void client.invalidateQueries({ queryKey: psfKeys.all });
-      toast.success(result.booking ? `Call saved: ${result.statusLabel}. Booking ${result.booking.bookingNumber ?? ""} ${result.booking.linked ? "linked" : "created"}.` : `Call saved: ${result.statusLabel}`);
+      toast.success(result.booking ? `Call saved: ${result.statusLabel}. Booking ${formatBookingNumber(result.booking.bookingNumber, "")} ${result.booking.linked ? "linked" : "created"}.` : `Call saved: ${result.statusLabel}`);
     },
     onError: (error) => toast.error(apiErrorMessage(error, "Could not save the call")),
   });

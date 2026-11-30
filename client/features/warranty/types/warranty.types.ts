@@ -58,6 +58,8 @@ export type WarrantyCheck = {
     warrantyKm: number | null;
     warrantyCovered: boolean;
   } | null;
+  /** The policy comes from the vehicle's variant (its workshop model) and is changed there. */
+  policyFromVariant: boolean;
   override: { type: "EXTENDED" | "GOODWILL"; until: string | null; km: number | null; reason: string | null } | null;
   coverage: Coverage;
   reasonText: string[];
@@ -76,6 +78,17 @@ export type VehicleModel = {
   warrantyCovered: boolean;
   isActive: boolean;
   vehiclesLinked?: number;
+  /** Workshop models whose vehicles take this policy. */
+  workshopModels?: { id: string; code: string; description: string }[];
+} & ModelServiceRule;
+
+/** The model's own service history rule; null uses the warranty settings value. */
+export type ModelServiceRule = {
+  serviceIntervalMonths?: number | null;
+  serviceIntervalKm?: number | null;
+  servicesPerYear?: number | null;
+  serviceGraceKm?: number | null;
+  serviceGraceDays?: number | null;
 };
 
 export type VehicleModelPayload = {
@@ -86,6 +99,16 @@ export type VehicleModelPayload = {
   warrantyKm?: number | null;
   warrantyCovered?: boolean;
   isActive?: boolean;
+} & ModelServiceRule;
+
+/** Warranty settings: the service history rule (job card revamp phase 4). */
+export type ServiceRuleSettings = {
+  serviceIntervalMonths: number;
+  serviceIntervalKm: number;
+  servicesPerYear: number;
+  serviceGraceKm: number;
+  serviceGraceDays: number;
+  updatedAt?: string;
 };
 
 export type UpdateVehicleWarrantyPayload = {
@@ -347,5 +370,3 @@ export type WarrantyPart = {
   unitPrice: number;
 };
 
-/** 409 body returned when a covered vehicle or open campaign was not acknowledged. */
-export type AckRequiredError = { code: "WARRANTY_ACK_REQUIRED"; message: string; details: WarrantyCheck };

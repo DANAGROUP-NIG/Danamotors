@@ -21,17 +21,6 @@ import {
 import type { Appointment } from "../types/appointment.types";
 import { NumberInput } from "@/components/forms/NumberInput";
 
-const STATUS_OPTIONS = [
-  { value: "Pending", label: "Pending" },
-  { value: "Checked In", label: "Checked In" },
-  { value: "Inspection", label: "Inspection" },
-  { value: "Awaiting Approval", label: "Awaiting Approval" },
-  { value: "In Repair", label: "In Repair" },
-  { value: "Quality Check", label: "Quality Check" },
-  { value: "Ready", label: "Ready" },
-  { value: "Completed", label: "Completed" },
-] as const;
-
 interface AppointmentEditFormProps {
   appointment: Appointment;
   onSuccess?: () => void;
@@ -53,7 +42,6 @@ function LegacyAppointmentEditForm({
     resolver: zodResolver(updateAppointmentSchema),
     defaultValues: {
       scheduledAt: lagosInput(appointment.scheduledAt),
-      status: appointment.status,
       notes: appointment.notes ?? "",
       durationMins: appointment.durationMins ?? undefined,
     },
@@ -62,7 +50,6 @@ function LegacyAppointmentEditForm({
   useEffect(() => {
     reset({
       scheduledAt: lagosInput(appointment.scheduledAt),
-      status: appointment.status,
       notes: appointment.notes ?? "",
       durationMins: appointment.durationMins ?? undefined,
     });
@@ -80,7 +67,7 @@ function LegacyAppointmentEditForm({
 
   return (
     <form className="grid gap-4" onSubmit={handleSubmit(onSubmit)}>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Scheduled date" error={errors.scheduledAt?.message}>
           <Controller
             control={control}
@@ -89,27 +76,6 @@ function LegacyAppointmentEditForm({
               <DateTimeInput value={field.value} onChange={field.onChange} />
             )}
           />
-        </Field>
-        <Field label="Status" error={errors.status?.message}>
-          <select className={inputCls} {...register("status")}>
-            {STATUS_OPTIONS
-              // Checking in records the odometer and runs the warranty check, so it has its own dialog.
-              .filter(
-                (s) =>
-                  s.value !== "Checked In" ||
-                  appointment.status === "Checked In",
-              )
-              .map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label}
-                </option>
-              ))}
-          </select>
-          {appointment.status === "Pending" && (
-            <span className="text-xs text-muted-foreground">
-              Use “Mark as Checked In” to check the vehicle in.
-            </span>
-          )}
         </Field>
         <Field label="Duration (minutes)" error={errors.durationMins?.message}>
           <NumberInput
@@ -126,7 +92,7 @@ function LegacyAppointmentEditForm({
         />
       </Field>
       <Button type="submit" size="sm" disabled={update.isPending}>
-        {update.isPending ? "Saving…" : "Save changes"}
+        {update.isPending ? "Saving appointment" : "Save appointment"}
       </Button>
     </form>
   );

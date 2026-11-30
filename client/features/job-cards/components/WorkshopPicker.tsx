@@ -1,4 +1,5 @@
 "use client";
+import { formatDateTime, formatMoney } from "@/lib/format";
 import { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronDown, Loader2, Search, X } from "lucide-react";
@@ -48,6 +49,8 @@ export type PickerRecord = {
   acFitted?: boolean | null;
   requests?: { complaintCodeId?: string | null; defectCode?: string | null; description: string; estimatedParts: number | string; estimatedOil: number | string; estimatedLabour: number | string }[];
   parentId?: string | null;
+  /** Workshop MODEL: its Kia catalogue model (one vehicle master). */
+  catalogModelId?: string | null;
   currency?: string;
   lines?: { type: string; description: string; amount: number }[];
   jobCard?: {
@@ -60,7 +63,7 @@ export type PickerRecord = {
 
 export function recordLabel(row: PickerRecord) {
   if (row.scheduledAt)
-    return `${new Date(row.scheduledAt).toLocaleString()} | ${row.vehicle?.registrationNumber || row.vehicle?.vin || "Booking"}`;
+    return `${formatDateTime(row.scheduledAt)}, ${row.vehicle?.registrationNumber || row.vehicle?.vin || "Booking"}`;
 
   return (
     row.registrationNumber ||
@@ -80,7 +83,7 @@ export function recordLabel(row: PickerRecord) {
 
 /** Customer pickers lead with the customer code, then the name; search still matches names. */
 export function customerLabel(row: PickerRecord) {
-  return [row.code, row.companyName || [row.firstName, row.lastName].filter(Boolean).join(" ") || row.name].filter(Boolean).join(" · ") || row.id;
+  return [row.code, row.companyName || [row.firstName, row.lastName].filter(Boolean).join(" ") || row.name].filter(Boolean).join(", ") || row.id;
 }
 
 export function customerOption(row: PickerRecord) {
@@ -98,7 +101,7 @@ function recordHint(row: PickerRecord) {
       row.description,
       row.category,
       row.durationMins != null ? `${row.durationMins} min` : null,
-      row.price != null ? `NGN ${row.price.toLocaleString()}` : null,
+      row.price != null ? formatMoney(row.price) : null,
     ]
       .filter(Boolean)
       .join(" | ");
@@ -132,6 +135,7 @@ export function WorkshopPicker({
   loadOnValue = true,
   staleTime = 30_000,
   getOptionId = row => row.id,
+  placeholder,
 }: {
   label: string;
   hideLabel?: boolean;
@@ -157,6 +161,8 @@ export function WorkshopPicker({
   loadOnValue?: boolean;
   staleTime?: number;
   getOptionId?: (row: PickerRecord) => string;
+  /** Shown when nothing is chosen, for example "All technicians" on a filter. */
+  placeholder?: string;
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -265,14 +271,14 @@ export function WorkshopPicker({
                 ? formatLabel(selected)
                 : selectedId
                   ? query.isFetching
-                    ? "Loading selection..."
+                    ? "Loading selection"
                     : "Selected record - search to change"
                   : ""
           }
           placeholder={
             open
               ? `Search ${label.toLowerCase()}...`
-              : `Select ${label.toLowerCase()}`
+              : placeholder ?? `Select ${label.toLowerCase()}`
           }
           onFocus={() => setOpen(true)}
           onClick={() => setOpen(true)}

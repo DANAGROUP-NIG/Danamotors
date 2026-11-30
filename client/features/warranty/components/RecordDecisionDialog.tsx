@@ -11,6 +11,7 @@ import { useTransitionWarrantyCase, useWarrantyCodes } from "../hooks/use-warran
 import { type Decision, decisionRows, initialAmounts, lineApprovalsPayload, summarizeDecision } from "../lib/decision.logic";
 import { NOT_AVAILABLE, fmtNaira, todayInLagos } from "../lib/warranty-format";
 import type { WarrantyCase } from "../types/warranty.types";
+import { NOT_PROVIDED } from "@/lib/format";
 
 const DECISIONS: [Decision, string][] = [
   ["APPROVE", "Approved"],

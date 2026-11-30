@@ -15,12 +15,19 @@ export const masterBody = z.object({
   freeService: z.boolean().optional(),
   displayOrder: z.number().int().min(0).max(100000).nullable().optional(),
   preDelivery: z.boolean().optional(),
+  // SERVICE_TYPE only: counted by the warranty service history rule.
+  isPeriodicMaintenance: z.boolean().optional(),
   parentId: z.string().uuid().nullable().optional(),
   fuel: z.string().trim().max(50).nullable().optional(),
   gearbox: z.string().trim().max(50).nullable().optional(),
   acFitted: z.boolean().optional(),
   warrantyDays: z.number().int().nonnegative().nullable().optional(),
   warrantyKm: z.number().int().nonnegative().nullable().optional(),
+  // MODEL: Kia catalogue model and warranty policy. VARIANT: catalogue generation and engine (vehicle-master.logic.ts).
+  catalogModelId: z.string().uuid().nullable().optional(),
+  warrantyModelId: z.string().uuid().nullable().optional(),
+  catalogGenerationId: z.string().uuid().nullable().optional(),
+  catalogEngineId: z.string().uuid().nullable().optional(),
 }).strict();
 
 export const createMasterSchema = z.object({

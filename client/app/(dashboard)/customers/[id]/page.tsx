@@ -15,6 +15,10 @@ import { useAppointments } from "@/features/appointments/hooks/use-appointments"
 import { useJobCards } from "@/features/job-cards/hooks/use-job-cards";
 import { useInvoices } from "@/features/invoices/hooks/use-invoices";
 import { useBranchStore } from "@/store/branch.store";
+import { NOT_PROVIDED } from "@/lib/format";
+import { StatusBadge } from "@/components/ui/table-components/StatusBadge";
+import { JOB_CARD_STATUS_LABELS, JOB_CARD_STATUS_TONES } from "@/features/job-cards/types/job-card-status";
+import { jobStepBadge } from "@/features/job-cards/lib/job-stage.logic";
 import {
   ArrowLeft,
   Loader2,
@@ -24,6 +28,7 @@ import {
   FileText,
   ExternalLink,
 } from "lucide-react";
+import { bookingHref } from "@/features/appointments/lib/booking-actions";
 
 export default function CustomerDetailPage() {
   const [tab, setTab] = useState<"profile" | "account">("profile");
@@ -160,11 +165,11 @@ export default function CustomerDetailPage() {
                       </span>
                     </td>
                     <td className="max-w-xs truncate py-2 pr-4 text-slate-500">
-                      {a.notes ?? "—"}
+                      {a.notes ?? NOT_PROVIDED}
                     </td>
                     <td className="py-2 pr-4">
                       <Link
-                        href={`/appointments/${a.id}`}
+                        href={bookingHref(a.id)}
                         className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
                       >
                         View <ExternalLink className="size-3" />
@@ -206,19 +211,19 @@ export default function CustomerDetailPage() {
                       {v.vin}
                     </td>
                     <td className="py-2 pr-4 text-slate-700">
-                      {v.make ?? "—"}
+                      {v.make ?? NOT_PROVIDED}
                     </td>
                     <td className="py-2 pr-4 text-slate-700">
-                      {v.model ?? "—"}
+                      {v.model ?? NOT_PROVIDED}
                     </td>
                     <td className="py-2 pr-4 text-slate-700">
-                      {v.year ?? "—"}
+                      {v.year ?? NOT_PROVIDED}
                     </td>
                     <td className="py-2 pr-4 text-slate-700">
-                      {v.color ?? "—"}
+                      {v.color ?? NOT_PROVIDED}
                     </td>
                     <td className="py-2 pr-4 text-slate-700">
-                      {v.saleDate ? new Date(v.saleDate).toLocaleDateString("en-GB") : "—"}
+                      {v.saleDate ? new Date(v.saleDate).toLocaleDateString("en-GB") : NOT_PROVIDED}
                     </td>
                     <td className="py-2 pr-4">
                       <Link
@@ -251,32 +256,37 @@ export default function CustomerDetailPage() {
                   <th className="py-2 pr-4">Job #</th>
                   <th className="py-2 pr-4">Description</th>
                   <th className="py-2 pr-4">Status</th>
-                  <th className="py-2 pr-4">Progress</th>
-                  <th className="py-2 pr-4">Est. Cost</th>
+                  <th className="py-2 pr-4">Step</th>
                 </tr>
               </thead>
               <tbody>
                 {jobCards.map((j) => (
                   <tr key={j.id} className="border-b last:border-0">
                     <td className="py-2 pr-4 font-mono text-sm text-slate-700">
-                      {j.jobNumber}
+                      <Link href={`/job-cards/${j.id}`} className="text-primary hover:underline">
+                        {j.jobNumber}
+                      </Link>
                     </td>
-                    <td className="max-w-xs truncate py-2 pr-4 text-slate-700">
+                    <td className="max-w-xs truncate py-2 pr-4 text-slate-700" title={j.description}>
                       {j.description}
                     </td>
                     <td className="py-2 pr-4">
-                      <span
-                        className="inline-block rounded-full px-2 py-0.5 text-sm font-medium capitalize
-                        bg-slate-100 text-slate-700"
-                      >
-                        {j.status.replace(/_/g, " ")}
-                      </span>
+                      <StatusBadge
+                        status={JOB_CARD_STATUS_LABELS[j.status] ?? "Status not recorded"}
+                        tone={JOB_CARD_STATUS_TONES[j.status] ?? "gray"}
+                        className="normal-case"
+                      />
                     </td>
-                    <td className="py-2 pr-4 text-slate-700">
-                      {j.progress ?? 0}%
-                    </td>
-                    <td className="py-2 pr-4 text-slate-700">
-                      ${j.estimatedCost?.toFixed(2) ?? "—"}
+                    <td className="py-2 pr-4">
+                      {j.stage ? (
+                        <StatusBadge
+                          status={jobStepBadge(j.stage, j.status).label}
+                          tone={jobStepBadge(j.stage, j.status).tone}
+                          className="normal-case"
+                        />
+                      ) : (
+                        <span className="text-muted-foreground">{NOT_PROVIDED}</span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -320,7 +330,7 @@ export default function CustomerDetailPage() {
                       <td className="py-2 pr-4 text-slate-700">
                         {inv.dueDate
                           ? new Date(inv.dueDate).toLocaleDateString()
-                          : "—"}
+                          : NOT_PROVIDED}
                       </td>
                       <td className="py-2 pr-4 text-slate-700">
                         ${inv.total.toFixed(2)}
@@ -366,7 +376,7 @@ function DetailField({
       <p className="text-sm font-medium uppercase tracking-wider text-slate-400">
         {label}
       </p>
-      <p className="mt-0.5 text-sm text-slate-700">{value || "—"}</p>
+      <p className="mt-0.5 text-sm text-slate-700">{value || NOT_PROVIDED}</p>
     </div>
   );
 }

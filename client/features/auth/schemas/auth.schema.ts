@@ -48,8 +48,3 @@ export const customerRegisterSchema = z
 
 export type CustomerRegisterFormValues = z.infer<typeof customerRegisterSchema>;
 
-export const forgotPasswordSchema = z.object({
-  email: z.string().email("Enter a valid email"),
-});
-
-export type ForgotPasswordFormValues = z.infer<typeof forgotPasswordSchema>;

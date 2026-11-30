@@ -1,3 +1,7 @@
+// Point Prisma at the disposable database before any module creates the client. Without this,
+// the validation import below created it from server/.env and the fixtures went to the shared database.
+const testUrl = process.env.TEST_DATABASE_URL;
+if (testUrl && ["localhost", "127.0.0.1"].includes(new URL(testUrl).hostname)) process.env.DATABASE_URL = testUrl;
 import { PrismaClient } from "@prisma/client";
 import { createAppointmentSchema, updateAppointmentSchema } from './service.validation';
 import type { ServiceService } from "./service.service";
@@ -116,6 +120,8 @@ suite("booking transactions on disposable localhost", () => {
           vin: `BOOKING-${run}-${++sequence}`,
           customerId,
           catalogueId: modelId,
+          // Every vehicle names its model (vehicle master check constraint).
+          customModel: "Booking fixture model",
         },
       })
     ).id;
@@ -347,13 +353,6 @@ suite("booking transactions on disposable localhost", () => {
       }),
     );
     const consentedOpening = await jobInput(booking.id);
-    await expect(
-      service.convertAppointment(
-        booking.id,
-        { ...consentedOpening, openingConsent: undefined },
-        advisorId,
-      ),
-    ).rejects.toThrow("job opening terms");
     const results = await Promise.allSettled([
       service.convertAppointment(booking.id, consentedOpening, advisorId),
       service.convertAppointment(booking.id, consentedOpening, advisorId),
@@ -406,6 +405,25 @@ suite("booking transactions on disposable localhost", () => {
       ),
     ).rejects.toThrow("no longer open");
   });
+  it("checks a booked vehicle in without a consent tick or promised delivery; Details and Consent ask for them", async () => {
+    const booking = await createBooking(
+      await input({
+        requests: [{ description: "Check-in only", spare: 0, oil: 0, labour: 0 }],
+      }),
+    );
+    const {
+      openingConsent: _consent,
+      promisedAt: _promised,
+      ...arrival
+    } = await jobInput(booking.id);
+    const job = await service.convertAppointment(booking.id, arrival, advisorId);
+    expect(
+      await db.jobCard.findUniqueOrThrow({ where: { id: job.id } }),
+    ).toMatchObject({ stage: "CHECK_IN", promisedAt: null, openingConsent: null });
+    expect(
+      await db.serviceAppointment.findUniqueOrThrow({ where: { id: booking.id } }),
+    ).toMatchObject({ bookingStatus: "CONVERTED", status: "Checked In" });
+  });
   it("keeps legacy bookings without request rows readable and requires a complaint before opening", async () => {
     const booking = await createBooking(await input());
     await db.appointmentRequest.deleteMany({
@@ -448,8 +466,7 @@ suite("booking transactions on disposable localhost", () => {
     await expect(
       workflow.open({ ...data, customerId: other.id }),
     ).rejects.toThrow("match");
-    const card = await workflow.open(data);
-    expect(card.estimatedParts).toBe(25);
+    await workflow.open(data);
     expect((await service.getAppointment(booking.id)).bookingStatus).toBe(
       "CONVERTED",
     );

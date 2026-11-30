@@ -22,7 +22,7 @@ import type { Customer } from "@/features/customers/types/customer.types";
 
 /** Customer code first, then the company or personal name. */
 function customerName(c: Customer) {
-  return [c.code, c.companyName || `${c.firstName} ${c.lastName}`].filter(Boolean).join(" · ");
+  return [c.code, c.companyName || `${c.firstName} ${c.lastName}`].filter(Boolean).join(", ");
 }
 
 interface CustomerSelectWithCreateProps {
@@ -171,7 +171,7 @@ export function CustomerSelectWithCreate({
             return old;
           });
           queryClient.invalidateQueries({ queryKey: customerKeys.all });
-          onChange(createdCustomer.id);
+          onChange(createdCustomer.id, customerName(createdCustomer));
         }
         setShowInlineCreate(false);
         setIsOpen(false);
@@ -182,7 +182,7 @@ export function CustomerSelectWithCreate({
   }
 
   const handleSelectCustomer = (customer: Customer) => {
-    onChange(customer.id);
+    onChange(customer.id, customerName(customer));
     setIsOpen(false);
     setSearchQuery("");
   };
@@ -230,7 +230,7 @@ export function CustomerSelectWithCreate({
             type="text"
             className={`${inputCls} pl-9 pr-8`}
             placeholder={
-              "Type customer code, name, email, or phone…"
+              "Type customer code, name, email, or phone..."
             }
             value={searchQuery}
             disabled={disabled}
@@ -269,7 +269,7 @@ export function CustomerSelectWithCreate({
           {loadingCustomers ? (
             <div className="flex items-center justify-center p-4 text-sm text-muted-foreground">
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Searching customers…
+              Searching customers...
             </div>
           ) : filteredCustomers.length > 0 ? (
             <div className="py-1">
@@ -438,7 +438,7 @@ export function CustomerSelectWithCreate({
                   {createCustomerMutation.isPending ? (
                     <>
                       <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                      Saving…
+                      Saving...
                     </>
                   ) : (
                     "Save & Select Customer"

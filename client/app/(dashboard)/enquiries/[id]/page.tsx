@@ -21,6 +21,8 @@ import { EnquiryReviewModal } from "@/features/enquiry/components/EnquiryReviewM
 import type { EnquiryStatus } from "@/features/enquiry/types/enquiry.types";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { ENQUIRY_REVIEW_ROLES } from "@/features/auth/roles";
+import { NOT_PROVIDED } from "@/lib/format";
+import { bookingHref } from "@/features/appointments/lib/booking-actions";
 
 const STATUS_BADGE: Record<EnquiryStatus, string> = {
   Pending: "bg-amber-50 text-amber-700",
@@ -112,7 +114,7 @@ export default function EnquiryPage() {
                   <>
                     {" "}
                     <Link
-                      href={`/appointments/${enquiry.appointment.id}`}
+                      href={bookingHref(enquiry.appointment.id)}
                       className="font-medium text-blue-600 hover:underline"
                     >
                       View appointment →
@@ -132,7 +134,7 @@ export default function EnquiryPage() {
                 label="Name"
                 value={`${enquiry.firstName} ${enquiry.lastName}`}
               />
-              <DetailField label="Email" value={enquiry.email || "—"} />
+              <DetailField label="Email" value={enquiry.email || "Loading"} />
               <DetailField label="Phone" value={enquiry.phoneNumber ?? null} />
             </div>
           </div>
@@ -144,18 +146,18 @@ export default function EnquiryPage() {
                 label="Make / Model"
                 value={
                   `${enquiry.vehicleMake ?? ""} ${enquiry.vehicleModel ?? ""}`.trim() ||
-                  "—"
+                  NOT_PROVIDED
                 }
               />
               <DetailField
                 label="Vehicle Reg No"
-                value={enquiry.vehicleRegNumber ?? "—"}
+                value={enquiry.vehicleRegNumber ?? "Loading"}
               />
               <DetailField
                 label="Model Year"
                 value={enquiry.vehicleYear ?? undefined}
               />
-              <DetailField label="VIN" value={enquiry.vin || "—"} />
+              <DetailField label="VIN" value={enquiry.vin || "Loading"} />
             </div>
           </div>
 
@@ -165,7 +167,7 @@ export default function EnquiryPage() {
               title="Branch"
             />
             <div className="grid gap-3 sm:grid-cols-2">
-              <DetailField label="Branch" value={enquiry.branch?.name ?? "—"} />
+              <DetailField label="Branch" value={enquiry.branch?.name ?? "Loading"} />
             </div>
           </div>
 
@@ -177,7 +179,7 @@ export default function EnquiryPage() {
                 value={
                   enquiry.preferredDate
                     ? new Date(enquiry.preferredDate).toLocaleString()
-                    : "—"
+                    : NOT_PROVIDED
                 }
               />
               <DetailField
@@ -246,7 +248,7 @@ function DetailField({
       <p className="text-sm font-medium uppercase tracking-wider text-slate-400">
         {label}
       </p>
-      <p className="mt-0.5 text-sm text-slate-700">{value ?? "—"}</p>
+      <p className="mt-0.5 text-sm text-slate-700">{value ?? NOT_PROVIDED}</p>
     </div>
   );
 }

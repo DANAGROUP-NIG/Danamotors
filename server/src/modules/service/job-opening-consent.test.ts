@@ -1,8 +1,6 @@
 jest.mock('../../prisma/client', () => ({ __esModule: true, default: { $transaction: jest.fn() } }));
 import { Prisma } from '@prisma/client';
-import prisma from '../../prisma/client';
 import { loadOpeningConsent, openingConsentDocument, recordOpeningConsent } from './job-opening-consent';
-import { JobCardWorkflowService } from './job-card-workflow.service';
 import { jobOpeningBody } from './service.validation';
 
 const id = '00000000-0000-4000-8000-000000000001';
@@ -10,10 +8,9 @@ const booking = { id, customerId: id, vehicleId: id, branchId: id, updatedAt: ne
 const terms = { terms: ['Opening this record does not approve repair charges.'], footer: 'Separate estimate approval follows.' };
 const opening = { appointmentId: id, customerId: id, vehicleId: id, branchName: 'Test branch', serviceTypeId: id, bayId: id, serviceAdvisorId: id, teamId: id, description: 'Inspect brakes', mileage: 100, promisedAt: '2026-11-12T15:00:00Z', complaints: [{ description: 'Inspect brakes' }] };
 
-it('requires conversion consent before acquiring a transaction and does not accept an estimate signature instead', async () => {
-  expect(jobOpeningBody.safeParse(opening).success).toBe(false);
-  await expect(new JobCardWorkflowService().open({ ...opening, createdById: id })).rejects.toThrow('job opening terms');
-  expect(prisma.$transaction).not.toHaveBeenCalled();
+it('opens a booking without a consent tick (the customer signs at check-in) and never accepts an estimate signature as consent', () => {
+  expect(jobOpeningBody.safeParse(opening).success).toBe(true);
+  expect(jobOpeningBody.safeParse({ ...opening, openingConsent: { signatureImage: 'estimate-signature', consentAccepted: true } }).success).toBe(false);
   expect(() => recordOpeningConsent(openingConsentDocument(booking, terms), { signatureImage: 'estimate-signature', consentAccepted: true }, id)).toThrow('job opening terms');
 });
 

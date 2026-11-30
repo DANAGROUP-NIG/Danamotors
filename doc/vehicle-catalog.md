@@ -53,7 +53,8 @@ workshop integration suite still requires its own disposable `TEST_DATABASE_URL`
   the database check without deleting or overwriting original display fields.
 - Existing workshop catalogue/colour links survive metadata-only edits and legacy
   API payloads remain supported. Explicitly choosing a new model replaces those
-  links. The new Kia catalogue does not infer workshop labour/warranty mappings.
+  links. Since 2026-11-29 workshop models and variants link to the Kia catalogue
+  instead (see One vehicle master).
 
 ## API and UI
 
@@ -103,6 +104,40 @@ old children. Custom review groups lowercase, trimmed model names by frequency.
 - Frontend and backend production builds passed. No frontend component-test setup
   exists; live browser verification remains a manual follow-up because no browser
   surface is connected in this environment.
+
+## One vehicle master
+
+From 2026-11-29 the Kia catalogue is reference data behind the workshop catalogue, not a second way to
+record a vehicle. Decisions (owner, 2026-11-29): one master; the warranty policy follows the workshop model;
+Kia vehicles only.
+
+- **Master links** (migration `20261129100000_vehicle_master_links`, additive). `WorkshopMaster` MODEL rows
+  have `catalogModelId` (Kia catalogue model) and `warrantyModelId` (`VehicleModel`); VARIANT rows have
+  `catalogGenerationId` and `catalogEngineId`. Check constraints keep each link on its own kind and an engine
+  under a generation. Set them in **Settings, Workshop masters** (model: Kia catalogue model and warranty policy;
+  variant: generation and engine, chosen from the model's catalogue model).
+- **Vehicles.** Creating a vehicle needs a variant and colour (`catalogueId`, `colourId`). The server derives
+  `modelId`, `generationId`, `engineId` and `vehicleModelId` from the links (`vehicle-master.logic.ts`) and refuses
+  a request that sets the catalogue model, generation, engine or a free-text model itself. A model with no catalogue
+  link keeps its workshop names in `customMake` / `customModel` (the Vehicle identity check needs one of the two).
+- **Warranty.** A vehicle whose model has a warranty policy uses that one: a different `vehicleModelId` on create,
+  update or the warranty dialog is refused, and the dialog shows the policy read-only (`policyFromVariant` on the
+  warranty check). A model without a policy link still accepts one chosen on the vehicle.
+- **Changing links.** Saving a model or variant with changed links updates its vehicles in the same transaction.
+  A model's catalogue model cannot change while its variants use generations of the old one. Clearing a model's
+  warranty link leaves vehicles on their current policy (`TODO(confirm)`, safe default).
+- **Older vehicles.** Vehicles saved before this with only a Kia catalogue model or a free-text model keep it and
+  stay editable. Their edit form explains that they have no variant; choosing one moves them onto the master.
+  Service types still fall back to name matching for them (`service-type.repository.ts`).
+- **API.** `GET /api/vehicle-catalog/workshop-variants/:id` also returns `catalogue` (model, generation, compact
+  engine) and `warrantyModel`. `GET /api/warranty/models` lists each policy's linked `workshopModels`.
+  `PUT /api/workshop-masters/:id` returns `vehiclesUpdated`.
+- **UI.** Add vehicle, Edit vehicle and the inline Add New Vehicle form show one Variant and Colour picker with a
+  read-only specifications panel (catalogue model, generation, engine, fuel, transmission, drivetrain, power,
+  engine size, warranty policy). The "Vehicle catalogue source" choice and the free-text model are gone. The Kia
+  model search (`CatalogueModelPicker`) is used only in Settings to link a workshop model.
+
+The custom-model rules above and the 2026-09-30 verification describe the earlier design.
 
 ## Customer linkage in vehicle forms
 

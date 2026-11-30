@@ -27,8 +27,6 @@ export const createEnquirySchema = z.object({
   }),
 });
 
-export type CreateEnquiryBody = z.infer<typeof createEnquirySchema>['body'];
-
 // ─── Walk-in Appointment (Staff — requires service:create) ───────────────────
 // NOTE: This reuses the existing createAppointmentSchema shape but adds `source`.
 // The `source` is forced to 'WalkIn' in the controller — not exposed to the client.
@@ -66,8 +64,6 @@ export const reviewEnquirySchema = z.object({
     }
   }),
 });
-
-export type ReviewEnquiryBody = z.infer<typeof reviewEnquirySchema>['body'];
 
 // ─── List Enquiries ──────────────────────────────────────────────────────────
 export const listEnquiriesQuerySchema = z.object({

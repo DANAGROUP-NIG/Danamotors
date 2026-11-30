@@ -32,8 +32,6 @@ export function lateness(promisedAt: Date, deliveredAt: Date, timeZone = REPORT_
   return { kind: null, daysLate: 0, minutesLate: 0 };
 }
 
-export const KIND_LABEL: Record<LateKind, string> = { DATE: 'by date', TIME: 'by time' };
-
 export interface JobForEntry {
   jobNumber: string;
   status: string;

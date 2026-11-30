@@ -8,8 +8,7 @@ import { addDays, daysBetween } from '../reports/core/dates';
 export const CSC_STAGES = ['FIRST', 'SECOND', 'NOT_VISITED'] as const;
 export type CscStageName = (typeof CSC_STAGES)[number];
 export const MAX_CONTACT_SLOTS = 3;
-/** Legacy defaults for the "consider job against CSC" window and the "not visited for last" months. */
-export const DEFAULT_MATCH_DAYS = 10;
+
 export const DEFAULT_NOT_VISITED_MONTHS = 48;
 
 export interface ScheduleRule {
@@ -185,13 +184,6 @@ export function followUpBlocked(status: string): string | null {
   if (status === 'VISITED') return 'The vehicle has already visited for this service';
   if (status === 'CLOSED') return 'This case is closed';
   return null;
-}
-
-/** The date a stage's list is filtered on. */
-export function stageDate(stage: CscStageName, row: { followUp1Date: string; followUp2Date: string; dueDate: string }): string {
-  if (stage === 'FIRST') return row.followUp1Date;
-  if (stage === 'SECOND') return row.followUp2Date;
-  return row.dueDate;
 }
 
 /** Numbers of a rule that must hold together. */

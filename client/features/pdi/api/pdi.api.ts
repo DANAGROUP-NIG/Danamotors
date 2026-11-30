@@ -1,9 +1,5 @@
 import { apiGet, apiPatch, apiPost, apiPut } from "@/lib/api/apiClient";
-import type {
-  LabourSlipPayload, LabourLinePayload, Paged, PdiBill, PdiBillListItem, PdiBillPayload, PdiBillPreview, PdiDefectOption, PdiJob,
-  PdiLabourSlip, PdiListResult, PdiOpenPayload, PdiPrintKind, PdiRequisition, PdiReturn, PdiSettings, PdiSettingsPayload,
-  PdiUpdatePayload, PdiVehicle, PdiVehiclePayload, RequisitionPayload, ReturnPayload, ServiceTypeOption, VehiclePdiJob,
-} from "../types/pdi.types";
+import type { LabourSlipPayload, Paged, PdiBill, PdiBillListItem, PdiBillPayload, PdiBillPreview, PdiDefectOption, PdiJob, PdiLabourSlip, PdiListResult, PdiOpenPayload, PdiPrintKind, PdiRequisition, PdiReturn, PdiSettings, PdiSettingsPayload, PdiUpdatePayload, PdiVehicle, PdiVehiclePayload, RequisitionPayload, ReturnPayload, ServiceTypeOption, VehiclePdiJob } from "../types/pdi.types";
 
 const BASE = "/pdi";
 
@@ -49,7 +45,6 @@ export const cancelPdiRequisition = (id: string, reason: string) => apiPost<PdiR
 export const createPdiReturn = (payload: ReturnPayload) => apiPost<PdiReturn>(`${BASE}/returns`, payload);
 export const cancelPdiReturn = (id: string, reason: string) => apiPost<PdiReturn>(`${BASE}/returns/${id}/cancel`, { reason });
 export const createPdiLabourSlip = (payload: LabourSlipPayload) => apiPost<PdiLabourSlip>(`${BASE}/labour-slips`, payload);
-export const addPdiLabourLine = (slipId: string, payload: LabourLinePayload) => apiPost<PdiLabourSlip>(`${BASE}/labour-slips/${slipId}/lines`, payload);
 
 export const previewPdiBill = (jobCardId: string, partsDiscountPercent: number, labourDiscountPercent: number) =>
   apiPost<PdiBillPreview>(`${BASE}/bills/preview`, { jobCardId, partsDiscountPercent, labourDiscountPercent });

@@ -15,16 +15,6 @@ import {
 type PermissionLink = { permission: { name: string } };
 type Override = { effect: PermissionEffect; permission: { name: string } };
 
-/** Prisma `include` for everything `effectivePermissions` needs. */
-export const PERMISSION_SOURCES_INCLUDE = {
-  role: {
-    include: {
-      permissions: { include: { permission: { select: { name: true } } } },
-    },
-  },
-  permissionOverrides: { include: { permission: { select: { name: true } } } },
-} as const;
-
 /** Prisma `select` for the same, for queries that select fields. */
 export const PERMISSION_SOURCES_SELECT = {
   role: {
