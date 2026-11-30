@@ -169,7 +169,7 @@ export async function resolveFindingItems(tx: Tx, items: { kind: "LABOUR" | "PAR
     partIds.length
       ? tx.sparePart.findMany({
           where: { id: { in: partIds }, partStatus: "ACTIVE" },
-          select: { id: true, name: true, taxCategory: true, reportTaxCategoryCode: true },
+          select: { id: true, name: true, taxCategory: true, reportTaxCategoryCode: true, retailRate: true },
         })
       : [],
   ]);
@@ -183,6 +183,9 @@ export async function resolveFindingItems(tx: Tx, items: { kind: "LABOUR" | "PAR
     }
     const row = partById.get(item.referenceId);
     if (!row) throw fieldError(`items.${index}.referenceId`, "This part is blocked or no longer exists. Remove it and choose another.");
+    // An unpriced part cannot go on the estimate, and a finding cannot be withdrawn, so refuse it now.
+    // TODO(confirm) with the store lead: parts without a retail rate are not offered for findings.
+    if (row.retailRate == null) throw fieldError(`items.${index}.referenceId`, "This part has no price yet. Ask the store to set its retail rate, or choose another part.");
     return {
       kind: categoryOf(row) === "OIL" ? ("OIL" as const) : ("PART" as const),
       referenceId: row.id,
