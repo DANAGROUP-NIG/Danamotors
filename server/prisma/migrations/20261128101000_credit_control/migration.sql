@@ -164,11 +164,13 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE TRIGGER credit_term_changes_append_only
+DROP TRIGGER IF EXISTS credit_term_changes_append_only ON "CreditTermChange";
+CREATE TRIGGER credit_term_changes_append_only
 BEFORE UPDATE OR DELETE ON "CreditTermChange"
 FOR EACH ROW EXECUTE FUNCTION prevent_credit_audit_mutation();
 
-CREATE OR REPLACE TRIGGER credit_request_decisions_append_only
+DROP TRIGGER IF EXISTS credit_request_decisions_append_only ON "CreditRequestDecision";
+CREATE TRIGGER credit_request_decisions_append_only
 BEFORE UPDATE OR DELETE ON "CreditRequestDecision"
 FOR EACH ROW EXECUTE FUNCTION prevent_credit_audit_mutation();
 
@@ -212,7 +214,8 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE TRIGGER customer_credit_terms_audit
+DROP TRIGGER IF EXISTS customer_credit_terms_audit ON "Customer";
+CREATE TRIGGER customer_credit_terms_audit
 AFTER INSERT OR UPDATE OF "creditType", "creditLimit", "creditDays" ON "Customer"
 FOR EACH ROW EXECUTE FUNCTION audit_customer_credit_terms();
 
