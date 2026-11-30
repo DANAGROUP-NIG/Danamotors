@@ -237,3 +237,10 @@ test("consent covers signed, unfinished, stale, read-only, no permission, no ter
   assert.match(noTerms, /<button[^>]*disabled=""[^>]*>Sign and accept/);
   assert.ok(consentStep({ isError: true }).includes("The customer consent could not be loaded."));
 });
+
+test("checking a booking in offers only the service types set up for the vehicle's model", () => {
+  // The server refuses any other type ("Service type not available for this vehicle model").
+  const dialog = fs.readFileSync(path.join(root, "features/appointments/components/CheckInVehicleDialog.tsx"), "utf8");
+  assert.match(dialog, /<ServiceTypePicker\s+label="Workshop service type"\s+vehicleId=\{appointment\.vehicleId\}/);
+  assert.doesNotMatch(dialog, /workshop-masters\?kind=SERVICE_TYPE/);
+});
