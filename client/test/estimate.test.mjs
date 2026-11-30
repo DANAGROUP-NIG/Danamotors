@@ -161,3 +161,11 @@ test("Receive advance closes once the suggested advance is paid, and says what i
     note: "The advance of ₦64,500.00 is paid in full. Take further payments on the invoice at billing.",
   });
 });
+
+test("a phone approval, like presenting, saves a changed line or advance first", () => {
+  // The customer approves the saved estimate; an advance typed in naira and not saved would be lost.
+  const step = fs.readFileSync(path.join(root, "features/job-cards/components/estimate/EstimateStep.tsx"), "utf8");
+  assert.match(step, /async function recordPhoneApproval\(\) \{\s+if \(busy\) return;\s+if \(dirty && !\(await saveDraft\(true\)\)\) return;\s+onPhone\(\);/);
+  assert.match(step, /onClick=\{\(\) => void recordPhoneApproval\(\)\}/);
+  assert.doesNotMatch(step, /onClick=\{onPhone\}/);
+});
