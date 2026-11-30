@@ -1,5 +1,6 @@
 import { STAGE_ACTIONS } from "./job-stage.logic";
 import { z } from "zod";
+import { advancePercent } from "./job-estimate.logic";
 import { MAX_MILEAGE } from "../warranty/warranty.logic";
 import { openingConsentProof } from "./job-opening-consent";
 
@@ -253,7 +254,7 @@ export const updateJobCardSchema = z.object({
 export const estimateBody = z
   .object({
     description: z.string().trim().min(1).max(2000),
-    upfrontPaymentPercent: z.number().finite().min(0).max(100).multipleOf(0.01).optional(),
+    upfrontPaymentPercent: advancePercent.optional(),
 
     lines: z
       .array(
