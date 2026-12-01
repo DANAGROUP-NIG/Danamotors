@@ -58,6 +58,28 @@ namespace Danamotors.Hhdc.Device
 
         public DocLine Line(int i) { return doc.Lines[i]; }
 
+        /// <summary>Part Master as the station last sent it; null when the handheld has none yet.</summary>
+        public PartList Parts;
+
+        /// <summary>
+        /// Legacy "Part not found.": the scanned code is no part, so it can be neither picked nor noted (a label's other
+        /// barcode, 29169240000, must never become a substitute). Without a part list nothing is refused: the code's
+        /// shape proves nothing (Part Master has all-digit part numbers of 10, 11 and 12 digits, like the label's other
+        /// barcode), and the station writes the list before it delivers a job. A line's own part and flag records came
+        /// from the server and always count as parts.
+        /// </summary>
+        public bool NotAPart(string scanned)
+        {
+            string p = Norm.Code(Norm.PartFromScan(scanned));
+            if (p.Length == 0) return true;
+            foreach (DocLine l in doc.Lines)
+            {
+                if (Norm.Key(l.PartNumber) == Norm.Key(p)) return false;
+                foreach (FlagPart f in l.FlagParts) if (Norm.Key(f.PartNumber) == Norm.Key(p)) return false;
+            }
+            return Parts != null && !Parts.Has(p);
+        }
+
         /// <summary>True when the lines are in part-number order, false in bin order (as sent).</summary>
         public bool ByPartNumber { get { return byPartNumber; } }
         bool byPartNumber;
@@ -260,6 +282,7 @@ namespace Danamotors.Hhdc.Device
             if (p.Length == 0 || p.Length > CountSession.MaxCodeLength) throw new CountException("Scan the part picked instead");
             if (Norm.Key(p) == Norm.Key(l.PartNumber)) p = "";
             if (Norm.Key(p) == Norm.Key(Substitute(i))) return Current(i);
+            if (p.Length > 0 && NotAPart(p)) throw new CountException("Part not found: " + p + ". Scan again.");
             if (Quantity(i) > 0)
                 throw new CountException(Quantity(i) + " of " + PickedPart(i) + " already picked on this line. One line ships one part: remove them first (Esc), or finish the line short.");
             LineResult r = Current(i);

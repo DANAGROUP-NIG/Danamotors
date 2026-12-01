@@ -161,4 +161,18 @@ public static class SharedTests
         string exe = "\\Application\\Danamotors\\KMHH.exe";
         Check.Equal((exe.Length + 2) + "#\"" + exe + "\"", DeviceLayout.ShortcutText(exe), "shortcut text");
     }
+
+    public static void TestPartListRoundTripsAndRefusesACutFile()
+    {
+        PartList l = new PartList("2026-12-01T10:00:00Z/3", new string[] { "96611P2700", "0K081 33211", "96611p2700", "1140306166" });
+        Check.Equal(3, l.Count, "keys kept once");
+        string text = l.Serialize();
+        PartList back = PartList.Parse(text);
+        Check.Equal(l.Version, back.Version, "version");
+        Check.True(back.Has("0K08133211") && back.Has("1140306166") && !back.Has("1140306167"), "lookups");
+        Check.Equal(l.Version, PartList.ReadVersion(new System.IO.StringReader(text)), "version read alone");
+        bool refused = false;
+        try { PartList.Parse(text.Substring(0, text.IndexOf("END"))); } catch (SheetFormatException) { refused = true; }
+        Check.True(refused, "a file cut short is not used");
+    }
 }

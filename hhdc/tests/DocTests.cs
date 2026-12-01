@@ -232,6 +232,33 @@ public static class DocTests
         Check.Equal("", s.Substitute(0), "choosing the ordered part again clears the substitute");
     }
 
+    public static void TestUnknownCodeIsPartNotFoundNeverASubstitute()
+    {
+        string log;
+        HandheldDoc doc = Indent();
+        doc.Lines[0].FlagPartsText = "L=96611P2700-L";
+        DocSession s = Session(doc, out log);
+        s.Parts = new PartList("v1", new string[] { "96611P2700", "8659028000", "96611P2710", "0K081 33211" });
+        Check.True(s.NotAPart("29169240000"), "a label's other barcode is no part");
+        Check.True(s.NotAPart("ZZZ999"), "a code missing from Part Master is no part");
+        Check.True(!s.NotAPart("96611p2710        KL22"), "a Part Master part, label suffix removed, case ignored");
+        Check.True(!s.NotAPart("0K08133211"), "spacing ignored");
+        Check.True(!s.NotAPart("96611P2700-L"), "the line's own flag record counts even if the list is older");
+        Rule(delegate { s.SetSubstitute(0, "29169240000"); }, "Part not found", "refused as a substitute");
+        Check.Equal("", s.Substitute(0), "nothing recorded");
+        s.SetSubstitute(0, "96611P2710");
+        Check.Equal("96611P2710", s.Substitute(0), "a real part is still a substitute");
+    }
+
+    public static void TestWithoutAPartListNothingIsRefused()
+    {
+        string log;
+        DocSession s = Session(Indent(), out log);
+        // Live Part Master has all-digit parts of 11 and 12 digits (23110237801 at CPD), so the shape proves nothing.
+        Check.True(!s.NotAPart("23110237801"), "no list: an 11-digit code may be a part");
+        Check.True(!s.NotAPart("ZZZ999"), "no list: as before");
+    }
+
     public static void TestSubstituteRefusedOnAPickedLine()
     {
         string log;

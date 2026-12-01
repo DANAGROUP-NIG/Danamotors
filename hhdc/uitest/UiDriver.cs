@@ -155,6 +155,8 @@ belt-serp-003{ENTER}{WAIT:150}{EXPECT:lblPart~AC-GAS-R134A}{EXPECT:lblStatus~Lin
 # one too many of the first part is refused
 belt-serp-003{ENTER}{WAIT:150}{EXPECT:lblStatus~All 2 already picked}
 ac-gas-r134a{ENTER}{WAIT:100}{EXPECT:lblBig~PICKED 1 of 3}
+# a label's other barcode is no part: legacy Part not found, no question, nothing recorded
+29169240000{ENTER}{WAIT:400}{SHOT:32a_part_not_found}{EXPECT:lblStatus~Part not found: 29169240000}{EXPECT:lblBig~PICKED 1 of 3}
 # type the quantity: 2 of 3 asks why
 {F2}{WAIT:150}2{ENTER}{WAIT:400}{SHOT:32_reason}3{WAIT:300}{EXPECT:lblNote~Short: Less in the bin}
 # a part that is not on the document
@@ -342,6 +344,8 @@ zz-other{ENTER}{WAIT:400}{SHOT:33_not_on_doc}1{WAIT:300}{EXPECT:lblNote~Found ZZ
         Check(belt != null && belt.Quantity == 2 && belt.Reason == "" && belt.Scanned == "BELT-SERP-003", "belt: 2 of 2 of the substitute picked by scanning, the third scan refused");
         Check(gas != null && gas.Quantity == 2 && gas.Reason == "LESS_IN_BIN", "gas: 2 of 3 typed, short reason Less in the bin");
         Check(gas != null && gas.Scanned == "" && gas.Note == "Found ZZ-OTHER", "a part that does not match, on a line already picked, is only noted");
+        foreach (string line in File.ReadAllLines(path))
+            Check(line.IndexOf("29169240000", StringComparison.Ordinal) < 0, "a code that is no part is never recorded");
     }
 
     /// <summary>An indent pick with the parts of the sample sheet.</summary>
@@ -354,6 +358,9 @@ zz-other{ENTER}{WAIT:400}{SHOT:33_not_on_doc}1{WAIT:300}{EXPECT:lblNote~Found ZZ
         d.Lines.Add(new DocLine { Id = "l2", Number = 2, Bin = "AISLE 1 RACK 12", PartNumber = "AC-GAS-R134A", Description = "Refrigerant R-134a (330g)", Expected = 3, Flag = "O", FlagPartsText = "L=AC-GAS-R134A-L" });
         Directory.CreateDirectory(Path.Combine(data, "sheets"));
         File.WriteAllText(Path.Combine(data, "sheets", d.FileStem + ".hdoc"), d.Serialize());
+        // Part Master as the station sends it; 29169240000 (a label's other barcode) is not in it.
+        PartList parts = new PartList("ui-1", new string[] { "BELT-SERP-002", "BELT-SERP-003", "AC-GAS-R134A", "AC-GAS-R134A-L", "ZZ-OTHER" });
+        File.WriteAllText(Path.Combine(data, PartList.FileName), parts.Serialize());
     }
 
     static CountEntry Find(CountState s, string bin, string part)

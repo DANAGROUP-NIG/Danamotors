@@ -446,6 +446,12 @@ namespace Danamotors.Hhdc.Device
         {
             Beeper.Error();
             if (part.Length == 0) return;
+            if (session.Picking && session.NotAPart(part))
+            {
+                // Legacy "Part not found.": nothing is recorded and no substitute question is asked.
+                SetStatus("Part not found: " + part + ". Scan again.", Warn);
+                return;
+            }
             if (session.Picking)
             {
                 // Legacy: "picked part does not match the required part, continue?" Yes picks it in the ordered part's place.

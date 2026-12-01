@@ -402,4 +402,21 @@ describeDb("Handheld stations (database)", () => {
     expect(failed.map((n) => n.message)).toEqual(["The Kia Motors Handheld app could not be installed on handheld MC3190-1 at STORE-PC1: KMHH.exe is in use"]);
     expect(pc1Key).toBeTruthy();
   });
+  it("sends Part Master to the docked handheld for its \"Part not found\" check, with a version that follows changes", async () => {
+    const hb = await stations.heartbeat(pc1, { docked: { deviceId: device1, files: [] } });
+    const list = await stations.parts();
+    expect(hb.partsVersion).toBe(list.version);
+    expect(list.count).toBe(list.parts.length);
+    expect(list.parts).toEqual(expect.arrayContaining([filter.partNumber, pad.partNumber]));
+    expect(list.version).toMatch(/^\d+\/\d{4}-/);
+
+    const added = await prisma.sparePart.create({ data: { partNumber: `96611P2710-${run}`, name: "HORN ASSY", unitPrice: 1 } });
+    const after = await stations.parts();
+    expect(after.version).not.toBe(list.version);
+    expect(after.parts).toContain(added.partNumber);
+    // The fresh version is what the next heartbeat reports too.
+    expect((await stations.heartbeat(pc1, { docked: { deviceId: device1, files: [] } })).partsVersion).toBe(after.version);
+    // Undocked: no list.
+    expect(await stations.heartbeat(pc1, {})).not.toHaveProperty("partsVersion");
+  });
 });

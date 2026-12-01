@@ -72,6 +72,16 @@ date is in the header (legacy BI date). Menu > **Pick another flag of this part*
 that the document may take (an indent offers only sources CPD supplies); choosing one is the same as picking a
 substitute. Legacy kept the flag picked apart from the flag ordered; it differed on 24 of about 150,000 CPD lines.
 
+**Part not found** (legacy HHDC, since 2026-12-01): a picking scan that is no part in Part Master is refused with
+"Part not found: <code>. Scan again." and a beep; nothing is recorded and no substitute question is asked. A Kia label's
+other barcode (29169240000) used to become a substitute. Legacy refused such codes from its device part table: none of
+CPD's 189,488 picked lines carries a part missing from Part Master. The station puts every part number on the handheld
+(`parts.txt` next to the app, about 0.5 MB, letters and digits only, sorted) whenever the heartbeat's `partsVersion`
+(part count / latest change) differs from the handheld's copy, before it delivers jobs. The line's own part and flag records
+always count. With no list (an older station), nothing is refused: the code's shape proves nothing, as Part Master
+has all-digit part numbers of 10, 11 and 12 digits (23110237801 at CPD). Posting still refuses a part missing from Part
+Master.
+
 A part found in an MIT case that is not on the MIT is recorded as an exception and never posted.
 
 As on the legacy BI and CPO pick screens, each picking line shows its **rate** beside the description (the indent
@@ -120,7 +130,8 @@ docked or not.
 
 | Call | What |
 | --- | --- |
-| `POST /heartbeat` | Link version; the docked handheld (id, app version, app status) and its job files (`DOC` = job id, `SHEET` = sheet id; started, finished). Reply: the handheld's id and name, how many jobs wait, and per file COLLECT / REMOVE / KEEP. |
+| `POST /heartbeat` | Link version; the docked handheld (id, app version, app status) and its job files (`DOC` = job id, `SHEET` = sheet id; started, finished). Reply: the handheld's id and name, how many jobs wait, per file COLLECT / REMOVE / KEEP, and `partsVersion`. |
+| `GET /parts` | Every part number in Part Master (`{ version, count, parts }`), fetched when `partsVersion` is not the docked handheld's. |
 | `POST /deliveries/claim` | Takes every waiting job of the branch for the docked handheld under a 5-minute lease (`FOR UPDATE SKIP LOCKED`: two stations never take the same job). Returns what to write. |
 | `POST /deliveries/:id/confirm` | Written and read back: `SENT`. Answers `CANCELLED` if it was cancelled meanwhile (the station removes the file). |
 | `POST /deliveries/:id/release` | Could not write it (e.g. a file with entries in the way): back to the queue. |

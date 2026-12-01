@@ -127,7 +127,36 @@ namespace Danamotors.Hhdc.Device
             HandheldDoc doc;
             using (FileStream fs = new FileStream(System.IO.Path.Combine(dir, stem + DeviceLayout.DocExtension), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             using (StreamReader r = new StreamReader(fs, Encoding.UTF8)) doc = HandheldDoc.Parse(r, false);
-            return new DocSession(doc, new CountStore(System.IO.Path.Combine(dir, stem + DeviceLayout.PicksExtension)), clock);
+            DocSession session = new DocSession(doc, new CountStore(System.IO.Path.Combine(dir, stem + DeviceLayout.PicksExtension)), clock);
+            if (doc.Picking) session.Parts = LoadParts();
+            return session;
+        }
+
+        static PartList parts;
+        static DateTime partsWritten;
+        static long partsLength;
+
+        /// <summary>
+        /// The Part Master list the station put next to the app (parts.txt), kept in memory while the file is unchanged.
+        /// Null when there is none or it cannot be read: picking then refuses only codes that cannot be a part.
+        /// </summary>
+        public PartList LoadParts()
+        {
+            string file = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(dir.TrimEnd(System.IO.Path.DirectorySeparatorChar)), PartList.FileName);
+            try
+            {
+                FileInfo info = new FileInfo(file);
+                if (!info.Exists) { parts = null; return null; }
+                if (parts != null && info.LastWriteTime == partsWritten && info.Length == partsLength) return parts;
+                using (FileStream fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (StreamReader r = new StreamReader(fs, Encoding.UTF8)) parts = PartList.Parse(r.ReadToEnd());
+                partsWritten = info.LastWriteTime;
+                partsLength = info.Length;
+                return parts;
+            }
+            catch (IOException) { parts = null; }
+            catch (SheetFormatException) { parts = null; }
+            return null;
         }
 
         /// <summary>The sheet ends with an END line; a copy cut short by a dropped USB link does not.</summary>

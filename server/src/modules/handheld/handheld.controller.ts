@@ -189,6 +189,7 @@ export class HandheldStationController {
   release = handle(async (req, res) => ok(res, await this.stations.release(this.station(res), req.params.id, req.body.reason)));
   result = handle(async (req, res) => ok(res, await this.stations.submitResult(this.station(res), req.body)));
   cleared = handle(async (req, res) => ok(res, await this.stations.cleared(this.station(res), req.params.deviceId, req.body)));
+  parts = handle(async (_req, res) => ok(res, await this.stations.parts()));
   claimPrints = handle(async (req, res) => ok(res, await this.labels.claim(this.station(res), req.body.printer)));
   printDone = handle(async (req, res) => ok(res, await this.labels.done(this.station(res), req.params.id, req.body)));
 }
