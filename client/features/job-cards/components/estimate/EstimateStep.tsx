@@ -13,6 +13,7 @@ import { useJobEstimate, useNotifyCashier, usePrepareEstimate, usePresentEstimat
 import {
   TAB_LABELS,
   advanceMissingReason,
+  canAskForAdvance,
   currentTab,
   draftFromLines,
   draftPayload,
@@ -37,6 +38,8 @@ import { EstimateLinesEditor, EstimateSummary, draftTotals } from "./EstimatePre
 import { EstimateReadOnly } from "./EstimateReadOnly";
 import { supplementaryView } from "../../lib/repair.logic";
 import { PhoneApprovalDialog } from "./PhoneApprovalDialog";
+import { ReturnToAdvisorDialog } from "./ReturnToAdvisorDialog";
+import { fullName } from "../../lib/diagnosis.logic";
 
 const statusOf = (error: unknown) => (error as { response?: { status?: number } } | null)?.response?.status;
 const TAB_ICONS = { PREPARE: FileText, APPROVAL: UserRound, ADVANCE: Landmark } as const;
@@ -215,7 +218,7 @@ function EstimateWork({ job, step, bar, supplementary = false }: { job: JobCard;
       ) : (
         <>
           <AdvanceRelease step={step as DraftStep} job={job} />
-          <ReleaseBar step={step} bar={bar} />
+          <ReleaseBar step={step} bar={bar} job={job} />
         </>
       )}
       {estimate && !estimate.approval && step.access.canSign && (
@@ -398,20 +401,32 @@ function DraftEditor({
   );
 }
 
-function ReleaseBar({ step, bar }: { step: JobEstimateStep; bar: StageBarProps }) {
+function ReleaseBar({ step, bar, job }: { step: JobEstimateStep; bar: StageBarProps; job: JobCard }) {
   const notify = useNotifyCashier(step.jobCardId);
-  const advanceMissing = step.advance.required && Number(step.advance.received) <= 0;
+  const [returning, setReturning] = useState(false);
+  // Offered to the advisor until the advance is paid in full, so a part payment can be followed up.
+  const advanceMissing = step.access.canEdit && canAskForAdvance(step.advance);
+  // The billing officer hands the job back with a note (the generic bar cannot ask for one).
+  const returnAction = bar.secondary.find((view) => view.action === "RETURN_FROM_BILLING" && view.enabled);
+  const advisor = job.serviceAdvisor ? fullName(job.serviceAdvisor) : null;
   const blockedReason =
     bar.primary && !bar.primary.enabled
       ? bar.primary.reasons.map((reason) => (/billing officer to record the advance/i.test(reason) ? advanceMissingReason(step.advance.cashiers) : reason)).join(" ")
       : undefined;
   return (
+    <>
     <StageActionBar
       {...bar}
+      secondary={bar.secondary.filter((view) => view.action !== "RETURN_FROM_BILLING")}
       blockedReason={blockedReason}
-      note={step.technician ? `${step.technician} will be notified.` : undefined}
+      note={bar.primary ? "The workshop supervisor is notified and tells the technician when to start." : undefined}
       extra={
-        advanceMissing ? (
+        returnAction ? (
+          <Button type="button" variant="outline" disabled={bar.pending === "RETURN_FROM_BILLING"} onClick={() => setReturning(true)}>
+            <UserRound aria-hidden="true" />
+            Return to service advisor
+          </Button>
+        ) : advanceMissing ? (
           <Button
             type="button"
             variant="outline"
@@ -429,6 +444,14 @@ function ReleaseBar({ step, bar }: { step: JobEstimateStep; bar: StageBarProps }
         ) : undefined
       }
     />
+    <ReturnToAdvisorDialog
+      open={returning}
+      advisor={advisor}
+      pending={bar.pending === "RETURN_FROM_BILLING"}
+      onConfirm={(note) => bar.onNoteAction("RETURN_FROM_BILLING", note, () => setReturning(false))}
+      onClose={() => setReturning(false)}
+    />
+    </>
   );
 }
 

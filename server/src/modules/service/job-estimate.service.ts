@@ -10,6 +10,7 @@ import { sumMoney } from "../finance/money";
 import { workshopNotification } from "../notification/notification.events";
 import { signatureState, stagedContentHash } from "./estimate-signature";
 import { loadAdvanceRequirement } from "./job-deposit.service";
+import { followJobOwners, holdForAdvance } from "./job-stage.writer";
 import {
   approveBody,
   estimateOutcome,
@@ -734,6 +735,8 @@ export class JobEstimateService {
         },
       });
     }, TX);
+    // No advance needed any more: a job the billing officer was holding goes back to the service advisor.
+    await followJobOwners([jobId], actor.id);
     return this.view(jobId, actor);
   }
 
@@ -750,6 +753,8 @@ export class JobEstimateService {
       const cashiers = (await branchCashiers(tx, job.branchId)).filter((user) => user.id !== actor.id);
       if (!cashiers.length) throw new BadRequestError("Nobody in this branch can record receipts. Ask an administrator to give a billing officer access.");
       await this.notify(tx, job, cashiers, "ADVANCE_REQUESTED", body.requestId);
+      // The billing officer now holds the job until the advance is settled (paid in full or not needed).
+      await holdForAdvance(tx, jobId, actor.id, body.requestId);
       await tx.auditLog.create({
         data: { userId: actor.id, action: "ADVANCE_REQUEST_SENT", details: JSON.stringify({ jobCardId: jobId, recipients: cashiers.map((user) => user.id) }) },
       });

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { formatMoney, formatQuantity } from "@/lib/format";
 import type {
   DraftLinePayload,
@@ -387,4 +388,20 @@ export function estimateStateLabel(estimate: { status: string; approvals?: { sig
   if (status === "DECLINED") return "Declined";
   if (status === "APPROVED") return approval?.channel === "PHONE" ? "Approved by phone" : "Approved";
   return "Waiting for the customer";
+}
+
+/** The billing officer's note when handing a job back before the advance is paid in full. */
+export const BILLING_RETURN_NOTE_MAX = 1000;
+export const billingReturnSchema = z.object({
+  note: z
+    .string()
+    .trim()
+    .min(1, "Write a note for the service advisor, for example when the customer will pay the rest of the advance.")
+    .max(BILLING_RETURN_NOTE_MAX, `Keep the note under ${BILLING_RETURN_NOTE_MAX} characters.`),
+});
+export type BillingReturnValues = z.infer<typeof billingReturnSchema>;
+
+/** Notify billing officer stays offered until the advance is paid in full (a part payment can be followed up). */
+export function canAskForAdvance(advance: { required: boolean; paidInFull: boolean }): boolean {
+  return advance.required && !advance.paidInFull;
 }

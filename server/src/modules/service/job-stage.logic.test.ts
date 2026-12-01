@@ -172,7 +172,19 @@ describe("stageOwnerFor", () => {
   });
   it("gives diagnosis and repair to the supervisor until a technician is assigned", () => {
     expect(stageOwnerFor("DIAGNOSIS", job)).toEqual({ ownerId: null, ownerRole: ROLES.WORKSHOP_MANAGER });
-    expect(stageOwnerFor("REPAIR", { ...job, technicianId: "t" })).toEqual({ ownerId: "t", ownerRole: ROLES.TECHNICIAN });
+    expect(stageOwnerFor("REPAIR", { ...job, status: "IN_PROGRESS", technicianId: "t" })).toEqual({ ownerId: "t", ownerRole: ROLES.TECHNICIAN });
+  });
+  it("keeps a released job with the supervisor until they tell the technician to start", () => {
+    expect(stageOwnerFor("REPAIR", { ...job, technicianId: "t" })).toEqual({ ownerId: null, ownerRole: ROLES.WORKSHOP_MANAGER });
+    expect(stageOwnerFor("REPAIR", { ...job, status: "WAITING_PARTS", technicianId: "t" })).toEqual({ ownerId: "t", ownerRole: ROLES.TECHNICIAN });
+  });
+  it("gives the estimate to the billing officer while the advance is asked for and not settled", () => {
+    expect(stageOwnerFor("ESTIMATE", { ...job, advanceHeldByBilling: true })).toEqual({ ownerId: null, ownerRole: ROLES.BILLING_OFFICER });
+    expect(stageOwnerFor("ESTIMATE", { ...job, advanceHeldByBilling: false })).toEqual({ ownerId: "sa", ownerRole: ROLES.SERVICE_ADVISOR });
+  });
+  it("keeps an invoiced job with the billing officer until nothing is left to collect", () => {
+    expect(stageOwnerFor("BILLING", { ...job, status: "BILLED", balanceDue: true })).toEqual({ ownerId: null, ownerRole: ROLES.BILLING_OFFICER });
+    expect(stageOwnerFor("BILLING", { ...job, status: "BILLED", balanceDue: false })).toEqual({ ownerId: "sa", ownerRole: ROLES.SERVICE_ADVISOR });
   });
   it("gives warranty to the warranty officers and QC to the inspector or supervisor", () => {
     expect(stageOwnerFor("WARRANTY", job)).toEqual({ ownerId: null, ownerRole: ROLES.WARRANTY_OFFICER });
@@ -301,7 +313,8 @@ describe("allowed and blocked moves", () => {
 
   it("estimate: release to repair runs every existing gate", () => {
     const estimate = facts({ stage: "ESTIMATE" });
-    expect(checkStageAction("RELEASE_TO_REPAIR", estimate, advisor)).toEqual({ ok: true, to: "REPAIR", toStatus: "IN_PROGRESS" });
+    // Released to the workshop supervisor, still OPEN: work starts with START_WORK.
+    expect(checkStageAction("RELEASE_TO_REPAIR", estimate, advisor)).toEqual({ ok: true, to: "REPAIR", toStatus: undefined });
     expect(
       checkStageAction(
         "RELEASE_TO_REPAIR",
@@ -311,6 +324,28 @@ describe("allowed and blocked moves", () => {
     ).toEqual({ ok: false, kind: "blocked", reasons: ["Assign a technician to this job first.", "Approve the estimate", "Record an advance"] });
     expect(checkStageAction("RELEASE_TO_REPAIR", estimate, technician)).toMatchObject({ ok: false, kind: "forbidden" });
     expect(checkStageAction("RELEASE_TO_REPAIR", estimate, billing)).toMatchObject({ ok: false, kind: "forbidden" });
+  });
+
+  it("repair: the supervisor tells the technician to start; the technician cannot start on their own", () => {
+    const released = facts({ stage: "REPAIR", status: "OPEN" });
+    expect(checkStageAction("START_WORK", released, supervisor)).toEqual({ ok: true, to: "REPAIR", toStatus: "IN_PROGRESS" });
+    expect(checkStageAction("START_WORK", released, technician)).toMatchObject({ ok: false, kind: "forbidden" });
+    expect(checkStageAction("START_WORK", facts({ stage: "REPAIR", status: "OPEN", depositProblem: "Record an advance" }), supervisor)).toEqual({
+      ok: false,
+      kind: "blocked",
+      reasons: ["Record an advance"],
+    });
+    expect(checkStageAction("START_WORK", facts({ stage: "REPAIR", status: "IN_PROGRESS" }), supervisor)).toMatchObject({ ok: false, kind: "unavailable" });
+    expect(currentSubStep(released)).toBe("START_INSTRUCTION");
+  });
+
+  it("estimate: the billing officer hands back a job held for the advance, with a note", () => {
+    const held = facts({ stage: "ESTIMATE", advanceHeldByBilling: true });
+    expect(checkStageAction("RETURN_FROM_BILLING", held, billing)).toEqual({ ok: true, to: "ESTIMATE", toStatus: undefined });
+    expect(ACTION_RULES.RETURN_FROM_BILLING.requiresNote).toBe(true);
+    expect(checkStageAction("RETURN_FROM_BILLING", held, advisor)).toMatchObject({ ok: false, kind: "forbidden" });
+    expect(checkStageAction("RETURN_FROM_BILLING", facts({ stage: "ESTIMATE" }), billing)).toMatchObject({ ok: false, kind: "unavailable" });
+    expect(currentSubStep(held)).toBe("ADVANCE_PAYMENT");
   });
 
   it("repair: pause, resume and send to QC, for the assigned technician", () => {

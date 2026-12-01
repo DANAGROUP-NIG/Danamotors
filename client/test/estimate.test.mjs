@@ -169,3 +169,13 @@ test("a phone approval, like presenting, saves a changed line or advance first",
   assert.match(step, /onClick=\{\(\) => void recordPhoneApproval\(\)\}/);
   assert.doesNotMatch(step, /onClick=\{onPhone\}/);
 });
+
+test("the advisor can ask the billing officer again until the advance is paid in full; a return needs a note", () => {
+  assert.equal(logic.canAskForAdvance({ required: true, paidInFull: false }), true);
+  assert.equal(logic.canAskForAdvance({ required: true, paidInFull: true }), false);
+  assert.equal(logic.canAskForAdvance({ required: false, paidInFull: false }), false);
+  const empty = logic.billingReturnSchema.safeParse({ note: "  " });
+  assert.equal(empty.success, false);
+  assert.equal(empty.error.issues[0].message, "Write a note for the service advisor, for example when the customer will pay the rest of the advance.");
+  assert.equal(logic.billingReturnSchema.safeParse({ note: "Customer pays the rest on Friday." }).success, true);
+});

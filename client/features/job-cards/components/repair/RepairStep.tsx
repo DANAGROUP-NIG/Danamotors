@@ -1,5 +1,5 @@
 "use client";
-import { Loader2, RefreshCw, ShieldOff } from "lucide-react";
+import { Hourglass, Loader2, RefreshCw, ShieldOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LoadingSkeleton } from "@/components/ui/loading-skeleton";
 import { useAuth } from "@/features/auth/hooks/use-auth";
@@ -63,7 +63,24 @@ export function RepairStep({ job, workspace, bar, onOpenTab }: { job: JobCard; w
   const step = query.data;
   // Technicians and workshop supervisors work the list; a supervisor who is not on the job still sees it read only.
   const workshopRole = isTechnician || isWorkshopManager;
+  // Released but not started: nobody works the job until the workshop supervisor gives the go-ahead.
+  const waiting = step.awaitingStart ? (
+    <p role="status" className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+      <Hourglass className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+      {step.awaitingStart}
+    </p>
+  ) : null;
   if (workshopRole && (step.access.canWork || isTechnician))
-    return <TechnicianRepair job={job} step={step} bar={bar} readOnly={workspace.readOnly || !step.access.canWork} onOpenTab={onOpenTab} />;
-  return <RepairMonitor job={job} step={step} bar={bar} onOpenTab={onOpenTab} />;
+    return (
+      <>
+        {waiting}
+        <TechnicianRepair job={job} step={step} bar={bar} readOnly={workspace.readOnly || !step.access.canWork} onOpenTab={onOpenTab} />
+      </>
+    );
+  return (
+    <>
+      {waiting}
+      <RepairMonitor job={job} step={step} bar={bar} onOpenTab={onOpenTab} />
+    </>
+  );
 }

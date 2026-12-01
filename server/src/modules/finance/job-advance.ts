@@ -36,22 +36,37 @@ export async function lockAdvanceJob(tx: Prisma.TransactionClient, jobCardId: st
   await tx.$queryRaw(Prisma.sql`SELECT id FROM "JobCard" WHERE id = ${jobCardId} FOR UPDATE`);
 }
 
+/**
+ * The latest estimate, what the customer pays on it (with VAT), the suggested advance and the advance
+ * received so far (active, cleared receipts reserved for the job). Null without an estimate.
+ */
+export async function loadAdvanceProgress(tx: Prisma.TransactionClient, jobCardId: string) {
+  const estimate = await tx.estimate.findFirst({ where: { jobCardId }, orderBy: [{ version: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }], include: { lines: { select: { payer: true, amount: true, customerDecision: true } } } });
+  if (!estimate) return null;
+  const receipts = await tx.receipt.findMany({ where: { advanceJobCardId: jobCardId, status: 'ACTIVE', mode: { not: 'CHEQUE' }, issuedAt: { lte: advanceReceiptDateLimit() } }, select: { advanceAmount: true } });
+  const { approvedTotal } = estimateTotals(estimate.lines, estimate.vatRate);
+  return {
+    estimate,
+    receipts,
+    approvedTotal,
+    suggested: suggestedAdvance(approvedTotal, estimate.upfrontPaymentPercent),
+    received: sumMoney(receipts.map(row => row.advanceAmount)).toFixed(2),
+  };
+}
+
 export async function prepareJobAdvance(tx: Prisma.TransactionClient, jobCardId: string, customerId: string, branchId: string, amount: number) {
   await lockAdvanceJob(tx, jobCardId);
   const job = await tx.jobCard.findUnique({ where: { id: jobCardId }, include: { vehicle: true, customer: true, branch: true } });
   if (!job) throw new NotFoundError('Job card not found');
   if (job.customerId !== customerId || job.branchId !== branchId) throw new BadRequestError('Advance must belong to the job customer and branch');
   if (job.billedAt || ['BILLED', 'DELIVERED', 'CANCELLED', 'Closed', 'Cancelled'].includes(job.status)) throw new BadRequestError('Receive payment against the final bill for a billed job; closed jobs cannot receive advances');
-  const estimate = await tx.estimate.findFirst({ where: { jobCardId }, orderBy: [{ version: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }], include: { lines: { select: { payer: true, amount: true, customerDecision: true } } } });
-  if (!estimate) throw new BadRequestError('Prepare an estimate before receiving an advance');
+  const progress = await loadAdvanceProgress(tx, jobCardId);
+  if (!progress) throw new BadRequestError('Prepare an estimate before receiving an advance');
+  const { estimate, receipts, approvedTotal, suggested, received: alreadyReceived } = progress;
   if (estimate.currency && estimate.currency !== 'NGN') throw new BadRequestError('Job advances require an NGN estimate');
-  const receipts = await tx.receipt.findMany({ where: { advanceJobCardId: jobCardId, status: 'ACTIVE', mode: { not: 'CHEQUE' }, issuedAt: { lte: advanceReceiptDateLimit() } }, select: { advanceAmount: true } });
   // What the customer pays on the estimate, with VAT (the approved lines once the customer has answered).
-  const { approvedTotal } = estimateTotals(estimate.lines, estimate.vatRate);
   const estimateTotal = Number(approvedTotal);
   // A fully paid advance closes: further money is taken on the invoice. Checked under the job lock.
-  const suggested = suggestedAdvance(approvedTotal, estimate.upfrontPaymentPercent);
-  const alreadyReceived = sumMoney(receipts.map(row => row.advanceAmount)).toFixed(2);
   if (advancePaidInFull(suggested, alreadyReceived)) throw new ConflictError(advancePaidMessage(suggested, formatNaira)).withCode('ADVANCE_PAID_IN_FULL');
   const coverage = advanceCoverage(estimateTotal, sumMoney([...receipts.map(row => row.advanceAmount), amount]));
   return {

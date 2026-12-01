@@ -32,7 +32,8 @@ it.each([
   ['READY', 'QC', ['inspector']],
   ['QC', 'IN_PROGRESS', []],
   ['QC', 'READY', [ROLES.BILLING_OFFICER, ROLES.CCU_OFFICER, 'customer']],
-  ['READY', 'BILLED', ['delivery']],
+  // The billing officer who invoiced it holds the job; the hand-back tells the advisor once nothing is owed.
+  ['READY', 'BILLED', []],
   ['READY', 'DELIVERED', ['requester', ROLES.WORKSHOP_MANAGER, 'advisor']],
   ['BILLED', 'DELIVERED', ['requester', ROLES.WORKSHOP_MANAGER, 'advisor']],
   ['READY', 'IN_PROGRESS', ['tech']],
@@ -103,4 +104,10 @@ it('does not remind outside working hours or when nobody has an action', () => {
     expect(reminderEvents(new Date('2026-11-01'), new Date('2026-11-12T12:00:00Z'), { ...card, status })).toEqual([]);
   }
   expect(routeJobNotification('REMINDER', card, { ...card, status: 'QC', stage: 'BILLING' }).map(row => row.userId)).toEqual(['advisor']);
+});
+
+it('sends reminders for a released job to the supervisor, and the go-ahead to the technician', () => {
+  expect(actionTargets({ ...card, stage: 'REPAIR' })).toEqual([{ role: ROLES.WORKSHOP_MANAGER, intent: 'Tell the technician to start work', fyi: false }]);
+  expect(target('OPEN', 'IN_PROGRESS').map(row => row.intent)).toEqual(['Start the work. The workshop supervisor has given the go-ahead', 'Work started']);
+  expect(actionTargets({ ...card, status: 'BILLED' })).toEqual([{ role: ROLES.BILLING_OFFICER, intent: 'Collect the balance on the bill', fyi: false }]);
 });

@@ -147,7 +147,10 @@ describeDb('Staged job card on isolated local PostgreSQL', () => {
     expect(await expectAt(card.id, 'ESTIMATE', 'OPEN')).toMatchObject({ stageOwnerId: users.advisor.id });
 
     await act(card.id, 'RELEASE_TO_REPAIR', 'advisor');
-    await expectAt(card.id, 'REPAIR', 'IN_PROGRESS');
+    // With the workshop supervisor until they tell the technician to start.
+    expect(await expectAt(card.id, 'REPAIR', 'OPEN')).toMatchObject({ stageOwnerId: null, stageOwnerRole: 'WorkshopManager' });
+    await act(card.id, 'START_WORK', 'supervisor');
+    expect(await expectAt(card.id, 'REPAIR', 'IN_PROGRESS')).toMatchObject({ stageOwnerId: users.technician.id, stageOwnerRole: 'Technician' });
     await act(card.id, 'PAUSE_FOR_PARTS', 'technician');
     await expectAt(card.id, 'REPAIR', 'WAITING_PARTS');
     await act(card.id, 'RESUME_REPAIR', 'technician');
@@ -170,10 +173,11 @@ describeDb('Staged job card on isolated local PostgreSQL', () => {
     expect(await expectAt(card.id, 'BILLING', 'READY')).toMatchObject({ stageOwnerId: null, stageOwnerRole: 'BillingOfficer' });
 
     await billing.createJobBill({ jobCardId: card.id, serviceAdvisorId: users.advisor.id, actorId: users.billing.id, partsDiscountPercent: 0, labourDiscountPercent: 0 });
-    // Phase 8: the invoiced job waits at billing with the advisor until it is paid (or credit approved).
-    expect(await expectAt(card.id, 'BILLING', 'BILLED')).toMatchObject({ stageOwnerId: users.advisor.id, stageOwnerRole: 'ServiceAdviser' });
+    // The billing officer holds an invoiced job with a balance until it is paid or credit is approved.
+    expect(await expectAt(card.id, 'BILLING', 'BILLED')).toMatchObject({ stageOwnerId: null, stageOwnerRole: 'BillingOfficer' });
 
     await workflow.approveCredit(card.id, users.admin.id, 'Fleet account on credit terms');
+    expect(await expectAt(card.id, 'BILLING', 'BILLED')).toMatchObject({ stageOwnerId: users.advisor.id, stageOwnerRole: 'ServiceAdviser' });
     await act(card.id, 'SEND_TO_DELIVERY', 'advisor');
     expect(await expectAt(card.id, 'DELIVERY', 'BILLED')).toMatchObject({ stageOwnerId: users.advisor.id, stageOwnerRole: 'ServiceAdviser' });
     // Phase 9: only the Deliver action (run by the delivery service after the signature) delivers a service job.
@@ -196,7 +200,8 @@ describeDb('Staged job card on isolated local PostgreSQL', () => {
 
     const events = await db.jobStageEvent.findMany({ where: { jobCardId: card.id }, orderBy: { createdAt: 'asc' } });
     expect(events.map(e => e.toStage)).toEqual([
-      'DIAGNOSIS', 'DIAGNOSIS', 'DIAGNOSIS', 'ESTIMATE', 'REPAIR', 'REPAIR', 'REPAIR', 'QUALITY_CHECK', 'BILLING', 'BILLING', 'BILLING', 'DELIVERY', 'CLOSED',
+      // Repair: released to the supervisor, started by them, paused and resumed.
+      'DIAGNOSIS', 'DIAGNOSIS', 'DIAGNOSIS', 'ESTIMATE', 'REPAIR', 'REPAIR', 'REPAIR', 'REPAIR', 'QUALITY_CHECK', 'BILLING', 'BILLING', 'BILLING', 'DELIVERY', 'CLOSED',
     ]);
     const audits = await db.auditLog.count({ where: { action: 'JOB_STAGE_CHANGED', details: { contains: card.id } } });
     expect(audits).toBe(events.length);
@@ -312,9 +317,11 @@ describeDb('Staged job card on isolated local PostgreSQL', () => {
   });
 
   it('keeps the stage in step when the existing paths change status or QC', async () => {
-    // Old lifecycle path: the technician starts work the way they do today.
+    // Old lifecycle path: a technician can no longer start work on their own (the supervisor gives the
+    // go-ahead); when the supervisor uses it, the stage still follows the status.
     const open = await job('ESTIMATE', 'OPEN');
-    await workflow.update(open.id, { status: 'IN_PROGRESS' }, users.technician.id);
+    await expect(workflow.update(open.id, { status: 'IN_PROGRESS' }, users.technician.id)).rejects.toThrow('Wait for the workshop supervisor to tell you to start this job.');
+    await workflow.update(open.id, { status: 'IN_PROGRESS' }, users.supervisor.id);
     await expectAt(open.id, 'REPAIR', 'IN_PROGRESS');
 
     // New labour after the handoff needs a fresh QC: the passed check is superseded.

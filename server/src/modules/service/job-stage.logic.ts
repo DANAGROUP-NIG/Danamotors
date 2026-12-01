@@ -134,7 +134,8 @@ export const STAGE_STATUSES: Record<JobStage, readonly CanonicalStatus[]> = {
   DIAGNOSIS: ["OPEN"],
   WARRANTY: ["OPEN"],
   ESTIMATE: ["OPEN"],
-  REPAIR: ["IN_PROGRESS", "WAITING_PARTS"],
+  // OPEN at repair: released to the workshop supervisor, who has not told the technician to start yet.
+  REPAIR: ["OPEN", "IN_PROGRESS", "WAITING_PARTS"],
   QUALITY_CHECK: ["QC"],
   BILLING: ["QC", "READY", "BILLED"],
   DELIVERY: ["READY", "BILLED"],
@@ -192,6 +193,10 @@ export interface OwnerFacts {
   deliveryAdvisorId: string | null;
   /** Diagnosis: the technician has sent the findings to the workshop manager. */
   diagnosisSubmitted?: boolean;
+  /** Estimate: the billing officer was asked for the advance and it is not settled yet. */
+  advanceHeldByBilling?: boolean;
+  /** Billing: the invoice has a balance still to collect (no approved credit). */
+  balanceDue?: boolean;
 }
 
 export interface StageOwner {
@@ -211,21 +216,24 @@ export function stageOwnerFor(stage: JobStage, job: OwnerFacts): StageOwner {
     : { ownerId: null, ownerRole: ROLES.WORKSHOP_MANAGER };
   switch (stage) {
     case "CHECK_IN":
-    case "ESTIMATE":
       return advisor;
+    case "ESTIMATE":
+      // After "Notify billing officer" the billing officer holds the job until the advance is settled.
+      return job.advanceHeldByBilling ? { ownerId: null, ownerRole: ROLES.BILLING_OFFICER } : advisor;
     case "DIAGNOSIS":
       // Once the findings are sent, the workshop manager holds the job until they confirm or return it.
       return job.diagnosisSubmitted ? { ownerId: null, ownerRole: ROLES.WORKSHOP_MANAGER } : workshop;
     case "REPAIR":
-      return workshop;
+      // Released but not started: the workshop supervisor tells the technician to start.
+      return normaliseJobStatus(job.status) === "OPEN" ? { ownerId: null, ownerRole: ROLES.WORKSHOP_MANAGER } : workshop;
     case "WARRANTY":
       return { ownerId: null, ownerRole: ROLES.WARRANTY_OFFICER };
     case "QUALITY_CHECK":
       return { ownerId: job.qualityInspectorId, ownerRole: ROLES.WORKSHOP_MANAGER };
     case "BILLING":
-      // The advisor marks the vehicle ready, billing officers invoice it, then the advisor sees it paid
-      // and sends it to delivery. TODO(confirm): the advisor holds an invoiced job while it waits for payment.
-      return normaliseJobStatus(job.status) === "READY"
+      // The advisor marks the vehicle ready; billing officers invoice it and hold it until the balance is
+      // collected (or credit is approved); then the advisor sends it to delivery.
+      return normaliseJobStatus(job.status) === "READY" || (normaliseJobStatus(job.status) === "BILLED" && job.balanceDue)
         ? { ownerId: null, ownerRole: ROLES.BILLING_OFFICER }
         : advisor;
     case "DELIVERY":
@@ -291,6 +299,8 @@ export interface StageFacts {
   /** Billing (phase 8): why the job cannot go to delivery yet (deliveryPaymentProblem), or null. */
   paymentProblem?: string | null;
   unansweredCampaigns: number;
+  /** Estimate: the billing officer holds the job until the advance is settled. */
+  advanceHeldByBilling?: boolean;
   /** Estimate step only (phase 5): where the latest revision is. Absent elsewhere. */
   estimate?: EstimateStageFacts | null;
   /** Repair only (phase 6): what stops the quality check (work left, new findings without the customer's answer). */
@@ -321,6 +331,8 @@ export const STAGE_ACTIONS = [
   "RETURN_TO_TECHNICIAN",
   "WARRANTY_TO_ADVISOR",
   "RELEASE_TO_REPAIR",
+  "RETURN_FROM_BILLING",
+  "START_WORK",
   "SEND_DECLINED_TO_BILLING",
   "PAUSE_FOR_PARTS",
   "RESUME_REPAIR",
@@ -416,13 +428,35 @@ export const ACTION_RULES: Record<StageAction, ActionRule> = {
     // Who pays is decided for every item, and the reason is written when the history is irregular.
     gates: (facts) => facts.warrantyProblems,
   },
+  // To the workshop supervisor, still OPEN: the technician starts only when the supervisor says so (START_WORK).
   RELEASE_TO_REPAIR: {
     from: ["ESTIMATE"],
     to: "REPAIR",
-    toStatus: "IN_PROGRESS",
     roles: RELEASERS,
     kind: "handoff",
     when: (facts) => !allDeclined(facts),
+    gates: (facts) => [
+      ...TECHNICIAN_GATE(facts),
+      ...problems(facts.openingSignatureProblem, facts.approvalProblem, facts.depositProblem),
+    ],
+  },
+  // The billing officer hands a job back before the advance is paid in full (the rest is coming later, say).
+  RETURN_FROM_BILLING: {
+    from: ["ESTIMATE"],
+    to: "SAME",
+    roles: BILLERS,
+    kind: "secondary",
+    requiresNote: true,
+    when: (facts) => !!facts.advanceHeldByBilling,
+    gates: () => [],
+  },
+  START_WORK: {
+    from: ["REPAIR"],
+    to: "SAME",
+    statuses: ["OPEN"],
+    toStatus: "IN_PROGRESS",
+    roles: SUPERVISORS,
+    kind: "handoff",
     gates: (facts) => [
       ...TECHNICIAN_GATE(facts),
       ...problems(facts.openingSignatureProblem, facts.approvalProblem, facts.depositProblem),
@@ -642,6 +676,7 @@ export type SubStep =
   | "ESTIMATE_APPROVAL"
   | "ADVANCE_PAYMENT"
   | "RELEASE"
+  | "START_INSTRUCTION"
   | "WORK"
   | "WAITING_PARTS"
   | "INSPECTION"
@@ -670,9 +705,10 @@ export function currentSubStep(facts: StageFacts): SubStep | null {
       if (estimate && !estimate.decided) return estimate.presented ? "ESTIMATE_APPROVAL" : "ESTIMATE_PREPARE";
       if (estimate && !estimate.hasEstimate) return "ESTIMATE_PREPARE";
       if (facts.approvalProblem) return "ESTIMATE_APPROVAL";
-      return facts.depositProblem ? "ADVANCE_PAYMENT" : "RELEASE";
+      return facts.depositProblem || facts.advanceHeldByBilling ? "ADVANCE_PAYMENT" : "RELEASE";
     }
     case "REPAIR":
+      if (status === "OPEN") return "START_INSTRUCTION";
       return status === "WAITING_PARTS" ? "WAITING_PARTS" : "WORK";
     case "QUALITY_CHECK":
       return qc === "PASSED" ? "QC_PASSED" : qc === "FAILED" ? "QC_FAILED" : "INSPECTION";

@@ -787,6 +787,9 @@ export class JobBillingService {
               invoice,
               jobCard.branchId,
             );
+            // With the advance applied, a bill left with a balance stays with the billing officer; a bill the
+            // advance paid in full goes back to the service advisor for delivery.
+            for (const card of jobCards) await syncStage(transaction, card.id, input.actorId ?? input.serviceAdvisorId);
             if (storageDue)
               await transaction.auditLog.create({
                 data: {

@@ -13,6 +13,7 @@ import {
 import prisma from "../../prisma/client";
 import { canonicalJobStatus } from "../service/job-card-workflow.service";
 import { syncStage } from "../service/job-stage.writer";
+import { normaliseJobStatus } from "../service/job-stage.logic";
 import { DIAGNOSIS_SUPERVISORS, IN_WORKSHOP_STAGES, availability, canAllocate, diagnosisSubStep } from "../service/job-diagnosis.logic";
 import { ConflictError } from "../../shared/errors/appError";
 
@@ -131,6 +132,9 @@ export class WorkshopService {
         throw new NotFoundError("Job part issuance not found");
       if (issue.requisitionLine?.requisition.status === "CANCELLED")
         throw new BadRequestError("This requisition is cancelled");
+      // Parts are collected once the workshop supervisor has told the technician to start.
+      if (issue.jobCard.stage === "REPAIR" && normaliseJobStatus(issue.jobCard.status) === "OPEN")
+        throw new BadRequestError("Wait for the workshop supervisor to tell you to start this job, then collect the parts.");
       const actor = await tx.user.findUnique({
         where: { id: actorId },
         include: { role: true },

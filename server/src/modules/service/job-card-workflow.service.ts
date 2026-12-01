@@ -4,7 +4,7 @@ import { assertAdvanceOrExempt } from "./job-deposit.service";
 import { loadQcState, supersedeCurrentInspection } from "./job-qc-state";
 import { assertSignedJobOpening } from "./job-opening-signature.service";
 import { loadDeliveryPaymentFacts } from "./job-billing-gate";
-import { syncStage, type StageContext } from "./job-stage.writer";
+import { followJobOwners, syncStage, type StageContext } from "./job-stage.writer";
 import {
   loadOpeningConsent,
   recordOpeningConsent,
@@ -32,6 +32,7 @@ import {
   AppError,
   BadRequestError,
   ConflictError,
+  ForbiddenError,
   NotFoundError,
   UnauthorizedError,
 } from "../../shared/errors/appError";
@@ -767,6 +768,16 @@ export class JobCardWorkflowService {
             actorId,
             current.technicianId,
           );
+          // Work on a service job starts when the workshop supervisor says so (Tell technician to start).
+          if (
+            from === "OPEN" &&
+            data.status === "IN_PROGRESS" &&
+            actor.role.name === ROLES.TECHNICIAN &&
+            current.jobType !== JobCardType.PDI
+          )
+            throw new ForbiddenError(
+              "Wait for the workshop supervisor to tell you to start this job.",
+            );
           if (
             from === "QC" &&
             data.status === "IN_PROGRESS" &&
@@ -932,7 +943,7 @@ export class JobCardWorkflowService {
 
   /** Authorizes delivery before full payment. Allowed once, on a READY or BILLED job. */
   async approveCredit(id: string, actorId: string, remarks: string) {
-    return prisma.$transaction(async (tx) => {
+    const approved = await prisma.$transaction(async (tx) => {
       const updated = await tx.jobCard.updateMany({
         where: {
           id,
@@ -960,6 +971,9 @@ export class JobCardWorkflowService {
       });
       return updated;
     });
+    // Approved credit: nothing more to collect before delivery, so the billing officer hands the job back.
+    await followJobOwners([id], actorId);
+    return approved;
   }
 }
 

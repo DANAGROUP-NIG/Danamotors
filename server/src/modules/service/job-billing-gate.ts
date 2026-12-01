@@ -4,10 +4,11 @@ import { AppError } from "../../shared/errors/appError";
 import { JobBillingService } from "../finance/job-billing.service";
 import { sumMoney } from "../finance/money";
 import { deliveryPaymentProblem, type DeliveryPaymentFacts } from "./job-billing-step.logic";
+import { activeBillFor } from "./job-bill-balance";
+
+export { activeBill, activeBillFor } from "./job-bill-balance";
 
 type Db = Prisma.TransactionClient | typeof prisma;
-
-export const activeBill = (status: string) => !["CANCELLED", "CANCELED", "VOID"].includes(status.toUpperCase());
 
 const billing = new JobBillingService();
 
@@ -23,16 +24,6 @@ export async function actualCustomerTotal(db: Db, jobCardId: string): Promise<nu
     if (error instanceof AppError && error.statusCode < 500) return null;
     throw error;
   }
-}
-
-/** The job's active bill: its own, or a consolidated bill it is part of. */
-export async function activeBillFor(db: Db, jobCardId: string) {
-  const bills = await db.invoice.findMany({
-    where: { OR: [{ jobCardId }, { jobCards: { some: { id: jobCardId } } }] },
-    orderBy: [{ issuedDate: "desc" }, { id: "desc" }],
-    select: { id: true, status: true, total: true, outstandingAmount: true },
-  });
-  return bills.find((bill) => activeBill(bill.status)) ?? null;
 }
 
 /** The facts behind "payment comes before delivery" (deliveryPaymentProblem). */

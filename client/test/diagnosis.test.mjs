@@ -188,3 +188,10 @@ test("finished diagnosis summary lists the findings and who confirmed them", () 
   const empty = Object.fromEntries(frame.stageDetails("DIAGNOSIS", {}).map((row) => [row.label, row.value]));
   assert.deepEqual([empty.Findings, empty["Possible warranty"], empty["Confirmed by"]], ["Not provided", "Not provided", "Not provided"]);
 });
+
+test("stage wording: the supervisor's go-ahead and the billing officer's return", () => {
+  assert.equal(stage.ACTION_LABELS.START_WORK, "Tell technician to start");
+  assert.equal(stage.ACTION_LABELS.RETURN_FROM_BILLING, "Return to service advisor");
+  assert.equal(stage.SUB_STEP_LABELS.START_INSTRUCTION, "Waiting for the workshop supervisor to tell the technician to start");
+  assert.equal(stage.SUB_STEP_LABELS.RELEASE, "Ready to release to the workshop");
+});
