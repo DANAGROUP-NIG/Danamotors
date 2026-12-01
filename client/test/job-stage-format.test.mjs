@@ -170,3 +170,22 @@ test('parts to issue: default quantity, problems and the issue plan', () => {
   assert.equal(logic.issuePlan([part('coil', 1, 0)], {}).blocked, 'Nothing to issue: no part has stock, or every quantity is 0.');
   assert.equal(logic.issuePlan([part('pads', 2, 5)], { pads: 9 }).blocked, 'Correct the quantities marked in red.');
 });
+
+test('parts to issue: the confirmation says when the technician can collect', () => {
+  const logic = load(path.join(root, 'features/job-cards/lib/parts-issue.logic.ts'));
+  assert.equal(
+    logic.issuedToast(1, { jobNumber: '2026000100', technician: 'Tosin Daniels', workStarted: true }),
+    '1 part issued for job 2026000100. Tosin Daniels can collect it now.',
+  );
+  assert.equal(
+    logic.issuedToast(2, { jobNumber: '2026000100', technician: null, workStarted: false }),
+    '2 parts issued for job 2026000100. The technician can collect them once the workshop supervisor gives the go-ahead.',
+  );
+});
+
+test('refreshing invoices after billing leaves the bill preview alone', () => {
+  const keys = load(path.join(root, 'features/invoices/api/invoice.keys.ts'));
+  assert.equal(keys.isJobBillPreviewKey(keys.invoiceKeys.jobBillPreview('job', 0, 0)), true);
+  assert.equal(keys.isJobBillPreviewKey(keys.invoiceKeys.list({ page: 1 })), false);
+  assert.equal(keys.isJobBillPreviewKey(keys.invoiceKeys.detail('inv')), false);
+});

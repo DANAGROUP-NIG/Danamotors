@@ -3,7 +3,10 @@ import { z } from 'zod';
 import { ROLES } from '../../shared/constants/roles';
 import { canonicalNotificationStatus, type NotificationJob } from './jobcard-notification-policy';
 import { workshopNotification, type WorkshopEvent } from './notification.events';
-import { STAGE_LABELS } from '../service/job-stage.logic';
+import { STAGE_LABELS, workNotStarted } from '../service/job-stage.logic';
+
+/** Added to "Parts ready to collect" while the technician cannot collect yet. */
+export const COLLECT_AFTER_GO_AHEAD = 'The technician collects them once the workshop supervisor gives the go-ahead.';
 
 export const DURABLE_WORKSHOP_EVENTS = ['PART_REQUESTED', 'PARTS_ISSUED', 'PARTS_UNAVAILABLE', 'PART_RECEIVED', 'STAGE_HANDOFF', 'REPAIR_FINDING', 'SUPPLEMENTARY_APPROVED'] as const;
 
@@ -93,7 +96,7 @@ export async function deliverWorkshopNotification(tx: Prisma.TransactionClient, 
   if (!users.length && !isReceipt && !handoff) throw new Error('No active parts notification recipient');
   const recipients = users.filter(user => isReceipt || user.id !== row.actorId);
   const notification = workshopNotification(event, { dedupeKey: `${card.id}:${occurrence}`, jobCardId: card.id, jobNumber: live.jobNumber, branchId: live.branchId,
-    customer: isReceipt ? undefined : live.customer ? `${live.customer.firstName} ${live.customer.lastName}` : 'Customer not recorded', registration: live.vehicle?.registrationNumber ?? 'Registration not recorded', step: handoff ? STAGE_LABELS[handoff.stage] : undefined, returnNote: handoff?.returnNote, detail: event === 'REPAIR_FINDING' ? repairDetail.parse(row.after).findingText : undefined });
+    customer: isReceipt ? undefined : live.customer ? `${live.customer.firstName} ${live.customer.lastName}` : 'Customer not recorded', registration: live.vehicle?.registrationNumber ?? 'Registration not recorded', step: handoff ? STAGE_LABELS[handoff.stage] : undefined, returnNote: handoff?.returnNote, detail: event === 'REPAIR_FINDING' ? repairDetail.parse(row.after).findingText : event === 'PARTS_ISSUED' && workNotStarted(live.stage, live.status) ? COLLECT_AFTER_GO_AHEAD : undefined });
   if (recipients.length) await tx.notification.createMany({ data: recipients.map(user => ({ ...notification, userId: user.id })), skipDuplicates: true });
   await tx.jobcardNotificationAudit.createMany({ data: recipients.length
     ? recipients.map(user => ({ jobCardId: card.id, eventId: row.id, eventType: event, recipientId: `user:${user.id}`, channel: 'in-app', status: 'DELIVERED', createdAt: now }))
