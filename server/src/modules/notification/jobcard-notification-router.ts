@@ -1,4 +1,5 @@
 import { Prisma, type JobcardNotificationEvent } from '@prisma/client';
+import { failureReason } from './notification-failure-reason';
 import { z } from 'zod';
 import prisma from '../../prisma/client';
 import { DURABLE_WORKSHOP_EVENTS, deliverWorkshopNotification } from './workshop-notification-outbox';
@@ -152,14 +153,14 @@ async function deliver(tx: Prisma.TransactionClient, row: JobcardNotificationEve
   await tx.jobcardNotificationAudit.createMany({ data: deliveries.map(delivery => ({ jobCardId: card.id, eventId: row.id, eventType: event, recipientId: delivery.recipientId, channel: 'in-app', status: 'DELIVERED', createdAt: new Date() })), skipDuplicates: true });
 }
 
-async function recordFailure(row: JobcardNotificationEvent, attempts: number) {
-  warning(`Jobcard ${row.jobCardId}: notification event ${row.id} failed after ${attempts} attempts`);
+async function recordFailure(row: JobcardNotificationEvent, attempts: number, reason: string) {
+  warning(`Jobcard ${row.jobCardId}: notification event ${row.id} failed after ${attempts} attempts. ${reason}`);
   // Store a bounded technical reason, never driver errors/SQL parameters.
   await prisma.$transaction(async tx => {
     await tx.$queryRaw(Prisma.sql`SELECT id FROM jobcard_notification_events WHERE id = ${row.id} FOR UPDATE`);
     const current = await tx.jobcardNotificationEvent.findUnique({ where: { id: row.id } });
     if (!current || current.processedAt) return;
-    await tx.notificationFailure.upsert({ where: { eventId: row.id }, create: { jobCardId: row.jobCardId, eventId: row.id, reason: 'Notification routing or persistence failed; inspect server warning and event snapshot', attempts, createdAt: new Date() }, update: { attempts } });
+    await tx.notificationFailure.upsert({ where: { eventId: row.id }, create: { jobCardId: row.jobCardId, eventId: row.id, reason, attempts, createdAt: new Date() }, update: { attempts, reason } });
     const snapshot = jobSnapshot.extend({ vehicleId: z.string().nullable().optional() }).safeParse(row.after);
     const card = snapshot.success ? snapshot.data : null;
     const admins = (await activeAdmins(tx, card?.branchId)).filter(admin => admin.id !== row.actorId);
@@ -175,6 +176,7 @@ async function recordFailure(row: JobcardNotificationEvent, attempts: number) {
 
 export async function processJobcardNotification(row: JobcardNotificationEvent, now = new Date()) {
   const policy = notificationPolicy();
+  let lastError: unknown;
   for (let attempt = 0; attempt <= policy.retryMs.length; attempt += 1) {
     try {
       await prisma.$transaction(async tx => {
@@ -211,11 +213,12 @@ export async function processJobcardNotification(row: JobcardNotificationEvent, 
         await tx.jobcardNotificationEvent.update({ where: { id: row.id }, data: { processedAt: new Date() } });
       }, { maxWait: 5000, timeout: 15000 });
       return;
-    } catch {
+    } catch (error) {
+      lastError = error;
       if (attempt < policy.retryMs.length) await new Promise(resolve => setTimeout(resolve, policy.retryMs[attempt]));
     }
   }
-  try { await recordFailure(row, policy.retryMs.length + 1); }
+  try { await recordFailure(row, policy.retryMs.length + 1, failureReason(lastError)); }
   catch {
     // A database outage cannot persist its own failure. Leave the outbox pending
     // for the next sweep and emit an observable warning rather than dropping it.

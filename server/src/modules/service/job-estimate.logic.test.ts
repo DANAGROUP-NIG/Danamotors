@@ -1,7 +1,10 @@
 import { readFileSync } from "fs";
 import { join } from "path";
 import {
+  advancePaidInFull,
+  advancePaidMessage,
   advanceRequirement,
+  advanceStillToPay,
   approveBody,
   estimateContentHashV2,
   estimateOutcome,
@@ -20,6 +23,7 @@ import {
   type TotalsLine,
 } from "./job-estimate.logic";
 import { signatureState, stagedContentHash } from "./estimate-signature";
+import { estimateBody } from "./service.validation";
 
 type Fixture = { name: string; vatRate: string; lines: (TotalsLine & { amount: string })[]; expected: ReturnType<typeof estimateTotals>; advance: { percent: string; amount: string } };
 const fixtures: { cases: Fixture[] } = JSON.parse(readFileSync(join(__dirname, "estimate-totals.fixtures.json"), "utf8"));
@@ -204,7 +208,14 @@ describe("input rules", () => {
       return result.success ? [] : result.error.issues.map((issue) => issue.message);
     };
     expect(errors({ ...draft, lines: [] })).toEqual(["Add at least one line to the estimate"]);
-    expect(errors({ ...draft, upfrontPaymentPercent: 101 })).toEqual(["The advance percentage must be between 0 and 100"]);
+    expect(errors({ ...draft, upfrontPaymentPercent: 101 })).toEqual(["The advance cannot be more than the customer total"]);
+    // The advisor types an amount: its percentage of the total has up to 12 decimal places.
+    expect(errors({ ...draft, upfrontPaymentPercent: 46.511627906977 })).toEqual([]);
+    // Saving a draft stores it through addEstimate, which checks estimateBody: the same rule applies there.
+    // ₦10,000.00 of ₦33,110.00, as typed on the live estimate.
+    const body = { description: "Estimate", lines: [{ type: "PART", referenceId: id(2), quantity: 1 }] };
+    expect(estimateBody.safeParse({ ...body, upfrontPaymentPercent: 30.202355783751 }).success).toBe(true);
+    expect(estimateBody.safeParse({ ...body, upfrontPaymentPercent: 101 }).success).toBe(false);
     expect(errors({ ...draft, lines: [{ ...draft.lines[0], quantity: 0 }] })).toEqual(["Quantity must be more than 0"]);
     expect(errors({ ...draft, lines: [{ ...draft.lines[0], quantity: 1.005 }] })).toEqual(["Use at most 2 decimal places for the quantity"]);
   });
@@ -256,5 +267,22 @@ describe("input rules", () => {
   it("stores phone numbers in one form", () => {
     expect(normalisePhone("0803 555 0142")).toBe("08035550142");
     expect(normalisePhone("+234 803 555 0142")).toBe("08035550142");
+  });
+});
+
+describe("advance paid in full", () => {
+  it("closes once the suggested advance is received, and stays open for a part payment", () => {
+    expect(advancePaidInFull("64500.00", "0.00")).toBe(false);
+    expect(advancePaidInFull("64500.00", "20000.00")).toBe(false);
+    expect(advanceStillToPay("64500.00", "20000.00")).toBe("44500.00");
+    expect(advancePaidInFull("64500.00", "64500.00")).toBe(true);
+    expect(advancePaidInFull("64500.00", "70000.00")).toBe(true);
+    expect(advanceStillToPay("64500.00", "70000.00")).toBe("0.00");
+    // No suggested amount (no priced lines yet): nothing to close.
+    expect(advancePaidInFull("0.00", "200.00")).toBe(false);
+  });
+
+  it("names the amount and where further money goes", () => {
+    expect(advancePaidMessage("64500.00", (value) => `NGN ${value}`)).toBe("The advance of NGN 64500.00 is paid in full. Take further payments on the invoice at billing.");
   });
 });

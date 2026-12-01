@@ -94,7 +94,7 @@ test("the advisor's banner and the supplementary view show only the new work", (
 });
 
 test("every badge mapping has words, never a raw code", () => {
-  for (const mapping of [logic.WORK_STATUS_BADGE, logic.PART_STATUS_BADGE, logic.FINDING_STATE_BADGE])
+  for (const mapping of [logic.WORK_STATUS_BADGE, logic.WORK_PARTS_BADGE, logic.PART_STATUS_BADGE, logic.FINDING_STATE_BADGE])
     for (const [code, badge] of Object.entries(mapping)) {
       assert.notEqual(badge.label, code);
       assert.doesNotMatch(badge.label, /_|[A-Z]{3,}/);
@@ -169,4 +169,19 @@ test("the technician view: blocked Send for quality check shows its reason, pend
   assert.match(html, /Need a part/);
   assert.match(html, /Pause job/);
   assert.doesNotMatch(html, /₦|NGN|undefined|null|NaN/);
+});
+
+test("a piece of work shows its parts: waiting, issued by the store, then collected", () => {
+  assert.deepEqual(Object.values(logic.WORK_PARTS_BADGE).map((badge) => badge.label), ["Waiting for parts", "Part issued, collect at store", "Part collected"]);
+  // Paused for parts: the parts state takes the place of "Waiting parts".
+  assert.equal(logic.workLineStatusBadge({ status: "WAITING_PARTS", parts: "ISSUED" }).label, "Part issued, collect at store");
+  assert.equal(logic.workLineStatusBadge({ status: "WAITING_PARTS", parts: "COLLECTED" }).label, "Part collected");
+  assert.equal(logic.workLineStatusBadge({ status: "WAITING_PARTS", parts: null }).label, "Waiting parts");
+  assert.equal(logic.workLineStatusBadge({ status: "IN_PROGRESS", parts: "ISSUED" }).label, "In progress");
+  // "Waiting parts" (pause this work) only while a part is still to come from the store.
+  assert.equal(logic.canPauseForParts({ status: "IN_PROGRESS", parts: "WAITING" }), true);
+  assert.equal(logic.canPauseForParts({ status: "NOT_STARTED", parts: null }), true);
+  assert.equal(logic.canPauseForParts({ status: "IN_PROGRESS", parts: "ISSUED" }), false);
+  assert.equal(logic.canPauseForParts({ status: "IN_PROGRESS", parts: "COLLECTED" }), false);
+  assert.equal(logic.canPauseForParts({ status: "DONE", parts: null }), false);
 });

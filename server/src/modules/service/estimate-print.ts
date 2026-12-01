@@ -10,6 +10,7 @@ import { estimateTotals } from "./job-estimate.logic";
 const num = (value: number | { toString(): string }) => Number(String(value));
 type PrintEstimate = SignedContent & {
   id: string;
+  partsVatSnapshot?: unknown;
   estimateNumber: string | null;
   estimateDate: Date | null;
   createdAt: Date;
@@ -47,9 +48,17 @@ export function projectEstimatePrint(
     estimate.approvals.find((a) => a.signature) ?? estimate.approvals[0];
   const state = approval ? signatureState(estimate, approval) : null;
   const signature = approval?.signature;
-  const lines = estimate.lines.map((line) => ({ ...line, payer: line.payer ?? "CUSTOMER", customerDecision: line.customerDecision ?? null }));
+  const lines = estimate.lines.map((line) => ({
+    ...line,
+    payer: line.payer ?? "CUSTOMER",
+    customerDecision: line.customerDecision ?? null,
+  }));
   const totals = estimateTotals(
-    lines.map((line) => ({ payer: line.payer, amount: String(line.amount), customerDecision: line.customerDecision })),
+    lines.map((line) => ({
+      payer: line.payer,
+      amount: String(line.amount),
+      customerDecision: line.customerDecision,
+    })),
     String(estimate.vatRate ?? 7.5),
   );
   return {
@@ -88,7 +97,12 @@ export function projectEstimatePrint(
       })),
     phoneApproval:
       approval?.channel === "PHONE"
-        ? { approverName: approval.approverName ?? null, approverPhone: approval.approverPhone ?? null, approvedAt: approval.approvedAt ?? null, signatureDueAtDelivery: !!approval.signatureDueAtDelivery }
+        ? {
+            approverName: approval.approverName ?? null,
+            approverPhone: approval.approverPhone ?? null,
+            approvedAt: approval.approvedAt ?? null,
+            signatureDueAtDelivery: !!approval.signatureDueAtDelivery,
+          }
         : null,
     signatureState: state,
     signature: signature

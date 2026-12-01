@@ -7,7 +7,6 @@ import { jobCardKeys } from "../api/job-card.keys";
 /** Saved work done and charges. Only changed values are sent. */
 export interface WorkDoneInput {
   serviceCharge?: number;
-  engineerId?: string | null;
   workDone: string;
 }
 

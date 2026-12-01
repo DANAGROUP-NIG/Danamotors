@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidBookingNin, isValidBookingTin } from '../../shared/booking-customer-details';
 
 export const customerIdParamSchema = z.object({
   params: z.object({
@@ -18,11 +19,19 @@ export const customerTallyLedgerSchema = z.object({
 
 export const customerCategory = z.enum(['INDIVIDUAL', 'CORPORATE', 'GOVERNMENT', 'IN_HOUSE', 'OTHERS']);
 
+export function legacyCustomerCategory(code: string) {
+  const mapping = { C: 'CORPORATE', I: 'INDIVIDUAL', G: 'GOVERNMENT', F: 'CORPORATE' } as const;
+  const normalized = code.trim().toUpperCase();
+  return Object.hasOwn(mapping, normalized) ? mapping[normalized as keyof typeof mapping] : 'OTHERS';
+}
+
 export const customerBody = z.object({
   firstName: z.string().trim().max(100).default(''),
   lastName: z.string().trim().max(100).default(''),
   email: z.preprocess(v => v === '' ? null : v, z.string().trim().toLowerCase().email().nullable().optional()),
   phoneNumber: z.string().trim().min(1).max(30),
+  tin: z.string().trim().refine(isValidBookingTin, 'Enter a valid TIN').nullable().optional(),
+  nin: z.string().trim().refine(isValidBookingNin, 'Enter exactly 11 digits for NIN').nullable().optional(),
   code: z.string().trim().min(1).max(50).optional(),
   creditDays: z.number().int().min(0).max(3650).nullable().optional(),
   partyStatus: z.enum(['CUSTOMER','DEALER','FA_PARTY','VENDOR']).optional(),

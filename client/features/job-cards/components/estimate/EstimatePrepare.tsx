@@ -12,7 +12,9 @@ import {
   PAYER_SECTION,
   draftAmount,
   estimateTotals,
-  percentProblem,
+  advanceAmountProblem,
+  advanceAmountText,
+  advancePercent,
   quantityProblem,
   suggestedAdvance,
   type DraftLine,
@@ -249,27 +251,27 @@ function LineRow({
 export function EstimateSummary({
   totals,
   vatRate,
-  percent,
+  amount,
   editable,
   saving,
   promisedAt,
-  onPercent,
+  onAmount,
   showAdvance = true,
 }: {
   /** A supplementary estimate during repair has no advance of its own. */
   showAdvance?: boolean;
   totals: EstimateTotals;
   vatRate: string;
-  percent: string;
+  /** The advance the advisor typed, in naira. The percentage of the customer total follows from it. */
+  amount: string;
   editable: boolean;
   saving: boolean;
   promisedAt: string | null;
-  onPercent: (percent: string) => void;
+  onAmount: (amount: string) => void;
 }) {
-  const [custom, setCustom] = useState(!ADVANCE_PRESETS.includes(Number(percent).toString() as (typeof ADVANCE_PRESETS)[number]));
-  const problem = percentProblem(percent);
+  const problem = advanceAmountProblem(amount, totals.customerTotal);
   const errorId = useId();
-  const advance = problem ? null : suggestedAdvance(totals.customerTotal, percent);
+  const share = problem ? null : formatQuantity(advancePercent(amount, totals.customerTotal));
   const vat = formatQuantity(vatRate);
   return (
     <aside aria-label="Estimate summary" className="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5 lg:sticky lg:top-40">
@@ -297,53 +299,54 @@ export function EstimateSummary({
           </div>
         )}
       </dl>
-      {showAdvance && <fieldset className="space-y-2" disabled={!editable || saving}>
+      {showAdvance && <fieldset className="space-y-3" disabled={!editable || saving}>
         <legend className="text-sm font-semibold">Suggested advance</legend>
-        <p className="text-xs text-muted-foreground">The cashier asks for this before work starts. Any positive amount is accepted.</p>
-        <div className="grid grid-cols-4 gap-2">
-          {ADVANCE_PRESETS.map((preset) => (
-            <Button
-              key={preset}
-              type="button"
-              size="sm"
-              variant={!custom && Number(percent) === Number(preset) ? "default" : "outline"}
-              aria-pressed={!custom && Number(percent) === Number(preset)}
-              onClick={() => {
-                setCustom(false);
-                onPercent(preset);
-              }}
-            >
-              {preset}%
-            </Button>
-          ))}
-          <Button type="button" size="sm" variant={custom ? "default" : "outline"} aria-pressed={custom} onClick={() => setCustom(true)}>
-            Custom
-          </Button>
+        <p className="text-xs text-muted-foreground">The billing officer asks for this before work starts. Any positive amount is accepted.</p>
+        <div>
+          <label htmlFor={`${errorId}-amount`} className="text-sm font-medium">
+            Advance amount (₦)
+          </label>
+          <input
+            id={`${errorId}-amount`}
+            className={cn(inputCls, "mt-1 h-10 w-full text-right text-base tabular-nums")}
+            inputMode="decimal"
+            autoComplete="off"
+            value={amount}
+            aria-invalid={!!problem}
+            aria-describedby={problem ? errorId : `${errorId}-share`}
+            onChange={(event) => onAmount(event.target.value)}
+          />
+          {problem && (
+            <p id={errorId} className="mt-1 text-xs text-destructive">
+              {problem}
+            </p>
+          )}
         </div>
-        {custom && (
-          <div>
-            <label htmlFor={`${errorId}-percent`} className="text-sm font-medium">
-              Advance percentage
-            </label>
-            <input
-              id={`${errorId}-percent`}
-              className={cn(inputCls, "mt-1 h-9 w-28 text-right tabular-nums")}
-              inputMode="decimal"
-              value={percent}
-              aria-invalid={!!problem}
-              aria-describedby={problem ? errorId : undefined}
-              onChange={(event) => onPercent(event.target.value)}
-            />
-            {problem && (
-              <p id={errorId} className="mt-1 text-xs text-destructive">
-                {problem}
-              </p>
-            )}
+        <div>
+          <p className="text-xs text-muted-foreground">Quick fill</p>
+          <div className="mt-1 grid grid-cols-4 gap-2">
+            {ADVANCE_PRESETS.map((preset) => {
+              const presetAmount = suggestedAdvance(totals.customerTotal, preset);
+              const pressed = !problem && advanceAmountText(amount) !== "" && Number(advanceAmountText(amount)) === Number(presetAmount);
+              return (
+                <Button
+                  key={preset}
+                  type="button"
+                  size="sm"
+                  variant={pressed ? "default" : "outline"}
+                  aria-pressed={pressed}
+                  aria-label={`Fill in ${preset}% of the customer total, ${formatMoney(presetAmount)}`}
+                  onClick={() => onAmount(presetAmount)}
+                >
+                  {preset}%
+                </Button>
+              );
+            })}
           </div>
-        )}
-        <div className="flex items-baseline justify-between gap-3 rounded-lg border border-border px-3 py-2">
-          <span className="text-sm">Advance ({problem ? "check the percentage" : `${Number(percent)}%`})</span>
-          <span className="text-lg font-semibold tabular-nums">{advance ? formatMoney(advance) : formatMoney(null)}</span>
+        </div>
+        <div id={`${errorId}-share`} className="flex items-baseline justify-between gap-3 rounded-lg border border-border px-3 py-2">
+          <span className="text-sm">{share === null ? "Advance" : `Advance (${share}% of the customer total)`}</span>
+          <span className="text-lg font-semibold tabular-nums">{formatMoney(problem ? null : advanceAmountText(amount))}</span>
         </div>
       </fieldset>}
       <p className="flex items-center gap-2 text-sm">

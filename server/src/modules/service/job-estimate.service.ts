@@ -10,6 +10,7 @@ import { sumMoney } from "../finance/money";
 import { workshopNotification } from "../notification/notification.events";
 import { signatureState, stagedContentHash } from "./estimate-signature";
 import { loadAdvanceRequirement } from "./job-deposit.service";
+import { followJobOwners, holdForAdvance } from "./job-stage.writer";
 import {
   approveBody,
   estimateOutcome,
@@ -22,6 +23,8 @@ import {
   phoneApprovalBody,
   saveDraftBody,
   suggestedAdvance,
+  advancePaidInFull,
+  advanceStillToPay,
   waiverDecisionBody,
   waiverRequestBody,
   type EstimateOutcome,
@@ -157,7 +160,7 @@ export async function vehicleDeclinedItems(db: Prisma.TransactionClient | typeof
   }));
 }
 
-/** Branch users who can record a receipt (the cashier role is not fixed by name). Admins only when nobody else can. */
+/** Branch users who can record a receipt (the billing officer, or anyone else with the receipt permission). Admins only when nobody else can. */
 async function branchCashiers(db: Prisma.TransactionClient | typeof prisma, branchId: string) {
   const users = await db.user.findMany({
     where: { branchId, isActive: true, ...holdsPermission(PERMISSIONS.RECEIPT_CREATE) },
@@ -268,7 +271,8 @@ export class JobEstimateService {
     const outcome = estimate ? outcomeOf(estimate) : null;
     const received = sumMoney(data.receipts.map((receipt) => receipt.advanceAmount));
     const payable = totals ? (approval ? totals.approvedTotal : totals.customerTotal) : "0.00";
-    const percent = estimate?.upfrontPaymentPercent.toFixed(2) ?? "60.00";
+    // Full precision: the advisor typed an amount, and the percentage must convert back to it exactly.
+    const percent = estimate ? estimate.upfrontPaymentPercent.toString() : "60";
     const requests = job.complaints.map((complaint, index) => ({ id: complaint.id, number: index + 1, description: complaint.description }));
     const partsNeeded = estimate && approval && outcome !== "ALL_DECLINED" ? partsToRequest(estimate).length : 0;
     const charge = job.estimationCharge;
@@ -361,6 +365,9 @@ export class JobEstimateService {
         suggestedPercent: percent,
         suggestedAmount: suggestedAdvance(payable, percent),
         received: received.toFixed(2),
+        // Once the suggested advance is received in full, Receive advance is closed for this job.
+        paidInFull: advancePaidInFull(suggestedAdvance(payable, percent), received.toFixed(2)),
+        stillToPay: advanceStillToPay(suggestedAdvance(payable, percent), received.toFixed(2)),
         balance: sumMoney([Number(payable), -received]).toFixed(2),
         receipts: data.receipts.map((receipt) => ({
           id: receipt.id,
@@ -728,10 +735,12 @@ export class JobEstimateService {
         },
       });
     }, TX);
+    // No advance needed any more: a job the billing officer was holding goes back to the service advisor.
+    await followJobOwners([jobId], actor.id);
     return this.view(jobId, actor);
   }
 
-  /** "Notify cashier": an in-app notice to everyone in the branch who can record a receipt. */
+  /** "Notify billing officer": an in-app notice to everyone in the branch who can record a receipt. */
   async notifyCashier(jobId: string, actor: EstimateActor, input: z.infer<typeof notifyCashierBody>) {
     const body = notifyCashierBody.parse(input);
     const names = await prisma.$transaction(async (tx) => {
@@ -742,8 +751,10 @@ export class JobEstimateService {
       const requirement = await loadAdvanceRequirement(tx, jobId);
       if (!requirement.required) throw new BadRequestError("This job does not need an advance.");
       const cashiers = (await branchCashiers(tx, job.branchId)).filter((user) => user.id !== actor.id);
-      if (!cashiers.length) throw new BadRequestError("Nobody in this branch can record receipts. Ask an administrator to give a cashier access.");
+      if (!cashiers.length) throw new BadRequestError("Nobody in this branch can record receipts. Ask an administrator to give a billing officer access.");
       await this.notify(tx, job, cashiers, "ADVANCE_REQUESTED", body.requestId);
+      // The billing officer now holds the job until the advance is settled (paid in full or not needed).
+      await holdForAdvance(tx, jobId, actor.id, body.requestId);
       await tx.auditLog.create({
         data: { userId: actor.id, action: "ADVANCE_REQUEST_SENT", details: JSON.stringify({ jobCardId: jobId, recipients: cashiers.map((user) => user.id) }) },
       });

@@ -8,11 +8,11 @@ import { inputCls } from "@/components/forms/FormField";
 import { StatusBadge } from "@/components/ui/table-components/StatusBadge";
 import { PaymentReceiptModal } from "@/features/invoices/components/PaymentReceiptModal";
 import { apiErrorMessage } from "@/features/warranty/lib/warranty-format";
-import { formatDateTime, formatMoney } from "@/lib/format";
+import { formatDateTime, formatMoney, formatQuantity } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useLinkJobAdvance } from "../../hooks/use-job-advances";
 import { useAdvanceExemption, useRetryPartsRequest } from "../../hooks/use-job-estimate";
-import { EXEMPTION_OPTIONS, exemptionReasonProblem } from "../../lib/estimate.logic";
+import { EXEMPTION_OPTIONS, advanceReceiveState, exemptionReasonProblem } from "../../lib/estimate.logic";
 import type { JobEstimateStep, ManualExemption } from "../../types/job-estimate.types";
 import { StageCard } from "../workspace/StageCard";
 import { WorkshopPicker } from "../WorkshopPicker";
@@ -53,9 +53,9 @@ export function AdvanceRelease({ step, job }: { step: Step; job: { id: string; c
           tone: "done",
           icon: Landmark,
           title: `Advance received: ${formatMoney(advance.received)}`,
-          detail: `${MODE_LABEL[lastReceipt.mode] ? `By ${MODE_LABEL[lastReceipt.mode]}, ` : ""}receipt ${lastReceipt.number}, recorded by ${lastReceipt.recordedBy ?? "the cashier"}, ${formatDateTime(lastReceipt.at)}.`,
+          detail: `${MODE_LABEL[lastReceipt.mode] ? `By ${MODE_LABEL[lastReceipt.mode]}, ` : ""}receipt ${lastReceipt.number}, recorded by ${lastReceipt.recordedBy ?? "the billing officer"}, ${formatDateTime(lastReceipt.at)}.`,
         }
-      : { tone: "waiting", icon: Landmark, title: "Advance not received", detail: `Suggested ${formatMoney(advance.suggestedAmount)} (${Number(advance.suggestedPercent)}%). Any positive amount is accepted.` };
+      : { tone: "waiting", icon: Landmark, title: "Advance not received", detail: `Suggested ${formatMoney(advance.suggestedAmount)} (${formatQuantity(advance.suggestedPercent)}%). Any positive amount is accepted.` };
   const parts = step.partsRequest;
   const partsRow: Row = !parts.needed
     ? { tone: "done", icon: Package, title: "No parts to request", detail: "The approved work has no parts or oil." }
@@ -138,6 +138,8 @@ function AdvanceCard({ step, job }: { step: Step; job: { id: string; customerId?
   const [receiptId, setReceiptId] = useState("");
   const link = useLinkJobAdvance(step.jobCardId);
   const receivedNothing = Number(advance.received) <= 0;
+  const receive = advanceReceiveState(advance);
+  const noteId = useId();
   return (
     <StageCard title="Advance">
       <dl className="space-y-2 text-sm">
@@ -146,7 +148,7 @@ function AdvanceCard({ step, job }: { step: Step; job: { id: string; customerId?
           <dd className="tabular-nums">{formatMoney(advance.payable)}</dd>
         </div>
         <div className="flex justify-between gap-3">
-          <dt>Suggested advance ({Number(advance.suggestedPercent)}%)</dt>
+          <dt>Suggested advance ({formatQuantity(advance.suggestedPercent)}%)</dt>
           <dd className="tabular-nums">{formatMoney(advance.suggestedAmount)}</dd>
         </div>
         <div className={cn("flex justify-between gap-3 rounded-lg px-3 py-2 font-semibold", !advance.required ? "bg-muted" : receivedNothing ? "bg-red-50 text-red-800" : "bg-emerald-50 text-emerald-800")}>
@@ -174,43 +176,57 @@ function AdvanceCard({ step, job }: { step: Step; job: { id: string; customerId?
       )}
       {step.access.canReceive && advance.required && job.customerId && (
         <div className="space-y-3 border-t border-border pt-3">
-          <Button type="button" className="w-full" onClick={() => setReceiving(true)}>
+          <Button
+            type="button"
+            className="w-full"
+            disabled={!receive.open}
+            aria-describedby={receive.note ? noteId : undefined}
+            onClick={() => setReceiving(true)}
+          >
             <Landmark aria-hidden="true" />
             Receive advance
           </Button>
-          <details>
-            <summary className="cursor-pointer text-sm">Link an existing unallocated receipt</summary>
-            <div className="mt-3 space-y-3">
-              <WorkshopPicker
-                label="Service receipt"
-                endpoint={`/finance/receipts?customerId=${job.customerId}&branchId=${job.branchId}&category=SERVICE_PARTS`}
-                collection="receipts"
-                value={receiptId}
-                onChange={setReceiptId}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!receiptId || link.isPending}
-                onClick={() =>
-                  link.mutate(receiptId, {
-                    onSuccess: () => {
-                      setReceiptId("");
-                      toast.success(`Advance receipt linked to job ${step.jobNumber}`);
-                    },
-                  })
-                }
-              >
-                {link.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
-                Link advance receipt
-              </Button>
-              {link.isError && (
-                <p role="alert" className="text-sm text-destructive">
-                  {apiErrorMessage(link.error, "The receipt was not linked. Check your connection and try again.")}
-                </p>
-              )}
-            </div>
-          </details>
+          {receive.note && (
+            <p id={noteId} className="text-sm text-muted-foreground">
+              {receive.note}
+            </p>
+          )}
+          {/* A paid-in-full advance closes: no receipt is linked to it either. */}
+          {receive.open && (
+            <details>
+              <summary className="cursor-pointer text-sm">Link an existing unallocated receipt</summary>
+              <div className="mt-3 space-y-3">
+                <WorkshopPicker
+                  label="Service receipt"
+                  endpoint={`/finance/receipts?customerId=${job.customerId}&branchId=${job.branchId}&category=SERVICE_PARTS`}
+                  collection="receipts"
+                  value={receiptId}
+                  onChange={setReceiptId}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!receiptId || link.isPending}
+                  onClick={() =>
+                    link.mutate(receiptId, {
+                      onSuccess: () => {
+                        setReceiptId("");
+                        toast.success(`Advance receipt linked to job ${step.jobNumber}`);
+                      },
+                    })
+                  }
+                >
+                  {link.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
+                  Link advance receipt
+                </Button>
+                {link.isError && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {apiErrorMessage(link.error, "The receipt was not linked. Check your connection and try again.")}
+                  </p>
+                )}
+              </div>
+            </details>
+          )}
           <PaymentReceiptModal
             isOpen={receiving}
             onClose={() => setReceiving(false)}

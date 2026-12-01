@@ -5,9 +5,12 @@ jest.mock('../../prisma/client', () => ({ __esModule: true, default: {
   customer: { findUnique: jest.fn() }, branch: { findFirst: jest.fn() },
   invoice: { findMany: jest.fn(), update: jest.fn() }, documentSequence: { upsert: jest.fn() },
 } }));
+// The step owner follow-up runs after the receipt commits; these tests are about the receipt itself.
+jest.mock('../service/job-stage.writer', () => ({ followJobOwners: jest.fn() }));
 import { Prisma } from '@prisma/client';
 import prisma from '../../prisma/client';
 import { ReceiptService } from './receipt.service';
+import { followJobOwners } from '../service/job-stage.writer';
 const customerId = '11111111-1111-4111-8111-111111111111';
 const branchId = '22222222-2222-4222-8222-222222222222';
 const invoiceId = '33333333-3333-4333-8333-333333333333';
@@ -28,6 +31,8 @@ it('uses a Prisma-compatible advisory lock and settles the bill atomically', asy
   expect(prisma.invoice.update).toHaveBeenCalledWith({ where: { id: invoiceId }, data: { outstandingAmount: 0, status: 'Paid' } });
   expect(result.allocations[0].invoice).toMatchObject({ outstandingAmount: 0, status: 'Paid' });
   expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: 'Serializable', maxWait: 5000, timeout: 15000 });
+  // After the payment commits, the paid job's step owner is brought up to date (the bill paid hands it back).
+  expect(followJobOwners).toHaveBeenCalledWith([undefined, 'job'], 'issuer');
 });
 it('preserves a partial balance and returns the updated status', async () => {
   const result = await new ReceiptService().createReceipt({ ...input, amount: 40, allocations: [{ invoiceId, amount: 40 }] });

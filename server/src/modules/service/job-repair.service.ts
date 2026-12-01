@@ -16,6 +16,7 @@ import {
   pauseLine,
   qualityCheckGate,
   secondsWorked,
+  workLinePartsState,
   workLinePlans,
   type IssuedPart,
   type MyJobTab,
@@ -24,7 +25,7 @@ import {
   type repairFindingBody,
   type workLineActionBody,
 } from "./job-repair.logic";
-import { canWorkStage, type StageActor } from "./job-stage.logic";
+import { canWorkStage, normaliseJobStatus, type StageActor } from "./job-stage.logic";
 import { LabourSlipService } from "./labour-slip.service";
 
 type Tx = Prisma.TransactionClient;
@@ -67,9 +68,22 @@ async function loadJob(db: Database, jobId: string) {
   return job;
 }
 
-/** The assigned technician, or a workshop supervisor standing in (the stage's own rule). */
+/** Released to the workshop supervisor, who has not told the technician to start yet (status still OPEN). */
+function awaitingStart(job: Pick<RepairJob, "stage" | "status">) {
+  return job.stage === "REPAIR" && normaliseJobStatus(job.status) === "OPEN";
+}
+
+/** What the person sees while the job waits for the supervisor's go-ahead. */
+function awaitingStartMessage(actor: RepairActor) {
+  if (actor.role === ROLES.TECHNICIAN) return "Wait for the workshop supervisor to tell you to start this job.";
+  if ([ROLES.WORKSHOP_MANAGER, ROLES.GENERAL_WORKSHOP_MANAGER].includes(actor.role as typeof ROLES.WORKSHOP_MANAGER))
+    return "Press Tell technician to start when the job can begin. Until then the technician cannot start work or collect parts.";
+  return "Waiting for the workshop supervisor to tell the technician to start.";
+}
+
+/** The assigned technician, or a workshop supervisor standing in (the stage's own rule), once work has started. */
 function canWork(job: RepairJob, actor: RepairActor) {
-  return job.stage === "REPAIR" && job.jobType !== JobCardType.PDI && has(actor, PERMISSIONS.JOBCARD_UPDATE) && canWorkStage("REPAIR", actor, job.technicianId);
+  return job.stage === "REPAIR" && !awaitingStart(job) && job.jobType !== JobCardType.PDI && has(actor, PERMISSIONS.JOBCARD_UPDATE) && canWorkStage("REPAIR", actor, job.technicianId);
 }
 const WORK_DENIED = "Only the technician assigned to this job, or the workshop supervisor, can update the work while the job is in repair.";
 
@@ -233,7 +247,10 @@ export class JobRepairService {
       prisma.jobWorkLine.findMany({
         where: { jobCardId: jobId },
         orderBy: [{ supplementary: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
-        include: { technician: { select: { firstName: true, lastName: true } } },
+        include: {
+          technician: { select: { firstName: true, lastName: true } },
+          estimateLine: { select: { findingItem: { select: { findingId: true } } } },
+        },
       }),
       repairFindings(prisma, jobId),
       loadParts(prisma, jobId),
@@ -261,6 +278,12 @@ export class JobRepairService {
       }),
     ]);
     const working = canWork(job, actor);
+    // The parts that go with each piece of work: the parts on the same finding.
+    const findingIds = [...new Set(lines.flatMap((line) => (line.estimateLine?.findingItem ? [line.estimateLine.findingItem.findingId] : [])))];
+    const findingParts = findingIds.length
+      ? await prisma.jobFindingItem.findMany({ where: { findingId: { in: findingIds }, kind: { in: ["PART", "OIL"] } }, select: { findingId: true, referenceId: true } })
+      : [];
+    const partsOf = (findingId: string | undefined) => findingParts.filter((item) => item.findingId === findingId).map((item) => item.referenceId);
     const paused = job.status === "WAITING_PARTS";
     const supplementaryPending = !!latest?.supplementary && !latest.approvals.length;
     return {
@@ -269,6 +292,8 @@ export class JobRepairService {
       stage: job.stage,
       status: job.status,
       paused,
+      // Released but not started: why nobody can work yet, worded for this person. Null once work has started.
+      awaitingStart: awaitingStart(job) ? awaitingStartMessage(actor) : null,
       serverNow: now,
       technician: fullName(job.technician),
       serviceAdvisor: fullName(job.serviceAdvisor),
@@ -293,6 +318,8 @@ export class JobRepairService {
         secondsWorked: secondsWorked(line, now),
         // Reopened by a failed quality check (phase 7) and not done again yet.
         returnedFromQc: !!line.reopenedAt && line.status !== "DONE",
+        // Waiting for parts, part issued (collect at the store) or part collected; null without parts.
+        parts: workLinePartsState(partsOf(line.estimateLine?.findingItem?.findingId), parts.rows),
       })),
       qualityCheckProblems: job.stage === "REPAIR" ? await prisma.$transaction((tx) => loadRepairProblems(tx, jobId)) : [],
       findings,
@@ -321,7 +348,7 @@ export class JobRepairService {
     await prisma.$transaction(async (tx) => {
       await lock(tx, jobId);
       const job = await loadJob(tx, jobId);
-      if (!canWork(job, actor)) throw new ForbiddenError(WORK_DENIED);
+      if (!canWork(job, actor)) throw new ForbiddenError(awaitingStart(job) ? awaitingStartMessage(actor) : WORK_DENIED);
       const line = await tx.jobWorkLine.findFirst({ where: { id: lineId, jobCardId: jobId } });
       if (!line) throw new NotFoundError("This work line is no longer on the job. Reload the job.");
       if (line.lastRequestId === input.requestId) return;
@@ -408,7 +435,7 @@ export class JobRepairService {
         return;
       }
       const job = await loadJob(tx, jobId);
-      if (!canWork(job, actor)) throw new ForbiddenError(WORK_DENIED);
+      if (!canWork(job, actor)) throw new ForbiddenError(awaitingStart(job) ? awaitingStartMessage(actor) : WORK_DENIED);
       const items = await resolveFindingItems(tx, input.items);
       const finding = await tx.jobFinding.create({
         data: {
@@ -445,7 +472,8 @@ export class JobRepairService {
         ...base,
         OR: [
           { stage: "DIAGNOSIS", OR: [{ diagnosis: { is: null } }, { diagnosis: { is: { submittedAt: null } } }] },
-          { stage: "REPAIR", status: "IN_PROGRESS" },
+          // A released job waiting for the supervisor's go-ahead shows too, so the technician sees what is coming.
+          { stage: "REPAIR", status: { in: ["OPEN", "IN_PROGRESS"] } },
         ],
       },
       WAITING_PARTS: { ...base, stage: "REPAIR", status: "WAITING_PARTS" },

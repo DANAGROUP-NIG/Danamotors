@@ -16,7 +16,7 @@ import { loadOpeningConsent } from "./job-opening-consent";
 import { assertBookable } from "./booking.logic";
 import { projectEstimatePrint } from "./estimate-print";
 import { ServiceService } from "./service.service";
-import { BadRequestError, ConflictError, NotFoundError } from "../../shared/errors/appError";
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, UnauthorizedError } from "../../shared/errors/appError";
 import { boardFilter, boardQuery } from "./job-board.logic";
 import { loadWorkshopBoard } from "./job-board.service";
 import { z } from "zod";
@@ -25,9 +25,9 @@ import {
   assertBranchOwnership,
   requireRole,
 } from "../../middleware/authorize";
-import { ROLES } from "../../shared/constants/roles";
 import { JobCardWorkflowService } from "./job-card-workflow.service";
 import { JobStageService } from "./job-stage.service";
+import { stageActionPermitted } from "./job-stage.logic";
 import { RepeatJobService } from "../repeat-job/repeat-job.service";
 import { repeatActor } from "../repeat-job/repeat-job.actor";
 import { repeatPreviewSchema } from "../repeat-job/repeat-job.validation";
@@ -698,7 +698,7 @@ router.put(
  *             required: [description, lines]
  *             properties:
  *               description: { type: string, example: Workshop estimate }
- *               upfrontPaymentPercent: { type: number, minimum: 0, maximum: 100, multipleOf: 0.01, default: 60, example: 33.33, description: 'Suggested percentage only; presets include 20, 30 and 60, and custom values are accepted.' }
+ *               upfrontPaymentPercent: { type: number, minimum: 0, maximum: 100, default: 60, example: 30.202355783751, description: 'Suggested advance as a share of the customer total, up to 12 decimal places, worked out from the naira amount typed.' }
  *               lines:
  *                 type: array
  *                 items:
@@ -946,7 +946,7 @@ router.get(
       const user = req.user!;
       const data = await stageService.workspace(req.params.id, stageActor(req), {
         // Matches the POST /stage check, so the screen never offers an action the server refuses.
-        canUpdate: user.role === ROLES.SUPER_ADMIN || user.permissions.includes(PERMISSIONS.JOBCARD_UPDATE),
+        permissions: { role: user.role, permissions: user.permissions },
       });
       res.json({ status: "success", statusCode: 200, data });
     } catch (error) {
@@ -985,9 +985,17 @@ router.get(
  *       404: { description: Job card not found }
  *       409: { description: 'Blocked: code STAGE_ACTION_BLOCKED with details.reasons, or STAGE_REQUEST_REUSED' }
  */
+/** jobcard:update, or the billing officer handing a job held for the advance back (stageActionPermitted). */
+const requireStagePermission = (req: Request, _res: Response, next: NextFunction): void => {
+  if (!req.user) throw new UnauthorizedError();
+  if (!stageActionPermitted(req.user, typeof req.body?.action === "string" ? req.body.action : undefined))
+    throw new ForbiddenError("You do not have the required permissions to access this resource");
+  next();
+};
+
 router.post(
   "/job-cards/:id/stage",
-  requirePermission(PERMISSIONS.JOBCARD_UPDATE),
+  requireStagePermission,
   validateRequest(stageActionSchema),
   async (req, res, next) => {
     try {

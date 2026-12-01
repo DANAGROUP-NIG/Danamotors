@@ -140,21 +140,21 @@ After check-in the job is at **Diagnosis**. It has three parts, each owned by on
 | Part | Owner | What they do | Hands over with |
 |---|---|---|---|
 | Allocation | Workshop supervisor (WorkshopManager, `TODO(confirm)`; also General workshop manager, service manager, admins) | Choose an active technician of the job's branch (with their team tag, jobs in hand and Available or Busy), a bay (each marked free or "occupied by job N") and an optional note | **Assign and send to (name)** |
-| Findings | The assigned technician (the supervisor may record them for a technician without a device) | One card per customer request: "What did you find?" (typed, or spoken where the browser has speech input), up to 6 photos, work needed (the vehicle model's labour operations; all operations when the model has none), parts needed with quantities, and **Possible warranty**. Plus findings the customer did not mention. No prices. Saves itself about a second after each change | **Send to service engineer** |
-| Engineer review | Service engineer (Engineer role, or an admin, `TODO(confirm)` whether a workshop manager may stand in) | Findings table grouped by request, an edit button per finding, and the routing card | **Confirm and send to warranty officer** or **Confirm and send to service advisor**, or **Return to technician** with a note |
+| Findings | The assigned technician (the supervisor may record them for a technician without a device) | One card per customer request: "What did you find?" (typed, or spoken where the browser has speech input), up to 6 photos, work needed (the vehicle model's labour operations; all operations when the model has none), parts needed with quantities, and **Possible warranty**. Plus findings the customer did not mention. No prices. Saves itself about a second after each change | **Send to workshop supervisor** |
+| Supervisor review (sub-step `ENGINEER_REVIEW`) | Workshop supervisor (WorkshopManager, or the managers and admins who stand in; no separate service engineer since 30 Nov 2026) | Findings table grouped by request, an edit button per finding, and the routing card | **Confirm and send to warranty officer** or **Confirm and send to service advisor**, or **Return to technician** with a note |
 
 **Rules.**
 - Allocation needs a bay. The supervisor can change the technician or bay until the findings are sent (409 `ALLOCATION_LOCKED` afterwards); anyone else gets 403. The job's team follows the technician's employee team, so the reports that group by team keep working. A repeated request ID assigns once.
 - "Jobs in hand" counts the technician's jobs at Diagnosis, Warranty, Estimate, Repair or Quality check, from the same single grouped query that gives the open and closed totals. 3 or more is **Busy** (`TODO(confirm)`). There is no leave data, so On leave is not shown, and skills are a later addition (the team is shown instead).
 - A bay is occupied when another job of the branch at those steps has it.
-- **Send to service engineer** needs a written finding for every customer request, and words on (or removal of) every finding the customer did not mention. The disabled button names what is missing, for example "Write what you found for every customer request (1 of 2 still empty)."
-- While the engineer reviews, the job is held by the Engineer role (header "With: Service engineer") and the technician cannot change the findings (409 `DIAGNOSIS_LOCKED`).
+- **Send to workshop supervisor** (action `SEND_TO_ENGINEER`) needs a written finding for every customer request, and words on (or removal of) every finding the customer did not mention. The disabled button names what is missing, for example "Write what you found for every customer request (1 of 2 still empty)."
+- While the supervisor reviews, the job is held by the WorkshopManager role (header "With: Workshop supervisor", "Workshop supervisor is reviewing the findings") and the technician cannot change the findings (409 `DIAGNOSIS_LOCKED`).
 - **Return to technician** needs a note ("Write a note for the technician saying what to check again."). The technician gets an in-app notice "Job returned to you ... Note: ..." and an amber banner "Returned by (name), (date)." with the note until they send the findings again.
 - **Routing** is the pure function `diagnosisRoute` (`server/src/modules/service/job-diagnosis.logic.ts`): Warranty when coverage was active at opening, an open campaign is linked, a warranty case exists, or any finding is flagged Possible warranty; otherwise Estimate. On Estimate the warranty step is recorded as skipped with the reason "Not under warranty" (the stage event's note) and the stepper and summary say "Warranty skipped. Not under warranty."
-- Confirming records who confirmed and the route, writes `JOB_DIAGNOSIS_CONFIRMED`, and sets the job's engineer to the confirming Engineer (MIS reports read it).
+- Confirming records who confirmed and the route, writes `JOB_DIAGNOSIS_CONFIRMED`, and sets the job's engineer (`JobCard.engineerId`, read by the MIS and repeat-job reports) to the job's technician, who does the engineer's work. TODO(confirm): reports name the technician as the engineer.
 - The job's status stays OPEN through diagnosis, as before; the existing technician transition table is unchanged.
 
-**Autosave.** Each finding saves itself with its own version. The client chooses the finding's id, so a retried save never creates a second one. A failed save keeps everything on screen with "Not saved" and **Retry**; a save made against an older version shows "This finding was changed on another screen" with **Load the latest**. Pending changes are sent with a keep-alive request when the page is left. Before **Send to service engineer**, every finding on screen is saved first.
+**Autosave.** Each finding saves itself with its own version. The client chooses the finding's id, so a retried save never creates a second one. A failed save keeps everything on screen with "Not saved" and **Retry**; a save made against an older version shows "This finding was changed on another screen" with **Load the latest**. Pending changes are sent with a keep-alive request when the page is left. Before **Send to workshop supervisor**, every finding on screen is saved first.
 
 **Data.** Migration `20261126125423_jobcard_diagnosis`:
 - adds `JobDiagnosis` (one per job: allocation note and who and when, submitted, returned with note, confirmed, route), `JobFinding` (job, request or none, cause and defect, possible warranty, version, author) and `JobFindingItem` (kind `LABOUR`, `PART` or `OIL`, the labour item or spare part, its description, `quantity Decimal(12,2)` above 0, order). Parts count as `OIL` when their tax category is oil (`categoryOf`), decided by the server;
@@ -244,7 +244,7 @@ After the warranty check (or the diagnosis, when the warranty step is skipped) t
 
 **Everything declined.** When every customer line is declined and nothing else is to be done, the step shows "The customer declined all work. An estimation charge of ₦25,000.00 applies (terms clause 4)." The charge is the larger of the branch minimum and the branch percentage of the estimate's customer total (`estimationCharge`; **Settings > Company and branches > Estimation charge**, defaults ₦25,000.00 and 10%, `TODO(confirm)` the rule). **Add estimation charge** records it (`EstimationCharge`, audited). **Request waiver** needs a reason and notifies the branch's service and workshop managers; a manager approves (no charge) or declines with a note (the charge stays), audited `ESTIMATION_WAIVER_APPROVED` or `_DECLINED`. With the charge added, **Send to billing** (`SEND_DECLINED_TO_BILLING`) moves OPEN to READY through the workflow with `qcStatus` NOT_REQUIRED, and the job bill has the single line "Estimation charge (terms clause 4)". With the charge waived, the advisor closes the job with **Close job without charge** (the existing cancel with a reason, `TODO(confirm)` until phase 9 has a no-charge delivery).
 
-**Advance and release.** The checklist **Before work starts** shows the approval (signed or by phone, with who and when), the advance (received with receipt, mode and who recorded it; or "Advance not received"; or "Advance not required" with the reason) and the parts request. The **Advance** card shows the approved customer total, the suggested advance, received and balance at billing; anyone with `receipt:create` can **Receive advance** or link a receipt there (the existing receipt dialog). **Notify cashier** sends an in-app notice to everyone in the branch who can record a receipt (admins only when nobody else can). **Release to workshop** runs `RELEASE_TO_REPAIR` (ESTIMATE to REPAIR, OPEN to IN_PROGRESS through the workflow, the technician becomes the owner and gets the handoff notice); disabled, it reads "Ask the cashier to record the advance. Cashier on duty: <name>."
+**Advance and release.** The checklist **Before work starts** shows the approval (signed or by phone, with who and when), the advance (received with receipt, mode and who recorded it; or "Advance not received"; or "Advance not required" with the reason) and the parts request. The **Advance** card shows the approved customer total, the suggested advance, received and balance at billing; anyone with `receipt:create` can **Receive advance** or link a receipt there (the existing receipt dialog). **Notify billing officer** sends an in-app notice to everyone in the branch who can record a receipt (admins only when nobody else can). **Release to workshop** runs `RELEASE_TO_REPAIR` (ESTIMATE to REPAIR, OPEN to IN_PROGRESS through the workflow, the technician becomes the owner and gets the handoff notice); disabled, it reads "Ask the billing officer to record the advance. Billing officer on duty: <name>."
 
 **Advance exemptions.** Pure function `advanceRequirement`: an advance is needed unless the customer has nothing to pay (approved total with VAT is zero: campaign, warranty only, or free service, worked out from the approved lines and the service type) or a service manager or workshop manager recorded an exemption (free service, internal job, credit approved) with a reason (`PUT .../estimate/advance-exemption`, audited). The work-start gate (`assertAdvanceOrExempt`, used by the workflow, the stage facts and requisition rework) applies it everywhere the old advance gate applied. `TODO(confirm)` the exemption list and who records it.
 
@@ -342,7 +342,7 @@ Only the quality check roles (workshop supervisor, general workshop manager, ser
 
 **Send to delivery.** `SEND_TO_DELIVERY` moves Billing to Delivery with the service advisor (the delivery advisor if set) when the balance is paid, credit is approved, or the customer has nothing to pay (no bill and no customer charge: warranty, campaign or free work). Otherwise it is disabled with the reason: "Balance of ₦48,350.00 not yet paid." or "Create the invoice before sending the job to delivery." (`deliveryPaymentProblem`, read by the stage service, the Billing screen and the existing delivery path, which now also accepts "nothing to pay"). Cancel is not offered on an invoiced job (cancel the bill first).
 
-**The screen.** Step 7 shows **Customer notified** (latest notice with Send again, earlier notices, the storage line, Vehicle washed), **Estimated and actual**, and **Invoice**; the bar has **Mark ready and notify customer** (status QC) or **Send to delivery**. Billing staff, cashiers and others see the same figures read only, with only their own buttons. Delivery is described in "Delivery (phase 9)".
+**The screen.** Step 7 shows **Customer notified** (latest notice with Send again, earlier notices, the storage line, Vehicle washed), **Estimated and actual**, and **Invoice**; the bar has **Mark ready and notify customer** (status QC) or **Send to delivery**. Billing staff and others see the same figures read only, with only their own buttons. Delivery is described in "Delivery (phase 9)".
 
 | Endpoint | Permission | Purpose |
 |---|---|---|
@@ -475,9 +475,9 @@ A job goes through eight steps, each with one owner. Every step change goes thro
 | Step | Owner | Moves on with | Next owner is told |
 |---|---|---|---|
 | 1 Check-in | Service advisor | Details, walk-around and the customer's consent signature, then **Send to workshop supervisor** | Workshop supervisor |
-| 2 Diagnosis | Workshop supervisor, then technician, then service engineer | Assign technician and bay; findings; **Confirm and send to warranty officer** (or to the advisor when nothing may be warranty) | Technician, engineer, then the next owner |
+| 2 Diagnosis | Workshop supervisor, then technician, then the workshop supervisor again | Assign technician and bay; findings; **Confirm and send to warranty officer** (or to the advisor when nothing may be warranty) | Technician, workshop supervisor, then the next owner |
 | 3 Warranty | Warranty officer | Who pays for every item, a reason when the service history is not regular; **Return to service advisor** | Service advisor |
-| 4 Estimate | Service advisor (cashier for the advance) | Customer approval or phone approval, advance or exemption; **Release to workshop** | Technician, store |
+| 4 Estimate | Service advisor (billing officer for the advance) | Customer approval or phone approval, advance or exemption; **Release to workshop** | Technician, store |
 | 5 Repair | Technician | Every work line done, new findings answered by a supplementary estimate; **Send for quality check** | Workshop supervisor |
 | 6 Quality check | Workshop supervisor | Pass with the road test and signature, or fail back to repair with a note | Service advisor (pass) or technician (fail) |
 | 7 Billing | Service advisor (billing staff for the invoice and payment) | Ready notice, invoice, paid or credit approved; **Send to delivery** | Service advisor |
@@ -494,6 +494,20 @@ Jobs that existed before the revamp sit on the step their status implies (phase 
 - The local money, date and number helpers in job cards, service documents and late deliveries. They all use `client/lib/format.ts` (`formatMoney`, `formatDate`, `formatDateTime`, `formatTime`, `formatKm`, `formatQuantity`, `lagosDayKey`, `NOT_PROVIDED`).
 
 The internal print page for picking lists and saved slips (`/service-transactions/[kind]/[id]/print`) stays; it now uses the shared formatters and labelled totals.
+
+#### Corrections (30 Nov 2026)
+
+- **No separate service engineer.** The technician's **Send to workshop supervisor** hands the findings to the workshop supervisor, who confirms them (to the warranty officer or the advisor) or returns them with a note. The engineer review screen, rules and notices now belong to the WorkshopManager role (`DIAGNOSIS_REVIEWERS` = the supervisor roles). Internal codes stay (`SEND_TO_ENGINEER`, sub-step `ENGINEER_REVIEW`) so history keeps reading. Migration `20261130120000_jobcard_review_and_advance` moves jobs already waiting for an engineer to the workshop manager. The **Engineer (optional)** picker on the Work done form is gone; the job's engineer is its technician.
+- **Advance typed in naira.** See "Suggested advances" below. The same migration widens `Estimate.upfrontPaymentPercent` to Decimal(16,12); existing values are unchanged.
+- **Advance closes when paid in full.** Once the receipts reserved for the job reach the suggested advance (above zero), **Receive advance** is disabled with "The advance of ₦X is paid in full. Take further payments on the invoice at billing." and the link-receipt option is hidden. A part payment leaves it open and shows "₦A received, ₦B still to pay." The server enforces the rule under the job lock in `prepareJobAdvance` (409 `ADVANCE_PAID_IN_FULL`, for both a new receipt and linking an existing one); an idempotent replay still returns its receipt. With no priced lines (suggested ₦0) nothing is closed. The advance view carries `paidInFull` and `stillToPay`.
+- **How the technician gets parts.** Customer approval sends the approved parts to the store automatically (parts request). The store issues them on **Parts to issue**; the technician is told and signs for them with **Collect and sign** on the repair step. A part found during the repair goes through **Need a part**, a supplementary estimate and the customer's approval, then the same store route.
+
+#### Corrections (1 Dec 2026)
+
+- **Advance hand-over.** **Notify billing officer** hands the job to the billing officer (`holdForAdvance`, stage event `ADVANCE_REQUESTED`, owner role BillingOfficer) while the advance is not settled. When it is settled (the suggested advance paid in full, `isAdvanceSettled`, or no advance needed after an exemption) the job goes back to the service advisor with a "Job returned to you" notice. The billing officer can hand it back earlier with **Return to service advisor** (`RETURN_FROM_BILLING`, note required), for example when the rest of the advance comes later. Receipts, receipt cancellations, exemptions and credit approvals bring the owner up to date after they commit (`followJobOwners`).
+- **The workshop supervisor starts the work.** **Release to workshop** moves the job to Repair still `OPEN` (Repair now allows `OPEN`), held by the workshop supervisor, who is notified. **Tell technician to start** (`START_WORK`, supervisors) moves it to `IN_PROGRESS`; the technician gets "Start the work. The workshop supervisor has given the go-ahead". Until then the technician cannot start work, raise **Need a part** or **Collect and sign**, and cannot move the job to in progress through the older status path. Jobs already in repair before this change are unaffected.
+- **Parts state on each piece of work.** A work item shows the parts on the same finding: **Waiting for parts**, **Part issued, collect at store**, then **Part collected** (`workLinePartsState`). It replaces "Waiting parts" as the status of a paused item. The **Waiting parts** button is offered only while a part is still to come.
+- **The billing officer holds an invoiced job until the balance is paid.** An invoiced job with a balance and no approved credit stays with the billing officer (`hasBalanceToCollect`); once paid, credited, or paid in full by the advance, it goes back to the service advisor with "Nothing is left to collect on the bill. Send the vehicle to delivery." Creating the invoice no longer tells the advisor to arrange delivery; reminders for an unpaid bill go to billing officers ("Collect the balance on the bill").
 
 #### Settings checklist
 
@@ -517,12 +531,12 @@ Job card permissions per role in `ROLE_PERMISSIONS`:
 | ServiceAdviser (advisor) | `jobcard:read`, `jobcard:create`, `jobcard:update`, `estimate:create`, `estimate:print`, `warranty:read`, `invoice:create`, `workshop:read` |
 | WorkshopManager (supervisor) | the advisor's job card set plus `assignment:create`, `jobprogress:update`, `qcstatus:update`, `jobcard:late-reason:update` |
 | Technician | `jobcard:read`, `jobcard:update`, `jobprogress:update`, `workshop:read` |
-| Engineer | `jobcard:read`, `jobcard:update`, `workshop:read` |
+| Engineer | `jobcard:read`, `jobcard:update`, `workshop:read`; no part in the job card flow since 30 Nov 2026 (the role stays for PDI) |
 | WarrantyOfficer | `jobcard:read`, `jobcard:update`, `warranty:read`, `warranty:update` |
-| BillingOfficer (cashier) | `jobcard:read`, `receipt:create`, `invoice:job-bill:create` |
+| BillingOfficer (billing officer) | `jobcard:read`, `receipt:create`, `invoice:job-bill:create` |
 | ServiceManager | `jobcard:read`, `jobcard:create`, `qcstatus:update`, `estimate:create`, `estimate:print`, `warranty:read`, `invoice:create`, `jobcard:late-reason:update`, `workshop:read`; credit and release approvals are by role |
 
-Main Branch on the server has no active Engineer, so an Admin confirms diagnoses there (admins may act as the service engineer). TODO(confirm): add an Engineer account at Main Branch before go-live.
+The workshop supervisor confirms the technician's findings; no Engineer account is needed for the job card.
 
 ### Vehicles with multiple job cards (issue 142)
 
@@ -650,8 +664,11 @@ explicit disposable localhost TEST_DATABASE_URL. No non-local database may be us
 
 ### Suggested advances (issue #140, approved payment policy)
 
-Each estimate retains its suggested upfront percentage, default 60%, with 20%, 30%,
-60% presets and custom values from 0 through 100 with up to two decimal places.
+Each estimate retains its suggested upfront percentage, default 60%. Since 30 Nov 2026
+the advisor types the advance in naira (**Advance amount (₦)**) and the screen shows its
+share of the customer total; **30%**, **50%**, **60%** and **100%** fill the amount in. The
+share is stored to 12 decimal places (`Estimate.upfrontPaymentPercent`, Decimal(16,12)) so the
+typed amount converts back to the kobo; an amount above the customer total is refused.
 The estimate card and its standalone print show the saved percentage and calculated
 amount. Draft editor changes are calculated when the estimate is saved, using the
 server's catalogue/model rates rather than an approximate client total.

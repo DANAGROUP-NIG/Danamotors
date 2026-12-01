@@ -10,6 +10,7 @@ const protectedPrefixes = [
   "/customers",
   "/vehicles",
   "/appointments",
+  "/help",
   "/inspections",
   "/job-cards",
   "/technicians",

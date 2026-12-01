@@ -56,14 +56,17 @@ export function actionTargets(card: NotificationJob): RecipientTarget[] {
   const tech = (intent: string) => userTarget(card.technicianId, ROLES.TECHNICIAN, intent);
   const advisor = (intent: string) => userTarget(card.serviceAdvisorId, ROLES.SERVICE_ADVISOR, intent);
   switch (canonicalNotificationStatus(card.status)) {
-    case 'OPEN': return card.technicianId ? [tech('Start assigned work')] : [roleTarget(ROLES.WORKSHOP_MANAGER, 'Review and assign jobcard'), roleTarget(ROLES.SERVICE_ADVISOR, 'Review and assign jobcard')];
+    // Released to the workshop: the supervisor tells the technician to start.
+    case 'OPEN': if (card.stage === 'REPAIR') return [roleTarget(ROLES.WORKSHOP_MANAGER, 'Tell the technician to start work')];
+      return card.technicianId ? [tech('Start assigned work')] : [roleTarget(ROLES.WORKSHOP_MANAGER, 'Review and assign jobcard'), roleTarget(ROLES.SERVICE_ADVISOR, 'Review and assign jobcard')];
     case 'IN_PROGRESS': return [tech('Continue work and submit for inspection')];
     case 'WAITING_PARTS': return [roleTarget(ROLES.BRANCH_STORE_MANAGER, 'Resolve parts availability')];
     case 'QC':
       if (card.stage === 'BILLING') return [advisor('Review passed QC and mark Ready')];
       return card.qualityInspectorId ? [{ userId: card.qualityInspectorId, intent: 'Inspect completed work' }] : [{ permission: PERMISSIONS.QCSTATUS_UPDATE, intent: 'Inspect completed work' }];
     case 'READY': return [roleTarget(ROLES.BILLING_OFFICER, 'Prepare job bill')];
-    case 'BILLED': return [userTarget(card.deliveryAdvisorId ?? card.serviceAdvisorId, ROLES.SERVICE_ADVISOR, 'Arrange vehicle delivery')];
+    // The billing officer holds an invoiced job until the balance is collected; the hand-back tells the advisor.
+    case 'BILLED': return [roleTarget(ROLES.BILLING_OFFICER, 'Collect the balance on the bill')];
     default: return [];
   }
 }
@@ -92,8 +95,12 @@ export function routeJobNotification(event: JobNotificationEvent, before: Notifi
     if (from === 'BILLED') return [...targets, advisor('Bill cancelled; rebilling may be needed')];
     return [...targets, roleTarget(ROLES.CCU_OFFICER, 'Vehicle ready', true), ...(card.customerId ? [{ customerId: card.customerId, intent: 'Vehicle ready', fyi: true }] : [])];
   }
+  // The billing officer who created the invoice already has it; the hand-back tells the advisor when it is paid.
+  if (to === 'BILLED') return [];
+  // The workshop supervisor's go-ahead (Tell technician to start).
+  if (from === 'OPEN' && to === 'IN_PROGRESS') return [userTarget(card.technicianId, ROLES.TECHNICIAN, 'Start the work. The workshop supervisor has given the go-ahead'), advisor('Work started', true)];
   const targets = actionTargets(card);
-  if ((from === 'OPEN' && to === 'IN_PROGRESS') || to === 'WAITING_PARTS') targets.push(advisor(to === 'WAITING_PARTS' ? 'Awaiting store action on parts' : 'Work started', true));
+  if (to === 'WAITING_PARTS') targets.push(advisor('Awaiting store action on parts', true));
   return targets;
 }
 

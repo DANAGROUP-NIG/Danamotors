@@ -23,6 +23,7 @@ import {
   Bell,
   Car,
   LogOut,
+  CircleHelp,
   Package,
   FileText,
   BarChart2,
@@ -626,12 +627,22 @@ export const NAV_GROUPS: NavGroup[] = [
         permissions: ["tally:post", "tally:import"],
       },
       {
-        label: "Credit Applications",
+        label: "Apply advance",
         href: "/credit-applications",
         icon: Wallet,
         permissions: ["credit:application:create"],
       },
     ],
+  },
+  {
+    label: "Credit Control",
+    permissions: ["creditcontrol:view", "creditcontrol:request:approve"],
+    items: [{
+      label: "Credit Control",
+      href: "/credit-control",
+      icon: Wallet,
+      permissions: ["creditcontrol:view", "creditcontrol:request:approve"],
+    }],
   },
   {
     label: "Admin",
@@ -682,9 +693,15 @@ export const NAV_GROUPS: NavGroup[] = [
       },
     ],
   },
-  // No heading: log out sits on its own at the bottom.
+  // No heading: help and log out sit on their own at the bottom, for everyone.
   {
     items: [
+      {
+        // The staff quick guides, one per role.
+        label: "Help",
+        href: "/help",
+        icon: CircleHelp,
+      },
       {
         label: "Log out",
         href: "/logout",

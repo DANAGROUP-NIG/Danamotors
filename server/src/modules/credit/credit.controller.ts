@@ -122,7 +122,7 @@ export class CreditController {
       res.status(201).json({
         status: "success",
         statusCode: 201,
-        message: "Credit application created. The customer will review it on the portal.",
+        message: "Advance request created. The customer will review it on the portal.",
         data: { application: result },
       });
     } catch (error) {

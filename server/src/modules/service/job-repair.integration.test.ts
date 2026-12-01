@@ -31,7 +31,7 @@ describeDb("Repair, parts collection and supplementary estimate on isolated loca
   let variantId: string;
   const parts: Record<"pads" | "wiper", string> = {} as never;
   const labour: Record<"brakes" | "wiper", string> = {} as never;
-  type Key = "advisor" | "technician" | "otherTech" | "store";
+  type Key = "advisor" | "technician" | "otherTech" | "store" | "supervisor";
   const users: Record<Key, { id: string; role: string }> = {} as never;
   const ADVISOR = ["jobcard:read", "jobcard:update", "estimate:read", "estimate:create", "estimate:sign"];
   const advisor = (): EstimateActor => ({ ...users.advisor, permissions: ADVISOR });
@@ -62,6 +62,7 @@ describeDb("Repair, parts collection and supplementary estimate on isolated loca
     await person("technician", "Technician");
     await person("otherTech", "Technician");
     await person("store", "StoreOfficer");
+    await person("supervisor", "WorkshopManager");
     customerId = (await db.customer.create({ data: { firstName: "Adaeze", lastName: "Synthetic", branchId } })).id;
     const modelId = (await db.workshopMaster.create({ data: { kind: "MODEL", code: `RP-M-${run}`, description: "Synthetic Sportage" } })).id;
     variantId = (await db.workshopMaster.create({ data: { kind: "VARIANT", code: `RP-V-${run}`, description: "Sportage 2.0", parentId: modelId } })).id;
@@ -118,8 +119,12 @@ describeDb("Repair, parts collection and supplementary estimate on isolated loca
     await db.receipt.create({
       data: { receiptNumber: `RCT-${run}-${randomUUID().slice(0, 6)}`, customerId, branchId, amount: 50000, advanceAmount: 50000, advanceJobCardId: job.id, issuedAt: new Date(Date.now() - 60_000) },
     });
-    const workspace = await stages.act(job.id, { action: "RELEASE_TO_REPAIR", requestId: randomUUID() }, users.advisor);
-    expect(workspace.stage).toBe("REPAIR");
+    const released = await stages.act(job.id, { action: "RELEASE_TO_REPAIR", requestId: randomUUID() }, users.advisor);
+    expect(released).toMatchObject({ stage: "REPAIR", status: "OPEN" });
+    // Nothing can be worked until the workshop supervisor gives the go-ahead.
+    await expect(repair.view(job.id, tech())).resolves.toMatchObject({ awaitingStart: "Wait for the workshop supervisor to tell you to start this job.", access: { canWork: false, canCollect: false } });
+    const workspace = await stages.act(job.id, { action: "START_WORK", requestId: randomUUID() }, users.supervisor);
+    expect(workspace).toMatchObject({ stage: "REPAIR", status: "IN_PROGRESS" });
     return job.id;
   }
 

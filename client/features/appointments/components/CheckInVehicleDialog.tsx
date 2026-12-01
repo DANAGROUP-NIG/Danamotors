@@ -14,7 +14,9 @@ import { CampaignAlertModal, useCampaignAlert } from "@/features/campaigns/compo
 import { WarrantyCheckPanel, ackRequiredCheck } from "@/features/warranty/components/WarrantyCheckPanel";
 import { useVehicleWarranty } from "@/features/warranty/hooks/use-warranty";
 import type { WarrantyCheck } from "@/features/warranty/types/warranty.types";
+import { ServiceTypePicker } from "@/features/job-cards/components/ServiceTypePicker";
 import { WorkshopPicker } from "@/features/job-cards/components/WorkshopPicker";
+import { lagosToday } from "@/features/job-cards/lib/check-in.logic";
 import { useCreateJobCard } from "@/features/job-cards/hooks/use-create-job-card";
 import { bookingCheckInGaps, bookingCheckInPayload } from "@/features/service-transactions/booking.logic";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -180,11 +182,11 @@ export function CheckInVehicleDialog({ appointment, onClose }: { appointment: Ap
         )}
 
         {!appointment.serviceTypeId && (
-          <WorkshopPicker
+          // Only the service types set up for this vehicle's model, the ones the server accepts.
+          <ServiceTypePicker
             label="Workshop service type"
-            required
-            endpoint="/workshop-masters?kind=SERVICE_TYPE"
-            collection="items"
+            vehicleId={appointment.vehicleId}
+            date={lagosToday()}
             value={serviceTypeId}
             onChange={setServiceTypeId}
             error={errorFor("serviceTypeId")}

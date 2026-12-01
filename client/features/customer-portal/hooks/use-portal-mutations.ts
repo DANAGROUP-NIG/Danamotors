@@ -146,7 +146,7 @@ export function usePortalCreditDecision() {
       toast.success(
         result.status === "Approved"
           ? "Credit approved and applied to your invoice"
-          : "Credit application declined",
+          : "Advance request declined",
       );
       queryClient.invalidateQueries({ queryKey: portalKeys.credit });
       queryClient.invalidateQueries({

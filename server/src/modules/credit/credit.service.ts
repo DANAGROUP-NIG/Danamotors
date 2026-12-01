@@ -93,7 +93,7 @@ export class CreditService {
       include: APPLICATION_INCLUDE,
     });
     if (!application) {
-      throw new NotFoundError("Credit application not found");
+      throw new NotFoundError("Advance request not found");
     }
     return application;
   }
@@ -139,7 +139,7 @@ export class CreditService {
     const amount = money(data.amount);
     if (amount <= 0) throw new BadRequestError("Amount must be at least 0.01");
     if (["CANCELLED", "CANCELED", "VOID"].includes(invoice.status.toUpperCase())) {
-      throw new BadRequestError("Cannot apply credit to a cancelled invoice");
+      throw new BadRequestError("Cannot apply an advance to a cancelled invoice");
     }
     if (amount > outstanding) {
       throw new BadRequestError(
@@ -162,7 +162,7 @@ export class CreditService {
     });
     if (existingPending) {
       throw new ConflictError(
-        "A pending credit application already exists for this invoice",
+        "A pending advance request already exists for this invoice",
       );
     }
 
@@ -179,7 +179,7 @@ export class CreditService {
   }
 
   /**
-   * The customer decides on a pending credit application from the portal.
+   * The customer decides on a pending advance request from the portal.
    * On approval: dated adjustments consume the party's oldest available
    * credits and reduce invoice outstanding atomically.
    */
@@ -196,11 +196,11 @@ export class CreditService {
       },
     });
     if (!application || application.customerId !== customerId) {
-      throw new NotFoundError("Credit application not found");
+      throw new NotFoundError("Advance request not found");
     }
     if (application.status !== "Pending") {
       throw new ConflictError(
-        "This credit application has already been decided",
+        "This advance request has already been decided",
       );
     }
 
@@ -212,14 +212,14 @@ export class CreditService {
           where: { id: applicationId, customerId, status: "Pending" },
           data: { status: "Declined", decisionDate, comments: data.comments },
         });
-        if (decision.count !== 1) throw new ConflictError("This credit application has already been decided");
+        if (decision.count !== 1) throw new ConflictError("This advance request has already been decided");
         return tx.customerCreditApplication.findUniqueOrThrow({ where: { id: applicationId } });
       });
 
       await this.notificationService.notifyUsers([application.requestedById], {
         type: "CREDIT_DECLINED",
-        title: "Credit application declined",
-        message: `Customer declined the credit application of ${new Intl.NumberFormat("en-NG", {
+        title: "Advance request declined",
+        message: `Customer declined the advance request of ${new Intl.NumberFormat("en-NG", {
           style: "currency",
           currency: "NGN",
         }).format(application.amount)} on invoice ${application.invoice.invoiceNumber}.`,
@@ -235,8 +235,8 @@ export class CreditService {
       const customer = await lockParty(tx,customerId);
       await tx.$queryRaw(Prisma.sql`SELECT id FROM "CustomerCreditApplication" WHERE id = ${applicationId} FOR UPDATE`);
       const currentApplication = await tx.customerCreditApplication.findUnique({ where: { id: applicationId } });
-      if (!currentApplication || currentApplication.customerId !== customerId) throw new NotFoundError("Credit application not found");
-      if (currentApplication.status !== "Pending") throw new ConflictError("This credit application has already been decided");
+      if (!currentApplication || currentApplication.customerId !== customerId) throw new NotFoundError("Advance request not found");
+      if (currentApplication.status !== "Pending") throw new ConflictError("This advance request has already been decided");
       const amount = money(currentApplication.amount);
       if (amount <= 0) throw new BadRequestError("Amount must be at least 0.01");
       await tx.$queryRaw(Prisma.sql`SELECT id FROM "Invoice" WHERE id = ${currentApplication.invoiceId} FOR UPDATE`);
@@ -254,7 +254,7 @@ export class CreditService {
         debits: plan.debits, credits: plan.credits,
       });
       const balanceAfter = await availablePartyCredit(tx,customerId);
-      await tx.customerCreditTransaction.create({ data: { customerId, amount: -amount, balanceAfter, type: "USED", description: `Credit applied to invoice ${invoice.invoiceNumber}`, referenceId: applicationId } });
+      await tx.customerCreditTransaction.create({ data: { customerId, amount: -amount, balanceAfter, type: "USED", description: `Advance applied to invoice ${invoice.invoiceNumber}`, referenceId: applicationId } });
       await tx.auditLog.create({ data: { action: "CREDIT_APPLICATION_APPROVED", details: JSON.stringify({ customerId,applicationId,batchId: batch.id,invoiceId: invoice.id,amount,outstandingBefore: invoice.outstandingAmount,outstandingAfter: money(invoice.outstandingAmount-amount) }) } });
       return tx.customerCreditApplication.update({ where: { id: applicationId }, data: { status: "Approved",decisionDate,comments: data.comments,batchId: batch.id }, include: APPLICATION_INCLUDE });
     });
@@ -269,8 +269,8 @@ export class CreditService {
       customer?.branchId,
       {
         type: "CREDIT_APPLIED",
-        title: "Credit applied to invoice",
-        message: `${customer?.firstName ?? ""} ${customer?.lastName ?? ""} approved using credit on invoice ${application.invoice.invoiceNumber}.`,
+        title: "Advance applied to invoice",
+        message: `${customer?.firstName ?? ""} ${customer?.lastName ?? ""} approved applying an advance to invoice ${application.invoice.invoiceNumber}.`,
         link: `/invoices`,
       },
     );
@@ -279,8 +279,8 @@ export class CreditService {
       customer?.branchId,
       {
         type: "CREDIT_APPLIED",
-        title: "Credit applied to invoice",
-        message: `${customer?.firstName ?? ""} ${customer?.lastName ?? ""} approved using credit on invoice ${application.invoice.invoiceNumber}.`,
+        title: "Advance applied to invoice",
+        message: `${customer?.firstName ?? ""} ${customer?.lastName ?? ""} approved applying an advance to invoice ${application.invoice.invoiceNumber}.`,
         link: `/invoices`,
       },
     );

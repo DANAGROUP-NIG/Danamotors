@@ -32,7 +32,7 @@ export interface BranchStaff {
   billing: Staff;
   /** Workshop supervisor (WorkshopManager) at the branch, else the admin. Passes QC to the advisor. */
   supervisor: Staff;
-  /** Service engineer (Engineer) at the branch, else the admin. Confirms or returns the diagnosis. */
+  /** Reviews the technician's findings: the workshop supervisor (there is no separate service engineer). */
   engineer: Staff;
 }
 
@@ -106,8 +106,8 @@ export async function loadContext(branchNames: Record<BranchKey, string>, option
     const billing = (await findStaff([ROLES.BILLING_OFFICER], id)) ?? advisor;
     // TODO(confirm): the workshop supervisor is the WorkshopManager role (doc/plans/jobcard-revamp-implementation.md).
     const supervisor = (await findStaff([ROLES.WORKSHOP_MANAGER], id)) ?? admin;
-    // TODO(confirm): the service engineer is the Engineer role; an admin stands in where a branch has none.
-    const engineer = (await findStaff([ROLES.ENGINEER], id)) ?? admin;
+    // The workshop manager reviews the technician's findings (owner, 30 Nov 2026).
+    const engineer = supervisor;
     staff[key] = { advisor, technician, store, billing, supervisor, engineer };
   }
   if (missing.length) {

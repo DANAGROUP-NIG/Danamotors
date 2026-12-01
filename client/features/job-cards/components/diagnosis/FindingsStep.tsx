@@ -18,7 +18,7 @@ export type FlushRegistry = Map<string, () => Promise<boolean>>;
 
 /**
  * The technician's findings, phone first: the advisor's and supervisor's instructions, one card per
- * customer request, findings the customer did not mention, and the engineer's note when returned.
+ * customer request, findings the customer did not mention, and the workshop manager's note when returned.
  */
 export function FindingsStep({ diagnosis, registry }: { diagnosis: JobDiagnosis; registry: FlushRegistry }) {
   const cards = requestCards(diagnosis);

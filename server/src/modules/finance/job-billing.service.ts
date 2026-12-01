@@ -1,3 +1,4 @@
+import { creditDeliveryAuthorization } from "../credit-control/estimate-credit";
 import { creditDueDate, defaultCreditDays } from "./credit-terms";
 import { syncStage } from "../service/job-stage.writer";
 import {
@@ -17,7 +18,7 @@ import {
   NotFoundError,
 } from "../../shared/errors/appError";
 import { ROLES } from "../../shared/constants/roles";
-import { calculateBillWithPartsVat, partsVatSettings } from "./parts-vat";
+import { calculateBillWithPartsVat, partsVatSettings, partsVatSnapshotSchema } from "./parts-vat";
 import { invoiceSpareHeads } from "./invoice-bill-heads";
 import { categoryOf } from "../reports/report.logic";
 import { taxRegisterValues } from "../reports/tax-register-layout";
@@ -471,12 +472,23 @@ export class JobBillingService {
     lines: ReturnType<JobBillingService["pricedScope"]>["lines"],
     discounts: { partsDiscountPercent: number; labourDiscountPercent: number },
     transaction: Prisma.TransactionClient = prisma,
+    jobCards = [jobCard],
   ) {
     const [settings, taxSettings] = await Promise.all([
       getBranchSettings(jobCard.branchId, transaction),
       partsVatSettings(transaction),
     ]);
-    return calculateBillWithPartsVat(
+    const approvedPolicies = jobCards.map((card) => {
+      const snapshot = card.estimates?.[0]?.partsVatSnapshot;
+      if (!snapshot) return null;
+      const { vatAmount: _vat, roundOff: _roundOff, ...policy } = partsVatSnapshotSchema.parse(snapshot);
+      return policy;
+    });
+    const approvedPolicy = approvedPolicies[0];
+    if (approvedPolicies.some((policy) => JSON.stringify(policy) !== JSON.stringify(approvedPolicy))) {
+      throw new BadRequestError("These job cards use different approved tax settings. Bill them separately or approve updated estimates.");
+    }
+    const bill = calculateBillWithPartsVat(
       {
         partsTotal: sumMoney(
           lines
@@ -494,8 +506,8 @@ export class JobBillingService {
             .map((line) => line.amount),
         ),
         ...discounts,
-        vatRate: settings.labourVatPercent,
-        roundOffValue: settings.roundOffValue,
+        vatRate: approvedPolicy?.labourVatPercent ?? settings.labourVatPercent,
+        roundOffValue: approvedPolicy?.roundOffValue ?? settings.roundOffValue,
       },
       lines.flatMap((line) =>
         line.type === "PART"
@@ -510,10 +522,18 @@ export class JobBillingService {
             ]
           : [],
       ),
-      taxSettings.enabled,
-      taxSettings.rates,
-      jobCard.customer?.governmentVehicle ?? jobCard.appointment?.customer?.governmentVehicle ?? false,
+      approvedPolicy?.enabled ?? taxSettings.enabled,
+      approvedPolicy?.rates ?? taxSettings.rates,
+      approvedPolicy
+        ? approvedPolicy.exemption !== null
+        : jobCard.customer?.governmentVehicle ?? jobCard.appointment?.customer?.governmentVehicle ?? false,
     );
+    return {
+      ...bill,
+      partsVatSnapshot: approvedPolicy
+        ? { ...approvedPolicy, vatAmount: bill.totals.vatAmount, roundOff: bill.totals.roundOff }
+        : undefined,
+    };
   }
 
   async previewJobBill(input: {
@@ -526,7 +546,7 @@ export class JobBillingService {
     const { totals, breakdown } = await this.calculateTotals(jobCard, lines, {
       partsDiscountPercent: input.partsDiscountPercent,
       labourDiscountPercent: input.labourDiscountPercent,
-    });
+    }, prisma, jobCards);
     // Terms clause 3: shown for the advisor to accept or remove; the totals above leave it out.
     const storage = await billStorage(prisma, jobCards.map((card) => card.id), jobCard.branchId, new Date());
     return {
@@ -655,7 +675,7 @@ export class JobBillingService {
                   }
                 : null;
             const lines = storageLine ? [...scopeLines, storageLine] : scopeLines;
-            const { totals, breakdown } = await this.calculateTotals(
+            const { totals, breakdown, partsVatSnapshot } = await this.calculateTotals(
               jobCard,
               lines,
               {
@@ -663,7 +683,23 @@ export class JobBillingService {
                 labourDiscountPercent: input.labourDiscountPercent,
               },
               transaction,
+              jobCards,
             );
+            const authorizations = await Promise.all(jobCards.map((card) =>
+              creditDeliveryAuthorization(transaction, card.customerId ?? card.appointment?.customerId ?? null, card.id),
+            ));
+            if (authorizations.some((authorization) => authorization && !authorization.limit)) {
+              throw new BadRequestError("Credit Control must approve the latest estimate before billing.");
+            }
+            const creditAuthorizations = authorizations.filter((authorization) => authorization !== null);
+            if (creditAuthorizations.length && (
+              creditAuthorizations.length !== jobCards.length ||
+              creditAuthorizations.reduce(
+                (sum, authorization) => sum.plus(authorization.limit ?? 0), new Prisma.Decimal(0),
+              ).lt(totals.total)
+            )) {
+              throw new BadRequestError("The final bill exceeds the amount approved by Credit Control.");
+            }
             const invoiceNumber = await nextDocumentNumber(
               transaction,
               "JOB_BILL",
@@ -685,7 +721,7 @@ export class JobBillingService {
                 invoiceNumber,
                 billType: input.consolidateVehicle
                   ? "WARRANTY"
-                  : jobCard.creditApprovedById
+                  : (creditAuthorizations.length > 0 || jobCard.creditApprovedById)
                     ? "CREDIT"
                     : "CASH",
                 ...(input.consolidateVehicle
@@ -695,6 +731,7 @@ export class JobBillingService {
                       },
                     }
                   : {}),
+                partsVatSnapshot,
                 vatBreakdown: { create: breakdown },
                 taxRegisterSnapshot: {
                   version: 1,
@@ -787,6 +824,9 @@ export class JobBillingService {
               invoice,
               jobCard.branchId,
             );
+            // With the advance applied, a bill left with a balance stays with the billing officer; a bill the
+            // advance paid in full goes back to the service advisor for delivery.
+            for (const card of jobCards) await syncStage(transaction, card.id, input.actorId ?? input.serviceAdvisorId);
             if (storageDue)
               await transaction.auditLog.create({
                 data: {

@@ -99,9 +99,9 @@ export default function EnquiryPage() {
                 </Button>
                 <Button
                   size="sm"
-                  variant="default"
+                  variant="destructive"
                   onClick={() => setReviewAction("reject-confirm")}
-                  className="gap-1.5 border-destructive/40 text-secondary hover:bg-destructive/5 cursor-pointer"
+                  className="gap-1.5 border-destructive text-secondary bg-destructive/85 hover:bg-red-600 cursor-pointer"
                 >
                   <XCircle className="size-4" stroke="white" />
                   Reject
@@ -134,7 +134,7 @@ export default function EnquiryPage() {
                 label="Name"
                 value={`${enquiry.firstName} ${enquiry.lastName}`}
               />
-              <DetailField label="Email" value={enquiry.email || "Loading"} />
+              <DetailField label="Email" value={enquiry.email || NOT_PROVIDED} />
               <DetailField label="Phone" value={enquiry.phoneNumber ?? null} />
             </div>
           </div>
@@ -151,13 +151,13 @@ export default function EnquiryPage() {
               />
               <DetailField
                 label="Vehicle Reg No"
-                value={enquiry.vehicleRegNumber ?? "Loading"}
+                value={enquiry.vehicleRegNumber || NOT_PROVIDED}
               />
               <DetailField
                 label="Model Year"
                 value={enquiry.vehicleYear ?? undefined}
               />
-              <DetailField label="VIN" value={enquiry.vin || "Loading"} />
+              <DetailField label="VIN" value={enquiry.vin || NOT_PROVIDED} />
             </div>
           </div>
 
@@ -167,7 +167,7 @@ export default function EnquiryPage() {
               title="Branch"
             />
             <div className="grid gap-3 sm:grid-cols-2">
-              <DetailField label="Branch" value={enquiry.branch?.name ?? "Loading"} />
+              <DetailField label="Branch" value={enquiry.branch?.name ?? NOT_PROVIDED} />
             </div>
           </div>
 
@@ -221,7 +221,12 @@ export default function EnquiryPage() {
       <ModalFame
         isOpen={reviewAction !== null}
         onClose={() => setReviewAction(null)}
-        title={reviewAction === "reject-confirm" ? "Reject Enquiry" : "Approve & Schedule"}
+        preventAccidentalClose={reviewAction === "approve-form"}
+        title={
+          reviewAction === "reject-confirm"
+            ? "Reject Enquiry"
+            : "Approve & Schedule"
+        }
       >
         {enquiry && reviewAction && (
           <EnquiryReviewModal

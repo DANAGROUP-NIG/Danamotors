@@ -11,6 +11,7 @@ import { RouteGuard } from "@/components/ui/RouteGuard";
 
 //constants
 import { NAV_GROUPS } from "@/constant";
+import { useAuth } from "@/features/auth/hooks/use-auth";
 import {
   CAMPAIGN_PERMISSIONS,
   INVENTORY_PERMISSIONS,
@@ -104,6 +105,7 @@ const ROUTE_PERMISSIONS: Record<string, string[]> = {
     "debitnote:create",
     "creditnote:create",
   ],
+  "/credit-control": ["creditcontrol:view", "creditcontrol:request:approve", "creditcontrol:request:raise"],
   "/credit-applications": ["credit:application:create"],
   "/reports/billing-settings": ["role:permission:update"],
   "/reports/corporate-groups": ["corporate:manage"],
@@ -154,6 +156,15 @@ export default function DashboardLayout({
   // // Mobile drawer state
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
+  const { user, hasPermission } = useAuth();
+  const role = user?.role?.toLowerCase();
+  const navGroups = NAV_GROUPS.flatMap(group => {
+    if (!group.items.some(item => item.href === "/credit-control")) return [group];
+    if (role === "coo") return [{
+      ...group, label: undefined, items: group.items.map(item => ({ ...item, label: "Credit approvals" })),
+    }];
+    return hasPermission("creditcontrol:view") ? [group] : [];
+  });
   const csiDeniedMessage = pathname.startsWith('/csi') || pathname.startsWith('/reports/csi')
     ? 'You do not have permission to open this CSI screen. Ask your service manager to review your CSI access.'
     : undefined;
@@ -175,7 +186,7 @@ export default function DashboardLayout({
         <SideNav
           sidebarOpen={sidebarOpen}
           setSidebarOpen={setSidebarOpen}
-          navGroups={NAV_GROUPS}
+          navGroups={navGroups}
         />
       </div>
 

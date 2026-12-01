@@ -69,6 +69,27 @@ export function suggestedAdvance(total: Decimalish, percent: Decimalish): string
   return text(dec(total).times(rate).div(100));
 }
 
+/** What is still to pay of the suggested advance, never below zero. */
+export function advanceStillToPay(suggested: Decimalish, received: Decimalish): string {
+  const left = dec(suggested).minus(dec(received));
+  return text(left.isNegative() ? dec(0) : left);
+}
+
+/**
+ * The advance is paid in full once the suggested amount (above zero) is received. Then no further
+ * advance is taken on the job: the rest is paid on the invoice at billing. A part payment leaves the
+ * advance open so the customer can pay the rest before work starts; with no suggested amount (no
+ * priced lines yet) nothing is closed.
+ */
+export function advancePaidInFull(suggested: Decimalish, received: Decimalish): boolean {
+  return dec(suggested).gt(0) && dec(received).gte(dec(suggested));
+}
+
+/** Why another advance cannot be recorded, naming the amount and where the money goes instead. */
+export function advancePaidMessage(suggested: Decimalish, naira: (value: Decimalish) => string): string {
+  return `The advance of ${naira(suggested)} is paid in full. Take further payments on the invoice at billing.`;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Customer decisions
 
@@ -246,16 +267,23 @@ export const draftLine = z
 
 export const prepareBody = z.object({ requestId }).strict();
 
+/**
+ * The suggested advance as a share of the customer total. Worked out from the naira amount the
+ * advisor typed, to 12 decimal places (Estimate.upfrontPaymentPercent is Decimal(16,12)) so it
+ * converts back to the same amount. Every route that stores it uses this rule.
+ */
+export const advancePercent = z
+  .number({ invalid_type_error: "Enter the advance as an amount in naira" })
+  .min(0, "The advance cannot be less than zero")
+  .max(100, "The advance cannot be more than the customer total")
+  .refine((value) => Number(value.toFixed(12)) === value, "Enter the advance as an amount in naira, with at most 2 decimal places");
+
 export const saveDraftBody = z
   .object({
     estimateId: uuid("Reload the page and try again"),
     /** The draft as this person last saw it: a newer save by someone else is refused. */
     updatedAt: z.string().datetime("Reload the page and try again"),
-    upfrontPaymentPercent: z
-      .number({ invalid_type_error: "Enter the advance percentage as a number" })
-      .min(0, "The advance percentage must be between 0 and 100")
-      .max(100, "The advance percentage must be between 0 and 100")
-      .refine((value) => Math.round(value * 100) === value * 100, "Use at most 2 decimal places for the advance percentage"),
+    upfrontPaymentPercent: advancePercent,
     lines: z.array(draftLine).min(1, "Add at least one line to the estimate").max(200, "An estimate can have at most 200 lines"),
   })
   .strict();

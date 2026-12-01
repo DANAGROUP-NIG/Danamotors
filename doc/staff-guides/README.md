@@ -1,20 +1,17 @@
-# Job card quick guides
+# Staff quick guides
 
-One page for each role on the job card. Print the one for your job and keep it at your desk.
+The quick guides are in the app: sign in and choose **Help** at the bottom of the menu (`/help`). Each person sees their own role's guide first, with tabs for the others:
 
-- [Service advisor](service-advisor.md)
-- [Workshop supervisor](workshop-supervisor.md)
-- [Technician](technician.md)
-- [Service engineer](service-engineer.md)
-- [Warranty officer](warranty-officer.md)
-- [Cashier](cashier.md)
+- How a job moves (the 8 steps; shown first to managers and administrators)
+- Service advisor
+- Workshop supervisor
+- Technician
+- Warranty officer
+- Store
+- Billing officer
 
-Words used in every guide:
+**Print this guide** on the Help page prints the open guide on its own, without the menus. A link such as `/help?guide=billing` opens a given guide directly.
 
-- **Job card**: the record of one visit of one vehicle, from the moment it arrives until it leaves.
-- **Step**: the stage the job is at. There are 8: Check-in, Diagnosis, Warranty, Estimate, Repair, Quality check, Billing and Delivery.
-- **With**: the line under the job number that says who has the job now. Only that person can work on the step. Everyone else can look but not change it.
-- **Estimate**: the list of work and parts, with prices, that the customer approves before work starts.
-- **Supplementary estimate**: a second estimate for extra work found during the repair.
-- **Advance**: the part payment the customer makes before work starts.
-- **Gate pass**: the slip the security post checks before the vehicle leaves.
+## Changing a guide
+
+The text lives in one place: `client/features/help/lib/staff-guides.ts`. Words in `**double asterisks**` are the exact on-screen labels and show in bold. When a button, menu or field label changes in the app, change the guide in the same commit. `client/test/help.test.mjs` checks every guide renders and follows the copy rules (no dashes, glyphs, emojis or exclamation marks).

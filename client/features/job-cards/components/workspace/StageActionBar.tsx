@@ -48,7 +48,7 @@ export function StageActionBar({
   note?: string;
   /** Extra status on the left, such as "Saved 10:42". */
   status?: ReactNode;
-  /** A step-specific button beside the handoff, such as "Notify cashier". */
+  /** A step-specific button beside the handoff, such as "Notify billing officer". */
   extra?: ReactNode;
   /** Replaces the blocked handoff's reasons, for example to name who can fix it. */
   blockedReason?: string;

@@ -10,6 +10,7 @@ import {
   qualityCheckGate,
   repairFindingBody,
   secondsWorked,
+  workLinePartsState,
   workLinePlans,
   type WorkLineState,
 } from "./job-repair.logic";
@@ -102,6 +103,22 @@ describe("parts card", () => {
   });
   const requested = (part: string, quantity: number) => ({ sparePartId: part, description: part, quantity, requestedAt: at("09:00") });
 
+  it("shows under a piece of work whether its parts are waiting, issued or collected", () => {
+    const waiting = partRows([requested("filter", 1)], []);
+    expect(workLinePartsState(["filter"], waiting)).toBe("WAITING");
+    const issued = partRows([requested("filter", 1)], [issue("i1", "filter", 1)]);
+    expect(workLinePartsState(["filter"], issued)).toBe("ISSUED");
+    const collected = partRows([requested("filter", 1)], [issue("i1", "filter", 1, "11:00")]);
+    expect(workLinePartsState(["filter"], collected)).toBe("COLLECTED");
+    // A part ready at the store comes first, because the technician can collect it now.
+    expect(workLinePartsState(["filter", "oil"], partRows([requested("filter", 1), requested("oil", 4)], [issue("i1", "filter", 1)]))).toBe("ISSUED");
+    // Still waiting while any part has not been issued, even if another was collected.
+    expect(workLinePartsState(["filter", "oil"], partRows([requested("filter", 1), requested("oil", 4)], [issue("i1", "filter", 1, "11:00")]))).toBe("WAITING");
+    // Work without parts, or whose parts were declined (never requested), shows nothing.
+    expect(workLinePartsState([], collected)).toBeNull();
+    expect(workLinePartsState(["declined-part"], collected)).toBeNull();
+  });
+
   it("counts parts ready to collect out of those not yet collected", () => {
     const rows = partRows(
       [requested("pads", 1), requested("filter", 1), requested("compressor", 1), requested("oil", 4)],
@@ -193,6 +210,8 @@ describe("my jobs", () => {
   it("names the next action", () => {
     expect(myJobNextAction(job)).toEqual({ kind: "REPAIR", label: "Continue repair", detail: "Next: Replace front brake pads." });
     expect(myJobNextAction({ ...job, readyToCollect: 5 })).toEqual({ kind: "COLLECT", label: "Collect parts", detail: "5 items ready at the store." });
+    // Released but not started: the technician waits for the supervisor, even with parts at the store.
+    expect(myJobNextAction({ ...job, status: "OPEN", readyToCollect: 5 })).toEqual({ kind: "WAITING", label: "Open job", detail: "Waiting for the workshop supervisor to tell you to start." });
     expect(myJobNextAction({ ...job, stage: "DIAGNOSIS", status: "OPEN", findingRequests: 2 })).toMatchObject({ label: "Start diagnosis", detail: "Record what you find for 2 customer requests." });
     expect(myJobNextAction({ ...job, status: "WAITING_PARTS" })).toMatchObject({ kind: "WAITING", label: "Open job" });
     expect(myJobNextAction({ ...job, returnedFromQc: true, readyToCollect: 1 })).toMatchObject({ label: "Continue repair", detail: "Returned from the quality check. Read the note and fix the work." });

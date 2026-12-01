@@ -62,7 +62,7 @@ export const createPortalAppointmentSchema = z.object({
 
 export const creditDecisionSchema = z.object({
   params: z.object({
-    id: z.string().min(1, "Credit application ID is required"),
+    id: z.string().min(1, "Advance request ID is required"),
   }),
   body: z.object({
     approved: z.boolean(),

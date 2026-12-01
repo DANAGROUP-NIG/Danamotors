@@ -13,11 +13,15 @@ import { useJobEstimate, useNotifyCashier, usePrepareEstimate, usePresentEstimat
 import {
   TAB_LABELS,
   advanceMissingReason,
+  canAskForAdvance,
   currentTab,
   draftFromLines,
   draftPayload,
   estimateTitle,
-  percentProblem,
+  advanceAmountProblem,
+  advanceAmountText,
+  advancePercent,
+  suggestedAdvance,
   quantityProblem,
   type DraftLine,
   type EstimateTab,
@@ -34,6 +38,8 @@ import { EstimateLinesEditor, EstimateSummary, draftTotals } from "./EstimatePre
 import { EstimateReadOnly } from "./EstimateReadOnly";
 import { supplementaryView } from "../../lib/repair.logic";
 import { PhoneApprovalDialog } from "./PhoneApprovalDialog";
+import { ReturnToAdvisorButton, withoutBillingReturn } from "./ReturnToAdvisorDialog";
+import { fullName } from "../../lib/diagnosis.logic";
 
 const statusOf = (error: unknown) => (error as { response?: { status?: number } } | null)?.response?.status;
 const TAB_ICONS = { PREPARE: FileText, APPROVAL: UserRound, ADVANCE: Landmark } as const;
@@ -105,11 +111,12 @@ export function EstimateStep({ job, bar, readOnly }: { job: JobCard; bar: StageB
         <EstimateReadOnly step={step} />
         {/* A manager decides the waiver, or records that no advance is needed, from the read-only step. */}
         {step.estimate?.outcome === "ALL_DECLINED" && step.estimationCharge && <DeclinedAll step={step} onCloseJob={() => bar.onDangerAction("CANCEL")} />}
-        {/* The cashier records the advance here: they cannot edit the estimate, so they see the read-only step.
+        {/* The billing officer records the advance here: they cannot edit the estimate, so they see the read-only step.
             The advance card shows only the actions each person may take (receive, exempt). */}
         {step.estimate?.approval && step.estimate.outcome !== "ALL_DECLINED" &&
           (step.access.canReceive ? <AdvanceRelease step={step as DraftStep} job={job} /> : step.access.canExempt && <ExemptionCard step={step as DraftStep} />)}
-        <StageActionBar {...bar} />
+        {/* The billing officer holding the job for the advance can hand it back with a note. */}
+        <StageActionBar {...withoutBillingReturn(bar)} extra={<ReturnToAdvisorButton bar={bar} advisor={job.serviceAdvisor ? fullName(job.serviceAdvisor) : null} />} />
       </>
     );
   return <EstimateWork key={step.estimate?.id ?? "none"} job={job} step={step} bar={bar} />;
@@ -296,13 +303,17 @@ function DraftEditor({
   const present = usePresentEstimate(job.id);
   const original = useMemo(() => draftFromLines(estimate.lines), [estimate.lines]);
   const [lines, setLines] = useState<DraftLine[]>(original);
-  const [percent, setPercent] = useState(String(Number(estimate.upfrontPaymentPercent)));
+  // The advance is typed in naira; the saved percentage of the customer total gives it back exactly.
+  const savedAdvance = suggestedAdvance(estimate.totals.customerTotal, estimate.upfrontPaymentPercent);
+  const [advance, setAdvance] = useState(savedAdvance);
   const [failure, setFailure] = useState<string | null>(null);
   useEffect(() => setLines(original), [original]);
   const editable = !decided;
-  const dirty = JSON.stringify(lines) !== JSON.stringify(original) || Number(percent) !== Number(estimate.upfrontPaymentPercent);
-  const invalid = lines.some((line) => quantityProblem(line.quantity)) || !!percentProblem(percent) || lines.length === 0;
-  const totals = dirty ? draftTotals(lines, estimate.vatRate) : estimate.totals;
+  const linesDirty = JSON.stringify(lines) !== JSON.stringify(original);
+  const totals = linesDirty ? draftTotals(lines, estimate.vatRate) : estimate.totals;
+  const advanceProblem = showAdvance ? advanceAmountProblem(advance, totals.customerTotal) : null;
+  const dirty = linesDirty || (showAdvance && (!!advanceProblem || Number(advanceAmountText(advance)) !== Number(savedAdvance)));
+  const invalid = lines.some((line) => quantityProblem(line.quantity)) || !!advanceProblem || lines.length === 0;
   const busy = save.isPending || present.isPending;
 
   async function saveDraft(silent = false) {
@@ -312,13 +323,20 @@ function DraftEditor({
     }
     setFailure(null);
     try {
-      await save.mutateAsync({ estimateId: estimate.id, updatedAt: estimate.updatedAt, upfrontPaymentPercent: Number(percent), lines: draftPayload(lines) });
+      await save.mutateAsync({ estimateId: estimate.id, updatedAt: estimate.updatedAt, upfrontPaymentPercent: Number(showAdvance ? advancePercent(advance, totals.customerTotal) : estimate.upfrontPaymentPercent), lines: draftPayload(lines) });
       if (!silent) toast.success(`Estimate saved for job ${step.jobNumber}`);
       return true;
     } catch (error) {
       setFailure(apiErrorMessage(error, "The estimate was not saved. Your changes are still here. Check your connection and save again."));
       return false;
     }
+  }
+
+  // The customer approves the saved estimate, so a changed line or advance is saved first.
+  async function recordPhoneApproval() {
+    if (busy) return;
+    if (dirty && !(await saveDraft(true))) return;
+    onPhone();
   }
 
   async function presentToCustomer() {
@@ -351,7 +369,7 @@ function DraftEditor({
             <p className="text-sm text-muted-foreground">Presented to the customer {formatDateTime(estimate.presentedAt)}. Saving a change takes it back to draft.</p>
           )}
         </StageCard>
-        <EstimateSummary totals={totals} vatRate={estimate.vatRate} percent={percent} editable={editable} saving={busy} promisedAt={job.promisedAt ?? null} onPercent={setPercent} showAdvance={showAdvance} />
+        <EstimateSummary totals={totals} vatRate={estimate.vatRate} amount={advance} editable={editable} saving={busy} promisedAt={job.promisedAt ?? null} onAmount={setAdvance} showAdvance={showAdvance} />
       </div>
       <StageActionBar
         {...bar}
@@ -371,7 +389,7 @@ function DraftEditor({
         }
         extra={
           editable && step.access.canSign ? (
-            <Button type="button" variant="outline" disabled={busy} onClick={onPhone}>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => void recordPhoneApproval()}>
               <Phone aria-hidden="true" />
               <span className="hidden sm:inline">Record phone approval</span>
               <span className="sm:hidden">Phone approval</span>
@@ -386,16 +404,17 @@ function DraftEditor({
 
 function ReleaseBar({ step, bar }: { step: JobEstimateStep; bar: StageBarProps }) {
   const notify = useNotifyCashier(step.jobCardId);
-  const advanceMissing = step.advance.required && Number(step.advance.received) <= 0;
+  // Offered to the advisor until the advance is paid in full, so a part payment can be followed up.
+  const advanceMissing = step.access.canEdit && canAskForAdvance(step.advance);
   const blockedReason =
     bar.primary && !bar.primary.enabled
-      ? bar.primary.reasons.map((reason) => (/cashier to record the advance/i.test(reason) ? advanceMissingReason(step.advance.cashiers) : reason)).join(" ")
+      ? bar.primary.reasons.map((reason) => (/billing officer to record the advance/i.test(reason) ? advanceMissingReason(step.advance.cashiers) : reason)).join(" ")
       : undefined;
   return (
     <StageActionBar
       {...bar}
       blockedReason={blockedReason}
-      note={step.technician ? `${step.technician} will be notified.` : undefined}
+      note={bar.primary ? "The workshop supervisor is notified and tells the technician when to start." : undefined}
       extra={
         advanceMissing ? (
           <Button
@@ -406,11 +425,11 @@ function ReleaseBar({ step, bar }: { step: JobEstimateStep; bar: StageBarProps }
               notify
                 .mutateAsync(crypto.randomUUID())
                 .then((result) => toast.success(`Notice sent to ${result.notified.join(", ")}`))
-                .catch((error: unknown) => toast.error(apiErrorMessage(error, "The cashier was not notified. Check your connection and try again.")))
+                .catch((error: unknown) => toast.error(apiErrorMessage(error, "The billing officer was not notified. Check your connection and try again.")))
             }
           >
             {notify.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Bell aria-hidden="true" />}
-            Notify cashier
+            Notify billing officer
           </Button>
         ) : undefined
       }

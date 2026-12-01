@@ -121,7 +121,9 @@ describeDb("Quality check: fail, repair and pass on isolated local PostgreSQL (j
     await db.receipt.create({
       data: { receiptNumber: `RCT-${run}-${randomUUID().slice(0, 6)}`, customerId, branchId, amount: 50000, advanceAmount: 50000, advanceJobCardId: job.id, issuedAt: new Date(Date.now() - 60_000) },
     });
-    const workspace = await stages.act(job.id, { action: "RELEASE_TO_REPAIR", requestId: randomUUID() }, users.advisor);
+    await stages.act(job.id, { action: "RELEASE_TO_REPAIR", requestId: randomUUID() }, users.advisor);
+    // The workshop supervisor tells the technician to start.
+    const workspace = await stages.act(job.id, { action: "START_WORK", requestId: randomUUID() }, users.supervisor);
     expect(workspace.stage).toBe("REPAIR");
     return job.id;
   }

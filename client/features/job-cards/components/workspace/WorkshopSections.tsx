@@ -72,7 +72,7 @@ export function AssignTechnicianSection({ job }: { job: JobCard }) {
   );
 }
 
-/** Work done, engineer and service charge, saved without moving the job. Findings are recorded in Diagnosis. */
+/** Work done and service charge, saved without moving the job. Findings are recorded in Diagnosis. */
 export function WorkDoneSection({ job }: { job: JobCard }) {
   const { hasPermission } = useAuth();
   const { saveWorkDone } = useWorkshopActions(job.id, job.jobNumber);
@@ -81,7 +81,6 @@ export function WorkDoneSection({ job }: { job: JobCard }) {
     resolver: zodResolver(workDoneSchema),
     defaultValues: {
       serviceCharge: String(job.serviceCharge ?? 0),
-      engineerId: job.engineerId ?? "",
       workDone: job.workDone ?? "",
     },
   });
@@ -96,7 +95,6 @@ export function WorkDoneSection({ job }: { job: JobCard }) {
     if (saveWorkDone.isPending) return;
     saveWorkDone.mutate({
       ...(Number(values.serviceCharge) !== (job.serviceCharge ?? 0) ? { serviceCharge: Number(values.serviceCharge) } : {}),
-      ...(values.engineerId !== (job.engineerId ?? "") ? { engineerId: values.engineerId || null } : {}),
       workDone: values.workDone,
     });
   });
@@ -108,13 +106,6 @@ export function WorkDoneSection({ job }: { job: JobCard }) {
             <input className={inputCls} inputMode="decimal" {...form.register("serviceCharge")} />
             <span className="text-xs text-muted-foreground">Saved as a separate bill line. Enter 0 for no service charge.</span>
           </Field>
-          <WorkshopPicker
-            label="Engineer (optional)"
-            endpoint={`/service/staff?role=Engineer&branchId=${job.branchId}`}
-            collection="users"
-            value={form.watch("engineerId")}
-            onChange={(value) => form.setValue("engineerId", value, { shouldDirty: true })}
-          />
           <Field label="Work done and recommendations" error={errors.workDone?.message}>
             <textarea className={`${inputCls} h-28 py-2`} maxLength={10000} {...form.register("workDone")} />
           </Field>

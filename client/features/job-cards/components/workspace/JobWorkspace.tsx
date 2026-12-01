@@ -111,7 +111,7 @@ function JobFrame({ job }: { job: JobCard }) {
     },
   };
   // Check-in and Diagnosis show the bar themselves: check-in with its part buttons, diagnosis with the
-  // allocation's "Assign and send to" button and the engineer's note dialog.
+  // allocation's "Assign and send to" button and the reviewer's note dialog.
   const ownBar = ["CHECK_IN", "DIAGNOSIS", "WARRANTY", "ESTIMATE", "REPAIR", "QUALITY_CHECK", "BILLING", "DELIVERY"].includes(workspace.stage) && workspace.jobType !== "PDI";
   const steps = stepperView(workspace);
   const cancelled = workspace.stage === "CANCELLED";

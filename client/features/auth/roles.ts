@@ -15,9 +15,21 @@ export type AppRole =
   | "engineer"
   | "ccuofficer"
   | "ccumanager"
+  | "generalccumanager"
   | "warrantyofficer"
   | "auditor"
   | "customer";
+
+/**
+ * Roles that may switch the active branch or see all branches. Mirrors the server's
+ * cross-branch roles (`branch:all`); a branch CCU manager is held to its own branch there,
+ * so it is pinned to that branch here too, and only the general CCU manager may switch.
+ */
+const CROSS_BRANCH_ROLES: ReadonlySet<string> = new Set(["superadmin", "generalstoremanager", "generalccumanager"]);
+
+export function canChooseBranch(role: string | null | undefined): boolean {
+  return role != null && CROSS_BRANCH_ROLES.has(role);
+}
 
 // Inventory permissions mirror server/src/shared/constants/roles.ts.
 export const INVENTORY_PERMISSIONS = {
@@ -204,6 +216,8 @@ export const ENQUIRY_REVIEW_ROLES: AppRole[] = [
   "superadmin",
   "admin",
   "ccumanager",
+  "ccuofficer",
+  "generalccumanager"
 ];
 
 export const MONTHLY_REPORT_PERMISSIONS = [

@@ -128,7 +128,8 @@ describeDb("Billing: ready, notify, invoice, pay and delivery on isolated local 
     await db.receipt.create({
       data: { receiptNumber: `RCT-${run}-${randomUUID().slice(0, 6)}`, customerId, branchId, amount: 50000, advanceAmount: 50000, advanceJobCardId: job.id, issuedAt: new Date(Date.now() - 60_000) },
     });
-    const workspace = await stages.act(job.id, { action: "RELEASE_TO_REPAIR", requestId: randomUUID() }, users.advisor);
+    await stages.act(job.id, { action: "RELEASE_TO_REPAIR", requestId: randomUUID() }, users.advisor);
+    const workspace = await stages.act(job.id, { action: "START_WORK", requestId: randomUUID() }, users.supervisor);
     expect(workspace.stage).toBe("REPAIR");
     return job.id;
   }
@@ -243,9 +244,9 @@ describeDb("Billing: ready, notify, invoice, pay and delivery on isolated local 
     const removed = await db.auditLog.findFirstOrThrow({ where: { action: "JOB_STORAGE_CHARGE_REMOVED", details: { contains: invoice.id } } });
     expect(JSON.parse(removed.details!)).toMatchObject({ days: 2, amount: "4000.00", reason: "Customer was told late; waived by the service manager." });
 
-    // Invoiced: the job stays at Billing with the advisor until it is paid.
-    expect(await db.jobCard.findUniqueOrThrow({ where: { id: jobId }, select: { stage: true, status: true, stageOwnerId: true } })).toEqual({
-      stage: "BILLING", status: "BILLED", stageOwnerId: users.advisor.id,
+    // Invoiced with a balance: the billing officer holds the job until the balance is collected.
+    expect(await db.jobCard.findUniqueOrThrow({ where: { id: jobId }, select: { stage: true, status: true, stageOwnerId: true, stageOwnerRole: true } })).toEqual({
+      stage: "BILLING", status: "BILLED", stageOwnerId: null, stageOwnerRole: "BillingOfficer",
     });
     view = await step.view(jobId, cashierActor());
     expect(view.invoice).toMatchObject({ number: invoice.invoiceNumber, advancePaid: "20000.00", paymentsReceived: "0.00" });
@@ -266,6 +267,9 @@ describeDb("Billing: ready, notify, invoice, pay and delivery on isolated local 
     });
     view = await step.view(jobId, ADVISOR_ACTOR());
     expect(view).toMatchObject({ paymentStatus: "PAID", deliveryProblem: null, invoice: { balanceDue: "0.00" } });
+    // Paid: the job goes back to the advisor, who is told to send it to delivery.
+    expect(await db.jobCard.findUniqueOrThrow({ where: { id: jobId }, select: { stageOwnerId: true, stageOwnerRole: true } })).toEqual({ stageOwnerId: users.advisor.id, stageOwnerRole: "ServiceAdviser" });
+    expect(await db.notification.findFirst({ where: { userId: users.advisor.id, type: "STAGE_HANDOFF", message: { contains: "Nothing is left to collect on the bill. Send the vehicle to delivery." } } })).not.toBeNull();
     const workspace = await sendToDelivery(jobId);
     expect(workspace.stage).toBe("DELIVERY");
     expect(await db.jobCard.findUniqueOrThrow({ where: { id: jobId }, select: { stage: true, status: true, stageOwnerId: true } })).toEqual({

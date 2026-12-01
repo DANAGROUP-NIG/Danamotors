@@ -73,12 +73,11 @@ Money is always shown in naira with two decimals, for example ₦152,112.50. Dat
 
 | Role | Steps you own | Where you work |
 |---|---|---|
-| **Service advisor** | Receives enquiries and bookings, 1 Check-in, 4 Estimate, 7 Billing (with the cashier), 8 Delivery | Appointments, Job Cards |
-| **Workshop supervisor** (workshop manager) | Assigns the technician and bay in 2 Diagnosis, 6 Quality check, watches the workshop board | Job Cards (board) |
+| **Service advisor** | Receives enquiries and bookings, 1 Check-in, 4 Estimate, 7 Billing (with the billing officer), 8 Delivery | Appointments, Job Cards |
+| **Workshop supervisor** (workshop manager) | Assigns the technician and bay, then confirms or returns the technician's findings in 2 Diagnosis; 6 Quality check; watches the workshop board | Job Cards (board) |
 | **Technician** | Findings in 2 Diagnosis, 5 Repair | My jobs, on a phone |
-| **Service engineer** | Confirms or returns the technician's findings in 2 Diagnosis | Job Cards |
 | **Warranty officer** | 3 Warranty check, warranty claims to Kia, warranty settings | Job Cards, Warranty |
-| **Cashier** (billing officer) | Receives the advance in 4 Estimate, creates the invoice and records payment in 7 Billing | Job Cards |
+| **Billing officer** | Receives the advance in 4 Estimate, creates the invoice and records payment in 7 Billing | Job Cards |
 | **Store officer** | Issues the parts the customer approved | Parts to issue |
 | **Service manager** | Approves delivery on credit, estimation charge waivers, releasing a vehicle to someone other than the owner, advance exemptions (workshop managers can approve the last three too) | Job Cards |
 | **CCU manager** | Reviews and approves online enquiries | Appointments |
@@ -201,7 +200,7 @@ Check-in has three tabs. Each one gets a tick when it is complete. It saves by i
 
 If you cannot finish, click **Save draft**. To cancel the visit, click **More**, then **Cancel job**, and give the reason.
 
-### Step 2. Diagnosis (workshop supervisor, technician, service engineer)
+### Step 2. Diagnosis (workshop supervisor and technician)
 
 **2a. Assign the technician (workshop supervisor)**
 
@@ -210,7 +209,7 @@ If you cannot finish, click **Save draft**. To cancel the visit, click **More**,
 3. Choose a **Technician**. Each one shows **Available** or **Busy**.
 4. Choose a **Bay**. Free bays say "(free)".
 5. Add a note for the technician if needed, and click **Assign and send to (technician)**.
-   The header now says "With: Tunde Akinyemi (Technician)". You can still click **Change technician or bay** until the findings go to the engineer.
+   The header now says "With: Tunde Akinyemi (Technician)". You can still click **Change technician or bay** until the technician sends you the findings.
 
 **2b. Findings (technician, on a phone)**
 
@@ -220,11 +219,11 @@ If you cannot finish, click **Save draft**. To cancel the visit, click **More**,
 4. If the manufacturer may cover it, switch on **Possible warranty**. The warranty officer will decide.
 5. Add a photo if it helps.
 6. Found something the customer did not mention? Tap **Add a finding the customer did not mention**, for example "Front brake pads worn to 3 mm", and add its work and parts.
-7. It saves by itself. Tap **Send to service engineer**. The button stays grey until every request has a finding, and says how many are left.
+7. It saves by itself. Tap **Send to workshop supervisor**. The button stays grey until every request has a finding, and says how many are left.
 
-**2c. Engineer review (service engineer)**
+**2c. Review the findings (workshop supervisor)**
 
-1. Open the job. It says "Service engineer is reviewing the findings".
+1. You get a notice. Open the job. It says "Workshop supervisor is reviewing the findings".
 2. Read each finding, its work and parts, and the photos.
 3. If the findings are right, click **Confirm and send to warranty officer** (when anything may be under warranty or in a campaign) or **Confirm and send to service advisor** (when nothing is).
 4. If something must be checked again, click **Return to technician**, write what to check, and click **Return to technician**. The note is required; the technician sees it at the top.
@@ -245,7 +244,7 @@ Only for vehicles that may be under warranty or in a campaign. See Part 4 for ho
 
 The advisor gets the notice and prepares the estimate with your decisions. Warranty items are recorded on the job's warranty case for the claim.
 
-### Step 4. Estimate (service advisor, customer, cashier)
+### Step 4. Estimate (service advisor, customer, billing officer)
 
 **Prepare and present**
 
@@ -261,9 +260,9 @@ The advisor gets the notice and prepares the estimate with your decisions. Warra
 
 **Advance**
 
-1. Under **Before work starts** you see the approved total, the suggested advance and "Advance not received". **Release to workshop** is grey with "Ask the cashier to record the advance. Cashier on duty: (name)."
-2. Click **Notify cashier**. The cashier gets a notice.
-3. **Cashier**: open the job, click **Receive advance**, type **Amount received (NGN)**, choose the **Mode** (Cash, Bank transfer, POS or Cheque) and click **Save receipt**. You see "Advance received and reserved for job (number)."
+1. Under **Before work starts** you see the approved total, the suggested advance and "Advance not received". **Release to workshop** is grey with "Ask the billing officer to record the advance. Billing officer on duty: (name)."
+2. Click **Notify billing officer**. The billing officer gets a notice.
+3. **Billing officer**: open the job, click **Receive advance**, type **Amount received (NGN)**, choose the **Mode** (Cash, Bank transfer, POS or Cheque) and click **Save receipt**. You see "Advance received and reserved for job (number)."
 4. When the customer pays nothing (warranty, campaign or free service only), no advance is needed. A service manager, workshop manager or administrator can also record **No advance needed** with a reason (for example an internal job or agreed credit).
 
 **Release**: the advisor clicks **Release to workshop**. The job moves to **Step 5 of 8: Repair**, the technician is told, and the store gets the approved parts in **Parts to issue**.
@@ -300,12 +299,12 @@ When the customer approves an estimate with parts, the store gets the notice "Pa
 5. **To pass**: sign under "Vehicle checked and certified as roadworthy in all respects" and click **Pass quality check**. The advisor gets the job at **Step 7 of 8: Billing**.
 6. **To fail**: mark the item **Fail**, click **Fail and return to technician**, write what must be fixed and click **Return to technician**. Only the failed items go back; the job returns to Repair with your note at the top.
 
-### Step 7. Billing (service advisor, cashier, service manager)
+### Step 7. Billing (service advisor, billing officer, service manager)
 
 1. **Advisor**: click **Mark ready and notify customer**, choose how you told them (**Phone call** or **SMS**, the system records it), add a note and save. "Phone call to (number) on (date), (time)" appears. Storage charge starts 48 hours after this notice (₦2,000.00 a day, terms clause 3). Tick **Vehicle washed** when it is done.
 2. **Estimated and actual** compares the approved estimate with the work and parts actually used.
-3. **Cashier**: on the **Invoice** card click **Create invoice**. If storage days are due, keep the charge or remove it with a reason. Click **Create invoice**. The invoice lists **customer pay** lines only: warranty, goodwill and campaign lines are never billed to the customer. The advance is deducted.
-4. **Cashier**: click **Record payment**. The balance is filled in; choose the **Mode** and click **Save receipt**. The card shows **Paid**.
+3. **Billing officer**: on the **Invoice** card click **Create invoice**. If storage days are due, keep the charge or remove it with a reason. Click **Create invoice**. The invoice lists **customer pay** lines only: warranty, goodwill and campaign lines are never billed to the customer. The advance is deducted.
+4. **Billing officer**: click **Record payment**. The balance is filled in; choose the **Mode** and click **Save receipt**. The card shows **Paid**.
 5. **Credit customers**: a service manager clicks **Approve delivery on credit** and writes the reason.
 6. **Advisor**: click **Send to delivery**. It is grey until the invoice is paid, credit is approved, or there is nothing to pay.
 
@@ -438,9 +437,8 @@ Your administrator gives each person their password. All accounts are at **Main 
 | Service advisor | advisor1@danamotors.com | Chidi Eze |
 | Workshop supervisor | wm.lagos@danamotors.com | Rotimi Ajayi |
 | Technician | tech1@danamotors.com | Tunde Akinyemi |
-| Service engineer | engineer.lagos@danamotors.com | Bola Adewale |
 | Warranty officer | warranty@kiamotors.com | Madam Kemi |
-| Cashier (billing officer) | financemgr@kiamotors.com | Joseph Stan |
+| Billing officer | financemgr@kiamotors.com | Joseph Stan |
 | Store officer | store.lagos@danamotors.com | Amina Bello |
 | Service manager | servicemanager@kiamotors.com | Mark Folorusho |
 | Administrator, enquiry review | admin.lagos@danamotors.com | Adaeze Okonkwo |
@@ -472,7 +470,7 @@ All customers and vehicles are fictional. Plates ending in **DR** were made for 
 | 2026000074 | KJA-482DR | Check-in, walk-around | Fuel, damage on the car picture, the 25 items, belongings |
 | 2026000075 | KJA-521DR | Check-in, customer consent | The customer signs on the tablet, then Send to workshop supervisor |
 | 2026000076 | LSR-512DR | Diagnosis, no technician yet | The supervisor assigns a technician and a free bay |
-| 2026000077 | LSR-524DR | Diagnosis, engineer review | Findings with an AC item flagged Possible warranty; confirm to the warranty officer |
+| 2026000077 | LSR-524DR | Diagnosis, supervisor review | Findings with an AC item flagged Possible warranty; confirm to the warranty officer |
 | 2026000078 | KJA-527DR | Warranty check, one missed service | The service history rule: a reason is needed to choose Warranty |
 | 2026000079 | KJA-528DR | Warranty check, in the recall | Charge the harness rerouting to the campaign |
 | 2026000080 | KJA-530DR | Estimate, warranty decided | Prepare estimate: warranty lines at ₦0.00 for the customer |
@@ -482,7 +480,7 @@ All customers and vehicles are fictional. Plates ending in **DR** were made for 
 | 2026000085 | LSR-537DR | Quality check | Pass or fail each item, road test, certification |
 | 2026000086 | LSR-540DR | Billing, quality check passed | Mark ready and notify customer |
 | 2026000087 | LSR-541DR | Billing, ready with storage due | The storage charge on the invoice |
-| 2026000088 | LSR-542DR | Billing, invoiced and unpaid | The cashier records payment, then Send to delivery |
+| 2026000088 | LSR-542DR | Billing, invoiced and unpaid | The billing officer records payment, then Send to delivery |
 | 2026000089 | LSR-543DR | Billing, for credit | The service manager approves delivery on credit |
 | 2026000090 | LSR-544DR | Delivery, paid | Declined items, belongings, signature, gate pass |
 | 2026000091 | LSR-546DR | Delivery, someone else collects | The person who signed at check-in, or Someone else with a manager's approval |
@@ -498,9 +496,9 @@ Before you start, on the morning of the dry run, the administrator runs the dry 
 | Time | Scenario | Who drives |
 |---|---|---|
 | 10 min | Tour: sign in, the menu, the job card page (Part 1) | Presenter |
-| 25 min | **Scenario A**: approve Ifeoma Nnadi's enquiry, convert the booking, check-in with walk-around and consent, diagnosis with **Possible warranty** on the AC compressor, warranty officer chooses **Warranty** for the compressor and **Customer pay** for the rest, estimate, advance, release | Advisor, supervisor, technician, engineer, warranty officer, cashier |
+| 25 min | **Scenario A**: approve Ifeoma Nnadi's enquiry, convert the booking, check-in with walk-around and consent, diagnosis with **Possible warranty** on the AC compressor, warranty officer chooses **Warranty** for the compressor and **Customer pay** for the rest, estimate, advance, release | Advisor, supervisor, technician, warranty officer, billing officer |
 | 15 min | **Parts and repair**: store issues the parts on **Parts to issue**, technician collects and signs, Start and Done, sends for quality check | Store, technician |
-| 15 min | **Quality check, billing and delivery**: fail once and return, pass, mark ready, invoice (only customer-pay lines), payment, delivery with belongings and signature, gate pass | Supervisor, advisor, cashier |
+| 15 min | **Quality check, billing and delivery**: fail once and return, pass, mark ready, invoice (only customer-pay lines), payment, delivery with belongings and signature, gate pass | Supervisor, advisor, billing officer |
 | 15 min | **Warranty claim** for Scenario A: import lines, codes, review, submit, record decision, settlement, close | Warranty officer |
 | 15 min | **Scenario B**: open LSR-612DR's booking, phone approval with one declined item, then jump to the ready-made jobs to show the supplementary estimate (DR-S24), the second quality check, credit approval (DR-S32) and release to someone else (DR-S35) | Advisor, service manager |
 | 10 min | **Scenarios C and D**: the recall on KJA-613DR at job opening; the missed service on LSR-614DR at the warranty step (reason required) | Advisor, warranty officer |
@@ -520,11 +518,11 @@ The reason is written beside it. The most common ones:
 | "Mileage cannot be lower than the last recorded ..." | Check the odometer, or tick **Odometer was replaced** with the reason. |
 | "Write what you found for every customer request (1 of 2 still empty)." | Each request needs a finding. |
 | "Choose who pays for every item (2 of 4 not decided yet)." | The warranty officer decides every item. |
-| "Ask the cashier to record the advance." | **Notify cashier**; the cashier clicks **Receive advance**. |
+| "Ask the billing officer to record the advance." | **Notify billing officer**; the billing officer clicks **Receive advance**. |
 | "A new finding is waiting for the service advisor's supplementary estimate." | The advisor prepares the supplementary estimate and the customer approves it. |
 | "Finish all work first: 2 items left." | Tap **Done** on every work item. |
 | "Check every work item: 3 left." | Mark each item **Pass** or **Fail**. |
-| "Create the invoice before sending the job to delivery." | The cashier creates the invoice. |
+| "Create the invoice before sending the job to delivery." | The billing officer creates the invoice. |
 | "Tick Returned for every belonging ..." | Tick each belonging at delivery. |
 
 ### 8.2 I cannot see a job or a button

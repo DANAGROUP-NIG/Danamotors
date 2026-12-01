@@ -8,7 +8,7 @@ export const customerIdParamSchema = z.object({
 
 export const applicationIdParamSchema = z.object({
   params: z.object({
-    id: z.string().uuid("Invalid credit application ID"),
+    id: z.string().uuid("Invalid advance request ID"),
   }),
 });
 

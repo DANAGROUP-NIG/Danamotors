@@ -107,8 +107,10 @@ export async function applyDiagnosisAction(tx: Tx, id: string, action: StageActi
     case "SEND_TO_ADVISOR": {
       const route = action === "SEND_TO_WARRANTY" ? "WARRANTY" : "ESTIMATE";
       await tx.jobDiagnosis.update({ where: { jobCardId: id }, data: { confirmedAt: now, confirmedById: actor.id, route } });
-      // The service engineer who certified the diagnosis is the job's engineer (MIS reports read it).
-      if (actor.role === ROLES.ENGINEER) await tx.jobCard.update({ where: { id }, data: { engineerId: actor.id } });
+      // The technician who diagnosed the job is its engineer (MIS and repeat-job reports read it): there
+      // is no separate service engineer. TODO(confirm): reports name the technician as the engineer.
+      const job = await tx.jobCard.findUniqueOrThrow({ where: { id }, select: { technicianId: true } });
+      if (job.technicianId) await tx.jobCard.update({ where: { id }, data: { engineerId: job.technicianId } });
       const branch = await tx.jobCard.findUniqueOrThrow({ where: { id }, select: { branchId: true } });
       await audit(tx, actor.id, "JOB_DIAGNOSIS_CONFIRMED", { jobCardId: id, branchId: branch.branchId, route });
       return;
@@ -141,7 +143,7 @@ function editProblem(job: EditJob, actor: StageActor): { status: 403 | 409; mess
   if (subStep === "ASSIGN_TECHNICIAN") return { status: 409, message: "Assign a technician before recording findings." };
   if (canWorkDiagnosis(subStep, actor, job.technicianId)) return null;
   if (subStep === "ENGINEER_REVIEW")
-    return { status: 409, message: "The service engineer is reviewing the findings. Ask them to return the job if something needs changing." };
+    return { status: 409, message: "The workshop supervisor is reviewing the findings. Ask them to return the job if something needs changing." };
   if (actor.role === ROLES.TECHNICIAN) return { status: 403, message: "Only the technician assigned to this job can record its findings." };
   return { status: 403, message: "Only the assigned technician or the workshop supervisor can record findings." };
 }
@@ -167,7 +169,7 @@ export async function resolveFindingItems(tx: Tx, items: { kind: "LABOUR" | "PAR
     partIds.length
       ? tx.sparePart.findMany({
           where: { id: { in: partIds }, partStatus: "ACTIVE" },
-          select: { id: true, name: true, taxCategory: true, reportTaxCategoryCode: true },
+          select: { id: true, name: true, taxCategory: true, reportTaxCategoryCode: true, retailRate: true },
         })
       : [],
   ]);
@@ -181,6 +183,9 @@ export async function resolveFindingItems(tx: Tx, items: { kind: "LABOUR" | "PAR
     }
     const row = partById.get(item.referenceId);
     if (!row) throw fieldError(`items.${index}.referenceId`, "This part is blocked or no longer exists. Remove it and choose another.");
+    // An unpriced part cannot go on the estimate, and a finding cannot be withdrawn, so refuse it now.
+    // TODO(confirm) with the store lead: parts without a retail rate are not offered for findings.
+    if (row.retailRate == null) throw fieldError(`items.${index}.referenceId`, "This part has no price yet. Ask the store to set its retail rate, or choose another part.");
     return {
       kind: categoryOf(row) === "OIL" ? ("OIL" as const) : ("PART" as const),
       referenceId: row.id,
@@ -232,8 +237,8 @@ export class JobDiagnosisService {
     const subStep: DiagnosisSubStep = diagnosisSubStep(job.technicianId, job.diagnosis);
     const atDiagnosis = job.stage === "DIAGNOSIS" && job.jobType !== JobCardType.PDI;
     const mayWork = options.canUpdate && atDiagnosis && canWorkDiagnosis(subStep, actor, job.technicianId);
-    const engineers = await prisma.user.findMany({
-      where: { isActive: true, branchId: job.branchId, role: { name: ROLES.ENGINEER } },
+    const reviewers = await prisma.user.findMany({
+      where: { isActive: true, branchId: job.branchId, role: { name: ROLES.WORKSHOP_MANAGER } },
       orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
       select: { firstName: true, lastName: true },
       take: 3,
@@ -249,7 +254,7 @@ export class JobDiagnosisService {
     return {
       jobCardId: job.id,
       subStep,
-      // Findings: the technician (or supervisor) while recording; the engineer while reviewing.
+      // Findings: the technician (or supervisor) while recording; the workshop manager while reviewing.
       editable: mayWork && subStep !== "ASSIGN_TECHNICIAN",
       canAllocate: options.canUpdate && atDiagnosis && canAllocate(subStep, actor),
       technician: job.technician ? { id: job.technician.id, name: fullName(job.technician) } : null,
@@ -267,7 +272,7 @@ export class JobDiagnosisService {
         job.complaints.map((complaint) => complaint.id),
         job.findings,
       ),
-      engineers: engineers.map((engineer) => fullName(engineer)!),
+      reviewers: reviewers.map((reviewer) => fullName(reviewer)!),
     };
   }
 

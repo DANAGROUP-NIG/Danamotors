@@ -19,11 +19,11 @@ router.use(authMiddleware);
 
 /**
  * @openapi
- * /credit/applications:
+ * /credit/advance-requests:
  *   get:
  *     tags:
  *       - Credit
- *     summary: List credit applications
+ *     summary: List advance requests
  *     security:
  *       - BearerAuth: []
  *     parameters:
@@ -38,7 +38,7 @@ router.use(authMiddleware);
  *         schema: { type: string }
  *     responses:
  *       200:
- *         description: Paginated credit applications list
+ *         description: Paginated advance requests list
  *         content:
  *           application/json:
  *             schema:
@@ -46,7 +46,7 @@ router.use(authMiddleware);
  *   post:
  *     tags:
  *       - Credit
- *     summary: Create a credit application
+ *     summary: Create an advance request
  *     security:
  *       - BearerAuth: []
  *     requestBody:
@@ -63,17 +63,17 @@ router.use(authMiddleware);
  *               comments: { type: string }
  *     responses:
  *       201:
- *         description: Credit application created
+ *         description: Advance request created
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/StandardResponse'
  *
- * /credit/applications/{id}:
+ * /credit/advance-requests/{id}:
  *   get:
  *     tags:
  *       - Credit
- *     summary: Get credit application by ID
+ *     summary: Get advance request by ID
  *     security:
  *       - BearerAuth: []
  *     parameters:
@@ -83,7 +83,7 @@ router.use(authMiddleware);
  *         schema: { type: string }
  *     responses:
  *       200:
- *         description: Credit application details
+ *         description: Advance request details
  *         content:
  *           application/json:
  *             schema:
@@ -164,19 +164,19 @@ router.use(authMiddleware);
  *               $ref: '#/components/schemas/StandardResponse'
  */
 router.get(
-  "/applications",
+  ["/advance-requests", "/applications"],
   requirePermission(PERMISSIONS.CUSTOMER_READ),
   validateRequest(listApplicationsQuerySchema),
   controller.listApplications,
 );
 router.get(
-  "/applications/:id",
+  ["/advance-requests/:id", "/applications/:id"],
   requirePermission(PERMISSIONS.CUSTOMER_READ),
   validateRequest(applicationIdParamSchema),
   controller.getApplication,
 );
 router.post(
-  "/applications",
+  ["/advance-requests", "/applications"],
   requirePermission(PERMISSIONS.CREDIT_APPLICATION_CREATE),
   validateRequest(createCreditApplicationSchema),
   controller.createApplication,

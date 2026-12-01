@@ -10,6 +10,7 @@ import { estimateContentHash, stagedContentHash } from './estimate-signature';
 const latest = { id: 'latest', version: 1, status: 'Pending', amount: 500, vatRate: 7.5, upfrontPaymentPercent: 60, approvals: [], lines: [{ id: 'line', type: 'SERVICE', referenceId: 'service', description:'Service', quantity: 1, rate: 500, amount: 500, payer: 'CUSTOMER' as const, customerDecision: null }] };
 beforeEach(() => {
   jest.resetAllMocks();
+  (prisma.$queryRaw as jest.Mock).mockResolvedValue([]);
   (prisma.$transaction as jest.Mock).mockImplementation(cb => cb(prisma));
   (prisma.estimate.findUnique as jest.Mock).mockResolvedValue({ jobCardId: 'job' });
   (prisma.estimate.findMany as jest.Mock).mockResolvedValue([latest]);

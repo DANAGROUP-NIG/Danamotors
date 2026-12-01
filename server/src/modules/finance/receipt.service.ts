@@ -9,6 +9,7 @@ import { nextDocumentNumber } from './document-number';
 import { recalculateReceiptAllocations } from './receipt-allocation';
 import { lockParty, withPartyTransaction } from './party-account.service';
 import { advanceReceiptDateLimit, lockAdvanceJob, prepareJobAdvance } from './job-advance';
+import { followJobOwners } from '../service/job-stage.writer';
 
 type ReceiptAllocationInput = { invoiceId: string; amount: number };
 type ReceiptMode = 'POS' | 'BANK_TRANSFER' | 'CHEQUE' | 'CASH';
@@ -71,7 +72,7 @@ export class ReceiptService {
 
     for (let attempt = 0; ; attempt += 1) {
       try {
-      return await prisma.$transaction(async (transaction) => {
+      const saved = await prisma.$transaction(async (transaction) => {
         if (input.idempotencyKey) {
           // Serialize retries before checking or changing any invoice balance.
           await transaction.$queryRaw(Prisma.sql`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${input.idempotencyKey}, 0))`);
@@ -157,6 +158,9 @@ export class ReceiptService {
           return { ...allocation, invoice: { ...allocation.invoice, outstandingAmount: balance, status: invoiceStatus(balance, original.total, original.dueDate) } };
         }) };
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 5_000, timeout: 15_000 });
+      // An advance paid in full, or a job bill paid, hands the job back to the service advisor.
+      await followJobOwners([saved.advanceJobCardId, ...saved.allocations.map((allocation) => allocation.invoice?.jobCardId)], input.issuedById ?? null);
+      return saved;
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034' && attempt < 2) {
           await new Promise((resolve) => setTimeout(resolve, 100 * 2 ** attempt + Math.floor(Math.random() * 100)));
@@ -300,7 +304,8 @@ export class ReceiptService {
 
   async cancelReceipt(id: string, remark: string, actorId?: string) {
     if (!remark.trim()) throw new BadRequestError('A cancellation remark is required');
-    return withPartyTransaction(async (transaction) => {
+    const affectedJobs: Array<string | null> = [];
+    const cancelled = await withPartyTransaction(async (transaction) => {
       let owner = await transaction.receipt.findUnique({ where: { id }, select: { customerId: true, advanceJobCardId: true } });
       if (!owner) throw new NotFoundError('Receipt not found');
       await lockParty(transaction, owner.customerId);
@@ -337,9 +342,13 @@ export class ReceiptService {
         if (!invoice) throw new ConflictError('An allocated invoice no longer exists');
         await updateInvoiceBalance(transaction, invoice.id, invoice.outstandingAmount + allocation.amount, invoice.total, invoice.dueDate);
       }
+      affectedJobs.push(receipt.advanceJobCardId, ...invoices.map((invoice) => invoice.jobCardId));
       await transaction.auditLog.create({ data: { userId: actorId, action: 'RECEIPT_CANCELLED', createdAt: changedAt, details: JSON.stringify({ receiptId: id, remark, amount: receipt.amount }) } });
       await transaction.receiptAllocation.updateMany({ where: { receiptId: id, reversedAt: null }, data: { reversedAt: changedAt } });
       return transaction.receipt.update({ where: { id }, data: { status: 'CANCELLED', cancelRemark: remark, cancelledAt: changedAt, advanceAmount: 0 } });
     });
+    // A bill with money owed again goes back to the billing officer.
+    await followJobOwners(affectedJobs, actorId ?? null);
+    return cancelled;
   }
 }

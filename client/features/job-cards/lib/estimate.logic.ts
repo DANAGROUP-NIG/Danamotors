@@ -1,4 +1,5 @@
-import { formatQuantity } from "@/lib/format";
+import { z } from "zod";
+import { formatMoney, formatQuantity } from "@/lib/format";
 import type {
   DraftLinePayload,
   EstimateLine,
@@ -60,10 +61,74 @@ export function estimateTotals(lines: TotalsLine[], vatRate: string): EstimateTo
   };
 }
 
+/** The advance percentage is kept to 12 decimal places, so a typed naira amount converts back exactly. */
+const PERCENT_PLACES = 12;
+// 10^12, written out: older build targets turn ** into Math.pow, which cannot take a BigInt.
+const PERCENT_SCALE = BigInt("1" + "0".repeat(PERCENT_PLACES));
+const HUNDRED = BigInt(100);
+const TWO = BigInt(2);
+
+/** "46.511627906977" or 60 as whole units of 10^-12 percent. */
+function percentUnits(percent: string | number): bigint {
+  const text = typeof percent === "number" ? percent.toFixed(PERCENT_PLACES) : percent.trim();
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(text);
+  if (!match) throw new RangeError(`Not a percentage: ${text}`);
+  const fraction = (match[2] ?? "").padEnd(PERCENT_PLACES, "0").slice(0, PERCENT_PLACES);
+  return BigInt(match[1]) * PERCENT_SCALE + BigInt(fraction);
+}
+
+/** The suggested advance: the percentage of the customer total, rounded half up to the kobo. */
 export function suggestedAdvance(total: string, percent: string | number): string {
-  const rate = toKobo(typeof percent === "number" ? percent.toFixed(2) : percent);
-  if (rate < 0 || rate > 10000) throw new RangeError("Advance percentage must be between 0 and 100");
-  return fromKobo(percentOf(toKobo(total), rate));
+  const units = percentUnits(percent);
+  if (units > HUNDRED * PERCENT_SCALE) throw new RangeError("Advance percentage must be between 0 and 100");
+  const denominator = HUNDRED * PERCENT_SCALE;
+  const kobo = (BigInt(toKobo(total)) * units * TWO + denominator) / (TWO * denominator);
+  return fromKobo(Number(kobo));
+}
+
+/** The typed advance, without thousands separators, as the money string the helpers take. */
+export interface AdvanceReceiveState {
+  /** Whether the billing officer can take (or link) another advance payment. */
+  open: boolean;
+  /** Shown beside the Receive advance button: why it is closed, or what is left after a part payment. */
+  note: string | null;
+}
+
+/**
+ * Receive advance closes once the suggested advance is paid in full; further money is taken on the
+ * invoice at billing. After a part payment it stays open and says what is left to pay.
+ */
+export function advanceReceiveState(advance: { paidInFull: boolean; suggestedAmount: string; received: string; stillToPay: string }): AdvanceReceiveState {
+  if (advance.paidInFull)
+    return { open: false, note: `The advance of ${formatMoney(advance.suggestedAmount)} is paid in full. Take further payments on the invoice at billing.` };
+  if (Number(advance.received) > 0 && Number(advance.stillToPay) > 0)
+    return { open: true, note: `${formatMoney(advance.received)} received, ${formatMoney(advance.stillToPay)} still to pay.` };
+  return { open: true, note: null };
+}
+
+export function advanceAmountText(amount: string): string {
+  return amount.replace(/,/g, "").trim();
+}
+
+/**
+ * The percentage of the customer total a typed advance is, to 12 decimal places (rounded half up),
+ * so suggestedAdvance(total, advancePercent(amount, total)) gives the amount back to the kobo.
+ */
+export function advancePercent(amount: string, total: string): string {
+  const totalKobo = BigInt(toKobo(total));
+  if (totalKobo <= BigInt(0)) return "0";
+  const units = (BigInt(toKobo(advanceAmountText(amount))) * HUNDRED * PERCENT_SCALE * TWO + totalKobo) / (TWO * totalKobo);
+  const whole = units / PERCENT_SCALE;
+  const fraction = (units % PERCENT_SCALE).toString().padStart(PERCENT_PLACES, "0").replace(/0+$/, "");
+  return fraction ? `${whole}.${fraction}` : String(whole);
+}
+
+/** What is wrong with the typed advance, naming the fix; null when it can be saved. */
+export function advanceAmountProblem(amount: string, total: string): string | null {
+  const text = advanceAmountText(amount);
+  if (!/^\d{1,12}(\.\d{1,2})?$/.test(text)) return "Enter the advance in naira, for example 50000";
+  if (toKobo(text) > toKobo(total)) return `The advance cannot be more than the customer total of ${formatMoney(total)}`;
+  return null;
 }
 
 /** The live total on the customer's screen while they choose. */
@@ -172,8 +237,8 @@ export function estimateTitle(estimate: { version: number; supplementary?: boole
 
 /** The disabled Release reason with who can fix it. */
 export function advanceMissingReason(cashiers: string[]): string {
-  if (!cashiers.length) return "Ask the cashier to record the advance. Nobody in this branch can record receipts yet.";
-  return `Ask the cashier to record the advance. Cashier on duty: ${cashiers.slice(0, 2).join(", ")}${cashiers.length > 2 ? " and others" : ""}.`;
+  if (!cashiers.length) return "Ask the billing officer to record the advance. Nobody in this branch can record receipts yet.";
+  return `Ask the billing officer to record the advance. Billing officer on duty: ${cashiers.slice(0, 2).join(", ")}${cashiers.length > 2 ? " and others" : ""}.`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -226,11 +291,6 @@ export function quantityProblem(quantity: string): string | null {
   if (value <= 0) return "Quantity must be more than 0";
   if (value > 100000) return "Quantity must be 100,000 or less";
   return null;
-}
-
-export function percentProblem(percent: string): string | null {
-  if (!/^\d{1,3}(\.\d{1,2})?$/.test(percent.trim())) return "Enter the advance percentage as a number, for example 60";
-  return Number(percent) > 100 ? "The advance percentage must be between 0 and 100" : null;
 }
 
 export function draftPayload(lines: DraftLine[]): DraftLinePayload[] {
@@ -316,7 +376,8 @@ export function exemptionReasonProblem(reason: string): string | null {
   return reason.trim().length < 5 ? "Write the reason no advance is needed (at least 5 characters)" : reason.length > 1000 ? "Use at most 1,000 characters for the reason" : null;
 }
 
-export const ADVANCE_PRESETS = ["20", "30", "60"] as const;
+/** Quick buttons beside the advance: each fills in that share of the customer total. */
+export const ADVANCE_PRESETS = ["30", "50", "60", "100"] as const;
 
 /** One word for an estimate revision, in lists and summaries (job card detail data). */
 export function estimateStateLabel(estimate: { status: string; approvals?: { signatureState?: string; channel?: string; signatureDueAtDelivery?: boolean }[] }): string {
@@ -327,4 +388,20 @@ export function estimateStateLabel(estimate: { status: string; approvals?: { sig
   if (status === "DECLINED") return "Declined";
   if (status === "APPROVED") return approval?.channel === "PHONE" ? "Approved by phone" : "Approved";
   return "Waiting for the customer";
+}
+
+/** The billing officer's note when handing a job back before the advance is paid in full. */
+export const BILLING_RETURN_NOTE_MAX = 1000;
+export const billingReturnSchema = z.object({
+  note: z
+    .string()
+    .trim()
+    .min(1, "Write a note for the service advisor, for example when the customer will pay the rest of the advance.")
+    .max(BILLING_RETURN_NOTE_MAX, `Keep the note under ${BILLING_RETURN_NOTE_MAX} characters.`),
+});
+export type BillingReturnValues = z.infer<typeof billingReturnSchema>;
+
+/** Notify billing officer stays offered until the advance is paid in full (a part payment can be followed up). */
+export function canAskForAdvance(advance: { required: boolean; paidInFull: boolean }): boolean {
+  return advance.required && !advance.paidInFull;
 }
