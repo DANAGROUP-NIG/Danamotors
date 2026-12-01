@@ -22,7 +22,11 @@ export interface WorkLine {
   secondsWorked: number;
   /** Reopened by a failed quality check and not done again yet. */
   returnedFromQc: boolean;
+  /** The parts on the same finding: waiting for the store, issued (collect at the store) or collected. Null without parts. */
+  parts: WorkLinePartsState | null;
 }
+
+export type WorkLinePartsState = "WAITING" | "ISSUED" | "COLLECTED";
 
 export interface RepairFinding {
   id: string;
@@ -63,6 +67,8 @@ export interface JobRepairStep {
   stage: JobStage;
   status: string;
   paused: boolean;
+  /** Released but not started: why nobody can work yet, worded for this person. Null once work has started. */
+  awaitingStart: string | null;
   serverNow: string;
   technician: string | null;
   serviceAdvisor: string | null;

@@ -1,5 +1,6 @@
 import { JobCardType, Prisma, WarrantyCoverageStatus } from "@prisma/client";
 import prisma from "../../prisma/client";
+import { ROLES } from "../../shared/constants/roles";
 import { drainJobcardNotifications } from "../notification/jobcard-notification-router";
 import {
   AppError,
@@ -18,7 +19,7 @@ import { applyDiagnosisAction, diagnosisEventNote, loadDiagnosisFacts } from "./
 import { applyWarrantyHandoff, loadWarrantyFacts } from "./job-warranty.service";
 import { loadEstimateStageFacts, vehicleDeclinedItems } from "./job-estimate.service";
 import { createWorkLines, loadRepairProblems, pauseWorkLines } from "./job-repair.service";
-import { moveStage } from "./job-stage.writer";
+import { moveStage, returnFromBilling } from "./job-stage.writer";
 import { loadDeliveryPaymentProblem } from "./job-billing-gate";
 import { QC_STATE_SELECT, qcStateFrom } from "./job-qc-state";
 import {
@@ -133,6 +134,7 @@ async function stageFacts(tx: Prisma.TransactionClient, job: WorkspaceJob, now: 
     unansweredCampaigns: job.campaigns.filter((campaign) => campaign.attended === null).length,
     estimate,
     repairProblems,
+    advanceHeldByBilling: job.stage === "ESTIMATE" && job.stageOwnerRole === ROLES.BILLING_OFFICER,
   };
 }
 
@@ -147,6 +149,7 @@ export interface StageActionInput {
 const NOTE_REQUIRED: Partial<Record<StageAction, string>> = {
   CANCEL: "Give the reason for cancelling the job.",
   RETURN_TO_TECHNICIAN: "Write a note for the technician saying what to check again.",
+  RETURN_FROM_BILLING: "Write a note for the service advisor, for example when the customer will pay the rest of the advance.",
 };
 
 /** Inside Diagnosis, only the person on the current part (supervisor, technician, engineer) works it. */
@@ -289,7 +292,15 @@ export class JobStageService {
         await moveStage(tx, id, check.to, actor.id, { ...ctx, note: note ? `${decided} ${note}` : decided });
         return;
       }
+      // The billing officer hands the job back before the advance is paid in full, with their note.
+      if (input.action === "RETURN_FROM_BILLING") {
+        await returnFromBilling(tx, id, actor.id, ctx);
+        return;
+      }
       await moveStage(tx, id, check.to, actor.id, ctx);
+      // Released to the workshop supervisor: the approved work becomes the technician's list now, so the
+      // supervisor sees it before telling the technician to start.
+      if (input.action === "RELEASE_TO_REPAIR") await createWorkLines(tx, id, { supplementary: false });
       // Check-in is finished: record who completed it and when.
       if (input.action === "SEND_TO_SUPERVISOR")
         await tx.jobCheckIn.upsert({
@@ -302,7 +313,6 @@ export class JobStageService {
     try {
       await this.workflow.updateInTx(tx, id, { status: check.toStatus, remarks: note, ...(input.action === "DELIVER" ? input.delivery : {}) }, actor.id, ctx);
       // Repair (phase 6): the approved work becomes the technician's list; a pause stops the clock.
-      if (input.action === "RELEASE_TO_REPAIR") await createWorkLines(tx, id, { supplementary: false });
       if (input.action === "PAUSE_FOR_PARTS") await pauseWorkLines(tx, id);
     } catch (error) {
       // A workflow gate that our facts did not catch is still a blocked move, not a bad request.

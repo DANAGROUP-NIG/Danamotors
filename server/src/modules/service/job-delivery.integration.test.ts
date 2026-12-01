@@ -137,6 +137,8 @@ describeDb("Delivery: handover, belongings, collector, signatures, late reasons 
       data: { receiptNumber: `RCT-${run}-${randomUUID().slice(0, 6)}`, customerId, branchId, amount: 50000, advanceAmount: 50000, advanceJobCardId: job.id, issuedAt: new Date(Date.now() - 60_000) },
     });
     expect((await stages.act(job.id, { action: "RELEASE_TO_REPAIR", requestId: randomUUID() }, users.advisor)).stage).toBe("REPAIR");
+    // The workshop supervisor tells the technician to start.
+    await stages.act(job.id, { action: "START_WORK", requestId: randomUUID() }, users.supervisor);
     for (const line of (await repair.view(job.id, tech())).workLines) {
       await repair.moveLine(job.id, line.id, tech(), { action: "START", requestId: randomUUID() });
       await repair.moveLine(job.id, line.id, tech(), { action: "DONE", requestId: randomUUID() });

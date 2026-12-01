@@ -48,8 +48,8 @@ export const STAFF_GUIDES: StaffGuide[] = [
           "**Check-in**, service advisor: details, walk-around and the customer's signature.",
           "**Diagnosis**, workshop supervisor and technician: the supervisor assigns, the technician writes the findings, the supervisor confirms them.",
           "**Warranty**, warranty officer: who pays for each item. Skipped when nothing can be warranty.",
-          "**Estimate**, service advisor and billing officer: customer approval, advance, release to the workshop.",
-          "**Repair**, technician: the approved work, parts collected from the store.",
+          "**Estimate**, service advisor and billing officer: customer approval; the billing officer holds the job until the advance is paid, then hands it back; the advisor releases it to the workshop.",
+          "**Repair**, workshop supervisor and technician: the supervisor tells the technician to start; the technician does the approved work and collects the parts from the store.",
           "**Quality check**, workshop supervisor: pass, or fail back to the technician.",
           "**Billing**, service advisor and billing officer: ready notice, invoice, payment.",
           "**Delivery**, service advisor: belongings, the collector's signature and the gate pass.",
@@ -107,7 +107,8 @@ export const STAFF_GUIDES: StaffGuide[] = [
           "Under **Suggested advance**, type the amount the customer should pay before work starts in **Advance amount (₦)**, or press **30%**, **50%**, **60%** or **100%** to fill it in. The screen shows what share of the customer total it is.",
           "Press **Present to customer** and hand over the tablet. The customer can **Decline** any item, ticks \"I approve the work above at the prices shown\", signs and presses **Approve and sign**.",
           "If the customer approves by phone, use **Record phone approval** instead. They sign for it at delivery.",
-          "If an advance is needed, press **Notify billing officer**. When the advance is received, press **Release to workshop**.",
+          "If an advance is needed, press **Notify billing officer**. The job is with the billing officer until the advance is paid in full; then it comes back to you with a notice.",
+          "Press **Release to workshop**. The workshop supervisor gets the job and tells the technician when to start.",
         ],
       },
       {
@@ -120,7 +121,7 @@ export const STAFF_GUIDES: StaffGuide[] = [
         heading: "Step 7: Billing",
         steps: [
           "Press **Mark ready and notify customer** and choose **Phone call** or **SMS** (the app records the call; it does not send SMS yet).",
-          "Billing staff create the invoice and record the payment. When it is paid, press **Send to delivery**.",
+          "The billing officer creates the invoice and holds the job until the balance is paid (or a manager approves credit). Then it comes back to you with a notice: press **Send to delivery**.",
         ],
       },
       {
@@ -168,6 +169,14 @@ export const STAFF_GUIDES: StaffGuide[] = [
         ],
       },
       {
+        heading: "Step 5: tell the technician to start",
+        steps: [
+          "When the service advisor presses **Release to workshop**, you get a notice and the job shows \"Waiting for the workshop supervisor to tell the technician to start\".",
+          "Check the work list and that the technician and bay are right.",
+          "Press **Tell technician to start**. The technician gets a notice and can start the work and collect the parts.",
+        ],
+      },
+      {
         heading: "Step 6: quality check",
         steps: [
           "Open a job in the Quality check column.",
@@ -206,7 +215,9 @@ export const STAFF_GUIDES: StaffGuide[] = [
       {
         heading: "Step 5: repair",
         steps: [
+          "Start when the workshop supervisor tells you to. Until then the job says \"Wait for the workshop supervisor to tell you to start this job\".",
           "**Your work** lists each approved job. Press **Start**, then **Done** when it is finished. Done records your time and labour.",
+          "Work that needs parts shows where they are: **Waiting for parts**, **Part issued, collect at store**, then **Part collected**.",
           "When the store has issued your parts, press **Collect and sign**, tick the parts you took, sign and press **Sign and collect**.",
           "Need another part? Press **Need a part**, say why, choose the part and press **Send to service advisor**. Do not start that work until the customer approves it.",
           "Waiting for a part? Press **Pause job**, then **Resume repair** when it comes.",
@@ -266,12 +277,13 @@ export const STAFF_GUIDES: StaffGuide[] = [
       {
         heading: "Advance (step 4)",
         steps: [
-          "The service advisor presses **Notify billing officer**; you get a notice with the job number.",
+          "The service advisor presses **Notify billing officer**; you get a notice with the job number and the job is with you.",
           "Open the job and press **Receive advance**.",
           "Enter **Amount received (NGN)** and choose the **Mode**: Cash, Bank transfer, POS or Cheque. Cheques cannot be used as advances until they clear.",
-          "Press **Save receipt**. The screen says \"Advance received and reserved for job ...\". The advisor can now release the job.",
+          "Press **Save receipt**. The screen says \"Advance received and reserved for job ...\".",
           "If the customer paid only part, the Advance card shows what was received and what is still to pay. Press **Receive advance** again when they pay the rest.",
-          "Once the suggested advance is paid in full, **Receive advance** turns grey. Take any further money on the invoice at billing.",
+          "Once the suggested advance is paid in full, **Receive advance** turns grey and the job goes back to the service advisor with a notice. Take any further money on the invoice at billing.",
+          "If the rest of the advance is coming later, press **Return to service advisor** and write a note, for example when the customer will pay.",
         ],
       },
       {
@@ -279,9 +291,9 @@ export const STAFF_GUIDES: StaffGuide[] = [
         steps: [
           "When the vehicle is ready, open the job and press **Create invoice** on the Invoice card.",
           "If a storage charge is due (more than 48 hours after the customer was told, ₦2,000.00 a day), accept it or remove it with a reason.",
-          "Press **Create invoice**. The card shows the invoice number and **Unpaid**.",
-          "Press **Record payment**. The amount due is filled in. Choose the **Mode** and press **Save receipt**.",
-          "The card shows **Paid**. The service advisor can now send the job to delivery.",
+          "Press **Create invoice**. The card shows the invoice number and **Unpaid**. The job stays with you until the balance is collected.",
+          "When the customer pays, press **Record payment**. The amount due is filled in. Choose the **Mode** and press **Save receipt**.",
+          "The card shows **Paid** and the job goes back to the service advisor with a notice to send it to delivery.",
         ],
         points: ["Money always shows in naira with two decimals, for example ₦152,112.50."],
       },

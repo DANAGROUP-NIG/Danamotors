@@ -223,7 +223,11 @@ describeDb("Estimate, approval, advance and release on isolated local PostgreSQL
     expect(release.enabled).toBe(true);
 
     workspace = await stages.act(job.id, { action: "RELEASE_TO_REPAIR", requestId: randomUUID() }, users.advisor);
+    // Released to the workshop supervisor, not started: the supervisor tells the technician to start.
     expect(workspace.stage).toBe("REPAIR");
+    expect(workspace.status).toBe("OPEN");
+    expect(workspace.owner).toMatchObject({ id: null, role: "WorkshopManager" });
+    workspace = await stages.act(job.id, { action: "START_WORK", requestId: randomUUID() }, users.manager);
     expect(workspace.status).toBe("IN_PROGRESS");
     expect(workspace.owner).toMatchObject({ id: users.technician.id, role: "Technician" });
     expect(await db.auditLog.count({ where: { action: { in: ["ESTIMATE_CREATED", "ESTIMATE_DRAFT_SAVED", "ESTIMATE_PRESENTED", "ESTIMATE_DECISION_RECORDED", "JOB_PARTS_REQUEST_SENT"] }, details: { contains: job.id } } })).toBe(5);
@@ -302,7 +306,8 @@ describeDb("Estimate, approval, advance and release on isolated local PostgreSQL
     expect(step.partsRequest).toMatchObject({ status: "SENT", itemCount: 1 });
     expect((await db.jobPartsRequest.findFirstOrThrow({ where: { jobCardId: job.id } })).attempts).toBe(2);
 
-    const workspace = await stages.act(job.id, { action: "RELEASE_TO_REPAIR", requestId: randomUUID() }, users.advisor);
+    await stages.act(job.id, { action: "RELEASE_TO_REPAIR", requestId: randomUUID() }, users.advisor);
+    const workspace = await stages.act(job.id, { action: "START_WORK", requestId: randomUUID() }, users.manager);
     expect(workspace.status).toBe("IN_PROGRESS");
   });
 

@@ -10,7 +10,7 @@ import { formatDateTime, formatTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useMoveWorkLine } from "../../hooks/use-job-repair";
 import type { JobFileTab } from "../../lib/job-frame.logic";
-import { FINDING_STATE_BADGE, PAYER_TAG, WORK_STATUS_BADGE, lineButton, partsSummary, timeWorkedText } from "../../lib/repair.logic";
+import { FINDING_STATE_BADGE, PAYER_TAG, WORK_PARTS_BADGE, canPauseForParts, lineButton, partsSummary, timeWorkedText, workLineStatusBadge } from "../../lib/repair.logic";
 import type { FindingItem } from "../../types/job-diagnosis.types";
 import type { JobCard } from "../../types/job-card.types";
 import type { JobRepairStep, WorkLine, WorkLineAction } from "../../types/job-repair.types";
@@ -236,8 +236,10 @@ function WorkLineRow({
   onRun: (line: WorkLine, action: WorkLineAction) => void;
 }) {
   const button = lineButton(line, { paused: step.paused, canWork });
-  const badge = WORK_STATUS_BADGE[line.status];
+  const badge = workLineStatusBadge(line);
+  // Shown under the Start button while the work is not paused (a paused line shows it as its status).
   const done = line.status === "DONE";
+  const partsBadge = line.parts && !done && line.status !== "WAITING_PARTS" ? WORK_PARTS_BADGE[line.parts] : null;
   const reasonId = `line-${line.id}-reason`;
   const Icon = done ? CheckCircle2 : Wrench;
   return (
@@ -280,12 +282,15 @@ function WorkLineRow({
           {button.disabledReason}
         </p>
       )}
-      {canWork && !done && line.status !== "WAITING_PARTS" && !step.paused && (
-        <div className="mt-2 flex justify-end">
-          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => onRun(line, "WAIT_PARTS")}>
-            <Clock aria-hidden="true" />
-            Waiting parts
-          </Button>
+      {(partsBadge || (canWork && !step.paused && canPauseForParts(line))) && (
+        <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+          {partsBadge && <StatusBadge status={partsBadge.label} tone={partsBadge.tone} className="text-xs normal-case" />}
+          {canWork && !step.paused && canPauseForParts(line) && (
+            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => onRun(line, "WAIT_PARTS")}>
+              <Clock aria-hidden="true" />
+              Waiting parts
+            </Button>
+          )}
         </div>
       )}
       {failure && (

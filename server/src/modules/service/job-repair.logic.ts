@@ -228,6 +228,9 @@ export function myJobNextAction(job: MyJobFacts): { kind: NextActionKind; label:
           label: "Start diagnosis",
           detail: `Record what you find for ${job.findingRequests} customer ${job.findingRequests === 1 ? "request" : "requests"}.`,
         };
+  // Released to the workshop but not started: nothing to do (not even collect parts) until the go-ahead.
+  if (job.stage === "REPAIR" && job.status === "OPEN")
+    return { kind: "WAITING", label: "Open job", detail: "Waiting for the workshop supervisor to tell you to start." };
   if (job.stage === "REPAIR" && job.status === "WAITING_PARTS")
     return job.readyToCollect > 0
       ? { kind: "COLLECT", label: "Collect parts", detail: `${job.readyToCollect} ${job.readyToCollect === 1 ? "item" : "items"} ready at the store.` }
@@ -342,3 +345,19 @@ export const myJobsQuery = z
     limit: z.coerce.number().int().min(1).max(50).default(20),
   })
   .strict();
+
+/** Where the parts for one piece of work are: waiting for the store, issued and ready to collect, or collected. */
+export type WorkLinePartsState = "WAITING" | "ISSUED" | "COLLECTED";
+
+/**
+ * The parts state shown under a piece of work: the parts on the same finding that this job requested or
+ * was issued (declined parts are never requested). A part ready at the store comes first, because the
+ * technician can act on it; null when the work has no parts.
+ */
+export function workLinePartsState(sparePartIds: readonly string[], rows: readonly PartRow[]): WorkLinePartsState | null {
+  const mine = rows.filter((row) => sparePartIds.includes(row.sparePartId));
+  if (!mine.length) return null;
+  if (mine.some((row) => row.status === "READY")) return "ISSUED";
+  if (mine.some((row) => row.status !== "COLLECTED")) return "WAITING";
+  return "COLLECTED";
+}

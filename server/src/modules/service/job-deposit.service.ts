@@ -12,12 +12,13 @@ import {
 } from "../finance/party-account.service";
 import {
   advanceReceiptDateLimit,
+  loadAdvanceProgress,
   lockAdvanceJob,
   prepareJobAdvance,
 } from "../finance/job-advance";
 import { lagosDay } from "../finance/credit-terms";
 
-import { advanceRequirement, estimateTotals } from "./job-estimate.logic";
+import { advancePaidInFull, advanceRequirement, estimateTotals } from "./job-estimate.logic";
 
 export { upfrontAmount } from "./estimate-advance";
 
@@ -64,6 +65,17 @@ export async function loadAdvanceRequirement(tx: Prisma.TransactionClient, jobCa
     recorded: job.advanceExemption ? { exemption: job.advanceExemption, reason: job.advanceExemptionReason ?? "" } : null,
     freeService: job.serviceType?.chargedTo === "COMPANY",
   });
+}
+
+/**
+ * The advance the billing officer was asked for is settled: none is needed (exempt, warranty only, free
+ * service), or the suggested advance is paid in full. Then the job goes back to the service advisor.
+ */
+export async function isAdvanceSettled(tx: Prisma.TransactionClient, jobCardId: string): Promise<boolean> {
+  const requirement = await loadAdvanceRequirement(tx, jobCardId);
+  if (!requirement.required) return true;
+  const progress = await loadAdvanceProgress(tx, jobCardId);
+  return !!progress && advancePaidInFull(progress.suggested, progress.received);
 }
 
 /** The work-start payment gate: a positive eligible advance, unless the job is exempt. */

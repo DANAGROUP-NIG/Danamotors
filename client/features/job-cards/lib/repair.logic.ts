@@ -2,7 +2,7 @@ import { formatQuantity } from "@/lib/format";
 import type { StatusTone } from "@/components/ui/table-components/StatusBadge";
 import { estimateTotals } from "./estimate.logic";
 import type { JobEstimateStep } from "../types/job-estimate.types";
-import type { MyJob, MyJobTab, PartRowStatus, RepairFinding, RepairFindingState, WorkLine, WorkLineAction, WorkLineStatus } from "../types/job-repair.types";
+import type { MyJob, MyJobTab, PartRowStatus, RepairFinding, RepairFindingState, WorkLine, WorkLineAction, WorkLinePartsState, WorkLineStatus } from "../types/job-repair.types";
 
 /**
  * Repair (job card revamp phase 6): the words, badges and rules the repair screens show.
@@ -15,6 +15,24 @@ export const WORK_STATUS_BADGE: Record<WorkLineStatus, { label: string; tone: St
   WAITING_PARTS: { label: "Waiting parts", tone: "amber" },
   DONE: { label: "Done", tone: "emerald" },
 };
+
+/** Where the parts for a piece of work are, shown with the work: waiting, issued by the store, collected. */
+export const WORK_PARTS_BADGE: Record<WorkLinePartsState, { label: string; tone: StatusTone }> = {
+  WAITING: { label: "Waiting for parts", tone: "amber" },
+  ISSUED: { label: "Part issued, collect at store", tone: "blue" },
+  COLLECTED: { label: "Part collected", tone: "emerald" },
+};
+
+/** The work's status badge: once the work has parts, their state takes the place of "Waiting parts". */
+export function workLineStatusBadge(line: Pick<WorkLine, "status" | "parts">): { label: string; tone: StatusTone } {
+  if (line.status === "WAITING_PARTS" && line.parts) return WORK_PARTS_BADGE[line.parts];
+  return WORK_STATUS_BADGE[line.status];
+}
+
+/** "Waiting parts" (pause this work) is offered while the work still waits for a part, not once it is issued or collected. */
+export function canPauseForParts(line: Pick<WorkLine, "status" | "parts">): boolean {
+  return line.status !== "DONE" && line.status !== "WAITING_PARTS" && (line.parts === null || line.parts === "WAITING");
+}
 
 export const PART_STATUS_BADGE: Record<PartRowStatus, { label: string; tone: StatusTone }> = {
   REQUESTED: { label: "Requested from store", tone: "amber" },
