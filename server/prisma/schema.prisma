@@ -6108,3 +6108,101 @@ model ExternalServiceRecord {
 
   @@index([vehicleId, serviceDate])
 }
+
+enum CreditType {
+  NONE
+  SIGNED_MOU
+  ONE_TIME_APPROVED
+}
+
+enum CreditCheckStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  SUPERSEDED
+}
+
+enum CreditRequestKind {
+  ONE_TIME
+  SIGNED_MOU
+}
+
+enum CreditRequestStatus {
+  RAISED
+  UNDER_REVIEW
+  RECOMMENDED
+  NOT_RECOMMENDED
+  APPROVED
+  DECLINED
+  CLOSED
+}
+
+model CreditCheck {
+  id             String            @id @default(uuid())
+  estimateId     String            @unique
+  estimate       Estimate          @relation(fields: [estimateId], references: [id], onDelete: Restrict)
+  customerId     String
+  customer       Customer          @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  amount         Decimal           @db.Decimal(18, 2)
+  status         CreditCheckStatus @default(PENDING)
+  decidedById    String?
+  decidedAt      DateTime?
+  comment        String?
+  createdAt      DateTime          @default(now())
+
+  @@index([customerId, status])
+}
+
+model CreditControlRequest {
+  id           String              @id @default(uuid())
+  customerId   String
+  customer     Customer            @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  jobCardId    String?
+  jobCard      JobCard?            @relation(fields: [jobCardId], references: [id], onDelete: Restrict)
+  estimateId   String?
+  estimate     Estimate?           @relation(fields: [estimateId], references: [id], onDelete: Restrict)
+  kind         CreditRequestKind
+  status       CreditRequestStatus @default(RAISED)
+  amount       Decimal             @db.Decimal(18, 2)
+  creditDays   Int
+  reason       String
+  createdById  String
+  createdAt    DateTime            @default(now())
+  decisions    CreditRequestDecision[]
+
+  @@index([customerId, status])
+  @@index([jobCardId])
+  @@index([status, createdAt])
+}
+
+model CreditRequestDecision {
+  id        String               @id @default(uuid())
+  requestId String
+  request   CreditControlRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  status    CreditRequestStatus
+  actorId   String
+  comment   String
+  createdAt DateTime             @default(now())
+
+  @@index([requestId, status])
+}
+
+model CreditTermChange {
+  id          String     @id @default(uuid())
+  customerId  String
+  customer    Customer   @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  actorId     String
+  oldLimit    Decimal?   @db.Decimal(18, 2)
+  newLimit    Decimal?   @db.Decimal(18, 2)
+  oldDays     Int?
+  newDays     Int?
+  createdAt   DateTime   @default(now())
+
+  @@index([customerId, createdAt])
+}
+
+model CreditDocumentFile {
+  documentId String           @id
+  document   CustomerDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  pdf        Bytes
+}

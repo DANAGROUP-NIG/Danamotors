@@ -282,7 +282,7 @@ async function activateCredit(tx: Prisma.TransactionClient, request: RequestRow,
       orderBy: [{ version: "desc" }, { createdAt: "desc" }, { id: "desc" }],
       select: { id: true, amount: true },
     });
-    if (latest) await recordEstimateCreditCheck(tx, customerId, latest.id, undefined, latest.amount);
+    if (latest) await recordEstimateCreditCheck(tx, customerId, latest.id, undefined, latest.amount.toNumber());
   }
 }
 

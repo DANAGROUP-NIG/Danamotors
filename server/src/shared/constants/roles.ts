@@ -1239,7 +1239,34 @@ const creditReviewerPermissions: PermissionType[] = [
 export const EVERY_ROLE_PERMISSIONS: PermissionType[] = [PERMISSIONS.CAMPAIGN_MANUAL_READ];
 
 export const ROLE_PERMISSIONS: Record<RoleType, PermissionType[]> = Object.fromEntries(
-  Object.entries<PermissionType[]>({ ...existingRolePermissions, ...newRolePermissions }).map(([role, permissions]) => [
+  Object.entries<PermissionType[]>({
+    ...existingRolePermissions,
+    ...newRolePermissions,
+    [ROLES.CREDIT_CONTROL]: creditReviewerPermissions,
+    [ROLES.CREDIT_MANAGER]: creditReviewerPermissions,
+    [ROLES.COO]: [PERMISSIONS.CREDIT_CONTROL_REQUEST_APPROVE],
+    [ROLES.CCU_MANAGER]: [...existingRolePermissions[ROLES.CCU_MANAGER], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
+    [ROLES.GENERAL_CCU_MANAGER]: [...newRolePermissions[ROLES.GENERAL_CCU_MANAGER], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
+    [ROLES.CCU_OFFICER]: [...existingRolePermissions[ROLES.CCU_OFFICER], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
+    [ROLES.SERVICE_MANAGER]: [...existingRolePermissions[ROLES.SERVICE_MANAGER], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
+    [ROLES.SERVICE_ADVISOR]: [...existingRolePermissions[ROLES.SERVICE_ADVISOR], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
+    [ROLES.ACCOUNT_MANAGER]: [
+      ...newRolePermissions[ROLES.ACCOUNT_MANAGER],
+      PERMISSIONS.CREDIT_CONTROL_VIEW,
+      PERMISSIONS.CREDIT_CONTROL_EXPORT,
+      PERMISSIONS.CREDIT_CONTROL_ONBOARD,
+      PERMISSIONS.CREDIT_CONTROL_RECOMMEND,
+      PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE,
+    ],
+    [ROLES.GENERAL_ACCOUNT_MANAGER]: [
+      ...newRolePermissions[ROLES.GENERAL_ACCOUNT_MANAGER],
+      PERMISSIONS.CREDIT_CONTROL_VIEW,
+      PERMISSIONS.CREDIT_CONTROL_EXPORT,
+      PERMISSIONS.CREDIT_CONTROL_ONBOARD,
+      PERMISSIONS.CREDIT_CONTROL_RECOMMEND,
+      PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE,
+    ],
+  }).map(([role, permissions]) => [
     role,
     EVERY_ROLE_PERMISSIONS.every((p) => permissions.includes(p))
       ? permissions

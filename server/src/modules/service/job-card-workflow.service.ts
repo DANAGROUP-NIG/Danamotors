@@ -1,6 +1,4 @@
-import { creditExposure } from "../credit-control/credit-exposure";
 import { assertNewServiceAllowed } from "../credit-control/service-opening-credit";
-import { creditDeliveryAuthorization } from "../credit-control/estimate-credit";
 import { drainJobcardNotifications } from "../notification/jobcard-notification-router";
 import { JOB_TRANSITION_ROLES, assertTransitionRole } from "./job-transitions";
 import { assertAdvanceOrExempt } from "./job-deposit.service";

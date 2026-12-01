@@ -38,8 +38,6 @@ import {
   serviceChargeDescription,
   serviceChargeReference,
 } from "./job-service-charge";
-import { calculateBillWithPartsVat, partsVatSettings, resolveGovernmentPartsExemption, type TaxPart } from "../finance/parts-vat";
-import { categoryOf } from "../reports/report.logic";
 import { lineAmount, sumMoney } from "../finance/money";
 import { Prisma, WarrantyCoverageStatus, type JobStage, type LineDecision } from "@prisma/client";
 import {
@@ -1045,13 +1043,6 @@ export class ServiceService {
             partSource = part.partFlag;
             description = part.name;
             rate = part.retailRate;
-            if (!line.includedInService) taxParts.push({
-              amount: lineAmount(quantity, rate),
-              category: categoryOf(part),
-              partNumber: part.partNumber,
-              taxable: part.taxable,
-              customerPaid,
-            });
           } else if (line.type === "LABOUR") {
             const item = line.referenceId
               ? await tx.labourItem.findFirst({
@@ -1239,7 +1230,7 @@ export class ServiceService {
           Math.max(Date.now(), (previous?.createdAt?.getTime() ?? 0) + 1),
         );
         const settings = await getBranchSettings(card.branchId, tx);
-        return tx.estimate.create({
+        const estimate = await tx.estimate.create({
           data: {
             createdAt,
             estimateDate: createdAt,
@@ -1258,7 +1249,10 @@ export class ServiceService {
           },
           include: { lines: true },
         });
-        await recordEstimateCreditCheck(tx, card.customerId, estimate.id, previous?.id, quoteTotal);
+        if (card.customerId) {
+          const quoteTotal = Number(approvedCustomerTotal(estimate));
+          await recordEstimateCreditCheck(tx, card.customerId, estimate.id, previous?.id, quoteTotal);
+        }
         return estimate;
       },
       { maxWait: 5000, timeout: 15000 },
@@ -1403,6 +1397,7 @@ export class ServiceService {
         }
         const status = approved ? "Approved" : "Declined";
         if (approved) {
+          await assertEstimateCreditApproved(tx, card.customerId, estimate.id);
           const services = estimate.lines.filter(
             (line) => line.type === "SERVICE" && decisionMap.get(line.id) !== "DECLINED",
           );

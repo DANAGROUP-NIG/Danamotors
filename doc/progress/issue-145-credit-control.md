@@ -110,3 +110,9 @@ Compared the working branch with DevPastey and traced the original issue 145 imp
 ## Credit Manager sidebar follow-up
 
 The account uses the Credit Manager role. Added it to the Credit Control reviewer grants in ROLE_PERMISSIONS and to the assigned-branch scope. The additive migration applies the grants to existing Credit Manager accounts. The sidebar continues to use the effective view permission and the page enables the matching reviewer actions. Credit Manager also receives Credit Control request notifications for its branch.
+
+## Prisma schema repair after the incoming merge
+
+The merge retained the Credit Control relation fields and dropped their enum and model definitions. Restored the nine definitions from the pre-merge schema. Prisma 6.19.3 validation and client generation passed.
+
+Restored the Credit Control role entries inside the incoming shared-permission map. Reconnected the estimate creation and approval checks to the incoming estimate flow, and aligned service amount assertions with the incoming subtotal storage.

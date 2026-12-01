@@ -4,7 +4,6 @@ import {
   type SignedContent,
   type SignatureEvidence,
 } from "./estimate-signature";
-import { partsVatSnapshotSchema } from "../finance/parts-vat";
 import { upfrontAmount } from "./estimate-advance";
 import { estimateTotals } from "./job-estimate.logic";
 

@@ -344,8 +344,7 @@ describe("JobCard workflow", () => {
     expect(prisma.estimate.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          amount: 91370,
-          partsVatSnapshot: expect.objectContaining({ vatAmount: 6375, roundOff: -5 }),
+          amount: 85000,
           lines: {
             createMany: { data: [
               expect.objectContaining({
@@ -371,7 +370,7 @@ describe("JobCard workflow", () => {
     });
     expect(prisma.service.findFirst).not.toHaveBeenCalled();
     expect(prisma.estimate.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
-      amount: 16230, lines: { createMany: { data: [expect.objectContaining({
+      amount: 15100, lines: { createMany: { data: [expect.objectContaining({
         type: 'SERVICE', referenceId: id, description: 'PAID SERVICE', amount: 15100,
       })] } },
     }) }));
