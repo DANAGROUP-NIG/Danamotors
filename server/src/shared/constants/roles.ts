@@ -8,6 +8,9 @@ export const ROLES = {
   ACCOUNTANT: "Accountant",
   ACCOUNT_OFFICER: "AccountOfficer",
   ACCOUNT_MANAGER: "AccountManager",
+  CREDIT_CONTROL: "CreditControl",
+  CREDIT_MANAGER: "Credit Manager",
+  COO: "COO",
   GENERAL_ACCOUNT_MANAGER: "GeneralAccountManager",
   BILLING_OFFICER: "BillingOfficer",
   BILLING_MANAGER: "BillingManager",
@@ -41,6 +44,8 @@ export const OWN_BRANCH_DEPARTMENT_ROLES = new Set<string>([
   ROLES.WORKSHOP_MANAGER,
   ROLES.ACCOUNT_OFFICER,
   ROLES.ACCOUNT_MANAGER,
+  ROLES.CREDIT_CONTROL,
+  ROLES.CREDIT_MANAGER,
   ROLES.BILLING_OFFICER,
   ROLES.BILLING_MANAGER,
   ROLES.CCU_MANAGER,
@@ -288,6 +293,13 @@ export const PERMISSIONS = {
   CUSTOMER_TALLY_MAPPING: "customer:tally-mapping",
 
   // ── Credit ────────────────────────────────────────────────────────────────
+  CREDIT_CONTROL_REQUEST_RAISE: "creditcontrol:request:raise",
+  CREDIT_CONTROL_REQUEST_APPROVE: "creditcontrol:request:approve",
+  CREDIT_CONTROL_VIEW: "creditcontrol:view",
+  CREDIT_CONTROL_EXPORT: "creditcontrol:export",
+  CREDIT_CONTROL_ONBOARD: "creditcontrol:onboard",
+  CREDIT_CONTROL_RECOMMEND: "creditcontrol:request:recommend",
+  CREDIT_CONTROL_CHECK_DECIDE: "creditcontrol:check:decide",
   CREDIT_APPLICATION_CREATE: "credit:application:create",
   CREDIT_ADJUST: "credit:adjust",
 
@@ -552,6 +564,7 @@ const existingRolePermissions = {
 
   // Branch/user/system admin
   [ROLES.ADMIN]: [
+    PERMISSIONS.CREDIT_CONTROL_VIEW,
     ...CSI_PERMISSIONS,
     PERMISSIONS.SPAREPART_COST_READ,
     PERMISSIONS.STOCK_DISCREPANCY_APPROVE,
@@ -1210,6 +1223,15 @@ const newRolePermissions = Object.fromEntries(
   ]),
 ) as Record<keyof typeof NEW_DEPARTMENT_ROLE_BASES, PermissionType[]>;
 
+const creditReviewerPermissions: PermissionType[] = [
+  PERMISSIONS.CREDIT_CONTROL_VIEW,
+  PERMISSIONS.CREDIT_CONTROL_EXPORT,
+  PERMISSIONS.CREDIT_CONTROL_ONBOARD,
+  PERMISSIONS.CREDIT_CONTROL_RECOMMEND,
+  PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE,
+  PERMISSIONS.CUSTOMER_READ,
+];
+
 /**
  * Permissions every role holds, whatever its department. Deployed to every existing role by
  * migration 20261126130000_campaign_manual_read_permission.
@@ -1217,7 +1239,34 @@ const newRolePermissions = Object.fromEntries(
 export const EVERY_ROLE_PERMISSIONS: PermissionType[] = [PERMISSIONS.CAMPAIGN_MANUAL_READ];
 
 export const ROLE_PERMISSIONS: Record<RoleType, PermissionType[]> = Object.fromEntries(
-  Object.entries<PermissionType[]>({ ...existingRolePermissions, ...newRolePermissions }).map(([role, permissions]) => [
+  Object.entries<PermissionType[]>({
+    ...existingRolePermissions,
+    ...newRolePermissions,
+    [ROLES.CREDIT_CONTROL]: creditReviewerPermissions,
+    [ROLES.CREDIT_MANAGER]: creditReviewerPermissions,
+    [ROLES.COO]: [PERMISSIONS.CREDIT_CONTROL_REQUEST_APPROVE],
+    [ROLES.CCU_MANAGER]: [...existingRolePermissions[ROLES.CCU_MANAGER], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
+    [ROLES.GENERAL_CCU_MANAGER]: [...newRolePermissions[ROLES.GENERAL_CCU_MANAGER], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
+    [ROLES.CCU_OFFICER]: [...existingRolePermissions[ROLES.CCU_OFFICER], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
+    [ROLES.SERVICE_MANAGER]: [...existingRolePermissions[ROLES.SERVICE_MANAGER], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
+    [ROLES.SERVICE_ADVISOR]: [...existingRolePermissions[ROLES.SERVICE_ADVISOR], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
+    [ROLES.ACCOUNT_MANAGER]: [
+      ...newRolePermissions[ROLES.ACCOUNT_MANAGER],
+      PERMISSIONS.CREDIT_CONTROL_VIEW,
+      PERMISSIONS.CREDIT_CONTROL_EXPORT,
+      PERMISSIONS.CREDIT_CONTROL_ONBOARD,
+      PERMISSIONS.CREDIT_CONTROL_RECOMMEND,
+      PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE,
+    ],
+    [ROLES.GENERAL_ACCOUNT_MANAGER]: [
+      ...newRolePermissions[ROLES.GENERAL_ACCOUNT_MANAGER],
+      PERMISSIONS.CREDIT_CONTROL_VIEW,
+      PERMISSIONS.CREDIT_CONTROL_EXPORT,
+      PERMISSIONS.CREDIT_CONTROL_ONBOARD,
+      PERMISSIONS.CREDIT_CONTROL_RECOMMEND,
+      PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE,
+    ],
+  }).map(([role, permissions]) => [
     role,
     EVERY_ROLE_PERMISSIONS.every((p) => permissions.includes(p))
       ? permissions

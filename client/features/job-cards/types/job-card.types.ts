@@ -1,3 +1,4 @@
+import type { CreditSummary } from "@/features/credit-control/use-credit-control";
 import type { Checklist, DamageType, FuelLevel } from "./job-check-in.types";
 import type { JobCardStatus } from "./job-card-status";
 import type { JobStage } from "./job-workspace.types";
@@ -20,6 +21,7 @@ export type Inspection = {
 };
 
 export type Estimate = {
+  partsVatSnapshot?: { vatAmount: number; roundOff: number } | null;
   upfrontPaymentPercent?: number | string;
   upfrontAmount?: number;
   version: number;
@@ -93,6 +95,8 @@ export type JobCardCustomer = {
   companyName?: string | null;
   code?: string | null;
   phoneNumber?: string | null;
+  tin?: string | null;
+  nin?: string | null;
 };
 
 export type JobCardVehicle = {
@@ -155,6 +159,8 @@ export type JobCardInvoice = {
 };
 
 export type JobCard = {
+  creditControl?: CreditSummary | null;
+  creditChecks?: Record<string, NonNullable<CreditSummary["checkStatus"]>>;
   openingSignatureRequired?: boolean;
   openingSignatureCurrent?: boolean;
   canStartWork?: boolean;

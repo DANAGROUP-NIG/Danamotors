@@ -1,5 +1,6 @@
+import { assertEstimateCreditApproved, recordEstimateCreditCheck } from "../credit-control/estimate-credit";
 import { getPdiSettings } from "../pdi/pdi.settings.service";
-import { BookingFields, bookingRelations } from "./booking.persistence";
+import { BookingCreate, BookingFields, bookingRelations } from "./booking.persistence";
 import {
   assertBookable,
   bookingComplaints,
@@ -121,6 +122,8 @@ export class ServiceService {
       customerId: string;
       vehicleId: string;
       branchName: string;
+      customerDetails?: BookingCreate["customerDetails"];
+      customerDetailsBranchId?: BookingCreate["customerDetailsBranchId"];
       scheduledAt: string;
       serviceId?: string;
       serviceTypeId?: string;
@@ -167,6 +170,8 @@ export class ServiceService {
       acFitted: data.acFitted,
       followUpJobId: data.followUpJobId,
       requests: data.requests,
+      customerDetails: data.customerDetails,
+      customerDetailsBranchId: data.customerDetailsBranchId,
       customerId: data.customerId,
       vehicleId: data.vehicleId,
       branchId: branch.id,
@@ -931,6 +936,11 @@ export class ServiceService {
     return prisma.$transaction(
       async (tx) => {
         await setNotificationActor(tx, actorId);
+        await tx.$queryRaw`
+          SELECT customer.id FROM "Customer" customer
+          JOIN "JobCard" job ON job."customerId" = customer.id
+          WHERE job.id = ${jobCardId} FOR UPDATE OF customer
+        `;
         await tx.$queryRaw(
           Prisma.sql`SELECT id FROM "JobCard" WHERE id = ${jobCardId} FOR UPDATE`,
         );
@@ -1220,7 +1230,7 @@ export class ServiceService {
           Math.max(Date.now(), (previous?.createdAt?.getTime() ?? 0) + 1),
         );
         const settings = await getBranchSettings(card.branchId, tx);
-        return tx.estimate.create({
+        const estimate = await tx.estimate.create({
           data: {
             createdAt,
             estimateDate: createdAt,
@@ -1239,6 +1249,11 @@ export class ServiceService {
           },
           include: { lines: true },
         });
+        if (card.customerId) {
+          const quoteTotal = Number(approvedCustomerTotal(estimate));
+          await recordEstimateCreditCheck(tx, card.customerId, estimate.id, previous?.id, quoteTotal);
+        }
+        return estimate;
       },
       { maxWait: 5000, timeout: 15000 },
     );
@@ -1382,6 +1397,7 @@ export class ServiceService {
         }
         const status = approved ? "Approved" : "Declined";
         if (approved) {
+          await assertEstimateCreditApproved(tx, card.customerId, estimate.id);
           const services = estimate.lines.filter(
             (line) => line.type === "SERVICE" && decisionMap.get(line.id) !== "DECLINED",
           );

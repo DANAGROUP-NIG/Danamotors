@@ -68,6 +68,8 @@ jest.mock("../../prisma/client", () => ({
     // Repeat detection runs in a savepoint against the branch window.
     $executeRaw: jest.fn(),
     branchSettings: { findUnique: jest.fn() },
+    financeSetting: { findUnique: jest.fn() },
+    sparePart: { findUnique: jest.fn() },
     repeatJob: { create: jest.fn() },
     auditLog: { create: jest.fn() },
 

@@ -1,3 +1,4 @@
+import { assertEstimateCreditApproved } from "../credit-control/estimate-credit";
 import { signatureState, type ApprovalEvidence } from "./estimate-signature";
 import { Prisma, type FindingPayer, type LineDecision } from '@prisma/client';
 import { serviceChargeDescription, serviceChargeReference } from './job-service-charge';
@@ -98,6 +99,7 @@ export async function assertApprovedOperation(tx: Prisma.TransactionClient, jobC
     }
     throw new BadRequestError(reason);
   }
+  await assertEstimateCreditApproved(tx, customerId, estimates[0]?.id);
   return review;
 }
 

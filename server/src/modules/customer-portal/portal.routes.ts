@@ -279,16 +279,16 @@ router.get('/catalogue', validateRequest(z.object({ query: z.object({ kind: z.en
  *             schema:
  *               $ref: '#/components/schemas/StandardResponse'
  *
- * /portal/credit/applications:
+ * /portal/credit/advance-requests:
  *   get:
  *     tags:
  *       - Customer Portal
- *     summary: List customer's credit applications
+ *     summary: List customer's advance requests
  *     security:
  *       - BearerAuth: []
  *     responses:
  *       200:
- *         description: Credit applications list
+ *         description: Advance requests list
  *         content:
  *           application/json:
  *             schema:
@@ -318,13 +318,13 @@ router.get('/invoices/:id', validateRequest(idParamSchema), controller.getInvoic
 router.post('/estimates/:id/approval', validateRequest(estimateApprovalSchema), controller.submitEstimateApproval);
 
 router.get('/credit', controller.getCredit);
-router.get('/credit/applications', controller.getCreditApplications);
+router.get(['/credit/advance-requests', '/credit/applications'], controller.getCreditApplications);
 /**
  * @openapi
- * /portal/credit/applications/{id}/decision:
+ * /portal/credit/advance-requests/{id}/decision:
  *   post:
  *     tags: [Customer Portal]
- *     summary: Approve or decline a pending customer credit application
+ *     summary: Approve or decline a pending customer advance request
  *     description: Approval atomically consumes the oldest available receipt advances and note credits through dated ReceiptAllocation rows, reduces invoice outstandingAmount, and sets Paid or Partially Paid from the remaining balance. Only the authenticated customer's pending application can be decided. An application can be decided once.
  *     security:
  *       - BearerAuth: []
@@ -358,7 +358,7 @@ router.get('/credit/applications', controller.getCreditApplications);
  *       409:
  *         description: Already decided, insufficient customer credit, or amount exceeds current invoice outstanding
  */
-router.post('/credit/applications/:id/decision', validateRequest(creditDecisionSchema), controller.decideCreditApplication);
+router.post(['/credit/advance-requests/:id/decision', '/credit/applications/:id/decision'], validateRequest(creditDecisionSchema), controller.decideCreditApplication);
 
 export default router;
 

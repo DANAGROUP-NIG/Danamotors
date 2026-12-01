@@ -120,7 +120,7 @@ export function CreateCreditApplicationModal({
         </Field>
 
         <Button type="submit" disabled={create.isPending} className="mt-1">
-          {create.isPending ? "Creating…" : "Create credit application"}
+          {create.isPending ? "Creating…" : "Request advance"}
         </Button>
       </form>
     </ModalFame>

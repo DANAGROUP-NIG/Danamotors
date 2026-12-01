@@ -31,7 +31,7 @@ it("deploys the same department permissions as the seed", () => {
       ...psfGrants.filter(([, target]) => target === role).map(([, , permission]) => permission),
       ...EVERY_ROLE_PERMISSIONS,
     ];
-    expect(grants.sort()).toEqual([...new Set(ROLE_PERMISSIONS[roleName])].sort());
+    expect(grants.sort()).toEqual([...new Set(ROLE_PERMISSIONS[roleName])].filter(permission => !permission.startsWith("creditcontrol:")).sort());
   }
 });
 

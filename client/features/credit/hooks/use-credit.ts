@@ -23,13 +23,13 @@ export function useCreateCreditApplication() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: creditKeys.applications() });
       toast.success(
-        "Credit application created. The customer will review it on the portal.",
+        "Advance request created. The customer will review it on the portal.",
       );
     },
     onError: (error: unknown) => {
       const message =
         (error as { response?: { data?: { message?: string } } })?.response
-          ?.data?.message ?? "Failed to create credit application";
+          ?.data?.message ?? "Failed to request advance";
       toast.error(message);
     },
   });

@@ -382,6 +382,17 @@ export class CustomerService {
       if (data.organizationId !== existing.organizationId)
         await this.assertOrganization(data.organizationId, id);
 
+      if ("creditType" in existing && existing.creditType !== "NONE" && (
+        (input.creditLimit !== undefined && input.creditLimit !== existing.creditLimit) ||
+        (input.creditDays !== undefined && input.creditDays !== existing.creditDays)
+      )) {
+        throw new BadRequestError("Use Credit Control to change approved customer credit terms.");
+      }
+
+      if (actor && (input.creditLimit !== undefined || input.creditDays !== undefined)) {
+        await tx.$queryRaw`SELECT set_config('danamotors.customer_actor', ${actor.id}, true)`;
+      }
+
       const customer = await tx.customer.update({
         where: {
           id,
@@ -458,6 +469,18 @@ export class CustomerService {
 
       const source = records.find((c) => c.id === sourceId)!;
       const target = records.find((c) => c.id === targetId)!;
+      const activeCredit = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT customer.id FROM "Customer" customer
+        WHERE customer.id IN (${sourceId}, ${targetId}) AND (
+          customer."creditType" <> 'NONE' OR EXISTS (
+            SELECT 1 FROM "CreditControlRequest" request
+            WHERE request."customerId" = customer.id AND request.status NOT IN ('CLOSED', 'DECLINED')
+          )
+        )
+      `;
+      if (activeCredit.length) {
+        throw new ConflictError("Resolve active Credit Control requests and terms before merging these customers.");
+      }
 
       if (
         (source.tallyLedgerId &&

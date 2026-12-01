@@ -48,7 +48,7 @@ export function CreditApplicationsPage() {
   return (
     <div className="flex flex-col gap-5 p-4 lg:p-6">
       <PageHeader
-        title="Credit applications"
+        title="Advance requests"
         description="Requests to apply a customer's credit to an approved invoice. Customers decide on the portal."
         actions={
           canCreate ? (
@@ -85,7 +85,7 @@ export function CreditApplicationsPage() {
             <div className="flex flex-col items-center gap-2 py-16 text-center">
               <Wallet className="size-8 text-muted-foreground" />
               <p className="text-sm text-muted-foreground">
-                No credit applications{tab !== "All" ? ` with status "${tab}"` : ""} yet.
+                No advance requests{tab !== "All" ? ` with status "${tab}"` : ""} yet.
               </p>
             </div>
           ) : (

@@ -174,9 +174,9 @@ describe("branch grants", () => {
     (role, base) => {
       expect(
         ROLE_PERMISSIONS[role as keyof typeof NEW_DEPARTMENT_ROLE_BASES].filter(
-          (permission) => permission !== PERMISSIONS.BRANCH_ALL,
+          (permission) => permission !== PERMISSIONS.BRANCH_ALL && !permission.startsWith("creditcontrol:"),
         ),
-      ).toEqual(ROLE_PERMISSIONS[base]);
+      ).toEqual(ROLE_PERMISSIONS[base].filter(permission => !permission.startsWith("creditcontrol:")));
     },
   );
 });

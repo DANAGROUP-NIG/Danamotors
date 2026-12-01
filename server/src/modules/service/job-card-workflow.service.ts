@@ -1,3 +1,4 @@
+import { assertNewServiceAllowed } from "../credit-control/service-opening-credit";
 import { drainJobcardNotifications } from "../notification/jobcard-notification-router";
 import { JOB_TRANSITION_ROLES, assertTransitionRole } from "./job-transitions";
 import { assertAdvanceOrExempt } from "./job-deposit.service";
@@ -245,6 +246,7 @@ export class JobCardWorkflowService {
             { field: "branchName" },
           );
 
+        await assertNewServiceAllowed(tx, data.customerId);
         await tx.$queryRaw(
           Prisma.sql`SELECT id FROM "Vehicle" WHERE id = ${data.vehicleId} FOR UPDATE`,
         );
@@ -669,7 +671,8 @@ export class JobCardWorkflowService {
 
           include: {
             invoices: true,
-            consolidatedInvoices: true,
+            consolidatedInvoices: { include: { jobCards: { select: { id: true } } } },
+            appointment: { select: { customerId: true } },
           },
         });
 

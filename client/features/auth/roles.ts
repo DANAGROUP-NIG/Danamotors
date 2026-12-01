@@ -216,6 +216,8 @@ export const ENQUIRY_REVIEW_ROLES: AppRole[] = [
   "superadmin",
   "admin",
   "ccumanager",
+  "ccuofficer",
+  "generalccumanager"
 ];
 
 export const MONTHLY_REPORT_PERMISSIONS = [
