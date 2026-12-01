@@ -38,6 +38,7 @@ namespace Danamotors.Hhdc.Link
         readonly Button btnDeviceRefresh = new Button();
         readonly Button btnReceive = new Button();
         readonly Button btnInstall = new Button();
+        readonly Button btnRemoveApp = new Button();
         readonly TextBox log = new TextBox();
 
         List<WorkItem> items = new List<WorkItem>();
@@ -103,8 +104,9 @@ namespace Danamotors.Hhdc.Link
             dev.Controls.Add(onDevice);
             btnDeviceRefresh.Text = "Read device"; btnDeviceRefresh.SetBounds(12, 192, 110, 28); btnDeviceRefresh.Click += delegate { RefreshDevice(); }; dev.Controls.Add(btnDeviceRefresh);
             btnReceive.Text = "Receive from device"; btnReceive.SetBounds(130, 192, 160, 28); btnReceive.Click += delegate { ReceiveSelected(); }; dev.Controls.Add(btnReceive);
-            btnInstall.Text = "Install / update app on device"; btnInstall.SetBounds(298, 192, 200, 28); btnInstall.Click += delegate { InstallApp(); }; dev.Controls.Add(btnInstall);
-            Add(dev, new Label { Text = "Test folder instead of a handheld:", Left = 510, Top = 198, Width = 190 });
+            btnInstall.Text = "Install / update app"; btnInstall.SetBounds(298, 192, 140, 28); btnInstall.Click += delegate { InstallApp(); }; dev.Controls.Add(btnInstall);
+            btnRemoveApp.Text = "Remove app from device"; btnRemoveApp.SetBounds(444, 192, 150, 28); btnRemoveApp.Click += delegate { RemoveApp(); }; dev.Controls.Add(btnRemoveApp);
+            Add(dev, new Label { Text = "Test folder:", Left = 600, Top = 198, Width = 64 });
             txtFolder.SetBounds(666, 195, 118, 24); dev.Controls.Add(txtFolder);
             Controls.Add(dev);
 
@@ -414,6 +416,26 @@ namespace Danamotors.Hhdc.Link
             if (api == null) return;
             if (KindType.Length == 0) { try { items = api.ListOpenSheets(chkAllBranches.Checked); } catch (LinkException) { return; } }
             RefreshSheets();
+        }
+
+        /// <summary>IT: take Kia Motors Handheld off the docked handheld; its sheets and jobs stay (DeviceSheets.RemoveApp).</summary>
+        void RemoveApp()
+        {
+            if (MessageBox.Show(this,
+                    "Remove Kia Motors Handheld from the docked handheld?\r\n\r\n" +
+                    "The app, its shortcuts and its cold-boot script are removed. Sheets and jobs on the handheld are kept. " +
+                    "The legacy HHDC app is not touched.\r\n\r\n" +
+                    "A handheld station puts the app back on any handheld docked at it: stop the station first if this handheld will be docked there.",
+                    "HHDC Link", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            Run(delegate
+            {
+                using (IDeviceStorage dev = OpenDevice())
+                {
+                    string msg = new DeviceSheets(dev).RemoveApp();
+                    Say(msg);
+                    MessageBox.Show(this, msg, "HHDC Link", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            });
         }
 
         void InstallApp()
