@@ -32,7 +32,8 @@ import { PartSaleService } from "../part-sale/partSale.service";
 import { StockTakeService } from "../stock-take/stockTake.service";
 import { indentProblem } from "../inventory/partSource";
 import { ACTIVE_HANDHELD_STATUSES } from "./handheld.hooks";
-import { isStationOnline, planUpload, UploadExtraInput, UploadLineInput } from "./handheld.logic";
+import { isStationOnline, isStorePicker, planUpload, UploadExtraInput, UploadLineInput } from "./handheld.logic";
+import { ROLES } from "../../shared/constants/roles";
 import { HandheldNotifier, jobRefSelect } from "./handheld.notifications";
 
 type Tx = Prisma.TransactionClient;
@@ -55,6 +56,8 @@ export interface CreateDocumentInput {
   checkerId?: string;
   // IT tool: HHDC Link writes the job to the device itself, so it skips the queue (SENT at once).
   manual?: boolean;
+  // The station to deliver to (legacy StoreLocation of the download); omitted = any station of the branch.
+  stationId?: string;
 }
 
 export interface UploadInput {
@@ -110,6 +113,9 @@ const documentInclude = {
           sourceOfPart: { select: { ...sourcePart.select, sourceRecords: sourcePart } },
         },
       },
+      // The line's rate for the device (legacy BI and CPO pick screens showed it): the indent's unit rate, the CPO's retail rate.
+      pickingListLine: { select: { indentLine: { select: { unitRate: true } } } },
+      customerOrderLine: { select: { retailRate: true } },
     },
   },
   branch: { select: { id: true, name: true } },
@@ -119,6 +125,7 @@ const documentInclude = {
   cancelledBy: { select: { firstName: true, lastName: true } },
   deliveredDevice: { select: { id: true, name: true } },
   deliveredStation: { select: { id: true, name: true } },
+  targetStation: { select: { id: true, name: true } },
   pickingList: {
     select: {
       id: true,
@@ -148,14 +155,16 @@ type DocumentRow = Prisma.HandheldDocumentGetPayload<{ include: typeof documentI
 
 /**
  * For the device: each line's flag (legacy PartFlagOrdered) and the other sources of the same part the
- * picker may pick in its place (legacy flag picked, O A L F; here also U and R), and the document date
- * (legacy BI date on the pick screen). An indent offers only sources CPD supplies.
+ * picker may pick in its place (legacy flag picked, O A L F; here also U and R), the line's rate (legacy
+ * BI and CPO pick screens showed it; none for an MIT) and the document date (legacy BI date on the pick
+ * screen). An indent offers only sources CPD supplies.
  */
 export function withDeviceInfo(doc: DocumentRow) {
   const date = doc.pickingList?.indent.orderDate ?? doc.customerOrder?.orderDate ?? doc.mit?.transitDate ?? null;
   // The business day in Lagos (yyyy-MM-dd), as the store dates its documents.
   const documentDate = date ? new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(date) : null;
-  const lines = doc.lines.map(({ part, ...line }) => {
+  const lines = doc.lines.map(({ part, pickingListLine, customerOrderLine, ...line }) => {
+    const rate = pickingListLine?.indentLine.unitRate ?? customerOrderLine?.retailRate ?? null;
     // The main part and its source records; a source record's sourceOfPartId is only used as a flag here.
     const main = part?.sourceOfPart;
     const family = !part
@@ -168,7 +177,7 @@ export function withDeviceInfo(doc: DocumentRow) {
       .filter((p) => doc.type !== INDENT_PICK || !indentProblem(p))
       .map((p) => ({ flag: p.partFlag, partNumber: p.partNumber }))
       .sort((a, b) => FLAG_ORDER.indexOf(a.flag) - FLAG_ORDER.indexOf(b.flag));
-    return { ...line, partFlag: part?.partFlag ?? null, flagParts };
+    return { ...line, partFlag: part?.partFlag ?? null, flagParts, rate };
   });
   return { ...doc, documentDate, lines };
 }
@@ -284,13 +293,21 @@ export class HandheldService {
   }
 
   /** Current employees who can be chosen as the picker or checker (legacy picker list sent with a download). */
+  /** Current employees of the branch to pick a job, store staff first (`storeStaff`), then the rest of the branch. */
   async listPickers(branchId?: string) {
-    return prisma.employee.findMany({
+    const rows = await prisma.employee.findMany({
       where: { leftDate: null, ...(branchId && { branchId }) },
       orderBy: [{ name: "asc" }],
       take: 500,
-      select: { id: true, code: true, name: true, branchId: true },
+      select: { id: true, code: true, name: true, branchId: true, designation: { select: { description: true } }, user: { select: { role: { select: { name: true } } } } },
     });
+    const storeRoles: string[] = [ROLES.GENERAL_STORE_MANAGER, ROLES.BRANCH_STORE_MANAGER];
+    const pickers = rows.map(({ designation, user, ...e }) => ({
+      ...e,
+      designation: designation?.description ?? null,
+      storeStaff: isStorePicker({ designation: designation?.description, role: user?.role.name }, storeRoles),
+    }));
+    return [...pickers.filter((p) => p.storeStaff), ...pickers.filter((p) => !p.storeStaff)];
   }
 
   /** Branch whose stock a source picks, receives or counts, and whether it is a stock audit (permissions). */
@@ -317,7 +334,8 @@ export class HandheldService {
   }
 
   /**
-   * Queues a job for the next handheld docked at a station of the branch (user decision 2026-10-28).
+   * Queues a job for the next handheld docked at a station of the branch (user decision 2026-10-28), or at the one
+   * station the manager chose (user decision 2026-11-30: the station stands for the store the job is picked in).
    * Documents are snapshotted now; a count sheet's lines are the sheet's own. One active job per source.
    */
   async createDocument(input: CreateDocumentInput, actorId: string) {
@@ -361,6 +379,11 @@ export class HandheldService {
           lineCount = lines.length;
         }
 
+        if (input.stationId) {
+          const station = await tx.handheldStation.findUnique({ where: { id: input.stationId }, select: { branchId: true, revokedAt: true } });
+          if (!station || station.revokedAt || station.branchId !== branchId) throw new BadRequestError("Choose a handheld station of this branch");
+        }
+
         const now = new Date();
         const doc = await tx.handheldDocument.create({
           data: {
@@ -368,6 +391,7 @@ export class HandheldService {
             type: input.type,
             ...this.sourceWhere(input.type, input.sourceId),
             branchId,
+            targetStationId: input.stationId ?? null,
             ...worker,
             lineCount,
             sentById: actorId,
@@ -386,7 +410,7 @@ export class HandheldService {
       throw error;
     }
     const doc = await this.getDocument(id);
-    if (doc.status === QUEUED && !(await this.anyStationOnline(doc.branchId))) {
+    if (doc.status === QUEUED && !(await this.anyStationOnline(doc.branchId, doc.targetStationId))) {
       const job = await prisma.handheldDocument.findUniqueOrThrow({ where: { id }, select: jobRefSelect });
       await this.notifier.waitingNoStation(job);
     }
@@ -485,6 +509,35 @@ export class HandheldService {
     return this.getDocument(id);
   }
 
+  /**
+   * Sends a waiting job to another station of its branch, or to any station (`stationId` null): for a store PC that is
+   * off or broken, or a job sent to the wrong store (user decision 2026-11-30). Only while it waits: a job on a handheld
+   * is on that device, so it is cancelled and sent again instead. A station writing it at this moment loses its claim,
+   * so its confirmation is refused and it removes the file.
+   */
+  async reassignStation(id: string, stationId: string | null) {
+    const job = await prisma.handheldDocument.findUnique({ where: { id }, select: { branchId: true, status: true, targetStationId: true } });
+    if (!job) throw new NotFoundError("Handheld document not found");
+    if (job.status !== QUEUED) {
+      throw new ConflictError(
+        job.status === SENT ? "This job is already on a handheld: cancel it and send it again to change the station" : "Only a job waiting for a handheld can go to another station",
+      );
+    }
+    if (stationId) {
+      const station = await prisma.handheldStation.findUnique({ where: { id: stationId }, select: { branchId: true, revokedAt: true } });
+      if (!station || station.revokedAt || station.branchId !== job.branchId) throw new BadRequestError("Choose a handheld station of this branch");
+    }
+    const result = await prisma.handheldDocument.updateMany({
+      where: { id, status: QUEUED },
+      data: { targetStationId: stationId, claimStationId: null, claimDeviceId: null, claimExpiresAt: null },
+    });
+    if (result.count !== 1) throw new ConflictError("The job just went to a handheld: cancel it and send it again to change the station");
+    if (!(await this.anyStationOnline(job.branchId, stationId))) {
+      await this.notifier.waitingNoStation(await prisma.handheldDocument.findUniqueOrThrow({ where: { id }, select: jobRefSelect }));
+    }
+    return this.getDocument(id);
+  }
+
   /** Stations of a branch for the Send dialog and the job status: online, and the handheld docked there. */
   async stationState(branchId: string) {
     const now = new Date();
@@ -506,8 +559,12 @@ export class HandheldService {
 
   // ── helpers ──────────────────────────────────────────────────────────────
 
-  private async anyStationOnline(branchId: string) {
-    const recent = await prisma.handheldStation.findMany({ where: { branchId, revokedAt: null, lastSeenAt: { not: null } }, select: { lastSeenAt: true } });
+  /** Whether a station that can take the job is online: the chosen one, or any of the branch. */
+  private async anyStationOnline(branchId: string, stationId?: string | null) {
+    const recent = await prisma.handheldStation.findMany({
+      where: { branchId, revokedAt: null, lastSeenAt: { not: null }, ...(stationId && { id: stationId }) },
+      select: { lastSeenAt: true },
+    });
     return recent.some((s) => isStationOnline(s.lastSeenAt));
   }
 

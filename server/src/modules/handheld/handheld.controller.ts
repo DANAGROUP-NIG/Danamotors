@@ -118,6 +118,14 @@ export class HandheldController {
     ok(res, { document }, `Handheld job ${document.documentNumber} cancelled`);
   });
 
+  reassignStation = handle(async (req, res) => {
+    const existing = await this.service.getDocument(req.params.id);
+    assertCan(req, existing.type, "write", isAudit(existing));
+    assertInventoryBranchAccess(req, [existing.branchId]);
+    const document = await this.service.reassignStation(req.params.id, req.body.stationId);
+    ok(res, { document }, `Job ${document.documentNumber} now waits for ${document.targetStation ? `station ${document.targetStation.name}` : `any station of ${document.branch.name}`}`);
+  });
+
   // ── Stations (web) ──
 
   stationState = handle(async (req, res) => {

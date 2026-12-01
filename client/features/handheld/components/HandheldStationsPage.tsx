@@ -17,6 +17,7 @@ import { useBranchStore } from "@/store/branch.store";
 import { cn } from "@/lib/utils";
 import { useCreateStation, useHandheldOverview, useHandheldSources, useRenameDevice, useRevokeStation, useRotateStationKey } from "../hooks/use-handheld";
 import { HANDHELD_STATUS } from "./HandheldCard";
+import { ReassignStationDialog } from "./SendToHandheldDialog";
 import type { HandheldDevice, HandheldDocumentType, HandheldJobRow, HandheldStation } from "../types/handheld.types";
 
 const thCls = "px-3 py-2 text-left text-sm font-medium uppercase tracking-wider text-slate-400 whitespace-nowrap";
@@ -38,6 +39,9 @@ const READY: { type: HandheldDocumentType; title: string; number: string; refere
   { type: "CPO_PICK", title: "Customer orders to pick", number: "CPO", reference: "Customer ref", party: "Customer", permissions: [PART_SALE_PERMISSIONS.ORDER] },
   { type: "MIT_RECEIVE", title: "MITs to check", number: "MIT", reference: "Invoice", party: "Vendor", permissions: [INVENTORY_PERMISSIONS.STOCK_UPDATE] },
 ];
+
+/** Who may change a waiting job's station: the same permission that sends and posts that kind of job. */
+const JOB_PERMISSIONS = Object.fromEntries(READY.map((r) => [r.type, r.permissions])) as Record<HandheldDocumentType, string[]>;
 
 /** One kind of document ready for the handheld and not sent yet; each row opens the page where it is sent. */
 function ReadyList({ ready }: { ready: (typeof READY)[number] }) {
@@ -199,6 +203,8 @@ export function HandheldStationsPage() {
   const [registering, setRegistering] = useState(false);
   const [shownKey, setShownKey] = useState<{ title: string; key: string } | null>(null);
   const [renaming, setRenaming] = useState<HandheldDevice | null>(null);
+  const [moving, setMoving] = useState<HandheldJobRow | null>(null);
+  const { hasAnyPermission } = useAuth();
 
   if (isLoading || !data) return <LoadingSkeleton variant="detail" />;
   const stations = data.stations.filter((s) => !s.revokedAt);
@@ -382,7 +388,9 @@ export function HandheldStationsPage() {
                   <th className={thCls}>Branch</th>
                   <th className={thCls}>Picker / checker</th>
                   <th className={thCls}>State</th>
+                  <th className={thCls}>Station</th>
                   <th className={thCls}>Since</th>
+                  <th className={thCls} />
                 </tr>
               </thead>
               <tbody>
@@ -404,7 +412,17 @@ export function HandheldStationsPage() {
                           tone={HANDHELD_STATUS[j.status].tone}
                         />
                       </td>
+                      <td className={cn(tdCls, "text-slate-500")}>
+                        {j.status === "QUEUED" ? (j.targetStation?.name ?? "Any station") : (j.deliveredStation?.name ?? "—")}
+                      </td>
                       <td className={cn(tdCls, "text-slate-500")}>{fmtDateTime(j.status === "RECEIVED" ? j.receivedAt : j.status === "SENT" ? j.sentAt : j.queuedAt)}</td>
+                      <td className={tdCls}>
+                        {j.status === "QUEUED" && hasAnyPermission(JOB_PERMISSIONS[j.type]) && (
+                          <Button size="sm" variant="outline" onClick={() => setMoving(j)}>
+                            Change station
+                          </Button>
+                        )}
+                      </td>
                     </tr>
                   );
                 })}
@@ -417,6 +435,7 @@ export function HandheldStationsPage() {
       {registering && <RegisterDialog onClose={() => setRegistering(false)} onKey={(title, key) => setShownKey({ title, key })} />}
       {shownKey && <KeyDialog title={shownKey.title} stationKey={shownKey.key} onClose={() => setShownKey(null)} />}
       {renaming && <RenameDialog device={renaming} onClose={() => setRenaming(null)} />}
+      {moving && <ReassignStationDialog job={moving} onClose={() => setMoving(null)} />}
     </div>
   );
 }

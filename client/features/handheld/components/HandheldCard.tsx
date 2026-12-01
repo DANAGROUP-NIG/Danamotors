@@ -9,7 +9,7 @@ import { StatusBadge, type StatusTone } from "@/components/ui/table-components/S
 import { fmtDateTime } from "@/features/stock-transfers/lib/indent-status";
 import { cn } from "@/lib/utils";
 import { useCancelHandheldDocument, useHandheldDocuments, usePostHandheldResult, useStationState } from "../hooks/use-handheld";
-import { SendToHandheldDialog, StationStateLine } from "./SendToHandheldDialog";
+import { ChosenStationLine, ReassignStationDialog, SendToHandheldDialog, StationStateLine } from "./SendToHandheldDialog";
 import type {
   HandheldDocument,
   HandheldDocumentStatus,
@@ -400,9 +400,14 @@ function StatusLine({ doc }: { doc: HandheldDocument }) {
     return (
       <div className="mt-2 space-y-1">
         <p className="text-sm text-slate-500">
-          Waiting for the next handheld docked at {doc.branch.name} ({doc.lineCount} line(s), {worker} {doc.pickerName || "—"}).
+          Waiting for the next handheld docked at {doc.targetStation ? `station ${doc.targetStation.name}` : doc.branch.name} ({doc.lineCount} line(s),{" "}
+          {worker} {doc.pickerName || "—"}).
         </p>
-        <StationStateLine state={state} branchName={doc.branch.name} />
+        {doc.targetStation ? (
+          <ChosenStationLine state={state} stationId={doc.targetStation.id} branchName={doc.branch.name} />
+        ) : (
+          <StationStateLine state={state} branchName={doc.branch.name} />
+        )}
       </div>
     );
   }
@@ -445,6 +450,7 @@ export function HandheldCard({
 }) {
   const { data: documents } = useHandheldDocuments(filter);
   const [cancelling, setCancelling] = useState<HandheldDocument | null>(null);
+  const [moving, setMoving] = useState<HandheldDocument | null>(null);
   const [sending, setSending] = useState(false);
   const docs = documents ?? [];
   const active = docs.some(isActiveJob);
@@ -484,6 +490,11 @@ export function HandheldCard({
                   status={doc.status === "SENT" && doc.deliveredDevice ? `On handheld (${doc.deliveredDevice.name})` : HANDHELD_STATUS[doc.status].label}
                   tone={HANDHELD_STATUS[doc.status].tone}
                 />
+                {doc.status === "QUEUED" && canWrite && (
+                  <Button size="sm" variant="outline" onClick={() => setMoving(doc)}>
+                    Change station
+                  </Button>
+                )}
                 {isActiveJob(doc) && canWrite && (
                   <Button size="sm" variant="outline" className="text-red-600" onClick={() => setCancelling(doc)}>
                     Cancel
@@ -502,6 +513,7 @@ export function HandheldCard({
         ))}
       </div>
       {cancelling && <CancelDialog doc={cancelling} onClose={() => setCancelling(null)} />}
+      {moving && <ReassignStationDialog job={moving} onClose={() => setMoving(null)} />}
       {sending && send && <SendToHandheldDialog target={send} onClose={() => setSending(false)} />}
     </div>
   );

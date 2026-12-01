@@ -156,6 +156,9 @@ describeDb("Handheld documents (database)", () => {
     const doc = await service.createDocument({ type: "CPO_PICK", sourceId: order.id, pickerId: picker.id, manual: true }, manager.id);
     const retainerLine = doc.lines.find((l) => l.partId === retainer.id)!;
     const hornLine = doc.lines.find((l) => l.partId === horn.id)!;
+    // Legacy CPO pick screen showed the line's rate: the CPO's retail rate goes to the device.
+    const orderLines = await prisma.customerOrderLine.findMany({ where: { orderId: order.id }, select: { partId: true, retailRate: true } });
+    expect(retainerLine.rate).toBe(orderLines.find((l) => l.partId === retainer.id)!.retailRate);
     await service.upload(
       doc.id,
       {
@@ -188,6 +191,9 @@ describeDb("Handheld documents (database)", () => {
     expect(doc.documentDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     // An indent never offers a local (branch-bought) source of the part.
     expect(doc.lines[0]).toMatchObject({ partFlag: "O", flagParts: [] });
+    // Legacy BI pick screen showed the line's rate: the indent's unit rate goes to the device.
+    const indentLine = await prisma.branchIndentLine.findFirstOrThrow({ where: { indentId: indent.id }, select: { unitRate: true } });
+    expect(doc.lines[0].rate).toBe(indentLine.unitRate);
 
     await service.upload(doc.id, { lines: [{ lineId: doc.lines[0].id, quantity: 2, shortReason: "NOT_FOUND", scannedPartNumber: superseded.partNumber.toLowerCase() }] }, manager.id);
     expect((await stockOf(horn.id)).reservedQuantity).toBe(0);

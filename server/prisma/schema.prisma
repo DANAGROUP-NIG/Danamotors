@@ -4424,6 +4424,10 @@ model HandheldDocument {
   sentAt   DateTime?
 
   // Delivery lease: a station took the job for a docked handheld and is writing it (QUEUED until confirmed).
+  // The station the manager sent the job to (legacy StoreLocation of the download); null = any station of the branch.
+  // Only a handheld docked at that station takes it; any station of the branch may still collect the result.
+  targetStationId    String?
+  targetStation      HandheldStation? @relation("HandheldDocumentTargetStation", fields: [targetStationId], references: [id], onDelete: SetNull)
   claimStationId     String?
   claimDeviceId      String?
   claimExpiresAt     DateTime?
@@ -4500,6 +4504,7 @@ model HandheldStation {
   printerStatus String?
   printerDetail String?
 
+  targeted      HandheldDocument[] @relation("HandheldDocumentTargetStation")
   delivered     HandheldDocument[] @relation("HandheldDocumentDeliveredStation")
   received      HandheldDocument[] @relation("HandheldDocumentReceivedStation")
   devicesSeen   HandheldDevice[]   @relation("HandheldDeviceLastStation")
