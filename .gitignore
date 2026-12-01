@@ -2,3 +2,6 @@
 # Local crash and debug logs
 debug.log
 *.tsbuildinfo
+
+# Next.js output generated from the repository root
+/.next/

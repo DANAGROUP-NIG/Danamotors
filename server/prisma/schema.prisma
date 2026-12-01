@@ -1024,6 +1024,7 @@ model InspectionSignature {
 // ============================================================
 
 model Estimate {
+  partsVatSnapshot Json?
   customerRemarks       String?
   /// The suggested advance as a share of the customer total. The advisor types an amount; it is kept to
   /// 12 decimal places so the amount converts back exactly.

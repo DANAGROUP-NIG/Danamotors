@@ -192,31 +192,24 @@ function deriveAction(method: string, originalUrl: string): string {
  */
 const MAX_AUDIT_VALUE_LENGTH = 10_000;
 
-function sanitizeDetails(body: any): string | undefined {
+function sanitizeDetails(body: unknown): string | undefined {
   if (!body || typeof body !== 'object' || Object.keys(body).length === 0) {
     return undefined;
   }
 
-  const SENSITIVE_FIELDS = [
+  const sensitiveFields = new Set([
     'password', 'passwordHash', 'token', 'refreshToken',
-    'resetTokenHash', 'accessToken', 'newPassword', 'currentPassword',
-  ];
-
-  const sanitized = { ...body };
-  for (const field of SENSITIVE_FIELDS) {
-    if (field in sanitized) {
-      sanitized[field] = '[REDACTED]';
-    }
-  }
-  // Uploaded files (base64) and other very long values are not copied into the audit log.
-  for (const [field, value] of Object.entries(sanitized)) {
-    if (typeof value === 'string' && value.length > MAX_AUDIT_VALUE_LENGTH) {
-      sanitized[field] = `[Omitted: ${value.length} characters]`;
-    }
-  }
+    'resetTokenHash', 'accessToken', 'newPassword', 'currentPassword', 'tin', 'nin', 'pdf',
+  ]);
 
   try {
-    return JSON.stringify(sanitized);
+    return JSON.stringify(body, (key, value: unknown) => {
+      if (sensitiveFields.has(key)) return '[REDACTED]';
+      if (typeof value === 'string' && value.length > MAX_AUDIT_VALUE_LENGTH) {
+        return `[Omitted: ${value.length} characters]`;
+      }
+      return value;
+    });
   } catch {
     return '[Unserializable body]';
   }

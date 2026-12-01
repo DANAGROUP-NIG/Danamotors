@@ -27,12 +27,9 @@ it('identifies the missing warranty column before requests are served', async ()
 });
 
 it('lists missing columns beyond the first ten', async () => {
-  const missing = [
-    'JobCard.observations', 'JobCard.estimatedParts', 'JobCard.estimatedOil',
-    'JobCard.estimatedLabour', 'JobCard.estimatedCost', 'JobCard.assignedTo',
-    'JobCard.qcStatus', 'JobCard.qcNotes', 'Inspection.findings',
-    'Inspection.passed', 'Inspection.status',
-  ];
+  const missing = columns.filter(column => column.table_name === 'JobCard').slice(0, 11)
+    .map(column => `${column.table_name}.${column.column_name}`);
+  expect(missing).toHaveLength(11);
   (prisma.$queryRaw as jest.Mock).mockResolvedValue(columns.filter(column =>
     !missing.includes(`${column.table_name}.${column.column_name}`),
   ));

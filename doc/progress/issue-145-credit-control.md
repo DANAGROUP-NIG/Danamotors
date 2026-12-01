@@ -116,3 +116,7 @@ The account uses the Credit Manager role. Added it to the Credit Control reviewe
 The merge retained the Credit Control relation fields and dropped their enum and model definitions. Restored the nine definitions from the pre-merge schema. Prisma 6.19.3 validation and client generation passed.
 
 Restored the Credit Control role entries inside the incoming shared-permission map. Reconnected the estimate creation and approval checks to the incoming estimate flow, and aligned service amount assertions with the incoming subtotal storage.
+
+### Backend test regressions after merge
+
+Restored saved VAT policy use in billing and per-job credit authorization under billing locks. Restored nested audit redaction, and updated the schema-check test to remove columns that exist in the generated client. Prisma client generation and the server type check passed. Jest passed 2,285 tests in 176 suites, with 360 tests skipped.
