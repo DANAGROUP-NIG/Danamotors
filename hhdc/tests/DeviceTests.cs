@@ -286,6 +286,64 @@ public static class DeviceTests
         return s;
     }
 
+    // ── Walking the sheet (legacy Part wise / Bin Location wise) ──
+
+    static CountSession OpenCompact(CountSheet sheet)
+    {
+        return new CountSession(sheet, Compact(sheet), new CountStore(Path.Combine(Temp(), "x.counts")), Tick);
+    }
+
+    public static void TestPartWiseWalkAsksForUncountedPartsInSheetOrder()
+    {
+        CountSession s = OpenCompact(MultiBinSheet());
+        s.Add("1D2", s.Lookup("M101"), 4, 0, "");
+        SheetWalk w = SheetWalk.PartWise(s);
+        Check.Equal("M100", w.Target.PartNumber, "first part with no count");
+        Check.Equal(3, w.Left, "M101 is counted");
+        Check.Equal("1D3", w.TargetBin, "counted first in its first sheet bin");
+        Check.True(w.IsTarget("m100        KL22") && !w.IsTarget("M101"), "label suffix and case ignored");
+        Check.True(w.Next(), "skip");
+        Check.Equal("M102", w.Target.PartNumber, "M101 counted: skipped over");
+        Check.True(w.Previous(), "back");
+        Check.Equal("M100", w.Target.PartNumber, "back to the skipped part");
+
+        s.Add("1D3", s.Lookup("M100"), 1, 0, "");
+        List<string> other = w.OtherBins("1D3");
+        Check.Equal("1D2,40A3", string.Join(",", other.ToArray()), "its other bins with no count (legacy other Bin Locations)");
+        Check.Equal("1D2", w.TargetBin, "the next bin to count it in");
+        w.Next();
+        Check.Equal("M102", w.Target.PartNumber, "a part counted in one bin drops out of the part-wise walk");
+        w.Next();
+        Check.Equal("M103", w.Target.PartNumber, "a part with no bin is walked too");
+        Check.Equal("", w.TargetBin, "no bin to fill in");
+        w.Next();
+        Check.Equal("M102", w.Target.PartNumber, "skipped parts come round again");
+        s.Add("1D", s.Lookup("M102"), 0, 0, "");
+        s.Add("", s.Lookup("M103"), 0, 0, "");
+        Check.True(!w.Next() && w.Done && w.Target == null, "all counted: the walk is done");
+    }
+
+    public static void TestBinWiseWalkCountsAPartInEachOfItsBins()
+    {
+        CountSession s = OpenCompact(MultiBinSheet());
+        SheetWalk w = SheetWalk.InBin(s, "1d2");
+        Check.Equal("1D2", w.Bin, "bin as typed, cleaned");
+        Check.Equal(2, w.Total, "M100 and M101 are listed in 1D2");
+        Check.Equal("M100", w.Target.PartNumber, "first in sheet order");
+        Check.Equal("1D2", w.TargetBin, "counted in the walked bin");
+        s.Add("1D3", s.Lookup("M100"), 2, 0, "");
+        Check.Equal(2, w.Left, "counted in another bin: still to count here");
+        s.Add("1D2", s.Lookup("M100"), 1, 0, "");
+        w.Next();
+        Check.Equal("M101", w.Target.PartNumber, "next part of the bin");
+        Check.Equal(0, w.OtherBins("").Count, "bin wise: other bins are walked on their own");
+        s.Add("1D2", s.Lookup("M101"), 3, 0, "");
+        Check.True(!w.Next(), "bin done");
+        string[] order = { "1D3", "1D2", "40A3", "1D", "ABJ-39" };
+        Check.Equal("40A3", w.NextBin(order), "1D3 is done (M100 counted there): next open bin after 1D2");
+        Check.Equal("40A3", SheetWalk.InBin(s, "40A3").Target.PartNumber == "M100" ? "40A3" : "", "M100 asked for in its third bin");
+    }
+
     public static void TestPartWithSeveralBinsMatchesEachOfThem()
     {
         CountSession s = Open(MultiBinSheet(), Temp());
@@ -358,6 +416,34 @@ public static class DeviceTests
                 Check.Equal(b[i].Bin + " " + b[i].Parts + " " + b[i].Left, a[i].Bin + " " + a[i].Parts + " " + a[i].Left, "bin " + i);
             if (sheet == big) Console.WriteLine("    bin list of 38,723 lines on this PC: " + ms + " ms, " + a.Count + " bins");
         }
+    }
+
+    /// <summary>The walk on a legacy-size sheet with the first 5,000 parts counted: each step reads the sheet text, no SheetLine per line.</summary>
+    public static void TestWalkOnABigSheetIsQuick()
+    {
+        CountSheet big = SharedTests.Sample(false);
+        big.Lines.Clear();
+        for (int i = 0; i < 38723; i++) big.Lines.Add(new SheetLine { Bin = "N" + (i / 20) + (i % 3 == 0 ? "/Q" + (i / 50) : ""), PartNumber = "P" + i.ToString("D6"), Description = "x" });
+        CountSession s = OpenCompact(big);
+        for (int i = 0; i < 5000; i++) s.Add("N" + (i / 20), s.Lookup("P" + i.ToString("D6")), 1, 0, "");
+        int t0 = Environment.TickCount;
+        SheetWalk w = SheetWalk.PartWise(s);
+        int first = Environment.TickCount - t0;
+        Check.Equal("P005000", w.Target.PartNumber, "first part with no count");
+        t0 = Environment.TickCount;
+        string where = w.TargetBin + " " + w.Left;
+        w.Next();
+        int step = Environment.TickCount - t0;
+        Check.Equal("N250 33723", where, "bin and parts left");
+        List<string> order = new List<string>();
+        int noBin;
+        foreach (BinSummary b in s.Bins(out noBin)) order.Add(b.Bin);
+        SheetWalk bw = SheetWalk.InBin(s, "N0");
+        t0 = Environment.TickCount;
+        string next = bw.NextBin(order);
+        int nextBin = Environment.TickCount - t0;
+        Check.True(next.Length > 0, "a next bin");
+        Console.WriteLine("    walk on 38,723 lines on this PC: start " + first + " ms, step " + step + " ms, next bin " + nextBin + " ms");
     }
 
     static string[] BinNames(List<BinSummary> bins)

@@ -108,5 +108,11 @@ if ($UiTest) {
     Write-Host '== UI test (picking document)'
     & "$out\tests\UiDriver.exe" "$out\device\KMHH.exe" $dataDoc "$out\ui-shots-doc" --doc
     if ($LASTEXITCODE -ne 0) { throw 'UI test (picking document) failed.' }
+    # Fourth session: walking a count sheet part wise and bin wise.
+    $dataWalk = Join-Path $out 'ui-test-data-walk'
+    if (Test-Path $dataWalk) { Remove-Item $dataWalk -Recurse -Force }
+    Write-Host '== UI test (walk the sheet)'
+    & "$out\tests\UiDriver.exe" "$out\device\KMHH.exe" $dataWalk "$out\ui-shots-walk" --walk
+    if ($LASTEXITCODE -ne 0) { throw 'UI test (walk the sheet) failed.' }
 }
 Write-Host "Built into $out"

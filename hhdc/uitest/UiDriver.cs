@@ -41,7 +41,9 @@ public static class UiDriver
         Directory.CreateDirectory(shots);
         bool scanRun = Array.IndexOf(args, "--scan") >= 0;
         bool docRun = Array.IndexOf(args, "--doc") >= 0;
+        bool walkRun = Array.IndexOf(args, "--walk") >= 0;
         if (docRun) WriteSampleDoc(data);
+        else if (walkRun) WriteWalkSample(data);
         else if (Array.IndexOf(args, "--sample") >= 0) WriteSample(data);
         Assembly asm = Assembly.LoadFrom(exe);
         mainType = asm.GetType("Danamotors.Hhdc.Device.MainForm");
@@ -55,7 +57,7 @@ public static class UiDriver
         main.Show();
         Check(main.ClientSize.Width == 318 && main.ClientSize.Height == 269, "client area is 318x269, was " + main.ClientSize.Width + "x" + main.ClientSize.Height);
 
-        foreach (string s in (docRun ? DocScenario : scanRun ? ScanScenario : Scenario).Split('\n')) { string t = s.Trim(); if (t.Length > 0 && !t.StartsWith("#")) Tokenise(t); }
+        foreach (string s in (docRun ? DocScenario : walkRun ? WalkScenario : scanRun ? ScanScenario : Scenario).Split('\n')) { string t = s.Trim(); if (t.Length > 0 && !t.StartsWith("#")) Tokenise(t); }
         Timer timer = new Timer { Interval = 60 };
         timer.Tick += delegate
         {
@@ -67,7 +69,7 @@ public static class UiDriver
         timer.Start();
         Application.Run();
 
-        if (docRun) VerifyDocRun(data); else if (scanRun) VerifyScanRun(data); else VerifySavedFile(data);
+        if (docRun) VerifyDocRun(data); else if (walkRun) VerifyWalkRun(data); else if (scanRun) VerifyScanRun(data); else VerifySavedFile(data);
         Console.WriteLine(failures.Count == 0 ? "UI test passed" : failures.Count + " UI check(s) failed");
         foreach (string f in failures) Console.WriteLine("  FAIL " + f);
         return failures.Count == 0 ? 0 : 1;
@@ -164,6 +166,30 @@ zz-other{ENTER}{WAIT:400}{SHOT:33_not_on_doc}1{WAIT:300}{EXPECT:lblNote~Found ZZ
 {F1}{WAIT:200}{EXPECT:linesTitle~2 of 2 lines done}{SHOT:34_lines}{ESC}{WAIT:200}
 {F4}{WAIT:400}{SHOT:35_finish}1{WAIT:400}{SHOT:36_finished}1{WAIT:400}
 {SHOT:37_list_after}
+";
+
+    // Walking the sheet (legacy Part wise / Bin Location wise). Menu (Esc) choice 5 is Walk the sheet.
+    const string WalkScenario = @"
+{ENTER}{WAIT:400}
+{ESC}{WAIT:300}5{WAIT:300}{SHOT:40_walk_menu}1{WAIT:300}
+{EXPECT:lblInfo~NEXT: HORN-A}{EXPECT:lblInfo~3 of 3 parts left}{EXPECT:txtBin~1D3}{EXPECT:lblStatus~Scan HORN-A}{SHOT:41_walk_next}
+# another part than the one asked for: asked first; Esc counts nothing
+SEAL-B{ENTER}{WAIT:400}{SHOT:42_not_asked_for}{ESC}{WAIT:300}{EXPECT:lblInfo~NEXT: HORN-A}
+# the part asked for: saved, then its other bin is offered (legacy other Bin Locations)
+HORN-A{ENTER}{WAIT:200}2{ENTER}{ENTER}{ENTER}{WAIT:400}{SHOT:43_other_bins}1{WAIT:300}
+{EXPECT:txtBin~1D2}{EXPECT:lblStatus~Count HORN-A in 1D2}
+HORN-A{ENTER}{WAIT:200}1{ENTER}{ENTER}{ENTER}{WAIT:400}
+{EXPECT:lblInfo~NEXT: SEAL-B}{EXPECT:txtBin~1D2}
+# F4 skips; the skipped part comes round again
+{F4}{WAIT:300}{EXPECT:lblInfo~NEXT: RING-C}{EXPECT:txtBin~40A3}
+RING-C{ENTER}{WAIT:200}5{ENTER}{ENTER}{ENTER}{WAIT:400}
+{EXPECT:lblInfo~NEXT: SEAL-B}
+# stop, then walk bin 1D2: SEAL-B is the one part left there
+{ESC}{WAIT:300}5{WAIT:300}2{WAIT:300}{EXPECT:lblStatus~Walking stopped}
+{ESC}{WAIT:300}5{WAIT:300}2{WAIT:400}{SHOT:44_choose_bin}1D2{WAIT:200}{ENTER}{WAIT:400}
+{EXPECT:lblInfo~NEXT: SEAL-B}{EXPECT:lblInfo~Bin 1D2: 1 of 2 parts left}{SHOT:45_bin_walk}
+SEAL-B{ENTER}{WAIT:200}0{ENTER}{ENTER}{ENTER}{WAIT:400}
+{EXPECT:lblStatus~Every bin is counted}{SHOT:46_all_bins}
 ";
 
     static void Tokenise(string line)
@@ -332,6 +358,28 @@ zz-other{ENTER}{WAIT:400}{SHOT:33_not_on_doc}1{WAIT:300}{EXPECT:lblNote~Found ZZ
         s.Lines.Add(new SheetLine { Bin = "Aisle 1 Rack 12", PartNumber = "AC-GAS-R134A", Description = "Refrigerant R-134a (330g)", SystemStock = 56 });
         Directory.CreateDirectory(Path.Combine(data, "sheets"));
         File.WriteAllText(Path.Combine(data, "sheets", "SAMPLE-1.sheet"), s.Serialize());
+    }
+
+    static void WriteWalkSample(string data)
+    {
+        CountSheet s = new CountSheet();
+        s.StockTakeId = "t"; s.SheetId = "w"; s.SheetNumber = "WALK-1"; s.BatchNumber = "B1"; s.CountType = CountSheet.CountTypeLabel("PERPETUAL"); s.Branch = "Test"; s.SentAtUtc = DateTime.UtcNow;
+        s.Lines.Add(new SheetLine { Bin = "1D3/1D2", PartNumber = "HORN-A", Description = "Horn (two bins)" });
+        s.Lines.Add(new SheetLine { Bin = "1D2", PartNumber = "SEAL-B", Description = "Seal" });
+        s.Lines.Add(new SheetLine { Bin = "40A3", PartNumber = "RING-C", Description = "Ring" });
+        Directory.CreateDirectory(Path.Combine(data, "sheets"));
+        File.WriteAllText(Path.Combine(data, "sheets", "WALK-1.sheet"), s.Serialize());
+    }
+
+    static void VerifyWalkRun(string data)
+    {
+        CountState st = CountLog.Replay(File.ReadAllLines(Path.Combine(data, "sheets", "WALK-1.counts")));
+        Check(st.Entries.Count == 4, "4 entries, the refused part not among them (" + st.Entries.Count + ")");
+        CountEntry a = Find(st, "1D3", "HORN-A"), b = Find(st, "1D2", "HORN-A"), r = Find(st, "40A3", "RING-C"), sb = Find(st, "1D2", "SEAL-B");
+        Check(a != null && a.Quantity == 2, "HORN-A 2 in its first bin");
+        Check(b != null && b.Quantity == 1, "HORN-A 1 in its other bin");
+        Check(r != null && r.Quantity == 5, "RING-C 5 in 40A3");
+        Check(sb != null && sb.Quantity == 0, "SEAL-B 0 in 1D2, walked bin wise");
     }
 
     static void VerifyDocRun(string data)

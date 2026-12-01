@@ -74,11 +74,12 @@ namespace Danamotors.Hhdc.Device
         {
             get
             {
-                Dictionary<string, bool> seen = new Dictionary<string, bool>();
+                // Line numbers, not a SheetLine per entry: the header and the walk ask after every save.
+                Dictionary<int, bool> seen = new Dictionary<int, bool>();
                 foreach (CountEntry e in state.Entries)
                 {
-                    SheetLine l = index.Find(e.PartNumber);
-                    if (l != null) seen[Norm.Code(l.PartNumber)] = true;
+                    int i = index.LineOf(e.PartNumber);
+                    if (i >= 0) seen[i] = true;
                 }
                 return seen.Count;
             }
@@ -146,6 +147,35 @@ namespace Danamotors.Hhdc.Device
                 if (i >= 0) counted[i] = true;
             }
             return index.BinSummaries(counted, out noBin);
+        }
+
+        // ── For walking the sheet (SheetWalk) ──
+
+        /// <summary>Line i of the sheet (0 to LineCount-1), in sheet order; made only when asked for.</summary>
+        public SheetLine LineAt(int i) { return index.At(i); }
+        /// <summary>The part number of line i as sent, without making the whole line.</summary>
+        public string LinePart(int i) { return index.PartText(i); }
+        /// <summary>The bin field of line i as sent (may list several bins separated by '/').</summary>
+        public string LineBins(int i) { return index.BinText(i); }
+        /// <summary>The sheet lines listed in this bin, in sheet order.</summary>
+        public int[] LinesInBin(string bin) { return index.LinesInBin(bin, 50000); }
+
+        /// <summary>
+        /// What is counted, by the sheet's part number (a label's text is matched to its line): Norm.Key(part) for a part
+        /// counted in any bin, and Norm.Key(bin) + "|" + Norm.Key(part) for a part counted in that bin. An entry of 0 counts:
+        /// it says the part was looked for.
+        /// </summary>
+        public Dictionary<string, bool> CountedKeys()
+        {
+            Dictionary<string, bool> d = new Dictionary<string, bool>();
+            foreach (CountEntry e in state.Entries)
+            {
+                int i = index.LineOf(e.PartNumber);
+                string p = Norm.Key(i >= 0 ? index.PartText(i) : e.PartNumber);
+                d[p] = true;
+                d[Norm.Key(e.Bin) + "|" + p] = true;
+            }
+            return d;
         }
 
         /// <summary>How many parts the sheet lists for this bin, counted or not.</summary>
