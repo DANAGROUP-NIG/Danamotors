@@ -2,17 +2,6 @@ import { PartRole } from "@prisma/client/wasm";
 import { z } from "zod";
 import { PART_SOURCE_CODES } from "./partSource";
 
-enum PartStatus {
-  ACTIVE,
-  BLOCKED,
-}
-
-export const partIdParamSchema = z.object({
-  params: z.object({
-    id: z.string().uuid("Invalid spare part ID"),
-  }),
-});
-
 export const purchaseRequestIdParamSchema = z.object({
   params: z.object({
     id: z.string().uuid("Invalid purchase request ID"),
@@ -55,16 +44,6 @@ export const createSparePartSchema = z.object({
   }),
 });
 
-export const updateSparePartSchema = z.object({
-  body: z.object({
-    name: z.string().optional(),
-    unitPrice: z.number().nonnegative().optional(),
-  }),
-  params: z.object({
-    id: z.string().uuid("Invalid spare part ID"),
-  }),
-});
-
 export const createAlternatePartSchema = z.object({
   body: z.object({
     ...createSparePartSchema.shape.body.shape,
@@ -72,17 +51,6 @@ export const createAlternatePartSchema = z.object({
   }),
   params: z.object({
     id: z.string().uuid("Invalid main part ID"),
-  }),
-});
-
-export const listPartsFilterQuerySchema = z.object({
-  query: z.object({
-    page: z.number().int().min(1).default(1).optional(),
-    pageSize: z.number().int().min(1).default(20).optional(),
-    partCode: z.string().optional(),
-    partNumber: z.string().optional(),
-    name: z.string().optional(),
-    partStatus: z.nativeEnum(PartStatus).optional(),
   }),
 });
 

@@ -15,9 +15,21 @@ export type AppRole =
   | "engineer"
   | "ccuofficer"
   | "ccumanager"
+  | "generalccumanager"
   | "warrantyofficer"
   | "auditor"
   | "customer";
+
+/**
+ * Roles that may switch the active branch or see all branches. Mirrors the server's
+ * cross-branch roles (`branch:all`); a branch CCU manager is held to its own branch there,
+ * so it is pinned to that branch here too, and only the general CCU manager may switch.
+ */
+const CROSS_BRANCH_ROLES: ReadonlySet<string> = new Set(["superadmin", "generalstoremanager", "generalccumanager"]);
+
+export function canChooseBranch(role: string | null | undefined): boolean {
+  return role != null && CROSS_BRANCH_ROLES.has(role);
+}
 
 // Inventory permissions mirror server/src/shared/constants/roles.ts.
 export const INVENTORY_PERMISSIONS = {
@@ -68,6 +80,8 @@ export const CAMPAIGN_PERMISSIONS = {
   CREATE: "campaign:create",
   UPDATE: "campaign:update",
   VEHICLE_UPDATE: "campaign:vehicle:update",
+  /** Every role: view campaigns, open manuals, download the affected VIN list. */
+  MANUAL_READ: "campaign:manual:read",
 } as const;
 
 export const BRANCH_ALL = "branch:all";
@@ -178,32 +192,13 @@ export const STOCK_AUDIT_PERMISSIONS = {
   MANAGE: "stockaudit:manage",
 } as const;
 
-// Handheld stations (store PCs that move jobs to the handhelds): register them and issue their keys.
-export const HANDHELD_PERMISSIONS = {
-  STATIONS: "handheld:stations",
-} as const;
-
-// Finance owns the Mobis conversion rate, dealer factor and price bulletins (Finance → Mobis pricing).
-export const MOBIS_PRICING_PERMISSIONS = {
-  MANAGE: "mobispricing:manage",
-} as const;
-
 // Barcode labels on the branch's label printer (a Zebra on a handheld station PC).
 export const LABEL_PERMISSIONS = {
   PRINT: "labels:print",
 } as const;
 
-// ─── Role groups ──────────────────────────────────────────────────────────────
-// Single source of truth for every role combination used in access control.
-// Import these instead of hard-coding arrays in individual files.
-
-export const FINANCE_ROLES: AppRole[] = [
-  "superadmin",
-  "admin",
-  "accountant",
-  "billingofficer",
-  "serviceadviser",
-];
+// ─── Role groups ─────────────────────────────────────────────────────────────
+// The role combinations still used for role-based access. New checks use permissions instead.
 
 export const WORKSHOP_ROLES: AppRole[] = [
   "superadmin",
@@ -218,155 +213,15 @@ export const WORKSHOP_ROLES: AppRole[] = [
   "branchstoremanager",
 ];
 
-export const MANAGE_ROLES: AppRole[] = [
-  "superadmin",
-  "admin",
-  "generalstoremanager",
-  "branchstoremanager",
-  "workshopmanager",
-];
-
-export const CUSTOMER_ROLES: AppRole[] = [
-  "superadmin",
-  "admin",
-  "billingofficer",
-  "serviceadviser",
-  "ccuofficer",
-  "ccumanager",
-  "generalstoremanager",
-  "branchstoremanager",
-];
-export const CUSTOMER_CREATE_ROLES: AppRole[] = [
-  "superadmin",
-  "admin",
-  "serviceadviser",
-  "ccuofficer",
-  "ccumanager",
-];
-export const CUSTOMER_UPDATE_ROLES: AppRole[] = [
-  "superadmin",
-  "admin",
-  "serviceadviser",
-  "ccumanager",
-];
-export const VEHICLE_ROLES: AppRole[] = [
-  "superadmin",
-  "admin",
-  "workshopmanager",
-  "serviceadviser",
-  "technician",
-  "ccuofficer",
-  "ccumanager",
-  "generalstoremanager",
-  "branchstoremanager",
-];
-export const VEHICLE_CREATE_ROLES: AppRole[] = [
-  "superadmin",
-  "admin",
-  "workshopmanager",
-  "serviceadviser",
-  "ccuofficer",
-  "ccumanager",
-];
-export const VEHICLE_UPDATE_ROLES: AppRole[] = [
-  "superadmin",
-  "admin",
-  "workshopmanager",
-  "serviceadviser",
-  "ccumanager",
-];
-export const TECHNICIAN_ROLES: AppRole[] = [
-  "superadmin",
-  "admin",
-  "workshopmanager",
-  "technician",
-];
-
-export const BRANCH_ROLES: AppRole[] = ["superadmin"];
-
-export const SERVICES_MANAGE_ROLES: AppRole[] = [
-  "superadmin",
-  "admin",
-  "workshopmanager",
-];
-
-export const SERVICE_CREATE_ROLES: AppRole[] = [
-  "superadmin",
-  "admin",
-  "workshopmanager",
-  "serviceadviser",
-  "generalstoremanager",
-  "branchstoremanager",
-];
-
-export const SERVICE_UPDATE_ROLES: AppRole[] = [
-  "superadmin",
-  "admin",
-  "serviceadviser",
-  "workshopmanager",
-  "technician",
-];
-
-export const APPOINTMENT_UPDATE_ROLES: AppRole[] = [
-  "superadmin",
-  "admin",
-  "serviceadviser",
-  "workshopmanager",
-  "technician",
-  "ccumanager",
-];
-
-// Roles allowed to delete records (no delete for ccuofficer, viewer, etc.)
-export const DELETE_ROLES: AppRole[] = [
-  "superadmin",
-  "admin",
-  "generalstoremanager",
-  "workshopmanager",
-  "ccumanager",
-];
-
-export const INVENTORY_MANAGER_ROLES: AppRole[] = [
-  "superadmin",
-  "admin",
-  "generalstoremanager",
-  "branchstoremanager",
-  "workshopmanager",
-];
-
-export const USER_ROLES: AppRole[] = ["superadmin", "admin"];
-
-export const USER_UPDATE_ROLES: AppRole[] = ["superadmin", "admin"];
-
-export const TRANSFER_ROLES: AppRole[] = [
-  "superadmin",
-  "admin",
-  "generalstoremanager",
-  "branchstoremanager",
-];
-
-// Roles that can see and act on the Enquiry triage queue
-export const ENQUIRY_READ_ROLES: AppRole[] = [
-  "superadmin",
-  "admin",
-  "ccuofficer",
-  "ccumanager",
-];
-
 // Roles that can approve/reject enquiries (service:update)
 export const ENQUIRY_REVIEW_ROLES: AppRole[] = [
   "superadmin",
   "admin",
   "ccumanager",
+  "ccuofficer",
+  "generalccumanager"
 ];
 
-// Roles that can create walk-in appointments (service:create)
-export const APPOINTMENT_CREATE_ROLES: AppRole[] = [
-  "superadmin",
-  "admin",
-  "ccuofficer",
-  "ccumanager",
-  "serviceadviser",
-];
 export const MONTHLY_REPORT_PERMISSIONS = [
   "report:tax-register",
   "report:booked-vs-availed",
@@ -380,11 +235,3 @@ export const MONTHLY_REPORT_PERMISSIONS = [
   "report:vehicle-history-card",
 ] as const;
 
-// Estimate actions are independent API permissions.
-export const ESTIMATE_PERMISSIONS = {
-  READ: "estimate:read",
-  CREATE: "estimate:create",
-  REVISE: "estimate:revise",
-  PRINT: "estimate:print",
-  SIGN: "estimate:sign",
-} as const;

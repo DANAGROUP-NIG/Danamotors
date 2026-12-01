@@ -26,6 +26,16 @@ it('identifies the missing warranty column before requests are served', async ()
   await expect(checkDatabaseSchema()).rejects.toThrow('JobCard.warrantyStatusAtCreation');
 });
 
+it('lists missing columns beyond the first ten', async () => {
+  const missing = columns.filter(column => column.table_name === 'JobCard').slice(0, 11)
+    .map(column => `${column.table_name}.${column.column_name}`);
+  expect(missing).toHaveLength(11);
+  (prisma.$queryRaw as jest.Mock).mockResolvedValue(columns.filter(column =>
+    !missing.includes(`${column.table_name}.${column.column_name}`),
+  ));
+  await expect(checkDatabaseSchema()).rejects.toThrow(missing.join(', '));
+});
+
 it('does not treat an unavailable database as healthy', async () => {
   (prisma.$queryRaw as jest.Mock).mockRejectedValue(new Error('Connection unavailable'));
   await expect(checkDatabaseSchema()).rejects.toThrow('Connection unavailable');

@@ -5,7 +5,8 @@ import Link from "next/link";
 import { AlertTriangle, CheckCircle2, CircleAlert, CircleHelp, Info, Loader2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { COVERAGE_SOURCE_LABELS, fmtDate, fmtKm } from "../lib/warranty-format";
+import { formatDate } from "@/lib/format";
+import { COVERAGE_SOURCE_LABELS, fmtKm } from "../lib/warranty-format";
 import type { OpenCampaign, WarrantyCheck } from "../types/warranty.types";
 import { AlertBanner, type BannerTone } from "./ui";
 
@@ -13,12 +14,12 @@ import { AlertBanner, type BannerTone } from "./ui";
 export function CoverageBanner({ check, variant = "jobcard" }: { check: WarrantyCheck; variant?: "jobcard" | "checkin" }) {
   const c = check.coverage;
   if (c.status === "ACTIVE") {
-    const left = [c.expiresOn && `Expires ${fmtDate(c.expiresOn)}`, c.remainingKm != null && `${fmtKm(c.remainingKm)} remaining`].filter(Boolean).join(" · ");
+    const left = [c.expiresOn && `Expires ${formatDate(c.expiresOn)}`, c.remainingKm != null && `${fmtKm(c.remainingKm)} remaining`].filter(Boolean).join(", ");
     return (
       <AlertBanner
         tone="emerald"
         icon={<CheckCircle2 />}
-        title={c.source && c.source !== "MODEL" ? `Covered — ${COVERAGE_SOURCE_LABELS[c.source].toLowerCase()}` : "Vehicle is under warranty"}
+        title={c.source && c.source !== "MODEL" ? `Covered: ${COVERAGE_SOURCE_LABELS[c.source].toLowerCase()}` : "Vehicle is under warranty"}
       >
         {left && <p>{left}.</p>}
         {variant === "jobcard" && <p>The warranty officer will be notified and a warranty case opened.</p>}
@@ -28,14 +29,14 @@ export function CoverageBanner({ check, variant = "jobcard" }: { check: Warranty
   if (c.status === "EXPIRED_MILEAGE" || c.status === "EXPIRED_DATE") {
     const km = c.status === "EXPIRED_MILEAGE";
     return (
-      <AlertBanner tone="amber" icon={<AlertTriangle />} title={km ? "Warranty expired — mileage limit reached" : "Warranty expired — period has ended"}>
+      <AlertBanner tone="amber" icon={<AlertTriangle />} title={km ? "Warranty expired: mileage limit reached" : "Warranty expired: period has ended"}>
         {km ? (
           <p>
             {fmtKm(c.mileage)} exceeds the {fmtKm(c.kmLimit)} limit
-            {c.expiresOn && !check.coverage.reasons.includes("DATE_LIMIT_PASSED") ? ` (date limit would run to ${fmtDate(c.expiresOn)})` : ""}.
+            {c.expiresOn && !check.coverage.reasons.includes("DATE_LIMIT_PASSED") ? ` (date limit would run to ${formatDate(c.expiresOn)})` : ""}.
           </p>
         ) : (
-          <p>The warranty ended on {fmtDate(c.expiresOn)}.</p>
+          <p>The warranty ended on {formatDate(c.expiresOn)}.</p>
         )}
         <p>Work will be charged to the customer unless goodwill is approved.</p>
       </AlertBanner>
@@ -58,7 +59,7 @@ export function CoverageBanner({ check, variant = "jobcard" }: { check: Warranty
 
 const CAMPAIGN_BANNER: Record<OpenCampaign["type"], { tone: BannerTone; label: string; icon: ReactNode; hint: string }> = {
   RECALL: { tone: "red", label: "Open recall", icon: <CircleAlert />, hint: "include this work in the job." },
-  FREE_FIX: { tone: "blue", label: "Free fix", icon: <Info />, hint: "no charge to customer." },
+  FREE_FIX: { tone: "blue", label: "Field fix", icon: <Info />, hint: "no charge to customer." },
   SERVICE_CAMPAIGN: { tone: "blue", label: "Service campaign", icon: <Info />, hint: "offer this service to the customer." },
   FPC: { tone: "amber", label: "FPC bulletin", icon: <CircleAlert />, hint: "check the vehicle under this bulletin and record on the job card whether it was done." },
 };
@@ -69,7 +70,7 @@ export function CampaignBanner({ campaign, compact }: { campaign: OpenCampaign; 
     <AlertBanner
       tone={meta.tone}
       icon={meta.icon}
-      title={compact ? `${meta.label}: ${campaign.code} — ${campaign.title}` : `${meta.label}: ${campaign.code}`}
+      title={compact ? `${meta.label}: ${campaign.code}: ${campaign.title}` : `${meta.label}: ${campaign.code}`}
       action={
         compact ? (
           <Button asChild size="sm" variant="outline" className="bg-white">
@@ -82,7 +83,7 @@ export function CampaignBanner({ campaign, compact }: { campaign: OpenCampaign; 
     >
       {!compact && (
         <p>
-          {campaign.title} — {meta.hint}
+          {campaign.title}: {meta.hint}
         </p>
       )}
     </AlertBanner>

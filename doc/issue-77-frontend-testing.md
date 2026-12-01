@@ -34,7 +34,7 @@ Use a migrated test database and staff accounts for Admin, Accountant/BillingOff
 9. Export/post an involved test invoice or receipt using the existing Tally flow. Try reversal; expect rejection with no balance change. Use a separate test fixture/company backup for Tally.
 10. Record an opening **debit** with date/narration. Expect it in Debits and in Account outstanding; it may be matched against a receipt or opening credit. It must never appear in Tally posting batches.
 11. As an assigned branch user, search and direct navigation must not expose a foreign branch party or documents. Admin can select another branch. A party with no matching documents shows an empty state.
-12. Create a credit application for an invoice, approve it in the customer portal, and verify invoice outstanding plus available credit decrease by the approved amount. Approval uses the same canonical allocation records; repeated approval creates no second adjustment. Decline changes no balance.
+12. Create an advance request for an invoice, approve it in the customer portal, and verify invoice outstanding plus available credit decrease by the approved amount. Approval uses the same canonical allocation records; repeated approval creates no second adjustment. Decline changes no balance.
 
 Evidence to capture: before/after Account totals, invoice outstanding, debit/credit grids, FIFO amounts, reversal reason/status, permission/access errors, and Tally reversal rejection. Browser screenshots and executed manual results will be recorded separately from automated test evidence.
 
@@ -116,6 +116,6 @@ Capture before/after invoice, receipt, wallet and report totals; note numbers/st
 
 For each scenario record tester, date, role, branch, customer code, document/reference numbers, expected result, actual result and Pass/Fail. Attach before/after screenshots, print previews, workbook results and Tally test-company voucher references where relevant. Record any failure with exact reproduction steps and the visible error text.
 
-Recommended execution order: customer setup → opening/advance → manual adjustment → FIFO/reversal → credit application → notes → reports → Tally → overdue → repair → letters → role/branch/mobile checks. Use separate fixtures for destructive cancellation/reversal checks so the main numeric examples remain reproducible.
+Recommended execution order: customer setup → opening/advance → manual adjustment → FIFO/reversal → advance request → notes → reports → Tally → overdue → repair → letters → role/branch/mobile checks. Use separate fixtures for destructive cancellation/reversal checks so the main numeric examples remain reproducible.
 
 The automated suite verifies financial and database behavior. Browser navigation, print layout, Excel opening and actual Tally import need the manual steps above; these are not implied to have been executed by automated tests.

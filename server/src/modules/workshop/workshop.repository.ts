@@ -57,40 +57,6 @@ export class WorkshopRepository {
     });
   }
 
-  async assignTechnician(
-    id: string,
-    technicianId: string,
-    qualityInspectorId?: string,
-  ) {
-    return prisma.jobCard.update({
-      where: { id },
-      data: {
-        technicianId,
-        qualityInspectorId,
-      },
-    });
-  }
-
-  async updateProgress(id: string, progress: number, status?: string) {
-    return prisma.jobCard.update({
-      where: { id },
-      data: {
-        progress,
-        status,
-      },
-    });
-  }
-
-  async updateQC(id: string, qcStatus: string, qcNotes?: string) {
-    return prisma.jobCard.update({
-      where: { id },
-      data: {
-        qcStatus,
-        qcNotes,
-      },
-    });
-  }
-
   async listTechnicians(params: {
     skip?: number;
     take?: number;
@@ -129,6 +95,8 @@ export class WorkshopRepository {
         branchId: true,
         branch: { select: { id: true, name: true } },
         createdAt: true,
+        // The workshop team (legacy empgroup) shown as a tag on the diagnosis allocation list.
+        employee: { select: { team: { select: { description: true } } } },
         _count: {
           select: {
             technicianAssignments: {

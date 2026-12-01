@@ -4,9 +4,9 @@ import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Field, inputCls } from "@/components/forms/FormField";
 import { Button } from "@/components/ui/button";
-import { VehicleIdentityFields, type VehicleIdentitySelection } from "./VehicleIdentityFields";
+import { VehicleCatalogueFields } from "./VehicleCatalogueFields";
 import { VehicleCustomerField } from "./VehicleCustomerField";
-import { useVehicleModels } from "@/features/warranty/hooks/use-warranty";
+import { variantPayload } from "../lib/vehicle-master.logic";
 import { createVehicleSchema, vehicleProfileSchema, type CreateVehicleFormValues } from "../schemas/vehicle.schema";
 import type { Vehicle } from "../types/vehicle.types";
 import { WorkshopPicker } from "@/features/job-cards/components/WorkshopPicker";
@@ -14,7 +14,7 @@ import { useAuth } from "@/features/auth/hooks/use-auth";
 import { NumberInput } from "@/components/forms/NumberInput";
 
 /** Identity fields: changing one needs vehicle:identity:update and a reason (server: vehicle-identity.ts). */
-const IDENTITY_KEYS = ["vin", "registrationNumber", "engineNumber", "year", "saleDate", "vehicleModelId", "catalogueId", "modelId", "generationId", "engineId", "customMake", "customModel"] as const;
+const IDENTITY_KEYS = ["vin", "registrationNumber", "engineNumber", "year", "saleDate", "catalogueId", "colourId"] as const;
 
 const money = [["purchaseAmount", "Purchase amount"], ["saleAmount", "Sale invoice amount"]] as const;
 const numberOrUndefined = (value: string) => value === "" ? undefined : Number(value);
@@ -34,7 +34,6 @@ export function VehicleProfileForm(
     failed: boolean;
   },
 ) {
-  const { data: warrantyModels = [] } = useVehicleModels();
   const { hasPermission } = useAuth();
   // Creating a vehicle sets its identity under vehicle:create; editing it needs the identity permission.
   const canIdentity = !vehicle || hasPermission("vehicle:identity:update");
@@ -59,12 +58,6 @@ export function VehicleProfileForm(
       registrationNumber: vehicle.registrationNumber ?? "",
       catalogueId: vehicle.catalogueId ?? null,
       colourId: vehicle.colourId ?? null,
-      modelId: vehicle.modelId ?? null,
-      generationId: vehicle.generationId ?? null,
-      engineId: vehicle.engineId ?? null,
-      customMake: vehicle.customMake ?? vehicle.make ?? "",
-      customModel: vehicle.modelId ? null : vehicle.customModel || vehicle.model || "Unspecified (legacy)",
-      color: vehicle.color ?? "",
       engineNumber: vehicle.engineNumber ?? "",
       keyNumber: vehicle.keyNumber ?? "",
       pdiDone: vehicle.pdiDone,
@@ -72,7 +65,6 @@ export function VehicleProfileForm(
       saleDate: vehicle.saleDate?.slice(0, 10) ?? "",
       sellingDealer: vehicle.sellingDealer ?? "",
       year: vehicle.year ?? undefined,
-      vehicleModelId: vehicle.vehicleModelId ?? "",
       colourType: vehicle.colourType ?? null,
       parkedAt: vehicle.parkedAt ?? null,
       purchaseAmount: vehicle.purchaseAmount ?? undefined,
@@ -97,13 +89,10 @@ export function VehicleProfileForm(
   const identityDirty = !!vehicle && canIdentity && (
     !sameText(watch("vin"), vehicle.vin) || !sameText(watch("registrationNumber"), vehicle.registrationNumber)
     || !sameText(watch("engineNumber"), vehicle.engineNumber) || !sameText(watch("year"), vehicle.year)
-    || !sameText(watch("saleDate"), vehicle.saleDate?.slice(0, 10)) || !sameText(watch("vehicleModelId"), vehicle.vehicleModelId)
-    || !sameText(catalogueId, vehicle.catalogueId) || !sameText(watch("modelId"), vehicle.modelId)
-    || !sameText(watch("generationId"), vehicle.generationId) || !sameText(watch("engineId"), vehicle.engineId));
-  function updateIdentity(next: VehicleIdentitySelection) {
-    for (const key of ["catalogueId", "colourId", "modelId", "generationId", "engineId", "customModel", "customMake"] as const) {
-      setValue(key, next[key], { shouldDirty: true, shouldValidate: true });
-    }
+    || !sameText(watch("saleDate"), vehicle.saleDate?.slice(0, 10)) || !sameText(catalogueId, vehicle.catalogueId));
+  function updateVariant(nextCatalogueId: string | null, nextColourId: string | null) {
+    setValue("catalogueId", nextCatalogueId, { shouldDirty: true, shouldValidate: true });
+    setValue("colourId", nextColourId, { shouldDirty: true, shouldValidate: !!nextCatalogueId });
   }
   return (
     <form className="grid gap-4" onSubmit={handleSubmit(values => {
@@ -115,20 +104,9 @@ export function VehicleProfileForm(
         ...(fitted.length || vehicle?.tyres?.length ? { tyres: fitted } : {}),
         ...(batteryMakeId ? { batteryMakeId } : {}),
       };
-      const unchangedCatalogue = vehicle && (values.catalogueId ?? null) === (vehicle.catalogueId ?? null) && (values.colourId ?? null) === (vehicle.colourId ?? null);
-      const unchangedModel = vehicle && ['modelId', 'generationId', 'engineId', 'customModel', 'customMake'].every(key => {
-        const field = key as keyof VehicleIdentitySelection;
-        const initial = field === 'customMake' ? vehicle.customMake ?? vehicle.make ?? ''
-          : field === 'customModel' ? vehicle.modelId ? null : vehicle.customModel || vehicle.model || 'Unspecified (legacy)'
-          : vehicle[field] ?? null;
-        return (values[field] || null) === (initial || null);
-      });
-      if (values.catalogueId || (unchangedCatalogue && unchangedModel)) {
-        delete payload.modelId; delete payload.generationId; delete payload.engineId; delete payload.customModel; delete payload.customMake;
-      }
-      if (unchangedCatalogue) { delete payload.catalogueId; delete payload.colourId; }
-      if (values.catalogueId) delete payload.color;
-      if (vehicle && (values.vehicleModelId || null) === (vehicle.vehicleModelId ?? null)) delete payload.vehicleModelId;
+      // Both, or neither when unchanged, so an older vehicle without a variant can still be edited.
+      delete payload.catalogueId; delete payload.colourId;
+      Object.assign(payload, variantPayload(values, vehicle));
       if (vehicle && sameText(values.vin, vehicle.vin)) delete (payload as Partial<CreateVehicleFormValues>).vin;
       if (lockIdentity) {
         for (const key of IDENTITY_KEYS) delete (payload as Partial<CreateVehicleFormValues>)[key];
@@ -162,24 +140,19 @@ export function VehicleProfileForm(
       )}
       {lockIdentity && (
         <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
-          VIN, registration, engine number, model, year, warranty model and sale date are locked: changing them needs the vehicle identity permission.
+          VIN, registration, engine number, variant, colour, year and sale date are locked: changing them needs the vehicle identity permission.
         </p>
       )}
       <Field label="VIN"><input className={inputCls} readOnly={lockIdentity} {...register("vin")} /></Field>
       <Field label="Registration (optional)"><input className={inputCls} readOnly={lockIdentity} {...register("registrationNumber")} /></Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="sm:col-span-2"><VehicleIdentityFields value={{ catalogueId, colourId: watch('colourId'), modelId: watch('modelId'), generationId: watch('generationId'), engineId: watch('engineId'), customModel: watch('customModel'), customMake: watch('customMake') }}
-          selectedName={vehicle?.model} disabled={pending || lockIdentity} onChange={updateIdentity}
-          modelError={errors.modelId?.message || errors.customModel?.message} catalogueError={errors.catalogueId?.message} colourError={errors.colourId?.message} />
-          {vehicle && !catalogueId && <p className="mt-2 text-sm text-muted-foreground">Current vehicle: {[vehicle.make, vehicle.model, vehicle.trim].filter(Boolean).join(" / ")}. Choose a model above to update its specifications.</p>}
+        <div className="sm:col-span-2"><VehicleCatalogueFields catalogueId={catalogueId} colourId={watch("colourId")}
+          disabled={pending || lockIdentity} onChange={updateVariant}
+          // An older vehicle without a variant can still be saved; choosing one is prompted, not forced.
+          required={!vehicle || !!vehicle.catalogueId}
+          variantError={errors.catalogueId?.message} colourError={errors.colourId?.message}
+          currentLabel={vehicle && !vehicle.catalogueId ? [vehicle.make, vehicle.model, vehicle.trim].filter(Boolean).join(" / ") || null : null} />
         </div>
-        {!catalogueId && <Field label="Colour (optional)"><input className={inputCls} {...register('color')} /></Field>}
-        <Field label="Warranty policy model">
-          <select className={inputCls} disabled={lockIdentity} {...register("vehicleModelId")}>
-            <option value="">Not linked</option>
-            {warrantyModels.map(model => <option key={model.id} value={model.id}>{model.make} {model.name} ({model.code})</option>)}
-          </select>
-        </Field>
         {(["engineNumber", "keyNumber", "sellingDealer"] as const).map(key => <Field
           key={key}
           label={{

@@ -1,4 +1,5 @@
 "use client";
+import { roleLabel as formatRole } from "@/lib/role-label";
 import Link, { useLinkStatus } from "next/link";
 import { cn, isActive } from "@/lib/utils";
 import { useState, useEffect } from "react";
@@ -16,6 +17,7 @@ import type { NavGroup } from "@/type";
 //hooks
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { useLogout } from "@/features/auth/hooks/use-logout";
+import { canChooseBranch } from "@/features/auth/roles";
 import { useFetchBranches } from "@/features/branches/hooks/useFetchBranches";
 
 //components
@@ -85,12 +87,11 @@ export default function SideNav({
   const {
     user,
     isHydrated,
-    isSuperAdmin,
-    isGeneralStoreManager,
-    isCcuManager,
+    role,
     hasAccess,
     hasAnyPermission,
   } = useAuth();
+  const chooseBranch = canChooseBranch(role);
   const pathname = usePathname();
 
   // Desktop collapsed state — persisted
@@ -123,17 +124,10 @@ export default function SideNav({
     isFetched: branchesFetched,
   } = useBranchStore();
 
-  // For non-SuperAdmin: lock activeBranch to the user's assigned branch
+  // Roles held to their own branch on the server: lock activeBranch to the user's assigned branch
   useEffect(() => {
     if (branchSource !== "store") return;
-    if (
-      isSuperAdmin ||
-      isGeneralStoreManager ||
-      isCcuManager ||
-      !branchesFetched ||
-      branches.length === 0
-    )
-      return;
+    if (chooseBranch || !branchesFetched || branches.length === 0) return;
 
     const userBranchId = user?.branchId;
     if (!userBranchId) return;
@@ -152,9 +146,7 @@ export default function SideNav({
     user?.branchId,
     activeBranch?.id,
     setActiveBranch,
-    isSuperAdmin,
-    isGeneralStoreManager,
-    isCcuManager,
+    chooseBranch,
   ]);
 
   // Resolve the branch config passed to the dropdown
@@ -164,8 +156,8 @@ export default function SideNav({
           branches,
           activeBranch,
           isLoading: branchLoading,
-          canSwitch: isSuperAdmin || isGeneralStoreManager || isCcuManager,
-          canSeeAll: isSuperAdmin || isGeneralStoreManager || isCcuManager,
+          canSwitch: chooseBranch,
+          canSeeAll: chooseBranch,
           onSelect: (b) => setActiveBranch(b),
           onAllSelect: () => setActiveBranch(null as any),
         }
@@ -567,7 +559,7 @@ export default function SideNav({
                   {user?.firstName} {user?.lastName}
                 </p>
                 <p className="truncate text-sm capitalize text-white/50">
-                  {roleLabel ?? user?.role ?? "Workshop Manager"}
+                  {roleLabel ?? formatRole(user?.role)}
                 </p>
               </div>
             )}

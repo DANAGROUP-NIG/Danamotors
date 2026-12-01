@@ -12,8 +12,7 @@ import { BOTTOM_NAV } from "@/constant";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 
 export default function () {
-  const { user, isHydrated, isSuperAdmin, isAdminOrAbove, hasAccess, hasAnyPermission } =
-    useAuth();
+  const { hasAccess, hasAnyPermission } = useAuth();
   const pathname = usePathname();
 
   return (

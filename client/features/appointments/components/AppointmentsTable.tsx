@@ -2,7 +2,7 @@
 import { toast } from "sonner";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Pencil,
   Download,
@@ -13,10 +13,13 @@ import {
   Trash2,
   Eye,
   FileSpreadsheet,
+  LogIn,
+  Wrench,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import ModalFame from "@/components/modals/ModalFame";
+import { NOT_PROVIDED, formatBookingNumber } from "@/lib/format";
+import { BOOKING_STATUS_LABELS, bookingStatusLabel, type BookingStatus } from "../lib/booking-labels";
 import { ConfirmDeleteModal } from "@/components/modals/ConfirmDeleteModal";
 import { useBranchStore } from "@/store/branch.store";
 import { useAuth } from "@/features/auth/hooks/use-auth";
@@ -41,7 +44,8 @@ import {
 import { DateInput } from "@/components/forms/DateInput";
 import { useAppointments } from "../hooks/use-appointments";
 import { useBulkDeleteAppointments } from "../hooks/use-bulk-delete-appointments";
-import { AppointmentEditForm } from "./AppointmentEditForm";
+import { BookingDialog, type BookingDialogMode } from "./BookingDialog";
+import { bookingHref, canCheckInBooking } from "../lib/booking-actions";
 import type {
   Appointment,
   AppointmentStatus,
@@ -96,20 +100,20 @@ const ALL_STATUSES = Object.keys(STATUS_LABELS) as AppointmentStatus[];
 
 const STATUS_OPTIONS = [
   { label: "All", value: "" },
-  ...["BOOKED", "CONVERTED", "CANCELLED", "NO_SHOW"].map((value) => ({
-    label: value.replace("_", " "),
+  ...(Object.keys(BOOKING_STATUS_LABELS) as BookingStatus[]).map((value) => ({
+    label: BOOKING_STATUS_LABELS[value],
     value,
   })),
   ...ALL_STATUSES.map((s) => ({ label: STATUS_LABELS[s], value: s })),
 ];
 
 function customerName(a: Appointment) {
-  return a.customer ? `${a.customer.firstName} ${a.customer.lastName}` : "—";
+  return a.customer ? `${a.customer.firstName} ${a.customer.lastName}` : NOT_PROVIDED;
 }
 
 function vehicleReg(a: Appointment) {
   const vehicle = a.vehicle as Record<string, unknown> | null | undefined;
-  return vehicle?.registrationNumber ? String(vehicle.registrationNumber) : "—";
+  return vehicle?.registrationNumber ? String(vehicle.registrationNumber) : NOT_PROVIDED;
 }
 
 function scheduledLabel(a: Appointment) {
@@ -121,7 +125,7 @@ function scheduledLabel(a: Appointment) {
 }
 
 function formatAppointmentText(a: Appointment) {
-  return `*Appointment: ${customerName(a)}*\nVehicle: ${vehicleReg(a)}\nBranch: ${a.branch?.name ?? "—"}\nScheduled: ${scheduledLabel(a)}\nStatus: ${STATUS_LABELS[a.status]}\nSource: ${SOURCE_LABELS[a.source]}\nNotes: ${a.notes ?? "—"}`;
+  return `*Appointment: ${customerName(a)}*\nVehicle: ${vehicleReg(a)}\nBranch: ${a.branch?.name ?? NOT_PROVIDED}\nScheduled: ${scheduledLabel(a)}\nStatus: ${STATUS_LABELS[a.status]}\nSource: ${SOURCE_LABELS[a.source]}\nNotes: ${a.notes ?? NOT_PROVIDED}`;
 }
 
 function toExportRow(
@@ -158,7 +162,7 @@ export function AppointmentsTable() {
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [sourceFilter, setSourceFilter] = useState<string>("");
   const [page, setPage] = useState(1);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<{ id: string; mode: BookingDialogMode } | null>(null);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [dateFrom, setDateFrom] = useState("");
@@ -168,6 +172,13 @@ export function AppointmentsTable() {
   >(null);
 
   const router = useRouter();
+  // A link to one booking (/appointments?booking=<id>) opens it over the list.
+  const linkedBooking = useSearchParams().get("booking");
+  useEffect(() => {
+    if (!linkedBooking) return;
+    setDialog({ id: linkedBooking, mode: "details" });
+    router.replace("/appointments", { scroll: false });
+  }, [linkedBooking, router]);
   const activeBranch = useBranchStore((s) => s.activeBranch);
   const { hasPermission } = useAuth();
   const canDelete = hasPermission("appointment:delete");
@@ -199,9 +210,6 @@ export function AppointmentsTable() {
   });
 
   const bulkDelete = useBulkDeleteAppointments();
-
-  const editingAppointment =
-    appointments.find((a) => a.id === editingId) ?? null;
 
   function changeSourceFilter(s: string) {
     setSourceFilter(s);
@@ -286,11 +294,11 @@ export function AppointmentsTable() {
       header: "Booking",
       render: (appointment) => (
         <span className="text-sm">
-          <span className="block max-w-48 break-all">
-            {appointment.bookingNumber ?? "Legacy booking"}
+          <span className="block whitespace-nowrap font-medium tabular-nums">
+            {formatBookingNumber(appointment.bookingNumber, "Legacy booking")}
           </span>
-          <span className="text-xs text-muted-foreground">
-            {appointment.bookingStatus ?? appointment.status}
+          <span className="block text-xs text-muted-foreground">
+            {bookingStatusLabel(appointment.bookingStatus) ?? STATUS_LABELS[appointment.status]}
           </span>
         </span>
       ),
@@ -308,7 +316,7 @@ export function AppointmentsTable() {
     {
       header: "Branch",
       render: (a) => (
-        <span className="text-muted-foreground">{a.branch?.name ?? "—"}</span>
+        <span className="text-muted-foreground">{a.branch?.name ?? NOT_PROVIDED}</span>
       ),
     },
     {
@@ -348,8 +356,8 @@ export function AppointmentsTable() {
       header: "Notes",
       render: (a) => (
         <span className="max-w-xs text-muted-foreground">
-          <span className="line-clamp-1">
-            {a.notes ?? <span className="text-border">—</span>}
+          <span className="line-clamp-1" title={a.notes ?? undefined}>
+            {a.notes ?? <span className="text-muted-foreground">{NOT_PROVIDED}</span>}
           </span>
         </span>
       ),
@@ -361,7 +369,7 @@ export function AppointmentsTable() {
           {a.createdBy ? (
             a.createdBy.firstName
           ) : (
-            <span className="text-border">—</span>
+            <span className="text-muted-foreground">{NOT_PROVIDED}</span>
           )}
         </span>
       ),
@@ -374,19 +382,25 @@ export function AppointmentsTable() {
         <DataTableRowActions
           item={a}
           quickActions={[
-            canEdit && {
-              id: "edit",
+            canCheckInBooking(a, hasPermission) && {
+              id: "check-in",
+              label: "Check in vehicle",
+              icon: <LogIn className="size-3.5" />,
+              onClick: () => setDialog({ id: a.id, mode: "check-in" }),
+            },
+            {
+              id: "details",
               label: "Booking details",
-              icon: <Pencil className="size-3.5" />,
-              onClick: () => setEditingId(a.id),
+              icon: canEdit ? <Pencil className="size-3.5" /> : <Eye className="size-3.5" />,
+              onClick: () => setDialog({ id: a.id, mode: "details" }),
             },
           ]}
           actions={[
-            {
-              id: "view",
-              label: "View details",
-              icon: <Eye className="size-4" />,
-              onClick: () => router.push(`/appointments/${a.id}`),
+            !!a.jobCards?.[0] && {
+              id: "job-card",
+              label: "Open job card",
+              icon: <Wrench className="size-4" />,
+              onClick: () => router.push(`/job-cards/${a.jobCards?.[0]?.id}`),
             },
             {
               id: "download",
@@ -428,7 +442,7 @@ export function AppointmentsTable() {
               shortcut: "⌘C",
               onClick: () =>
                 copyToClipboard(
-                  `${window.location.origin}/appointments/${a.id}`,
+                  `${window.location.origin}${bookingHref(a.id)}`,
                   "Appointment link copied",
                 ),
             },
@@ -572,19 +586,14 @@ export function AppointmentsTable() {
         </div>
       </DataTable>
 
-      <ModalFame
-        preventAccidentalClose
-        isOpen={!!editingId}
-        onClose={() => setEditingId(null)}
-        title="Edit appointment"
-      >
-        {editingAppointment && (
-          <AppointmentEditForm
-            appointment={editingAppointment}
-            onSuccess={() => setEditingId(null)}
-          />
-        )}
-      </ModalFame>
+      {dialog && (
+        <BookingDialog
+          key={`${dialog.id}:${dialog.mode}`}
+          appointmentId={dialog.id}
+          mode={dialog.mode}
+          onClose={() => setDialog(null)}
+        />
+      )}
 
       <ConfirmDeleteModal
         isOpen={!!deleteCandidates}

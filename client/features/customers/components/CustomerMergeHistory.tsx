@@ -21,7 +21,7 @@ const MOVED_LABELS: Record<string, string> = {
   estimates: "estimates", customerApprovals: "approvals", warrantyCases: "warranty cases", invoices: "bills",
   receipts: "receipts", customerOrders: "customer orders", counterSaleReturns: "sale returns", vendorReceipts: "vendor receipts", vendorReturns: "MRN returns",
   partyNotes: "debit/credit notes", partyAdjustments: "adjustments", creditTransactions: "credit entries",
-  creditApplications: "credit applications", outstandingLetters: "outstanding letters", documents: "documents",
+  creditApplications: "advance requests", outstandingLetters: "outstanding letters", documents: "documents",
   serviceHistory: "service history entries", earlierMerges: "earlier merged records",
 };
 

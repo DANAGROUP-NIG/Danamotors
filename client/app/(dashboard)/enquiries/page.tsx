@@ -1,12 +1,14 @@
 "use client";
 
-import { Download, FileSpreadsheet } from "lucide-react";
+import { useState } from "react";
+import { Download, FileSpreadsheet, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { PageHeader } from "@/components/headers/page-header";
 import { Button } from "@/components/ui/button";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { ActionMenuItem } from "@/components/ui/ActionMenuItem";
 import { useBranchStore } from "@/store/branch.store";
-import { useEnquiries } from "@/features/enquiry/hooks/use-enquires";
+import { getEnquiriesRequest } from "@/features/enquiry/api/enquiry.api";
 import { downloadCsv, downloadExcel } from "@/lib/table-actions";
 import type { Enquiry } from "@/features/enquiry/types/enquiry.types";
 import { EnquiriesTable } from "@/features/enquiry/components/EnquiriesTable";
@@ -53,36 +55,43 @@ function toExportableRow(e: Enquiry): ExportableEnquiryRow {
   };
 }
 
+/** The list endpoint returns at most 100 rows a page, so an export walks every page. */
+async function fetchAllEnquiries(branchId: string): Promise<Enquiry[]> {
+  const rows: Enquiry[] = [];
+  for (let page = 1; ; page += 1) {
+    const data = await getEnquiriesRequest({ branchId, page, limit: 100 });
+    rows.push(...data.enquiries);
+    if (page >= data.meta.totalPages) return rows;
+  }
+}
+
 export default function EnquiriesPage() {
   const activeBranch = useBranchStore((s) => s.activeBranch);
   const branchId = activeBranch?.id;
+  const [exporting, setExporting] = useState(false);
 
-  const { data: exportData, isFetching: isExportFetching } = useEnquiries({
-    branchId,
-    page: 1,
-    limit: 10000,
-  });
-
-  const allEnquiries = exportData?.enquiries ?? [];
-  const hasData = allEnquiries.length > 0;
-
-  function handleExportCsv() {
-    if (!hasData) return;
-    const rows = allEnquiries.map(toExportableRow);
-    const branchSlug = (activeBranch?.name ?? "all").replace(/\s+/g, "-").toLowerCase();
-    const filename = `enquiries-${branchSlug}-${new Date().toISOString().split("T")[0]}`;
-    downloadCsv(filename, rows, exportColumns());
+  async function handleExport(kind: "csv" | "excel") {
+    if (!branchId || exporting) return;
+    setExporting(true);
+    try {
+      const enquiries = await fetchAllEnquiries(branchId);
+      if (!enquiries.length) {
+        toast.info(`There are no enquiries for ${activeBranch?.name ?? "this branch"} to export.`);
+        return;
+      }
+      const rows = enquiries.map(toExportableRow);
+      const branchSlug = (activeBranch?.name ?? "all").replace(/\s+/g, "-").toLowerCase();
+      const filename = `enquiries-${branchSlug}-${new Date().toISOString().split("T")[0]}`;
+      if (kind === "csv") downloadCsv(filename, rows, exportColumns());
+      else downloadExcel(filename, rows, exportColumns());
+    } catch {
+      toast.error("The enquiries could not be exported. Check your connection and try again.");
+    } finally {
+      setExporting(false);
+    }
   }
 
-  function handleExportExcel() {
-    if (!hasData) return;
-    const rows = allEnquiries.map(toExportableRow);
-    const branchSlug = (activeBranch?.name ?? "all").replace(/\s+/g, "-").toLowerCase();
-    const filename = `enquiries-${branchSlug}-${new Date().toISOString().split("T")[0]}`;
-    downloadExcel(filename, rows, exportColumns());
-  }
-
-  const exportDisabled = !branchId || isExportFetching || !hasData;
+  const exportDisabled = !branchId || exporting;
 
   return (
     <div className="space-y-6 p-4 lg:p-6">
@@ -98,20 +107,20 @@ export default function EnquiriesPage() {
                 disabled={exportDisabled}
                 className="h-9 gap-1.5"
               >
-                <Download className="size-4" />
-                Export
+                {exporting ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}
+                {exporting ? "Exporting" : "Export"}
               </Button>
             }
           >
             <ActionMenuItem
               icon={<Download className="size-4" />}
-              onClick={handleExportCsv}
+              onClick={() => void handleExport("csv")}
             >
               Export CSV
             </ActionMenuItem>
             <ActionMenuItem
               icon={<FileSpreadsheet className="size-4" />}
-              onClick={handleExportExcel}
+              onClick={() => void handleExport("excel")}
             >
               Export Excel
             </ActionMenuItem>

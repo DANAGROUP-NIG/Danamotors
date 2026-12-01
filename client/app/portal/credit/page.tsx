@@ -5,10 +5,7 @@ import Link from "next/link";
 import { Wallet } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/headers/page-header";
-import {
-  EmptyState,
-  SimpleTable,
-} from "@/features/customer-portal/components/portal-ui";
+import { EmptyState } from "@/features/customer-portal/components/portal-ui";
 import { StatusBadge } from "@/features/customer-portal/components/StatusBadge";
 import {
   usePortalCredit,
@@ -43,7 +40,7 @@ export default function PortalCreditPage() {
             {formatCurrency(balance)}
           </p>
           <p className="text-sm text-muted-foreground">
-            Credit approved by DanaMotors can be applied to your invoices.
+            You can use available advances to pay your invoices.
           </p>
         </CardContent>
       </Card>
@@ -103,13 +100,13 @@ export default function PortalCreditPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Credit applications</CardTitle>
+            <CardTitle>Advance requests</CardTitle>
           </CardHeader>
           <CardContent>
             {loadingApplications ? (
               <LoadingSkeleton variant="list" compact />
             ) : !applications || applications.length === 0 ? (
-              <EmptyState message="No credit applications yet" />
+              <EmptyState message="No advance requests yet" />
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">

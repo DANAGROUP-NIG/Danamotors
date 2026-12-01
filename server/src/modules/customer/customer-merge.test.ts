@@ -33,6 +33,9 @@ const TARGET = '00000000-0000-4000-8000-00000000000b';
 // Relations to Customer that a merge deliberately leaves on the merged-away customer.
 const KEPT: Record<string, string> = {
   'CustomerAccount.customerId': 'the old portal login is disabled, not transferred',
+  'CreditCheck.customerId': 'historical approval belongs to the original customer',
+  'CreditControlRequest.customerId': 'historic credit requests remain attached to the original customer',
+  'CreditTermChange.customerId': 'append-only credit audit must retain its original customer',
   'Notification.customerId': 'portal notifications belong to the disabled login',
 };
 

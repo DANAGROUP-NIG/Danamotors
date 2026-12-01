@@ -131,3 +131,12 @@ export function lineAmount(quantity: number, rate: number): number {
   return round2(quantity * rate);
 }
 
+
+/**
+ * The charge line for a part the estimate decided: the warranty officer's payer, as the customer
+ * approved it. A campaign item is a FREE line charged to the matching campaign.
+ */
+export function partChargeFromDecision(payer: "CUSTOMER" | "WARRANTY" | "GOODWILL" | "CAMPAIGN", campaignMatchId: string | null): { chargeType: ChargeType; campaignId: string | null } {
+  if (payer === "CAMPAIGN") return { chargeType: "FREE", campaignId: campaignMatchId };
+  return { chargeType: payer, campaignId: null };
+}

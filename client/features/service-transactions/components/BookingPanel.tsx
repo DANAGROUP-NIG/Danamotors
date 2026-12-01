@@ -1,6 +1,7 @@
 "use client";
+import { formatBookingNumber, formatDateTime, formatMoney } from "@/lib/format";
+import { bookingStatusLabel } from "@/features/appointments/lib/booking-labels";
 import { useState } from "react";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Field, inputCls } from "@/components/forms/FormField";
 import { DateTimeInput } from "@/components/forms/DateTimeInput";
@@ -10,25 +11,17 @@ import type {
   Appointment,
   BookingExtra,
 } from "@/features/appointments/types/appointment.types";
-import { JobCardOpeningModal } from "@/features/job-cards/components/JobCardOpeningModal";
-import { BookingOpeningConsentModal } from "./BookingOpeningConsentModal";
-import type { OpeningConsentProof } from "../booking-opening-consent.logic";
 import { WorkshopPicker } from "@/features/job-cards/components/WorkshopPicker";
 import { BookingFields } from "./BookingFields";
-import { bookingExtras, bookingOpeningValues, bookingRequestPayload, bookingRequestsEqual } from "../booking.logic";
+import { bookingExtras, bookingRequestPayload, bookingRequestsEqual } from "../booking.logic";
 import {
   canEditBooking,
-  lagosDate,
   lagosInput,
   lagosIso,
-  moneyText,
 } from "../transaction.logic";
 export function BookingPanel({ appointment }: { appointment: Appointment }) {
   const { hasPermission } = useAuth();
   const update = useUpdateAppointment(appointment.id);
-  const [open, setOpen] = useState(false);
-  const [consentOpen, setConsentOpen] = useState(false);
-  const [openingConsent, setOpeningConsent] = useState<OpeningConsentProof>();
   const [extra, setExtra] = useState<BookingExtra>(() =>
     bookingExtras(appointment),
   );
@@ -47,17 +40,17 @@ export function BookingPanel({ appointment }: { appointment: Appointment }) {
       <dl className="grid gap-3 text-sm sm:grid-cols-3">
         <div>
           <dt className="text-muted-foreground">Booking number</dt>
-          <dd className="break-all">
-            {appointment.bookingNumber ?? "Legacy booking"}
+          <dd className="font-medium tabular-nums">
+            {formatBookingNumber(appointment.bookingNumber, "Legacy booking")}
           </dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Status</dt>
-          <dd>{appointment.bookingStatus ?? appointment.status}</dd>
+          <dd>{bookingStatusLabel(appointment.bookingStatus) ?? appointment.status}</dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Booked on (Lagos)</dt>
-          <dd>{lagosDate(appointment.createdAt)}</dd>
+          <dd>{formatDateTime(appointment.createdAt)}</dd>
         </div>
       </dl>
       {appointment.cancelReason && (
@@ -100,7 +93,7 @@ export function BookingPanel({ appointment }: { appointment: Appointment }) {
         />
         {editable && (
           <Button disabled={update.isPending}>
-            {update.isPending ? "Saving?" : "Save booking details"}
+            {update.isPending ? "Saving booking details" : "Save booking details"}
           </Button>
         )}
       </form>
@@ -113,7 +106,7 @@ export function BookingPanel({ appointment }: { appointment: Appointment }) {
                   .replace("estimated", "")
                   .replace("Total", "Total estimate") || key}
               </dt>
-              <dd>{moneyText(value)}</dd>
+              <dd>{formatMoney(value)}</dd>
             </div>
           ))}
         </dl>
@@ -147,33 +140,10 @@ export function BookingPanel({ appointment }: { appointment: Appointment }) {
             disabled={update.isPending}
             onClick={() => update.mutate({ bookingStatus: "NO_SHOW" })}
           >
-            Mark no-show
+            Customer did not come
           </Button>
         </div>
       )}
-      {editable && hasPermission("jobcard:create") && (
-        <Button type="button" onClick={() => { setOpeningConsent(undefined); setConsentOpen(true); }}>
-          Convert to job card
-        </Button>
-      )}
-      {(appointment.jobCards ?? []).map((card) => {
-        const linked = card as { id: string; jobNumber?: string };
-        return (
-          <Link
-            key={linked.id}
-            href={`/job-cards/${linked.id}`}
-            className="block text-sm underline"
-          >
-            Open job {linked.jobNumber ?? linked.id}
-          </Link>
-        );
-      })}
-      <JobCardOpeningModal
-        isOpen={open}
-        onClose={() => { setOpen(false); setOpeningConsent(undefined); }}
-        defaultValues={{ ...bookingOpeningValues(appointment), openingConsent }}
-      />
-      <BookingOpeningConsentModal isOpen={consentOpen} appointmentId={appointment.id} onClose={() => setConsentOpen(false)} onAccept={consent => { setOpeningConsent(consent); setConsentOpen(false); setOpen(true); }} />
     </section>
   );
 }

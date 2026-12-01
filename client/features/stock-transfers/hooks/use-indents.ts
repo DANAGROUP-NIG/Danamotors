@@ -1,12 +1,6 @@
 import { keepPreviousData, useQuery, useQueries } from "@tanstack/react-query";
 import { indentKeys } from "../api/indent.keys";
-import {
-  getIndentRequest,
-  getIndentsRequest,
-  lookupIndentPartRequest,
-  searchIndentPartsRequest,
-  type IndentListParams,
-} from "../api/indent.api";
+import { getIndentRequest, getIndentsRequest, lookupIndentPartRequest, type IndentListParams } from "../api/indent.api";
 
 export function useIndents(params: IndentListParams = {}, enabled = true) {
   return useQuery({
@@ -29,19 +23,6 @@ export function useIndent(id: string) {
     queryKey: indentKeys.detail(id),
     queryFn: () => getIndentRequest(id),
     enabled: !!id,
-  });
-}
-
-export function useIndentPartSearch(params: {
-  search: string;
-  requestingBranchId?: string;
-  sourceBranchId?: string;
-}) {
-  return useQuery({
-    queryKey: indentKeys.partSearch(params),
-    queryFn: () => searchIndentPartsRequest(params),
-    enabled: params.search.trim().length >= 2,
-    staleTime: 30_000,
   });
 }
 

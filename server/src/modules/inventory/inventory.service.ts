@@ -1,5 +1,7 @@
 import { notifyWorkshopEvent } from '../notification/workshop-notifications';
+import { resetQualityCheck } from '../service/job-stage.writer';
 import { setNotificationActor } from '../notification/jobcard-notification-router';
+import { enqueueWorkshopNotification } from '../notification/workshop-notification-outbox';
 import { assertPartsRequested } from '../service/jobcard-parts-request.logic';
 import { assertApprovedOperation } from '../service/estimate-approval';
 import { defaultSourceCategory, sourceLabel, sourceRecordProblem } from './partSource';
@@ -18,6 +20,7 @@ import { preparePriceList, type PriceListRow } from "./partCatalogue";
 import { recordBinChange, recordPartChange } from "./partHistory";
 import { assertNotSimilarPart, cleanPartNumber, findSimilarParts } from "./partNumber";
 import type { LegacyPartFields, StockAdjustType } from "./inventory.validation";
+import { JobCardLineService } from "../job-card-line/jobCardLine.service";
 
 const INHERITABLE_FIELDS = [
   "uom",
@@ -1191,9 +1194,15 @@ export class InventoryService {
         throw new BadRequestError("Insufficient stock at this branch");
       }
 
-      if (data.jobCardId) await tx.jobCard.update({ where: { id: data.jobCardId }, data: { qcStatus: 'PENDING' } });
+      if (data.jobCardId) await resetQualityCheck(tx, data.jobCardId, data.issuedById);
       // partSource is a snapshot of the issued record's source, kept for reporting.
       const issuance = await tx.partIssuance.create({ data: { ...data, partSource: sparePart.partFlag } });
+      if (data.jobCardId) {
+        // "Parts ready to collect" for the technician and advisor, delivered from the outbox after commit.
+        // One notice per issued part (the occurrence is the issuance).
+        const job = await tx.jobCard.findUniqueOrThrow({ where: { id: data.jobCardId } });
+        await enqueueWorkshopNotification(tx, 'PARTS_ISSUED', job, issuance.id, data.issuedById);
+      }
       await tx.stockTransaction.create({
         data: {
           branchId: data.branchId,
@@ -1226,7 +1235,12 @@ export class InventoryService {
     ).catch(() =>
       console.error("Low-stock notification could not be recorded"),
     );
-    if (data.jobCardId) await notifyWorkshopEvent('PARTS_ISSUED', data.jobCardId, result.issuance.id);
+    if (data.jobCardId) {
+      // The part's charge line (who pays) is created now, so the bill and the warranty claim see it.
+      const jobCardId = data.jobCardId;
+      await prisma.$transaction((tx) => new JobCardLineService().syncLines(tx, jobCardId));
+      await notifyWorkshopEvent('PARTS_ISSUED', jobCardId, result.issuance.id);
+    }
     return result.issuance;
   }
 

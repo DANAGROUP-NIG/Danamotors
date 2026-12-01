@@ -1,4 +1,5 @@
-import { scopeJobCard } from "./job-card-visibility";
+import { customerCreditSummary, estimateCreditStatuses } from "../credit-control/credit-exposure";
+import type { JobStage } from "@prisma/client";
 import { Request, Response, NextFunction } from "express";
 import { ServiceService } from "./service.service";
 import {
@@ -6,11 +7,10 @@ import {
   canAccessAllBranches,
   isGeneralDepartmentManager,
 } from "../../middleware/authorize";
-import { ROLES } from "../../shared/constants/roles";
+import { PERMISSIONS, ROLES } from "../../shared/constants/roles";
 import prisma from "../../prisma/client";
 import { ForbiddenError, NotFoundError } from "../../shared/errors/appError";
 import { LabourService } from "./labour.service";
-import { requestJobcardParts } from "./jobcard-parts-request.service";
 
 export class ServiceController {
   private serviceService: ServiceService;
@@ -72,117 +72,6 @@ export class ServiceController {
     }
   };
 
-  listJobCardLabour = async (
-    req: Request,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> => {
-    try {
-      const jobCard = await prisma.jobCard.findUnique({
-        where: { id: req.params.id },
-        select: { branchId: true },
-      });
-      assertBranchOwnership(req, jobCard?.branchId);
-      const labourLines = await this.labourService.listJobCardLines(
-        req.params.id,
-      );
-      res.status(200).json({
-        status: "success",
-        statusCode: 200,
-        data: scopeJobCard({ labourLines }, req.user?.permissions ?? []),
-      });
-    } catch (error) {
-      next(error);
-    }
-  };
-
-  addJobCardLabour = async (
-    req: Request,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> => {
-    try {
-      const jobCard = await prisma.jobCard.findUnique({
-        where: { id: req.params.id },
-        select: { branchId: true },
-      });
-      assertBranchOwnership(req, jobCard?.branchId);
-      if (
-        req.body.rate !== undefined &&
-        ![ROLES.ADMIN, ROLES.SUPER_ADMIN].includes(
-          req.user?.role as typeof ROLES.ADMIN,
-        )
-      )
-        throw new ForbiddenError("Only admins may override labour rates");
-      const labourLine = await this.labourService.addJobCardLine(
-        req.params.id,
-        req.body,
-        req.user?.userId,
-      );
-      res
-        .status(201)
-        .json({ status: "success", statusCode: 201, data: { labourLine } });
-    } catch (error) {
-      next(error);
-    }
-  };
-
-  updateJobCardLabour = async (
-    req: Request,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> => {
-    try {
-      const existing = await prisma.jobCardLabour.findUnique({
-        where: { id: req.params.lineId },
-        select: { jobCard: { select: { branchId: true } } },
-      });
-      assertBranchOwnership(req, existing?.jobCard.branchId);
-      if (
-        req.body.rate !== undefined &&
-        ![ROLES.ADMIN, ROLES.SUPER_ADMIN].includes(
-          req.user?.role as typeof ROLES.ADMIN,
-        )
-      )
-        throw new ForbiddenError("Only admins may override labour rates");
-      const labourLine = await this.labourService.updateJobCardLine(
-        req.params.lineId,
-        req.body,
-        req.user?.userId,
-      );
-      res
-        .status(200)
-        .json({ status: "success", statusCode: 200, data: { labourLine } });
-    } catch (error) {
-      next(error);
-    }
-  };
-
-  removeJobCardLabour = async (
-    req: Request,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> => {
-    try {
-      const existing = await prisma.jobCardLabour.findUnique({
-        where: { id: req.params.lineId },
-        select: { jobCard: { select: { branchId: true } } },
-      });
-      assertBranchOwnership(req, existing?.jobCard.branchId);
-      await this.labourService.removeJobCardLine(
-        req.params.lineId,
-        req.user?.userId,
-      );
-      res.status(200).json({
-        status: "success",
-        statusCode: 200,
-        message: "Labour line removed",
-      });
-    } catch (error) {
-      next(error);
-    }
-  };
-
   createAppointment = async (
     req: Request,
     res: Response,
@@ -199,6 +88,7 @@ export class ServiceController {
       const result = await this.serviceService.createAppointment({
         ...req.body,
         createdById,
+        customerDetailsBranchId: canAccessAllBranches(req.user) ? undefined : req.user?.branchId,
       });
       res.status(201).json({
         status: "success",
@@ -429,38 +319,13 @@ export class ServiceController {
         unassignedTechnician: req.query.unassignedTechnician === "true",
         dateFrom,
         dateTo,
+        advisorId: req.query.advisorId as string | undefined,
+        technicianId: req.query.technicianId as string | undefined,
+        stages: req.query.stage ? (String(req.query.stage).split(",") as JobStage[]) : undefined,
       });
       res
         .status(200)
         .json({ status: "success", statusCode: 200, data: result });
-    } catch (error) {
-      next(error);
-    }
-  };
-
-  requestParts = async (
-    req: Request,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> => {
-    try {
-      const card = await prisma.jobCard.findUnique({
-        where: { id: req.params.id },
-        select: { branchId: true },
-      });
-      if (!card) throw new NotFoundError("Job card not found");
-      assertBranchOwnership(req, card.branchId);
-      await requestJobcardParts(
-        req.params.id,
-        card.branchId,
-        req.user!.userId,
-        req.body.requestId,
-      );
-      res.status(200).json({
-        status: "success",
-        message: "Parts request queued for the Branch Store Manager",
-        data: {},
-      });
     } catch (error) {
       next(error);
     }
@@ -480,10 +345,16 @@ export class ServiceController {
         req.user?.userId,
       );
       assertBranchOwnership(req, result.branchId);
+      const latestEstimate = result.estimates?.[0];
+      const creditControl = result.customerId && req.user?.permissions.includes(PERMISSIONS.ESTIMATE_READ)
+        ? await customerCreditSummary(prisma, result.customerId, latestEstimate?.id,
+          canAccessAllBranches(req.user) ? undefined : req.user.branchId ?? null)
+        : null;
+      const creditChecks = creditControl ? await estimateCreditStatuses(prisma, id) : undefined;
       res.status(200).json({
         status: "success",
         statusCode: 200,
-        data: { jobCard: result },
+        data: { jobCard: { ...result, creditControl, creditChecks } },
       });
     } catch (error) {
       next(error);
@@ -518,36 +389,6 @@ export class ServiceController {
         statusCode: 200,
         message: "Job card updated successfully",
         data: { jobCard: result },
-      });
-    } catch (error) {
-      next(error);
-    }
-  };
-
-  addInspection = async (
-    req: Request,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> => {
-    try {
-      if (
-        req.user?.role === ROLES.CCU_OFFICER ||
-        req.user?.role === ROLES.CCU_MANAGER
-      ) {
-        throw new ForbiddenError("Only workshop roles can add inspections");
-      }
-      const { id } = req.params;
-      const card = await prisma.jobCard.findUnique({
-        where: { id },
-        select: { branchId: true },
-      });
-      assertBranchOwnership(req, card?.branchId);
-      const result = await this.serviceService.addInspection(id, req.body);
-      res.status(201).json({
-        status: "success",
-        statusCode: 201,
-        message: "Inspection added successfully",
-        data: { inspection: result },
       });
     } catch (error) {
       next(error);
@@ -670,7 +511,7 @@ export class ServiceController {
       const page = zCoerceNumber(req.query.page, 1);
       const limit = zCoerceNumber(req.query.limit, 10);
       const search = req.query.search as string | undefined;
-      const status = req.query.status as string | undefined;
+      const result = req.query.result as string | undefined;
       let branchId = req.query.branchId as string | undefined;
 
       if (req.user && !canAccessAllBranches(req.user)) {
@@ -679,16 +520,8 @@ export class ServiceController {
         branchId = req.user.branchId;
       }
 
-      const result = await this.serviceService.listInspections({
-        page,
-        limit,
-        branchId,
-        search,
-        status,
-      });
-      res
-        .status(200)
-        .json({ status: "success", statusCode: 200, data: result });
+      const data = await this.serviceService.listInspections({ page, limit, branchId, search, result });
+      res.status(200).json({ status: "success", statusCode: 200, data });
     } catch (error) {
       next(error);
     }

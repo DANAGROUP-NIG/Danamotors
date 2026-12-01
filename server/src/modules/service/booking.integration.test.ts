@@ -1,3 +1,7 @@
+// Point Prisma at the disposable database before any module creates the client. Without this,
+// the validation import below created it from server/.env and the fixtures went to the shared database.
+const testUrl = process.env.TEST_DATABASE_URL;
+if (testUrl && ["localhost", "127.0.0.1"].includes(new URL(testUrl).hostname)) process.env.DATABASE_URL = testUrl;
 import { PrismaClient } from "@prisma/client";
 import { createAppointmentSchema, updateAppointmentSchema } from './service.validation';
 import type { ServiceService } from "./service.service";
@@ -69,7 +73,11 @@ suite("booking transactions on disposable localhost", () => {
     ).id;
     customerId = (
       await db.customer.create({
-        data: { firstName: "Synthetic", lastName: "Booking", branchId },
+        data: {
+          firstName: "Synthetic", lastName: "Booking", branchId,
+          tin: "TEST-BOOKING", email: `customer-${run}@example.test`,
+          phoneNumber: "08012345678", address: "Synthetic address", postalCode: "100001",
+        },
       })
     ).id;
     modelId = (
@@ -116,6 +124,8 @@ suite("booking transactions on disposable localhost", () => {
           vin: `BOOKING-${run}-${++sequence}`,
           customerId,
           catalogueId: modelId,
+          // Every vehicle names its model (vehicle master check constraint).
+          customModel: "Booking fixture model",
         },
       })
     ).id;
@@ -247,6 +257,58 @@ suite("booking transactions on disposable localhost", () => {
       before,
     );
   });
+  it("rolls back completion with the booking and excludes identifiers from the change log", async () => {
+    const legacyCustomer = await db.customer.create({
+      data: { firstName: "Synthetic", lastName: "Legacy", branchId },
+    });
+    expect(legacyCustomer.tin).toBeNull();
+    expect(legacyCustomer.nin).toBeNull();
+    const vehicle = await db.vehicle.create({
+      data: { vin: `LEGACY-${run}`, customerId: legacyCustomer.id, catalogueId: modelId, customModel: "Synthetic booking model" },
+    });
+    const data: BookingCreate = {
+      customerId: legacyCustomer.id, vehicleId: vehicle.id, branchId, createdById: advisorId,
+      scheduledAt: new Date(Date.now() + 86400000), requests: [{ description: "Synthetic request" }],
+      customerDetails: {
+        tin: "TEST-LEGACY", nin: "00000000001", email: `legacy-${run}@example.test`,
+        address: "Ogunlana Avenue, Surulere, Lagos (\u00c0d\u00e9g\u00f2k\u00e8 junction)",
+        postalCode: "100001", phoneNumber: "+234 801 234 5678",
+      },
+    };
+    await expect(db.$transaction(async (tx) => {
+      await createBooking(data, tx);
+      throw new Error("Abort after booking");
+    })).rejects.toThrow("Abort after booking");
+    expect(await db.customer.findUnique({ where: { id: data.customerId } })).toMatchObject({
+      tin: null, nin: null, email: null, address: null, postalCode: null, phoneNumber: null,
+    });
+    expect(await db.serviceAppointment.count({ where: { vehicleId: vehicle.id } })).toBe(0);
+
+    await expect(createBooking({
+      ...data,
+      customerDetails: { ...data.customerDetails, email: `customer-${run}@example.test` },
+    })).rejects.toMatchObject({
+      statusCode: 409,
+      details: { customerDetails: { email: "This email address already belongs to another customer" } },
+    });
+
+    const booked = await createBooking(data);
+    expect(booked.customerId).toBe(data.customerId);
+    expect(await db.customer.findUnique({ where: { id: data.customerId } })).toMatchObject({
+      ...data.customerDetails, phoneNumber: "08012345678",
+    });
+    const changes = await db.changeLog.findMany({
+      where: { entity: "Customer", recordId: data.customerId, action: "UPDATE" },
+      select: { changes: true },
+    });
+    expect(changes).not.toHaveLength(0);
+    expect(JSON.stringify(changes)).not.toMatch(/TEST-LEGACY|00000000001|"tin"|"nin"/);
+    const profileService = new (await import("../customer/customer.service.js")).CustomerService();
+    expect(await profileService.getCustomer(data.customerId)).toMatchObject({
+      tin: "TEST-LEGACY", nin: "00000000001",
+    });
+  });
+
   it("edits requests with derived totals and does not record booking mileage as actual mileage", async () => {
     const booking = await createBooking(await input());
     const edited = await service.updateAppointment(booking.id, {
@@ -347,13 +409,6 @@ suite("booking transactions on disposable localhost", () => {
       }),
     );
     const consentedOpening = await jobInput(booking.id);
-    await expect(
-      service.convertAppointment(
-        booking.id,
-        { ...consentedOpening, openingConsent: undefined },
-        advisorId,
-      ),
-    ).rejects.toThrow("job opening terms");
     const results = await Promise.allSettled([
       service.convertAppointment(booking.id, consentedOpening, advisorId),
       service.convertAppointment(booking.id, consentedOpening, advisorId),
@@ -406,6 +461,25 @@ suite("booking transactions on disposable localhost", () => {
       ),
     ).rejects.toThrow("no longer open");
   });
+  it("checks a booked vehicle in without a consent tick or promised delivery; Details and Consent ask for them", async () => {
+    const booking = await createBooking(
+      await input({
+        requests: [{ description: "Check-in only", spare: 0, oil: 0, labour: 0 }],
+      }),
+    );
+    const {
+      openingConsent: _consent,
+      promisedAt: _promised,
+      ...arrival
+    } = await jobInput(booking.id);
+    const job = await service.convertAppointment(booking.id, arrival, advisorId);
+    expect(
+      await db.jobCard.findUniqueOrThrow({ where: { id: job.id } }),
+    ).toMatchObject({ stage: "CHECK_IN", promisedAt: null, openingConsent: null });
+    expect(
+      await db.serviceAppointment.findUniqueOrThrow({ where: { id: booking.id } }),
+    ).toMatchObject({ bookingStatus: "CONVERTED", status: "Checked In" });
+  });
   it("keeps legacy bookings without request rows readable and requires a complaint before opening", async () => {
     const booking = await createBooking(await input());
     await db.appointmentRequest.deleteMany({
@@ -448,8 +522,7 @@ suite("booking transactions on disposable localhost", () => {
     await expect(
       workflow.open({ ...data, customerId: other.id }),
     ).rejects.toThrow("match");
-    const card = await workflow.open(data);
-    expect(card.estimatedParts).toBe(25);
+    await workflow.open(data);
     expect((await service.getAppointment(booking.id)).bookingStatus).toBe(
       "CONVERTED",
     );

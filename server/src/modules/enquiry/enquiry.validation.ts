@@ -1,3 +1,4 @@
+import { bookingCustomerDetailsBody } from "../service/service.validation";
 import { z } from 'zod';
 
 // ─── Online Enquiry (Public — no auth) ───────────────────────────────────────
@@ -27,8 +28,6 @@ export const createEnquirySchema = z.object({
   }),
 });
 
-export type CreateEnquiryBody = z.infer<typeof createEnquirySchema>['body'];
-
 // ─── Walk-in Appointment (Staff — requires service:create) ───────────────────
 // NOTE: This reuses the existing createAppointmentSchema shape but adds `source`.
 // The `source` is forced to 'WalkIn' in the controller — not exposed to the client.
@@ -46,6 +45,7 @@ export const reviewEnquirySchema = z.object({
     reviewNotes:   z.string().max(500).optional(),
     // Required only when action === 'approve'
     // Staff must link the enquiry to a real customer & vehicle (or create them first)
+    customerDetails: bookingCustomerDetailsBody.optional(),
     customerId:    z.string().uuid('Invalid customer ID').optional(),
     vehicleId:     z.string().uuid('Invalid vehicle ID').optional(),
     scheduledAt:   z.string().datetime({ offset: true }).optional(),
@@ -66,8 +66,6 @@ export const reviewEnquirySchema = z.object({
     }
   }),
 });
-
-export type ReviewEnquiryBody = z.infer<typeof reviewEnquirySchema>['body'];
 
 // ─── List Enquiries ──────────────────────────────────────────────────────────
 export const listEnquiriesQuerySchema = z.object({

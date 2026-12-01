@@ -13,6 +13,7 @@
  *   RPT-7  billed 60 days ago at 10,000 km    → open with 10,300 km (within km) or 12,000 km (no repeat)
  *   RPT-8  last job cancelled 3 days ago      → open a job: no repeat (the older billed job is 90 days back)
  */
+import { stageColumns } from "./stage";
 import { WarrantyCoverageStatus } from "@prisma/client";
 import prisma from "../../../src/prisma/client";
 import { ROLES } from "../../../src/shared/constants/roles";
@@ -148,6 +149,7 @@ async function ensureVisit(ctx: DemoContext, ref: Reference, scenario: Scenario,
       jobNumber: `DM-${scenario.key}-V${index + 1}`,
       description: `${DEMO_TAG} ${visit.complaint}`,
       status: visit.status ?? "DELIVERED",
+      ...stageColumns(visit.status ?? "DELIVERED"),
       customField1: key,
       branchId: ctx.branches.main.id,
       customerId,
@@ -196,7 +198,7 @@ export async function seedRepeat(ctx: DemoContext, ref: Reference): Promise<Repe
   await prisma.branchSettings.upsert({ where: { branchId: ctx.branches.second.id }, update: { repeatWindowDays: 45, repeatWindowKm: 4_000 }, create: { branchId: ctx.branches.second.id, repeatWindowDays: 45, repeatWindowKm: 4_000 } });
 
   const reasons = new Map((await prisma.workshopMaster.findMany({ where: { kind: "REPEAT_REASON" }, select: { id: true, code: true } })).map((row) => [row.code, row.id]));
-  if (!reasons.has("0")) throw new Error("REPEAT_REASON codes 0–6 are missing: run the migrations (20261120100000_repeat_jobs) or the base seed.");
+  if (!reasons.has("0")) throw new Error("REPEAT_REASON codes 0 to 6 are missing: run the migrations (20261120100000_repeat_jobs) or the base seed.");
 
   const customerId = await ensureCustomer(ctx);
   const engineerId = await engineerAtMain(ctx);

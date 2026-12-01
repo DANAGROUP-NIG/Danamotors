@@ -18,6 +18,3 @@ export function matchesModel(model: CatalogModel, search: string) {
   const key = normalizeCatalogName(search);
   return searchableNames(model).some(name => name.includes(key));
 }
-export function isExactModelMatch(model: CatalogModel, search: string) {
-  return searchableNames(model).includes(normalizeCatalogName(search));
-}

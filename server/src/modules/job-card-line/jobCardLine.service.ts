@@ -1,9 +1,9 @@
-import { CampaignType, ChargeType, Prisma } from "@prisma/client";
+import { CampaignType, ChargeType, FindingPayer, Prisma } from "@prisma/client";
 import { getBranchSettings } from '../company-settings/company-settings.service';
 import prisma from "../../prisma/client";
 import { BadRequestError, ConflictError, NotFoundError } from "../../shared/errors/appError";
 import { coveredItemMatches } from "../campaign/campaign.logic";
-import { assertChargeChange, chargeTotals, defaultChargeType, lineAmount } from "./jobCardLine.logic";
+import { assertChargeChange, chargeTotals, defaultChargeType, lineAmount, partChargeFromDecision } from "./jobCardLine.logic";
 
 type Tx = Prisma.TransactionClient;
 
@@ -33,6 +33,11 @@ interface JobContext {
     warrantyStatusAtCreation: Prisma.JobCardGetPayload<object>["warrantyStatusAtCreation"];
   };
   hasWarrantyCase: boolean;
+  /**
+   * Who pays for each part, as decided on the job's approved estimates (warranty check, then the
+   * customer's approval), latest revision first. A part issued without an estimate line keeps the default.
+   */
+  estimatePayers: Map<string, FindingPayer>;
   /** The job card's active bill. Once billed, who pays for each line is fixed. */
   bill: { id: string; invoiceNumber: string; status: string } | null;
   campaigns: {
@@ -87,11 +92,24 @@ export class JobCardLineService {
       },
     });
     if (!jobCard) throw new NotFoundError("Job card not found");
+    const estimateParts = await db.estimateLine.findMany({
+      where: {
+        estimate: { jobCardId, approvals: { some: {} } },
+        type: { in: ["PART", "INCLUDED_PART"] },
+        referenceId: { not: null },
+        OR: [{ customerDecision: null }, { customerDecision: { not: "DECLINED" } }],
+      },
+      select: { referenceId: true, payer: true },
+      orderBy: { estimate: { createdAt: "desc" } },
+    });
+    const estimatePayers = new Map<string, FindingPayer>();
+    for (const line of estimateParts) if (line.referenceId && !estimatePayers.has(line.referenceId)) estimatePayers.set(line.referenceId, line.payer);
     const { warrantyCase, campaigns, invoices, billedAt, ...rest } = jobCard;
     const activeBill = invoices.find((invoice) => !VOID_INVOICE.test(invoice.status)) ?? null;
     return {
       jobCard: rest,
       hasWarrantyCase: Boolean(warrantyCase),
+      estimatePayers,
       bill: activeBill ?? (billedAt ? { id: "", invoiceNumber: "the job bill", status: "BILLED" } : null),
       campaigns: campaigns.map((c) => c.campaign),
     };
@@ -136,13 +154,17 @@ export class JobCardLineService {
       if (!line) {
         if (net <= 0) continue;
         const part = issuance.sparePart;
-        const { chargeType, campaignId } = defaultChargeType({
-          kind: "PART",
-          coverageAtCreation: context.jobCard.warrantyStatusAtCreation,
-          hasWarrantyCase: context.hasWarrantyCase,
-          partWarrantyApplicable: part.warrantyApplicable,
-          campaignMatchId: this.campaignMatch(context, { kind: "PART", partNumber: part.partNumber, description: part.name }),
-        });
+        const campaignMatchId = this.campaignMatch(context, { kind: "PART", partNumber: part.partNumber, description: part.name });
+        const decided = context.estimatePayers.get(part.id);
+        const { chargeType, campaignId } = decided
+          ? partChargeFromDecision(decided, campaignMatchId)
+          : defaultChargeType({
+              kind: "PART",
+              coverageAtCreation: context.jobCard.warrantyStatusAtCreation,
+              hasWarrantyCase: context.hasWarrantyCase,
+              partWarrantyApplicable: part.warrantyApplicable,
+              campaignMatchId,
+            });
         const partSource = issuance.partSource ?? part.partFlag;
         const rate = this.partRate(part, chargeType);
         await tx.jobCardLine.create({

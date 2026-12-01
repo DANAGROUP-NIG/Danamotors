@@ -57,12 +57,12 @@ const variantSearchSchema = z.object({ query: z.object({
  * /vehicle-catalog/workshop-variants/{id}:
  *   get:
  *     tags: [Vehicles]
- *     summary: Saved catalogue variant and its model colours, including inactive entries for display
+ *     summary: Saved catalogue variant, its model colours (including inactive ones), catalogue specifications and warranty policy
  *     security: [{ BearerAuth: [] }]
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
  *     responses:
- *       200: { description: data.item contains hierarchy labels and colours }
+ *       200: { description: data.item contains hierarchy labels, colours, catalogue (model, generation, engine) and warrantyModel }
  *       404: { description: Catalogue variant not found }
  */
 router.get('/workshop-variants', validateRequest(variantSearchSchema), async (req, res, next) => {
@@ -75,7 +75,7 @@ router.get('/workshop-variants', validateRequest(variantSearchSchema), async (re
 router.get('/workshop-variants/:id', validateRequest(z.object({ params: z.object({ id: z.string().uuid() }) })), async (req, res, next) => {
   try {
     res.set('Cache-Control', 'private, no-cache');
-    res.json({ status: 'success', data: { item: await workshopCatalog.detail(req.params.id) } });
+    res.json({ status: 'success', data: { item: await workshopCatalog.detailWithSpecs(req.params.id) } });
   } catch (error) { next(error); }
 });
 /**

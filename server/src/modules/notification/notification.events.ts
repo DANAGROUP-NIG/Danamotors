@@ -1,16 +1,29 @@
 export const WORKSHOP_EVENTS = {
-  PART_REQUESTED: 'Parts requested', PARTS_ISSUED: 'Parts issued', PART_RECEIVED: 'Parts collection confirmed',
+  PART_REQUESTED: 'Parts requested', PARTS_ISSUED: 'Parts ready to collect', PART_RECEIVED: 'Parts collection confirmed',
   PARTS_UNAVAILABLE: 'Waiting for parts', TECHNICIAN_ASSIGNED: 'Job assigned to you',
   JOB_SENT_FOR_QC: 'Job done: QC required', QC_PASSED: 'QC passed', QC_FAILED: 'QC failed: rework required',
-  JOB_READY: 'Vehicle ready', PROMISED_24H: 'Promised delivery in 24 hours', PROMISED_12H: 'Promised delivery in 12 hours',
+  JOB_READY: 'Vehicle ready', STAGE_HANDOFF: 'Job sent to you',
+  REPAIR_FINDING: 'New finding during repair', SUPPLEMENTARY_APPROVED: 'Supplementary work approved',
+  ADVANCE_REQUESTED: 'Advance payment needed', ESTIMATION_WAIVER_REQUESTED: 'Estimation charge waiver requested',
+  ESTIMATION_WAIVER_APPROVED: 'Estimation charge waived', ESTIMATION_WAIVER_DECLINED: 'Estimation charge waiver declined',
+  RELEASE_APPROVAL_REQUESTED: 'Approval needed to release a vehicle', PROMISED_24H: 'Promised delivery in 24 hours', PROMISED_12H: 'Promised delivery in 12 hours',
 } as const;
 export type WorkshopEvent = keyof typeof WORKSHOP_EVENTS;
 // Email is intentionally excluded: issue #140 marks it as a suggestion.
 export const EVENT_CHANNELS = Object.fromEntries(Object.keys(WORKSHOP_EVENTS).map(event => [event, ['in-app'] as const]));
 export interface WorkshopNotificationPayload {
   dedupeKey: string; jobCardId: string; jobNumber: string; customer?: string; registration: string; branchId: string;
+  /** The job card step, for stage handoffs. */
+  step?: string;
+  /** Why the job was sent back, for a handoff that returns it (for example by the workshop manager). */
+  returnNote?: string;
+  /** What the technician found during repair, for a new finding. */
+  detail?: string;
 }
 export function workshopNotification(event: WorkshopEvent, payload: WorkshopNotificationPayload) {
   const context = [payload.jobNumber, payload.customer, payload.registration].filter(Boolean).join(', ');
-  return { type: event, title: WORKSHOP_EVENTS[event], message: `${WORKSHOP_EVENTS[event]}: ${context}`, link: `/job-cards/${payload.jobCardId}`, branchId: payload.branchId, dedupeKey: `${event}:${payload.dedupeKey}` };
+  const step = payload.step ? `. Step: ${payload.step}` : '';
+  const title = payload.returnNote ? 'Job returned to you' : WORKSHOP_EVENTS[event];
+  const note = payload.returnNote ? `. Note: ${payload.returnNote}` : payload.detail ? `. ${payload.detail}` : '';
+  return { type: event, title, message: `${title}: ${context}${step}${note}`, link: event === 'PART_REQUESTED' ? `/parts-to-issue?job=${payload.jobCardId}` : `/job-cards/${payload.jobCardId}`, branchId: payload.branchId, dedupeKey: `${event}:${payload.dedupeKey}` };
 }

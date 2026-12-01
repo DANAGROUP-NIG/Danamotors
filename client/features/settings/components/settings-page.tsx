@@ -70,7 +70,7 @@ const SETTINGS_CARDS: { title: string; description: string; href: string; permis
   },
   {
     title: "Warranty",
-    description: "Model warranty policies and manufacturer claim codes.",
+    description: "Model warranty policies, the service history rule and manufacturer claim codes.",
     href: "/warranty/settings",
   },
   {

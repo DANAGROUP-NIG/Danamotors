@@ -50,8 +50,7 @@ needs its documented migration and seed. Configure model charges when the
 matching workshop model has no service settings.
 
 Verification: vehicle API/service Jest tests, the isolated PostgreSQL harness
-prisma/tests/workshop-vehicle-catalog.cjs, React harness
-client/tests/vehicle-catalogue.cjs and client/tests/service-types.cjs, service
+prisma/tests/workshop-vehicle-catalog.cjs, service
 model resolution through prisma/tests/service-type-options.cjs, TypeScript and
 client lint. The isolated
 harnesses accept external test dependency paths, like the service-type harnesses.

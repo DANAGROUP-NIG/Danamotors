@@ -41,6 +41,7 @@ import {
 } from "../lib/csc.logic";
 import type { CscCaseDetail, CscStage, ContactDraft } from "../types/csc.types";
 import { CaseStatusBadge, inputCls, labelCls, ServiceChip, Toggle } from "./csc-ui";
+import { formatBookingNumber } from "@/lib/format";
 
 const STAGES: CscStage[] = ["FIRST", "SECOND", "NOT_VISITED"];
 
@@ -210,7 +211,7 @@ function CaseDetail({ detail, stage, onSavedNext, hasNext }: { detail: CscCaseDe
           title={`Booked for ${formatDateTime(detail.booking.scheduledAt)}`}
           action={<Button asChild size="sm" variant="outline"><Link href="/appointments">Appointments</Link></Button>}
         >
-          Booking {detail.booking.bookingNumber ?? ""} · {detail.booking.status}
+          Booking {formatBookingNumber(detail.booking.bookingNumber, "")} · {detail.booking.status}
         </AlertBanner>
       )}
 

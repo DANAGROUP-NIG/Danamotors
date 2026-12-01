@@ -26,9 +26,13 @@ const cases: [string, string[]][] = [
     [
       P.JOBCARD_CREATE,
       P.JOBLABOUR_UPDATE,
+      // Phase 5: the advisor prepares and edits the staged estimate.
+      P.ESTIMATE_CREATE,
       P.ESTIMATE_REVISE,
       P.ESTIMATE_PRINT,
       P.ESTIMATE_SIGN,
+      // Phase 7: the service manager can record the quality check.
+      P.QCSTATUS_UPDATE,
     ],
   ],
   [R.CCU_OFFICER, []],
@@ -39,6 +43,8 @@ const cases: [string, string[]][] = [
       P.JOBCARD_CREATE,
       P.JOBCARD_UPDATE,
       P.JOBLABOUR_UPDATE,
+      // Phase 5: the advisor prepares and edits the staged estimate.
+      P.ESTIMATE_CREATE,
       P.ESTIMATE_REVISE,
       P.ESTIMATE_PRINT,
       P.ESTIMATE_SIGN,

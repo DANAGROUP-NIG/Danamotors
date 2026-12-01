@@ -29,6 +29,8 @@ export const vehicleWarrantySelect = {
   vehicleModel: {
     select: { id: true, code: true, make: true, name: true, warrantyDays: true, warrantyKm: true, warrantyCovered: true },
   },
+  // The variant's model, when it sets the warranty policy (vehicle-master.logic.ts).
+  catalogue: { select: { parent: { select: { warrantyModelId: true } } } },
 } satisfies Prisma.VehicleSelect;
 
 export type VehicleForWarranty = Prisma.VehicleGetPayload<{ select: typeof vehicleWarrantySelect }>;
@@ -128,6 +130,8 @@ export interface WarrantyCheck {
     lastMileageAt: Date | null;
   };
   policy: (CoveragePolicy & { id: string }) | null;
+  /** The policy comes from the vehicle's variant (its workshop model); it is changed there, not on the vehicle. */
+  policyFromVariant: boolean;
   override: (CoverageOverride & { reason: string | null }) | null;
   coverage: Coverage;
   /** Human-readable reasons, in the same order as coverage.reasons. */
@@ -155,6 +159,7 @@ export function buildCheck(vehicle: VehicleForWarranty, mileage: number | null |
       lastMileageAt: vehicle.lastMileageAt,
     },
     policy: vehicle.vehicleModel ? { id: vehicle.vehicleModel.id, ...policyOf(vehicle)! } : null,
+    policyFromVariant: !!vehicle.catalogue?.parent?.warrantyModelId,
     override: vehicle.warrantyOverrideType
       ? { ...overrideOf(vehicle)!, reason: vehicle.warrantyOverrideReason }
       : null,

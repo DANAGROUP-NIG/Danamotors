@@ -2,8 +2,19 @@ import { Prisma, WarrantyOverrideType } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { BadRequestError, ConflictError, NotFoundError } from "../../shared/errors/appError";
 import { checkVehicleWarranty } from "./warranty.coverage";
+import { WorkshopVehicleCatalog } from "../vehicle-catalog/workshop-vehicle-catalog";
+import { assertWarrantyModelFollowsVariant } from "../vehicle-catalog/vehicle-master.logic";
 
 export type CodeType = "complaint" | "defect" | "position" | "reject";
+
+/** Per-model service history rule; null uses the warranty settings value. */
+export interface ModelServiceRule {
+  serviceIntervalMonths?: number | null;
+  serviceIntervalKm?: number | null;
+  servicesPerYear?: number | null;
+  serviceGraceKm?: number | null;
+  serviceGraceDays?: number | null;
+}
 
 export interface CodeInput {
   code: string;
@@ -26,7 +37,11 @@ export class WarrantySettingsService {
         ...(q && { OR: [{ code: q }, { name: q }, { make: q }] }),
       },
       orderBy: [{ make: "asc" }, { name: "asc" }],
-      include: { _count: { select: { vehicles: true } } },
+      include: {
+        _count: { select: { vehicles: true } },
+        // Workshop models whose vehicles take this policy (Settings, Workshop masters).
+        workshopModels: { select: { id: true, code: true, description: true }, orderBy: { code: "asc" } },
+      },
     });
     return models.map(({ _count, ...m }) => ({ ...m, vehiclesLinked: _count.vehicles }));
   }
@@ -38,7 +53,7 @@ export class WarrantySettingsService {
     warrantyDays?: number | null;
     warrantyKm?: number | null;
     warrantyCovered?: boolean;
-  }) {
+  } & ModelServiceRule) {
     try {
       return await prisma.vehicleModel.create({
         data: { ...data, code: data.code.trim().toUpperCase(), make: data.make?.trim() || "Kia", name: data.name.trim() },
@@ -59,7 +74,7 @@ export class WarrantySettingsService {
       warrantyKm?: number | null;
       warrantyCovered?: boolean;
       isActive?: boolean;
-    },
+    } & ModelServiceRule,
   ) {
     const existing = await prisma.vehicleModel.findUnique({ where: { id } });
     if (!existing) throw new NotFoundError("Vehicle model not found");
@@ -162,8 +177,11 @@ export class WarrantySettingsService {
       override?: { type: WarrantyOverrideType; until?: Date | null; km?: number | null; reason: string } | null;
     },
   ) {
-    const vehicle = await prisma.vehicle.findUnique({ where: { id: vehicleId }, select: { id: true } });
+    const vehicle = await prisma.vehicle.findUnique({ where: { id: vehicleId }, select: { id: true, catalogueId: true } });
     if (!vehicle) throw new NotFoundError("Vehicle not found");
+    // A vehicle whose variant's model has a warranty policy keeps that one (vehicle-master.logic.ts).
+    if (data.vehicleModelId !== undefined && vehicle.catalogueId)
+      assertWarrantyModelFollowsVariant(await new WorkshopVehicleCatalog().warrantyModelOf(prisma, vehicle.catalogueId), data.vehicleModelId);
     if (data.vehicleModelId) {
       const model = await prisma.vehicleModel.findUnique({ where: { id: data.vehicleModelId }, select: { isActive: true } });
       if (!model?.isActive) throw new BadRequestError("Choose an active vehicle model");

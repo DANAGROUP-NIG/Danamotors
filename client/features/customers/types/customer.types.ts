@@ -1,6 +1,8 @@
+import type { CreditSummary } from "@/features/credit-control/use-credit-control";
 import type { CustomerCategory } from "../lib/customer-category";
 
 export type Customer = {
+  creditControl?: CreditSummary | null;
   residencePhone?: string | null;
   fax?: string | null;
   stdCode?: string | null;
@@ -44,6 +46,8 @@ export type Customer = {
   city?: string;
   state?: string;
   postalCode?: string;
+  tin?: string | null;
+  nin?: string | null;
   country?: string;
   preferredContactMethod?: string;
   branchId: string;
@@ -75,6 +79,8 @@ export type CreateCustomerPayload = {
   city?: string;
   state?: string;
   postalCode?: string;
+  tin?: string | null;
+  nin?: string | null;
   country?: string;
   preferredContactMethod?: string;
   branchId: string;

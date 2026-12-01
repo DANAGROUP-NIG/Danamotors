@@ -324,8 +324,6 @@ it("guards workshop actions and warranty cases by ID", async () => {
   const warranty = new WarrantyController();
   for (const method of [
     workshop.assignTechnician,
-    workshop.updateProgress,
-    workshop.updateQC,
     warranty.getCase,
   ]) {
     for (const [permissions, role, allowed] of [
