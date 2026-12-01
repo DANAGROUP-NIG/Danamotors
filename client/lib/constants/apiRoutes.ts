@@ -99,6 +99,7 @@ export const API_ROUTES = {
       alternates: (id: string) => `/inventory/parts/${id}/alternates`,
       sources: (id: string) => `/inventory/parts/${id}/sources`,
       query: "/inventory/parts/query",
+      similar: "/inventory/parts/similar",
       categories: "/inventory/part-categories",
     },
     catalogue: {

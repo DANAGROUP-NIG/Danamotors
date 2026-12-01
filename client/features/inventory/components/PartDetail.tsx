@@ -36,6 +36,7 @@ import { useCreateAlternate, useDeletePart, useSetPartStatus } from "../hooks/us
 import { alternatePartSchema, type AlternatePartFormValues } from "../schemas/inventory.schema";
 import { PartForm } from "./PartForm";
 import { PartSources } from "./PartSources";
+import { SimilarPartsWarning, useSimilarPartsBlocking } from "./SimilarPartsWarning";
 import { StockLocationForm } from "./StockLocationForm";
 import { useBranchStore } from "@/store/branch.store";
 import type { PartStockItem } from "../types/inventory.types";
@@ -85,15 +86,20 @@ function AlternateForm({ mainPartId, onDone }: { mainPartId: string; onDone: () 
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors },
   } = useForm<AlternatePartFormValues>({ resolver: zodResolver(alternatePartSchema) });
+  const typedNumber = (watch("partNumber") ?? "").trim();
+  const [confirmedFor, setConfirmedFor] = useState<string | null>(null);
+  const confirmedDifferent = !!typedNumber && confirmedFor === typedNumber;
+  const similarBlocking = useSimilarPartsBlocking(typedNumber, null, true, confirmedDifferent);
 
   return (
     <form
       className="grid gap-4"
       noValidate
       onSubmit={handleSubmit((values) =>
-        create.mutate(values, { onSuccess: onDone }),
+        create.mutate({ ...values, confirmDifferentPart: confirmedDifferent || undefined }, { onSuccess: onDone }),
       )}
     >
       <p className="text-sm text-slate-600">
@@ -108,7 +114,12 @@ function AlternateForm({ mainPartId, onDone }: { mainPartId: string; onDone: () 
           <input className={inputCls} {...register("name")} />
         </Field>
       </div>
-      <Button type="submit" disabled={create.isPending}>
+      <SimilarPartsWarning
+        partNumber={typedNumber}
+        confirmed={confirmedDifferent}
+        onConfirmedChange={(yes) => setConfirmedFor(yes ? typedNumber : null)}
+      />
+      <Button type="submit" disabled={create.isPending || similarBlocking}>
         {create.isPending ? "Adding…" : "Add alternate"}
       </Button>
     </form>

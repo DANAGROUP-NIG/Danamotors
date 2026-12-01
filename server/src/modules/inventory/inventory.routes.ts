@@ -30,6 +30,7 @@ import {
   branchPartParamSchema,
   stockQuerySchema,
   partQueryQuerySchema,
+  similarPartsQuerySchema,
   importPriceListSchema,
   createPartFromCatalogueSchema,
   updateStockLocationSchema,
@@ -862,6 +863,8 @@ router.use(ignoreCostInput);
  *       tax status, current stock, location, bin card, dealer rate, retail rate and quantity blocked.
  *       `source` is `PART_MASTER`. A part missing from Part Master but in the Mobis catalogue returns
  *       `source: CATALOGUE` with the catalogue row instead (legacy Part Enquiry), so it can be created.
+ *       On a miss, `similar` lists Part Master parts whose number differs only by spacing, hyphens or case;
+ *       when only those match, `source` is `SIMILAR`.
  *     security:
  *       - BearerAuth: []
  *     parameters:
@@ -955,6 +958,34 @@ router.use(ignoreCostInput);
  */
 router.get('/part-categories', requirePermission(PERMISSIONS.SPAREPART_READ), controller.listPartCategories);
 router.use('/part-categories', partCategoryRoutes);
+/**
+ * @openapi
+ * /inventory/parts/similar:
+ *   get:
+ *     tags:
+ *       - Inventory & Parts
+ *     summary: Parts whose number differs only by spacing, hyphens, case or hidden characters
+ *     description: |
+ *       Used by the part forms to warn before a second form of a number is saved ("0K566 12121" beside
+ *       "0K56612121"). Saving such a number is refused with 409 `SIMILAR_PART_NUMBER` (details.similar lists the
+ *       parts) unless the body carries `confirmDifferentPart: true`.
+ *     security:
+ *       - BearerAuth: []
+ *     parameters:
+ *       - { in: query, name: partNumber, required: true, schema: { type: string, example: "0K56612121" } }
+ *       - { in: query, name: excludeId, description: The part being edited, schema: { type: string, format: uuid } }
+ *     responses:
+ *       200:
+ *         description: Up to 10 similar parts
+ *         content:
+ *           application/json:
+ *             example:
+ *               status: success
+ *               data:
+ *                 similar:
+ *                   - { id: "6f1c…", partNumber: "0K566 12121", name: "FILTER-OIL", partFlag: "O" }
+ */
+router.get('/parts/similar', requirePermission(PERMISSIONS.SPAREPART_READ), validateRequest(similarPartsQuerySchema), controller.similarParts);
 router.get('/parts/query', requirePermission(PERMISSIONS.SPAREPART_READ, PERMISSIONS.STOCK_READ), validateRequest(partQueryQuerySchema), controller.partQuery);
 // Mobis catalogue: only the bulk upload of the Mobis price list is Admin and SuperAdmin only. Viewing it and
 // Part Query's "Create part" from it are unchanged.

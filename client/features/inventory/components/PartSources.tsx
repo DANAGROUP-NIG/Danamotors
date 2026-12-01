@@ -12,6 +12,7 @@ import { PART_SOURCE_CODES, partSourceLabel } from "../lib/part-codes";
 import { PartStatusBadge, fmtNaira } from "./PartStatusBadge";
 import type { PartMaster } from "../types/inventory.types";
 import { NumberInput } from "@/components/forms/NumberInput";
+import { SimilarPartsWarning, useSimilarPartsBlocking } from "./SimilarPartsWarning";
 
 // Local, used and repaired records are priced like legacy local purchases (category L, 1.5x).
 const BRANCH_BOUGHT = ["L", "U", "R"];
@@ -31,7 +32,10 @@ function AddSourceForm({ main, usedSources, onDone }: { main: PartMaster; usedSo
   const multiplier = categories?.find((c) => c.code === category)?.markupMultiplier;
   const dealer = Number(dealerRate);
   const retail = multiplier != null && dealer > 0 ? Math.round(dealer * multiplier * 100) / 100 : null;
-  const valid = !!source && partNumber.trim() !== "" && Number.isFinite(dealer) && dealer > 0;
+  const [confirmedFor, setConfirmedFor] = useState<string | null>(null);
+  const confirmedDifferent = confirmedFor === partNumber.trim();
+  const similarBlocking = useSimilarPartsBlocking(partNumber, null, true, confirmedDifferent);
+  const valid = !!source && partNumber.trim() !== "" && Number.isFinite(dealer) && dealer > 0 && !similarBlocking;
 
   if (!available.length) return <p className="text-sm text-muted-foreground">This part already has a record for every source.</p>;
 
@@ -43,7 +47,13 @@ function AddSourceForm({ main, usedSources, onDone }: { main: PartMaster; usedSo
         event.preventDefault();
         if (!valid) return;
         create.mutate(
-          { source, partNumber: partNumber.trim(), dealerRate: dealer, priceCategoryCode: category || null },
+          {
+            source,
+            partNumber: partNumber.trim(),
+            dealerRate: dealer,
+            priceCategoryCode: category || null,
+            confirmDifferentPart: confirmedDifferent || undefined,
+          },
           { onSuccess: onDone },
         );
       }}
@@ -92,6 +102,11 @@ function AddSourceForm({ main, usedSources, onDone }: { main: PartMaster; usedSo
           </select>
         </Field>
       </div>
+      <SimilarPartsWarning
+        partNumber={partNumber}
+        confirmed={confirmedDifferent}
+        onConfirmedChange={(yes) => setConfirmedFor(yes ? partNumber.trim() : null)}
+      />
       <p className="text-sm text-slate-600">Retail rate: {retail != null ? fmtNaira(retail) : "—"}</p>
       <Button type="submit" disabled={!valid || create.isPending}>
         {create.isPending ? "Adding…" : "Add source record"}

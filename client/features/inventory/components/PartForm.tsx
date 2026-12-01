@@ -17,6 +17,7 @@ import { partMasterSchema, type PartMasterFormInput, type PartMasterFormValues }
 import type { PartMaster, PartMasterPayload } from "../types/inventory.types";
 import { codeLabel, PART_FLAG_LABELS, PART_TYPE_LABELS } from "../lib/part-codes";
 import { NumberInput } from "@/components/forms/NumberInput";
+import { SimilarPartsWarning, useSimilarPartsBlocking } from "./SimilarPartsWarning";
 
 export const UOM_OPTIONS = ["UNIT", "PCS", "SET", "PAIR", "LITRE", "KG", "METRE", "BOX", "KIT"];
 
@@ -106,6 +107,13 @@ export function PartForm({ part, onSuccess }: PartFormProps) {
 
   const pending = create.isPending || update.isPending || openingStock.isPending;
 
+  // Warn when Part Master holds this number in another form (spaces, hyphens, case, hidden characters).
+  const typedNumber = watch("partNumber") ?? "";
+  const checkSimilar = !isEdit || typedNumber.trim() !== part?.partNumber;
+  const [confirmedFor, setConfirmedFor] = useState<string | null>(null);
+  const confirmedDifferent = confirmedFor === typedNumber.trim();
+  const similarBlocking = useSimilarPartsBlocking(typedNumber, part?.id, checkSimilar, confirmedDifferent);
+
   // Legacy retail rate = dealer rate x the price category's multiplier.
   const selectedCategory = priceCategories?.find((c) => c.code === watch("priceCategoryCode"));
   const dealerRate = Number(watch("unitRate"));
@@ -136,6 +144,7 @@ export function PartForm({ part, onSuccess }: PartFormProps) {
       basicRate: values.basicRate ?? null,
       nspDate: values.nspDate || null,
       nlaDate: values.nlaDate || null,
+      confirmDifferentPart: confirmedDifferent || undefined,
     };
 
     if (!isEdit && (payload.retailRate === undefined || Number.isNaN(payload.retailRate))) delete payload.retailRate;
@@ -145,6 +154,7 @@ export function PartForm({ part, onSuccess }: PartFormProps) {
       const changed = Object.fromEntries(
         Object.entries(payload).filter(([key]) => dirtyFields[key as keyof PartMasterFormValues]),
       ) as Partial<PartMasterPayload>;
+      if (changed.partNumber !== undefined && confirmedDifferent) changed.confirmDifferentPart = true;
       if ("minLevel" in changed || "maxLevel" in changed) {
         changed.minLevel = payload.minLevel;
         changed.maxLevel = payload.maxLevel;
@@ -186,6 +196,15 @@ export function PartForm({ part, onSuccess }: PartFormProps) {
               {...register("partNumber")}
             />
           </Field>
+          <div className="sm:col-span-2 empty:hidden">
+            <SimilarPartsWarning
+              partNumber={typedNumber}
+              excludeId={part?.id}
+              enabled={checkSimilar}
+              confirmed={confirmedDifferent}
+              onConfirmedChange={(yes) => setConfirmedFor(yes ? typedNumber.trim() : null)}
+            />
+          </div>
           <Field label="Part description" error={errors.name?.message}>
             <input className={inputCls} placeholder="e.g. FILTER ASSY-ENGINE OIL" {...register("name")} />
           </Field>
@@ -391,7 +410,7 @@ export function PartForm({ part, onSuccess }: PartFormProps) {
         </div>
       )}
 
-      <Button type="submit" disabled={pending || (isEdit && !isDirty)} className="mt-1">
+      <Button type="submit" disabled={pending || (isEdit && !isDirty) || similarBlocking} className="mt-1">
         {pending ? "Saving…" : isEdit ? "Save changes" : "Create part"}
       </Button>
     </form>
