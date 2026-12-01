@@ -34,6 +34,7 @@ namespace Danamotors.Hhdc.Device
         readonly Panel whereBand;
         readonly Label lblPart = new Label();
         readonly Label lblDesc = new Label();
+        readonly Label lblRate = new Label();
         readonly Label lblBig = new Label();
         readonly Panel bigBand;
         readonly Label lblNote = new Label();
@@ -99,6 +100,9 @@ namespace Danamotors.Hhdc.Device
             Theme.Colour(where, lblWhere, Color.White, Theme.Midnight);
             Put(workPanel, lblPart, 6, 48, 306, 22, Theme.Bold(13f), Theme.Ink);
             Put(workPanel, lblDesc, 6, 70, 306, 16, Theme.Plain(9f), Theme.Muted);
+            // The line's rate, right of the description (legacy BI and CPO pick screens showed it).
+            Put(workPanel, lblRate, 200, 70, 112, 16, Theme.Bold(9f), Theme.Ink);
+            lblRate.TextAlign = ContentAlignment.TopRight;
             big = Theme.Band(workPanel, lblBig, new Rectangle(6, 88, 306, 32), Theme.Bold(14f));
             note = Theme.Band(workPanel, lblNote, new Rectangle(6, 123, 306, 31), Theme.Bold(8f));
             Put(workPanel, lblBox, 6, 164, 48, 16, Theme.Bold(8f), Theme.Muted);
@@ -146,6 +150,11 @@ namespace Danamotors.Hhdc.Device
             // The part being picked is the big one; the ordered part stays in view when it differs.
             lblPart.Text = sub.Length > 0 ? sub : l.PartNumber;
             lblDesc.Text = sub.Length > 0 ? "For " + l.PartNumber + ": " + l.Description : l.Description;
+            // The ordered part's rate; hidden while another part is picked in its place (that one has its own rate).
+            string rate = session.Picking && sub.Length == 0 ? l.RateText : "";
+            lblRate.Text = rate.Length > 0 ? "Rate " + rate : "";
+            lblRate.Visible = rate.Length > 0;
+            lblDesc.Width = rate.Length > 0 ? 192 : 306;
             lblBig.Text = (session.Picking ? "PICKED " : "RECEIVED ") + q + " of " + l.Expected + (dm > 0 ? "  DMG " + dm : "");
             Color bigFore = session.Done(current) ? Good : q + dm > 0 ? Theme.Busy : Theme.Ink;
             Theme.Colour(bigBand, lblBig, bigFore, bigFore == Theme.Ink ? Theme.Shade : Theme.BackFor(bigFore));
@@ -219,7 +228,8 @@ namespace Danamotors.Hhdc.Device
                 row.BadgeColor = Warn;
                 linesList.Add(row);
             }
-            linesTitle.Text = session.DoneLines + " of " + session.LineCount + " lines done" + (session.Extras.Count > 0 ? ", " + session.Extras.Count + " extra" : "");
+            linesTitle.Text = session.DoneLines + " of " + session.LineCount + " lines done" + (session.Extras.Count > 0 ? ", " + session.Extras.Count + " extra" : "") +
+                              (session.Picking ? "  ·  by " + (session.ByPartNumber ? "part no." : "bin") : "");
             keys.Clear().Add("Ent", "Go to line", Keys.Enter).Add("Esc", "Back", Keys.Escape);
             linesList.SelectedIndex = Math.Min(current, linesList.Count - 1);
             workPanel.Visible = false;
@@ -294,10 +304,12 @@ namespace Danamotors.Hhdc.Device
         void ShowMenu()
         {
             const string flag = "Pick another flag of this part";
+            string order = session.ByPartNumber ? "Order lines by bin" : "Order lines by part no.";
             List<string> items = new List<string>(new string[] {
                 "Lines (F1)", "Type the quantity (F2)", session.Picking ? "Short reason (F3)" : "Type the damaged quantity",
                 "Remove 1 from this line", "Note on this line", "Finish (F4)", "Back to the list" });
             DocLine l = session.Line(current);
+            if (session.Picking) items.Insert(5, order);
             if (session.Picking && (l.FlagParts.Count > 0 || session.Substitute(current).Length > 0)) items.Insert(5, flag);
             int c = ChoiceDialog.Ask(this, "Menu", "Everything is already saved.", items.ToArray());
             string chosen = c < 0 ? "" : items[c];
@@ -307,6 +319,14 @@ namespace Danamotors.Hhdc.Device
             else if (c == 3) Try(delegate { session.Scan(current, -1, damagedMode); SetStatus("-1 on this line", Good); });
             else if (c == 4) StartTyping(Typing.Note);
             else if (chosen == flag) { AskFlag(); return; }
+            else if (chosen == order)
+            {
+                // Legacy "Pick Part by BIN" / "Pick Part by Part No.": same line stays on screen.
+                current = session.SortLines(!session.ByPartNumber, current);
+                Redraw(false);
+                SetStatus("Lines by " + (session.ByPartNumber ? "part number" : "bin"), Good);
+                return;
+            }
             else if (chosen == "Finish (F4)") FinishDoc();
             else if (chosen == "Back to the list") { Close(); return; }
             Redraw(true);

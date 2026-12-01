@@ -270,6 +270,55 @@ public static class DocTests
         Check.Equal(10, earlier.Lines[1].Expected, "lines still read");
     }
 
+    public static void TestRateTravelsInTheFile()
+    {
+        HandheldDoc d = Indent();
+        d.Lines[1].Rate = "1155.06";
+        d.Lines[0].Rate = "12000";
+        HandheldDoc back = HandheldDoc.Parse(d.Serialize());
+        Check.Equal("1155.06", back.Lines[1].Rate, "rate as sent");
+        Check.Equal("1,155.06", back.Lines[1].RateText, "rate on the screen");
+        Check.Equal("12,000.00", back.Lines[0].RateText, "whole rate");
+
+        // A file from the 2026-11-27 app: ten fields per line, no rate.
+        StringBuilder trimmed = new StringBuilder();
+        foreach (string row in d.Serialize().Split('\n'))
+        {
+            if (row.Length == 0) continue;
+            string[] f = row.Split('\t');
+            trimmed.Append(f[0] == "L" ? string.Join("\t", f, 0, 10) : row).Append('\n');
+        }
+        HandheldDoc earlier = HandheldDoc.Parse(trimmed.ToString());
+        Check.Equal("", earlier.Lines[1].Rate, "no rate");
+        Check.Equal("", earlier.Lines[1].RateText, "nothing to show");
+        Check.Equal(10, earlier.Lines[1].Expected, "lines still read");
+        DocLine bad = new DocLine();
+        bad.Rate = "abc";
+        Check.Equal("", bad.RateText, "an unreadable rate shows nothing");
+    }
+
+    public static void TestLinesByPartNumberOrBinKeepResults()
+    {
+        HandheldDoc d = Indent();
+        d.Lines.Add(Line("l3", 3, "60B1", "0000A11111", "WASHER", "", 2));
+        string log;
+        DocSession s = Session(d, out log);
+        s.Scan(1, 1, false); // 8659028000 in 59A3
+        Check.Equal(false, s.ByPartNumber, "bin order as sent");
+        int at = s.SortLines(true, 1);
+        Check.Equal(true, s.ByPartNumber, "part-number order");
+        Check.Equal("0000A11111", s.Line(0).PartNumber, "first by part number");
+        Check.Equal("8659028000", s.Line(1).PartNumber, "second by part number");
+        Check.Equal("96611P2700", s.Line(2).PartNumber, "third by part number");
+        Check.Equal(1, at, "the same line stays on screen");
+        Check.Equal(1, s.Quantity(at), "its pick follows it");
+        Check.Equal(0, s.Quantity(0), "the others are untouched");
+        at = s.SortLines(false, at);
+        Check.Equal("96611P2700", s.Line(0).PartNumber, "back in bin order");
+        Check.Equal(1, at, "still the same line");
+        Check.Equal(1, s.Quantity(1), "pick kept");
+    }
+
     // ── Device rules: MIT ──
 
     public static void TestMitReceivedPlusDamagedWithinInvoice()

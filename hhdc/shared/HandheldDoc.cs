@@ -50,6 +50,21 @@ namespace Danamotors.Hhdc
         public string Flag = "";
         /// <summary>Other sources of the same part the picker may pick in its place (legacy flag picked), in flag order.</summary>
         public List<FlagPart> FlagParts = new List<FlagPart>();
+        /// <summary>The line's selling rate as the server sent it ("1155.06", invariant); empty if none (MIT, older files).
+        /// Legacy showed it on the Branch Indent and CPO pick screens.</summary>
+        public string Rate = "";
+
+        /// <summary>The rate for the screen, "1,155.06"; empty when there is none.</summary>
+        public string RateText
+        {
+            get
+            {
+                if (Rate.Length == 0) return "";
+                try { return double.Parse(Rate, System.Globalization.CultureInfo.InvariantCulture).ToString("#,##0.00", System.Globalization.CultureInfo.InvariantCulture); }
+                catch (FormatException) { return ""; }
+                catch (OverflowException) { return ""; }
+            }
+        }
 
         /// <summary>"O=123;L=123-L", the file form of FlagParts.</summary>
         public string FlagPartsText
@@ -94,8 +109,8 @@ namespace Danamotors.Hhdc
     /// <summary>
     /// A picking list, CPO or MIT as the PC sends it to the device (one .hdoc file). Same layout as a count sheet:
     /// "key TAB value" header lines, one "L" line per document line, and an "END" line with the line count, so a
-    /// file cut short by a dropped USB link is recognised. No rates: the picker does not need them. The line's flag and
-    /// its other sources are trailing fields, so an older app reads a newer file and the other way round.
+    /// file cut short by a dropped USB link is recognised. The line's flag, its other sources and its rate (legacy showed
+    /// the rate to the picker) are trailing fields, so an older app reads a newer file and the other way round.
     /// </summary>
     public sealed class HandheldDoc
     {
@@ -158,7 +173,8 @@ namespace Danamotors.Hhdc
             {
                 b.Append("L\t").Append(Esc.Escape(l.Id)).Append('\t').Append(l.Number).Append('\t').Append(Esc.Escape(l.Bin)).Append('\t')
                  .Append(Esc.Escape(l.PartNumber)).Append('\t').Append(Esc.Escape(l.Description)).Append('\t').Append(Esc.Escape(l.Case))
-                 .Append('\t').Append(l.Expected).Append('\t').Append(Esc.Escape(l.Flag)).Append('\t').Append(Esc.Escape(l.FlagPartsText)).Append('\n');
+                 .Append('\t').Append(l.Expected).Append('\t').Append(Esc.Escape(l.Flag)).Append('\t').Append(Esc.Escape(l.FlagPartsText))
+                 .Append('\t').Append(Esc.Escape(l.Rate)).Append('\n');
             }
             b.Append("END\t").Append(Lines.Count).Append('\n');
             return b.ToString();
@@ -215,6 +231,7 @@ namespace Danamotors.Hhdc
                         l.Flag = Esc.Unescape(f[8]);
                         l.FlagPartsText = Esc.Unescape(f[9]);
                     }
+                    if (f.Length >= 11) l.Rate = Esc.Unescape(f[10]);
                     d.Lines.Add(l);
                     continue;
                 }

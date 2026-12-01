@@ -155,6 +155,7 @@ namespace Danamotors.Hhdc.Link
                 line.Case = Json.Str(l, "caseNumber");
                 line.Expected = Json.Int(l, "expectedQuantity") ?? 0;
                 line.Flag = Json.Str(l, "partFlag");
+                line.Rate = Json.Str(l, "rate");
                 foreach (object p in Json.List(l, "flagParts"))
                 {
                     FlagPart fp = new FlagPart();

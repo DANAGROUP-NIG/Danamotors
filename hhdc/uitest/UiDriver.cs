@@ -144,6 +144,11 @@ BELT-SERP-002{ENTER}{WAIT:100}{EXPECT:lblBig~BELT-SERP-002  -1  =  2 in AISLE 1 
     // screen are DocForm's.
     const string DocScenario = @"
 {SHOT:29_home}{ENTER}{WAIT:400}{SHOT:30_doc_open}{EXPECT:lblBig~PICKED 0 of 2}{EXPECT:lblWhere~Bin AISLE 1 RACK 1   Flag O}
+{EXPECT:lblRate~Rate 1,155.06}
+# legacy Pick Part by Part No.: Menu > Order lines by part no. keeps the same line on screen; the list says the order
+{ESC}{WAIT:300}6{WAIT:300}{EXPECT:lblStatus~Lines by part number}{EXPECT:lblPart~BELT-SERP-002}
+{F1}{WAIT:200}{EXPECT:linesTitle~by part no.}{SHOT:30c_lines_by_part}{ESC}{WAIT:200}
+{ESC}{WAIT:300}6{WAIT:300}{EXPECT:lblStatus~Lines by bin}
 # a part that does not match, on a line with nothing picked: picked in its place (legacy), then scans of it count
 belt-serp-003{ENTER}{WAIT:400}{SHOT:30b_does_not_match}1{WAIT:300}{EXPECT:lblBig~PICKED 1 of 2}{EXPECT:lblPart~BELT-SERP-003}{EXPECT:lblNote~in place of BELT-SERP-002}
 belt-serp-003{ENTER}{WAIT:150}{EXPECT:lblPart~AC-GAS-R134A}{EXPECT:lblStatus~Line done}{SHOT:31_next_line}
@@ -345,7 +350,7 @@ zz-other{ENTER}{WAIT:400}{SHOT:33_not_on_doc}1{WAIT:300}{EXPECT:lblNote~Found ZZ
         HandheldDoc d = new HandheldDoc();
         d.DocumentId = "doc-ui"; d.DocumentNumber = "2026000099"; d.Type = DocTypes.IndentPick; d.Reference = "2026000214";
         d.Party = "Kia Plaza"; d.Branch = "CPD"; d.Picker = "Picker 00015"; d.SentAtUtc = DateTime.UtcNow; d.Date = "2026-01-09";
-        d.Lines.Add(new DocLine { Id = "l1", Number = 1, Bin = "AISLE 1 RACK 1", PartNumber = "BELT-SERP-002", Description = "Serpentine Belt (Heavy Duty)", Expected = 2, Flag = "O" });
+        d.Lines.Add(new DocLine { Id = "l1", Number = 1, Bin = "AISLE 1 RACK 1", PartNumber = "BELT-SERP-002", Description = "Serpentine Belt (Heavy Duty)", Expected = 2, Flag = "O", Rate = "1155.06" });
         d.Lines.Add(new DocLine { Id = "l2", Number = 2, Bin = "AISLE 1 RACK 12", PartNumber = "AC-GAS-R134A", Description = "Refrigerant R-134a (330g)", Expected = 3, Flag = "O", FlagPartsText = "L=AC-GAS-R134A-L" });
         Directory.CreateDirectory(Path.Combine(data, "sheets"));
         File.WriteAllText(Path.Combine(data, "sheets", d.FileStem + ".hdoc"), d.Serialize());

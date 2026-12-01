@@ -58,6 +58,28 @@ namespace Danamotors.Hhdc.Device
 
         public DocLine Line(int i) { return doc.Lines[i]; }
 
+        /// <summary>True when the lines are in part-number order, false in bin order (as sent).</summary>
+        public bool ByPartNumber { get { return byPartNumber; } }
+        bool byPartNumber;
+
+        /// <summary>
+        /// Legacy "Pick Part by BIN" / "Pick Part by Part No.": the order the lines are worked and listed in. Bin order is
+        /// the order the server sent (its line numbers). Results are kept by line id, so changing the order changes nothing
+        /// saved. Returns the new index of line `keep`, so the screen stays on the same line.
+        /// </summary>
+        public int SortLines(bool partNumber, int keep)
+        {
+            string id = keep >= 0 && keep < doc.Lines.Count ? doc.Lines[keep].Id : "";
+            byPartNumber = partNumber;
+            doc.Lines.Sort(delegate(DocLine a, DocLine b)
+            {
+                int c = partNumber ? string.Compare(Norm.Key(a.PartNumber), Norm.Key(b.PartNumber), StringComparison.Ordinal) : 0;
+                return c != 0 ? c : a.Number.CompareTo(b.Number);
+            });
+            for (int i = 0; i < doc.Lines.Count; i++) if (doc.Lines[i].Id == id) return i;
+            return 0;
+        }
+
         public LineResult Result(int i) { return state.Result(doc.Lines[i].Id); }
 
         /// <summary>Picked (picking) or received in good condition (MIT).</summary>
