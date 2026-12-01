@@ -16,7 +16,7 @@ import { LoadingSkeleton } from "@/components/ui/loading-skeleton";
 import { useJobCards } from "@/features/job-cards/hooks/use-job-cards";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { CustomerSelectWithCreate } from "@/features/customers/components/CustomerSelectWithCreate";
-import { formatEstimateMoney } from "@/features/job-cards/components/repair-workspace-helpers";
+import { formatMoney } from "@/lib/format";
 import {
   creditError,
   creditTypes,
@@ -42,7 +42,7 @@ const tabs: Array<{ view: View; label: string }> = [
 ];
 
 function currency(value?: number | null) {
-  return value == null ? "Not provided" : formatEstimateMoney(value, "NGN");
+  return formatMoney(value);
 }
 
 function requestDecisions(request: CreditRequest, coo: boolean): Decision[] {
@@ -612,7 +612,6 @@ export function CreditControlPage({
             if (!mutation.isPending) setDecision(null);
           }}
           preventAccidentalClose
-          fitViewport
           title={decision.label}
         >
           <form onSubmit={submitDecision} className="grid min-w-0 gap-4">
@@ -651,7 +650,6 @@ export function CreditControlPage({
             }
           }}
           preventAccidentalClose
-          fitViewport
           title={
             requestType === "SIGNED_MOU"
               ? "Onboard credit customer"

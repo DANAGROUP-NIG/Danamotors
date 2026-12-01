@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatEstimateMoney } from "@/features/job-cards/components/repair-workspace-helpers";
+import { formatMoney } from "@/lib/format";
 import { creditTypes, statusLabels, type CreditSummary } from "./use-credit-control";
 
 export function CreditCheckBadge({ status }: { status: CreditSummary["checkStatus"] }) {
@@ -20,7 +20,7 @@ export function CreditSummaryDetails({ summary }: { summary: CreditSummary }) {
 }
 
 function moneyLabel(value: number | null | undefined) {
-  return value == null ? "Not provided" : formatEstimateMoney(value, "NGN");
+  return formatMoney(value);
 }
 
 export function RequestCreditLink({ customerId, jobCardId, estimateId }: { customerId: string; jobCardId?: string; estimateId?: string }) {

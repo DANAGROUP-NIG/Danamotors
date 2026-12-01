@@ -1,3 +1,4 @@
+import type { BookingCustomerDetails } from "../../../../server/src/shared/booking-customer-details";
 import type { JobStage } from "@/features/job-cards/types/job-workspace.types";
 import type { CreateJobCardFormValues } from '@/features/job-cards/schemas/job-card.schema';
 export type BookingRequest = CreateJobCardFormValues['complaints'][number];

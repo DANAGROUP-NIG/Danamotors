@@ -343,7 +343,7 @@ export function CustomerSelectWithCreate({
 
       {/* Inner Customer Modal Portal (z-[99999]) */}
       {showInlineCreate && mounted && createPortal(
-        <ModalFame isOpen nested preventAccidentalClose title="Add new customer"
+        <ModalFame isOpen preventAccidentalClose title="Add new customer"
           onClose={() => setShowInlineCreate(false)}>
           <form className="grid gap-3.5" noValidate onSubmit={(event) => {
             event.stopPropagation();

@@ -1,3 +1,4 @@
+import type { CreditSummary } from "@/features/credit-control/use-credit-control";
 import type { Checklist, DamageType, FuelLevel } from "./job-check-in.types";
 import type { JobCardStatus } from "./job-card-status";
 import type { JobStage } from "./job-workspace.types";

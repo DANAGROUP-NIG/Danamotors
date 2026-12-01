@@ -44,20 +44,19 @@ export default function ModalFame({
       {}
       <div
         className="fixed inset-0 bg-black/40 backdrop-blur-md"
-        onClick={preventAccidentalClose || disableBackdropClose ? undefined : onClose}
+        onClick={preventAccidentalClose ? undefined : onClose}
         aria-hidden="true"
       />
 
       {}
       <div
         ref={panel}
-        data-nested-modal-panel={nested ? "" : undefined}
         tabIndex={-1}
         className={`relative z-10 w-full ${size === "wide" ? "max-w-6xl" : "max-w-2xl"} border border-border bg-background shadow-2xl outline-none ${sheet ? "mt-auto rounded-t-2xl sm:my-auto sm:rounded-2xl" : "my-auto rounded-2xl"}`}
       >
         {}
         {title && (
-          <div className="flex shrink-0 items-center justify-between gap-4 border-b border-border px-5 py-4 sm:px-6 sm:py-5">
+          <div className="flex items-center justify-between gap-4 border-b border-border px-5 py-4 sm:px-6 sm:py-5">
             <div className="min-w-0">
               <h2 id={titleId} className="text-lg font-semibold sm:text-xl">
                 {title}
@@ -83,9 +82,7 @@ export default function ModalFame({
         {}
         <div
           className={
-            fitViewport
-              ? "flex min-h-0 flex-1 flex-col"
-              : flush
+            flush
               ? "overflow-hidden rounded-b-2xl"
               : "max-h-[calc(100dvh-8rem)] overflow-y-auto p-5 sm:max-h-[calc(100dvh-10rem)] sm:p-6"
           }

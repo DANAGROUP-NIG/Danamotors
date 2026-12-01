@@ -221,8 +221,7 @@ export default function EnquiryPage() {
       <ModalFame
         isOpen={reviewAction !== null}
         onClose={() => setReviewAction(null)}
-        disableBackdropClose={reviewAction === "approve-form"}
-        fitViewport={reviewAction === "approve-form"}
+        preventAccidentalClose={reviewAction === "approve-form"}
         title={
           reviewAction === "reject-confirm"
             ? "Reject Enquiry"
