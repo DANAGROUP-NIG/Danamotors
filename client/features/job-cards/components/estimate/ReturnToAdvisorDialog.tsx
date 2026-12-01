@@ -1,12 +1,14 @@
 "use client";
 
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2 } from "lucide-react";
+import { Loader2, UserRound } from "lucide-react";
 import ModalFame from "@/components/modals/ModalFame";
 import { Button } from "@/components/ui/button";
 import { Field, inputCls } from "@/components/forms/FormField";
 import { BILLING_RETURN_NOTE_MAX, billingReturnSchema, type BillingReturnValues } from "../../lib/estimate.logic";
+import type { StageBarProps } from "../check-in/CheckInStep";
 
 /** "Return to service advisor": the billing officer hands the job back before the advance is paid in full. */
 export function ReturnToAdvisorDialog({
@@ -54,3 +56,32 @@ export function ReturnToAdvisorDialog({
     </ModalFame>
   );
 }
+
+/** The billing officer's Return to service advisor: the button and its note dialog. Nothing when not offered. */
+export function ReturnToAdvisorButton({ bar, advisor }: { bar: StageBarProps; advisor: string | null }) {
+  const [open, setOpen] = useState(false);
+  const offered = bar.secondary.some((view) => view.action === "RETURN_FROM_BILLING" && view.enabled);
+  if (!offered) return null;
+  const pending = bar.pending === "RETURN_FROM_BILLING";
+  return (
+    <>
+      <Button type="button" variant="outline" disabled={pending} onClick={() => setOpen(true)}>
+        <UserRound aria-hidden="true" />
+        Return to service advisor
+      </Button>
+      <ReturnToAdvisorDialog
+        open={open}
+        advisor={advisor}
+        pending={pending}
+        onConfirm={(note) => bar.onNoteAction("RETURN_FROM_BILLING", note, () => setOpen(false))}
+        onClose={() => setOpen(false)}
+      />
+    </>
+  );
+}
+
+/** The generic bar cannot ask for a note, so the return is taken out of it and offered by ReturnToAdvisorButton. */
+export const withoutBillingReturn = (bar: StageBarProps): StageBarProps => ({
+  ...bar,
+  secondary: bar.secondary.filter((view) => view.action !== "RETURN_FROM_BILLING"),
+});

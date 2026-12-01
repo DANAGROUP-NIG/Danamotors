@@ -40,6 +40,12 @@ it("needs job card read for the workspace and job card update for a stage action
   const next = jest.fn();
   updatePermission(request([PERMISSIONS.JOBCARD_UPDATE]), response(), next);
   expect(next).toHaveBeenCalledWith();
+  // The billing officer may hand a job held for the advance back, and nothing else.
+  const billing = [PERMISSIONS.JOBCARD_READ, PERMISSIONS.RECEIPT_CREATE];
+  expect(() => updatePermission(request(billing, { action: "RELEASE_TO_REPAIR" }), response(), jest.fn())).toThrow("required permissions");
+  const returned = jest.fn();
+  updatePermission(request(billing, { action: "RETURN_FROM_BILLING" }), response(), returned);
+  expect(returned).toHaveBeenCalledWith();
 });
 
 it("rejects a missing request ID, an unknown action and a cancel without a reason, naming the field", async () => {
