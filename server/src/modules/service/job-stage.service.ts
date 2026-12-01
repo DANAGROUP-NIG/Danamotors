@@ -29,6 +29,8 @@ import {
   checkStageAction,
   currentSubStep,
   normaliseJobStatus,
+  permittedActions,
+  stageActionPermitted,
   stageAlerts,
   isWarrantyJob,
   stageSummaries,
@@ -165,9 +167,9 @@ export class JobStageService {
    * Everything the staged job card needs to show the current step to this person. Someone who
    * cannot update job cards (no jobcard:update) sees every step read-only, with no actions.
    */
-  async workspace(id: string, actor: StageActor, options: { now?: Date; canUpdate?: boolean } = {}) {
+  async workspace(id: string, actor: StageActor, options: { now?: Date; canUpdate?: boolean; permissions?: { role: string; permissions: readonly string[] } } = {}) {
     const now = options.now ?? new Date();
-    const canUpdate = options.canUpdate ?? true;
+    const canUpdate = options.permissions ? stageActionPermitted(options.permissions) : (options.canUpdate ?? true);
     return prisma.$transaction(
       async (tx) => {
         const job = await tx.jobCard.findUnique({ where: { id }, select: workspaceJob });
@@ -191,7 +193,9 @@ export class JobStageService {
         const eventFacts = events.map((event) => ({ ...event, actorName: fullName(event.actor) }));
         const pdi = job.jobType === JobCardType.PDI;
         // PDI jobs keep their own screens; the staged actions do not apply to them.
-        const actions = pdi || !canUpdate ? [] : availableActions(facts, actor);
+        // Without jobcard:update only the actions stageActionPermitted allows (the billing officer's return).
+        const offered = pdi ? [] : availableActions(facts, actor);
+        const actions = canUpdate ? offered : options.permissions ? permittedActions(offered, options.permissions) : [];
         return {
           jobCardId: job.id,
           jobNumber: job.jobNumber,

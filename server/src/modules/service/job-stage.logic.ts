@@ -807,3 +807,18 @@ export function stageSummaries(stage: JobStage, events: StageEventFact[]): Stage
 export function isWarrantyJob(coverageAtOpening: string | null | undefined, hasWarrantyCase: boolean): boolean {
   return coverageAtOpening === "ACTIVE" || hasWarrantyCase;
 }
+
+/**
+ * Who may run a stage action at all (before the stage's own role rules). Changing a job card needs
+ * jobcard:update; the billing officer, who records receipts but does not edit job cards, may still hand a
+ * job held for the advance back to the service advisor (RETURN_FROM_BILLING).
+ */
+export function stageActionPermitted(user: { role: string; permissions: readonly string[] }, action?: string): boolean {
+  if (user.role === ROLES.SUPER_ADMIN || user.permissions.includes("jobcard:update")) return true;
+  return action === "RETURN_FROM_BILLING" && user.permissions.includes("receipt:create");
+}
+
+/** The stage actions offered to a person on the workspace, by stageActionPermitted. */
+export function permittedActions(views: ActionView[], user: { role: string; permissions: readonly string[] }): ActionView[] {
+  return views.filter((view) => stageActionPermitted(user, view.action));
+}

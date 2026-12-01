@@ -3,6 +3,8 @@ import { JOB_TRANSITION_ROLES } from "./job-transitions";
 import {
   isWarrantyJob,
   ACTION_RULES,
+  permittedActions,
+  stageActionPermitted,
   ALL_STAGES,
   CANONICAL_STATUSES,
   STAGE_ACTIONS,
@@ -481,5 +483,20 @@ describe("isWarrantyJob", () => {
     expect(isWarrantyJob("EXPIRED", false)).toBe(false);
     expect(isWarrantyJob(null, false)).toBe(false);
     expect(isWarrantyJob(undefined, false)).toBe(false);
+  });
+});
+
+describe("who may run a stage action", () => {
+  const biller = { role: ROLES.BILLING_OFFICER, permissions: ["jobcard:read", "receipt:create"] };
+  it("needs jobcard:update, except the billing officer handing a job held for the advance back", () => {
+    expect(stageActionPermitted({ role: ROLES.SERVICE_ADVISOR, permissions: ["jobcard:update"] }, "RELEASE_TO_REPAIR")).toBe(true);
+    expect(stageActionPermitted({ role: ROLES.SUPER_ADMIN, permissions: [] }, "CANCEL")).toBe(true);
+    expect(stageActionPermitted(biller, "RETURN_FROM_BILLING")).toBe(true);
+    expect(stageActionPermitted(biller, "RELEASE_TO_REPAIR")).toBe(false);
+    expect(stageActionPermitted({ role: ROLES.TECHNICIAN, permissions: ["jobcard:read"] }, "RETURN_FROM_BILLING")).toBe(false);
+  });
+  it("offers the billing officer only the return on a job held for the advance", () => {
+    const held = facts({ stage: "ESTIMATE", advanceHeldByBilling: true });
+    expect(permittedActions(availableActions(held, billing), biller).map((view) => view.action)).toEqual(["RETURN_FROM_BILLING"]);
   });
 });
