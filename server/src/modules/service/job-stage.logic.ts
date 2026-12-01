@@ -822,3 +822,11 @@ export function stageActionPermitted(user: { role: string; permissions: readonly
 export function permittedActions(views: ActionView[], user: { role: string; permissions: readonly string[] }): ActionView[] {
   return views.filter((view) => stageActionPermitted(user, view.action));
 }
+
+/**
+ * Work on the job has not started: before release to the workshop, or released and waiting for the
+ * workshop supervisor's go-ahead. The technician collects issued parts only once it has.
+ */
+export function workNotStarted(stage: string, status: string): boolean {
+  return ["CHECK_IN", "DIAGNOSIS", "WARRANTY", "ESTIMATE"].includes(stage) || (stage === "REPAIR" && normaliseJobStatus(status) === "OPEN");
+}

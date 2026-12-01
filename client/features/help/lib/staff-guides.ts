@@ -263,7 +263,7 @@ export const STAFF_GUIDES: StaffGuide[] = [
           "Open **Parts to issue** in the menu, under Workshop. You also get a notice when a customer approves parts.",
           "Each job lists its parts with what was **Approved**, already **Issued**, still **To issue**, what is **In stock** and the **Rack**.",
           "Under **Issue now**, enter the quantity you are handing over for each part.",
-          "Press **Issue parts for job** (the job number). The technician is told the parts are ready and signs for them when they collect.",
+          "Press **Issue parts for job** (the job number). The technician is told the parts are ready and signs for them when they collect, once the workshop supervisor has given the go-ahead. You can issue before then; the confirmation says so.",
         ],
         points: ["If a branch is not chosen, pick it at the top of the menu first. An empty list says \"No parts waiting to be issued\"."],
       },

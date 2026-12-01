@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { useBranchStore } from "@/store/branch.store";
 import { useIssueParts, usePartsToIssue } from "../../hooks/use-parts-to-issue";
 import { STAGE_LABELS } from "../../lib/job-stage.logic";
-import { defaultIssueQuantity, issuePlan, issueQuantityProblem } from "../../lib/parts-issue.logic";
+import { defaultIssueQuantity, issuePlan, issueQuantityProblem, issuedToast } from "../../lib/parts-issue.logic";
 import type { JobPartsToIssue } from "../../types/parts-issue.types";
 
 /**
@@ -109,7 +109,7 @@ function JobCardParts({ job, branchId, highlighted }: { job: JobPartsToIssue; br
       {
         onSuccess: (count) => {
           setQuantities({});
-          toast.success(`${count} ${count === 1 ? "part" : "parts"} issued for job ${job.jobNumber}. ${job.technician ?? "The technician"} can collect ${count === 1 ? "it" : "them"} now.`);
+          toast.success(issuedToast(count, job));
         },
         onError: (error) =>
           toast.error(apiErrorMessage(error, `The parts for job ${job.jobNumber} could not be issued. Check your connection and try again.`)),

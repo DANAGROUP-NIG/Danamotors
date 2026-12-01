@@ -54,7 +54,7 @@ const qcTechnician = (card: NotificationJob, intent: string): RecipientTarget[] 
 
 export function actionTargets(card: NotificationJob): RecipientTarget[] {
   const tech = (intent: string) => userTarget(card.technicianId, ROLES.TECHNICIAN, intent);
-  const advisor = (intent: string) => userTarget(card.serviceAdvisorId, ROLES.SERVICE_ADVISOR, intent);
+  const advisor = (intent: string, fyi = false) => userTarget(card.serviceAdvisorId, ROLES.SERVICE_ADVISOR, intent, fyi);
   switch (canonicalNotificationStatus(card.status)) {
     // Released to the workshop: the supervisor tells the technician to start.
     case 'OPEN': if (card.stage === 'REPAIR') return [roleTarget(ROLES.WORKSHOP_MANAGER, 'Tell the technician to start work')];
@@ -65,8 +65,9 @@ export function actionTargets(card: NotificationJob): RecipientTarget[] {
       if (card.stage === 'BILLING') return [advisor('Review passed QC and mark Ready')];
       return card.qualityInspectorId ? [{ userId: card.qualityInspectorId, intent: 'Inspect completed work' }] : [{ permission: PERMISSIONS.QCSTATUS_UPDATE, intent: 'Inspect completed work' }];
     case 'READY': return [roleTarget(ROLES.BILLING_OFFICER, 'Prepare job bill')];
-    // The billing officer holds an invoiced job until the balance is collected; the hand-back tells the advisor.
-    case 'BILLED': return [roleTarget(ROLES.BILLING_OFFICER, 'Collect the balance on the bill')];
+    // The billing officer holds an invoiced job until the balance is collected (the hand-back tells the advisor
+    // when it is paid). Reminders also copy the advisor, who is the customer's contact for the payment.
+    case 'BILLED': return [roleTarget(ROLES.BILLING_OFFICER, 'Collect the balance on the bill'), advisor('The customer has not paid the balance yet', true)];
     default: return [];
   }
 }

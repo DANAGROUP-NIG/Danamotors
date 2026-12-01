@@ -4,6 +4,7 @@ import {
   isWarrantyJob,
   ACTION_RULES,
   permittedActions,
+  workNotStarted,
   stageActionPermitted,
   ALL_STAGES,
   CANONICAL_STATUSES,
@@ -498,5 +499,15 @@ describe("who may run a stage action", () => {
   it("offers the billing officer only the return on a job held for the advance", () => {
     const held = facts({ stage: "ESTIMATE", advanceHeldByBilling: true });
     expect(permittedActions(availableActions(held, billing), biller).map((view) => view.action)).toEqual(["RETURN_FROM_BILLING"]);
+  });
+});
+
+describe("work not started (parts are collected only after the go-ahead)", () => {
+  it("is before release, or released and still open", () => {
+    expect(workNotStarted("ESTIMATE", "OPEN")).toBe(true);
+    expect(workNotStarted("REPAIR", "OPEN")).toBe(true);
+    expect(workNotStarted("REPAIR", "IN_PROGRESS")).toBe(false);
+    expect(workNotStarted("REPAIR", "WAITING_PARTS")).toBe(false);
+    expect(workNotStarted("QUALITY_CHECK", "QC")).toBe(false);
   });
 });
