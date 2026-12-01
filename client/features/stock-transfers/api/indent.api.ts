@@ -1,15 +1,5 @@
 import { apiGet, apiPatch, apiPost } from "@/lib/api/apiClient";
-import type {
-  ApproveIndentPayload,
-  CreateIndentPayload,
-  DispatchIndentPayload,
-  Indent,
-  IndentListResponse,
-  IndentStatus,
-  PartLookup,
-  PartSearchResult,
-  ReceiveIndentPayload,
-} from "../types/indent.types";
+import type { ApproveIndentPayload, CreateIndentPayload, DispatchIndentPayload, Indent, IndentListResponse, IndentStatus, PartLookup, PartSearchResult } from "../types/indent.types";
 
 const BASE = "/inventory/indents";
 
@@ -76,4 +66,4 @@ export const closeIndentRequest = (id: string, reason: string) => action(id, "cl
 export const rejectIndentRequest = (id: string, reason: string) => action(id, "reject", { reason });
 export const cancelIndentRequest = (id: string, reason?: string) => action(id, "cancel", { reason });
 export const dispatchIndentRequest = (id: string, body: DispatchIndentPayload) => action(id, "dispatch", body);
-export const receiveIndentRequest = (id: string, body: ReceiveIndentPayload) => action(id, "receive", body);
+

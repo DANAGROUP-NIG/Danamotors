@@ -1,5 +1,6 @@
 "use client";
-import { ReactNode, useEffect, useId, useRef } from "react";
+import { ReactNode, useId, useRef } from "react";
+import { useFocusTrap } from "@/components/ui/use-focus-trap";
 import { X } from "lucide-react";
 
 interface ModalProps {
@@ -11,9 +12,8 @@ interface ModalProps {
   size?: "default" | "wide";
   flush?: boolean;
   preventAccidentalClose?: boolean;
-  disableBackdropClose?: boolean;
-  fitViewport?: boolean;
-  nested?: boolean;
+  /** "sheet" rises from the bottom on phones (a bottom sheet) and is centred from the small breakpoint up. */
+  placement?: "center" | "sheet";
 }
 
 export default function ModalFame({
@@ -25,96 +25,18 @@ export default function ModalFame({
   size = "default",
   flush = false,
   preventAccidentalClose = false,
-  disableBackdropClose = false,
-  fitViewport = false,
-  nested = false,
+  placement = "center",
 }: ModalProps) {
+  const sheet = placement === "sheet";
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
-  const close = useRef(onClose);
-
-  useEffect(() => {
-    close.current = onClose;
-  }, [onClose]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const previous = document.activeElement as HTMLElement | null;
-    const overflow = document.body.style.overflow;
-    const page = fitViewport
-      ? panel.current?.closest("main") ?? (nested ? document.getElementById("main-content") : null)
-      : null;
-    const pageOverflow = page?.style.overflow;
-
-    const focusable = () =>
-      Array.from(
-        panel.current?.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]',
-        ) ?? [],
-      ).filter(
-        (element) =>
-          element.offsetParent !== null && !element.closest("[inert]"),
-      );
-
-    panel.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
-      if (event.key !== "Escape" && event.key !== "Tab") return;
-
-      const nestedPanel = document.querySelector("[data-nested-modal-panel]");
-      if (nestedPanel && nestedPanel !== panel.current) return;
-
-      if (event.key === "Escape") {
-        if (nested) event.preventDefault();
-        if (!preventAccidentalClose) close.current();
-        return;
-      }
-
-      const elements = focusable();
-      const first = elements[0];
-      const last = elements[elements.length - 1];
-
-      if (!first) {
-        event.preventDefault();
-        return;
-      }
-
-      if (
-        event.shiftKey &&
-        (document.activeElement === first ||
-          document.activeElement === panel.current)
-      ) {
-        event.preventDefault();
-        last.focus();
-      } else if (
-        !event.shiftKey &&
-        (document.activeElement === last ||
-          document.activeElement === panel.current)
-      ) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    document.body.style.overflow = "hidden";
-    if (page) page.style.overflow = "hidden";
-
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = overflow;
-      if (page && pageOverflow !== undefined) page.style.overflow = pageOverflow;
-      previous?.focus();
-    };
-  }, [isOpen, preventAccidentalClose, fitViewport, nested]);
+  useFocusTrap(panel, isOpen, onClose, !preventAccidentalClose);
 
   if (!isOpen) return null;
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 ${fitViewport ? "overflow-hidden" : "overflow-y-auto"}`}
+      className={`fixed inset-0 z-50 flex justify-center overflow-y-auto ${sheet ? "items-end p-0 sm:items-center sm:p-6" : "items-center p-4 sm:p-6"}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby={title ? titleId : undefined}
@@ -131,7 +53,7 @@ export default function ModalFame({
         ref={panel}
         data-nested-modal-panel={nested ? "" : undefined}
         tabIndex={-1}
-        className={`relative z-10 my-auto w-full ${size === "wide" ? "max-w-6xl" : "max-w-2xl"} rounded-2xl border border-border bg-background shadow-2xl outline-none ${fitViewport ? "flex max-h-[90dvh] min-w-0 flex-col overflow-hidden" : ""}`}
+        className={`relative z-10 w-full ${size === "wide" ? "max-w-6xl" : "max-w-2xl"} border border-border bg-background shadow-2xl outline-none ${sheet ? "mt-auto rounded-t-2xl sm:my-auto sm:rounded-2xl" : "my-auto rounded-2xl"}`}
       >
         {}
         {title && (

@@ -49,7 +49,6 @@ const ACTION_MAP: Record<string, string> = {
   // ── Service — Job Cards ──────────────────────────────────────────────────
   'POST /api/service/job-cards': 'JOB_CARD_CREATE',
   'PUT /api/service/job-cards': 'JOB_CARD_UPDATE',
-  'POST /api/service/job-cards/inspections': 'JOB_CARD_INSPECTION_CREATE',
   'POST /api/service/job-cards/estimates': 'JOB_CARD_ESTIMATE_CREATE',
 
   // ── Service — Estimates ──────────────────────────────────────────────────
@@ -62,7 +61,6 @@ const ACTION_MAP: Record<string, string> = {
 
   // ── Workshop ─────────────────────────────────────────────────────────────
   'POST /api/workshop/assign': 'TECHNICIAN_ASSIGN',
-  'PATCH /api/workshop/progress': 'JOB_PROGRESS_UPDATE',
   'PATCH /api/workshop/qc': 'QC_STATUS_UPDATE',
 
   // ── Inventory — Parts ────────────────────────────────────────────────────
@@ -192,20 +190,33 @@ function deriveAction(method: string, originalUrl: string): string {
  * replaced by `[REDACTED]`.  Returns `undefined` when the body is
  * empty or not an object.
  */
-function sanitizeDetails(body: unknown): string | undefined {
+const MAX_AUDIT_VALUE_LENGTH = 10_000;
+
+function sanitizeDetails(body: any): string | undefined {
   if (!body || typeof body !== 'object' || Object.keys(body).length === 0) {
     return undefined;
   }
 
   const SENSITIVE_FIELDS = [
     'password', 'passwordHash', 'token', 'refreshToken',
-    'resetTokenHash', 'accessToken', 'newPassword', 'currentPassword', 'tin', 'nin', 'pdf',
+    'resetTokenHash', 'accessToken', 'newPassword', 'currentPassword',
   ];
 
+  const sanitized = { ...body };
+  for (const field of SENSITIVE_FIELDS) {
+    if (field in sanitized) {
+      sanitized[field] = '[REDACTED]';
+    }
+  }
+  // Uploaded files (base64) and other very long values are not copied into the audit log.
+  for (const [field, value] of Object.entries(sanitized)) {
+    if (typeof value === 'string' && value.length > MAX_AUDIT_VALUE_LENGTH) {
+      sanitized[field] = `[Omitted: ${value.length} characters]`;
+    }
+  }
+
   try {
-    return JSON.stringify(body, (key, value: unknown) =>
-      SENSITIVE_FIELDS.includes(key) ? '[REDACTED]' : value,
-    );
+    return JSON.stringify(sanitized);
   } catch {
     return '[Unserializable body]';
   }

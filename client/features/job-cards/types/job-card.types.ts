@@ -1,5 +1,6 @@
-import type { CreditSummary } from "@/features/credit-control/use-credit-control";
+import type { Checklist, DamageType, FuelLevel } from "./job-check-in.types";
 import type { JobCardStatus } from "./job-card-status";
+import type { JobStage } from "./job-workspace.types";
 import type {
   CampaignType,
   CampaignVehicleStatus,
@@ -9,12 +10,13 @@ import type {
 } from "@/features/warranty/types/warranty.types";
 export type { JobCardStatus } from "./job-card-status";
 
+/** A quality check on the job (phase 7). The current one (supersededAt null) is the job's QC result. */
 export type Inspection = {
   id: string;
-  findings: string;
-  passed: boolean;
-  status: string;
-  notes?: string;
+  result: "PASSED" | "FAILED";
+  notes: string | null;
+  createdAt: string;
+  supersededAt: string | null;
 };
 
 export type Estimate = {
@@ -29,6 +31,8 @@ export type Estimate = {
   id: string;
   description: string;
   amount: number;
+  /** What the customer pays, with VAT: the approved lines once the customer has answered. */
+  customerTotal: number;
   currency: string;
   status: string;
   createdAt?: string;
@@ -47,7 +51,9 @@ export type Estimate = {
 };
 
 export type CustomerApproval = {
-  signatureState?: "valid" | "invalid" | "legacy" | "override";
+  signatureState?: "valid" | "invalid" | "legacy" | "override" | "phone";
+  channel?: "COUNTER" | "PHONE";
+  signatureDueAtDelivery?: boolean;
   signature?: {
     imageReference: string;
     signerName: string;
@@ -177,20 +183,36 @@ export type JobCard = {
     issuedAt: string;
   }[];
   allowedTransitions?: string[];
-  depositReceiptId?: string | null;
   labourLines?: { id: string; description: string; hours: number; rate?: number; amount?: number; labourSlipId?: string | null; labourItem: { code?: string; description: string }; technician?: { firstName: string; lastName: string } | null; mechanic?: { name: string } | null }[];
   tyres?: { make: string; number: string }[] | null;
   batteryMake?: string | null;
   batteryNumber?: string | null;
   customField1?: string | null;
-  checklist?: string | null;
   remarks?: string | null;
   customerRemarks?: string | null;
+  /** The check-in record (phase 2), without photos. Null until the advisor records it. */
+  checkIn?: {
+    fuelLevel: FuelLevel | null;
+    checklist: Checklist;
+    checklistNote: string | null;
+    serviceBookSeen: boolean;
+    serviceBookStamps: number | null;
+    noValuables: boolean;
+    belongingsNote: string | null;
+    instructionsToTechnician: string | null;
+    completedAt: string | null;
+  } | null;
+  /** x and y arrive as decimal strings (percentages of the diagram). */
+  damageMarks?: { id: string; type: DamageType; x: number | string; y: number | string }[];
+  /** Diagnosis (phase 3): the technician's findings and the workshop manager's confirmation. */
+  findings?: { id: string; complaintId: string | null; causeAndDefect: string; possibleWarranty: boolean }[];
+  diagnosis?: {
+    confirmedAt: string | null;
+    route: "WARRANTY" | "ESTIMATE" | null;
+    confirmedBy: { firstName: string; lastName: string } | null;
+  } | null;
   serviceAdvisor?: { firstName: string; lastName: string } | null;
   deliveryAdvisor?: { firstName: string; lastName: string } | null;
-  estimatedParts?: number | null;
-  estimatedOil?: number | null;
-  estimatedLabour?: number | null;
   serviceCharge?: number | null;
   id: string;
   mileage?: number | null;
@@ -204,6 +226,8 @@ export type JobCard = {
   /** Internal delay remark. */
   lateRemarks?: string | null;
   gatePassNumber?: string | null;
+  /** SERVICE or PDI. PDI jobs keep their own screens and documents. */
+  jobType?: "SERVICE" | "PDI";
   serviceTypeId?: string | null;
   serviceType?: {
     description: string;
@@ -214,7 +238,6 @@ export type JobCard = {
   team?: { description: string } | null;
   serviceAdvisorId?: string | null;
   creditApprovedById?: string | null;
-  observations?: string | null;
   workDone?: string | null;
   previousJob?: {
     id: string;
@@ -228,10 +251,8 @@ export type JobCard = {
   complaints?: {
     id: string;
     description: string;
+    complaintCodeId?: string | null;
     defectCode?: string | null;
-    spare?: number;
-    oil?: number;
-    labour?: number;
   }[];
   statusHistory?: {
     id: string;
@@ -244,11 +265,11 @@ export type JobCard = {
   jobNumber: string;
   description: string;
   status: JobCardStatus;
-  estimatedHours: number;
-  estimatedCost: number;
-  progress: number;
-  qcStatus: string;
-  qcNotes?: string;
+  /** Step on the staged job card. */
+  stage?: JobStage;
+  /** Who holds the step now (the job list's With column). */
+  stageOwnerRole?: string | null;
+  stageOwner?: { id: string; firstName: string; lastName: string } | null;
   branchId: string;
   engineerId?: string;
   technicianId?: string;
@@ -256,7 +277,6 @@ export type JobCard = {
   appointmentId?: string;
   customerId: string;
   vehicleId: string;
-  assignedTo?: string;
   createdBy?: { id: string; firstName: string; lastName: string } | null;
   technician?: { id: string; firstName: string; lastName: string } | null;
   qualityInspector?: { id: string; firstName: string; lastName: string } | null;

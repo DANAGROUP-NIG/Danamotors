@@ -13,16 +13,17 @@ export type ServiceTypeOption = {
   serviceCharge: number;
 };
 
-export function ServiceTypePicker({ vehicleId, date, value, serviceCharge, onChange, onCharge, onBlur, error, canConfigure = false }: {
+export function ServiceTypePicker({ vehicleId, date, value, serviceCharge, onChange, onCharge, onBlur, error, canConfigure = false, label = "Service" }: {
   vehicleId?: string;
   date: string;
   value?: string;
   serviceCharge?: number;
   onChange: (id: string) => void;
-  onCharge: (charge: number | undefined) => void;
-  onBlur: () => void;
+  onCharge?: (charge: number | undefined) => void;
+  onBlur?: () => void;
   error?: string;
   canConfigure?: boolean;
+  label?: string;
 }) {
   const query = useQuery({
     queryKey: ["job-card-service-types", vehicleId, date],
@@ -38,26 +39,26 @@ export function ServiceTypePicker({ vehicleId, date, value, serviceCharge, onCha
   const selected = query.data?.items.find(item => item.id === value);
   useEffect(() => {
     if (!vehicleId) {
-      if (value) { onChange(""); onCharge(undefined); }
+      if (value) { onChange(""); onCharge?.(undefined); }
       appliedContext.current = context;
       return;
     }
     if (!query.data) return;
     if (value && !selected) {
       onChange("");
-      onCharge(undefined);
+      onCharge?.(undefined);
     } else if (selected && (appliedContext.current !== context || serviceCharge === undefined)) {
-      onCharge(selected.serviceCharge);
+      onCharge?.(selected.serviceCharge);
     }
     appliedContext.current = context;
   }, [context, vehicleId, query.data, value, selected, serviceCharge, onChange, onCharge]);
 
   return <div className="space-y-2">
     <WorkshopPicker
-      label="Service" required endpoint="/job-cards/service-types" collection="items"
+      label={label} required endpoint="/job-cards/service-types" collection="items"
       value={value} onChange={id => {
         onChange(id);
-        onCharge(query.data?.items.find(item => item.id === id)?.serviceCharge);
+        onCharge?.(query.data?.items.find(item => item.id === id)?.serviceCharge);
       }}
       onBlur={onBlur} error={error} disabled={!vehicleId || query.isPending}
       localOptions={query.data?.items ?? []} optionsLoading={query.isFetching}
@@ -70,13 +71,13 @@ export function ServiceTypePicker({ vehicleId, date, value, serviceCharge, onCha
       </span>}
     />
     {!vehicleId && <p className="text-sm text-muted-foreground">Select a vehicle to see available service types.</p>}
-    {vehicleId && query.isPending && <p role="status" className="text-sm text-muted-foreground">Loading service types...</p>}
+    {vehicleId && query.isPending && <p role="status" className="text-sm text-muted-foreground">Loading service types</p>}
     {vehicleId && query.isError && <p role="alert" className="text-sm text-destructive">Could not load service types. <button type="button" className="underline" onClick={() => query.refetch()}>Retry</button></p>}
     {query.data?.message && <p role="status" className="text-sm text-muted-foreground">{query.data.message}</p>}
     {query.data?.message && <div className="flex flex-wrap items-center gap-3 text-sm">
       {canConfigure && <Link href="/settings/workshop-masters" target="_blank" rel="noopener noreferrer" className="underline">Configure model services</Link>}
       <button type="button" disabled={query.isFetching} className="underline" onClick={() => query.refetch()}>Refresh services</button>
     </div>}
-    <p className="text-sm">Charged to: <span className="font-medium">{selected ? selected.chargedTo === "COMPANY" ? "Company" : "Customer" : "—"}</span></p>
+    <p className="text-sm">Charged to: <span className="font-medium">{selected ? selected.chargedTo === "COMPANY" ? "Company" : "Customer" : "Choose a service type"}</span></p>
   </div>;
 }

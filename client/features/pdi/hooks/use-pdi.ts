@@ -4,10 +4,7 @@ import { toast } from "sonner";
 import * as api from "../api/pdi.api";
 import { pdiKeys, type PdiListParams, type PdiRegisterParams } from "../api/pdi.api";
 import { apiError } from "../lib/pdi.logic";
-import type {
-  LabourLinePayload, LabourSlipPayload, Paged, PdiBillPayload, PdiOpenPayload, PdiPrintKind, PdiSettingsPayload, PdiUpdatePayload,
-  PdiVehiclePayload, RequisitionPayload, ReturnPayload,
-} from "../types/pdi.types";
+import type { LabourSlipPayload, Paged, PdiBillPayload, PdiOpenPayload, PdiPrintKind, PdiSettingsPayload, PdiUpdatePayload, PdiVehiclePayload, RequisitionPayload, ReturnPayload } from "../types/pdi.types";
 
 export const usePdiList = (params: PdiListParams) =>
   useQuery({ queryKey: pdiKeys.list(params), queryFn: () => api.getPdiList(params), placeholderData: keepPreviousData });
@@ -70,7 +67,6 @@ export const useCancelRequisition = () => usePdiMutation(({ id, reason }: { id: 
 export const useCreateReturn = () => usePdiMutation((payload: ReturnPayload) => api.createPdiReturn(payload), doc => `Return ${doc.returnNumber} saved; stock added back`, "Could not save the return");
 export const useCancelReturn = () => usePdiMutation(({ id, reason }: { id: string; reason: string }) => api.cancelPdiReturn(id, reason), "Return cancelled", "Could not cancel the return");
 export const useCreateLabourSlip = () => usePdiMutation((payload: LabourSlipPayload) => api.createPdiLabourSlip(payload), slip => `Labour slip ${slip.slipNumber} saved`, "Could not save the labour slip");
-export const useAddLabourLine = () => usePdiMutation(({ slipId, line }: { slipId: string; line: LabourLinePayload }) => api.addPdiLabourLine(slipId, line), "Labour line added", "Could not add the labour line");
 
 export const useCreatePdiBill = () => usePdiMutation((payload: PdiBillPayload) => api.createPdiBill(payload), bill => `PDI bill ${bill.invoiceNumber} created`, "Could not create the PDI bill");
 export const useCancelPdiBill = () => usePdiMutation(({ id, reason }: { id: string; reason: string }) => api.cancelPdiBill(id, reason), "PDI bill cancelled", "Could not cancel the PDI bill");

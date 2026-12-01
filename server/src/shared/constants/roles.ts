@@ -321,8 +321,11 @@ export const PERMISSIONS = {
   // Model warranty policies, claim codes, extended warranty and goodwill overrides.
   WARRANTY_SETTINGS: "warranty:settings",
 
-  // ── Campaigns (recall / free fix / service campaign) ──────────────────────
+  // ── Campaigns (recall / field fix / service campaign) ─────────────────────
   CAMPAIGN_READ: "campaign:read",
+  // View campaigns, download their manuals and the affected VIN list (no customer contacts).
+  // Granted to every role.
+  CAMPAIGN_MANUAL_READ: "campaign:manual:read",
   CAMPAIGN_CREATE: "campaign:create",
   CAMPAIGN_UPDATE: "campaign:update",
   CAMPAIGN_VEHICLE_UPDATE: "campaign:vehicle:update",
@@ -549,6 +552,7 @@ const PDI_WORKSHOP_PERMISSIONS: PermissionType[] = [
 const existingRolePermissions = {
   [ROLES.ENGINEER]: [
     PERMISSIONS.JOBCARD_READ,
+    PERMISSIONS.JOBCARD_UPDATE,
     PERMISSIONS.WORKSHOP_READ,
     PERMISSIONS.PDI_READ,
     PERMISSIONS.PDI_UPDATE,
@@ -1011,6 +1015,8 @@ const existingRolePermissions = {
     PERMISSIONS.ESTIMATE_REVISE,
     PERMISSIONS.ESTIMATE_PRINT,
     PERMISSIONS.ESTIMATE_SIGN,
+    // The advisor prepares and edits the staged estimate (job card revamp phase 5).
+    PERMISSIONS.ESTIMATE_CREATE,
     PERMISSIONS.JOBCARD_UPDATE,
     PERMISSIONS.FPC_VEHICLES_READ,
   ],
@@ -1065,8 +1071,12 @@ const existingRolePermissions = {
     PERMISSIONS.ESTIMATE_REVISE,
     PERMISSIONS.ESTIMATE_PRINT,
     PERMISSIONS.ESTIMATE_SIGN,
+    // The advisor prepares and edits the staged estimate (job card revamp phase 5).
+    PERMISSIONS.ESTIMATE_CREATE,
     PERMISSIONS.FPC_VEHICLES_READ,
     PERMISSIONS.FPC_ANALYSIS_READ,
+    // Job card revamp phase 7: the quality check is done by the supervisor or the service manager.
+    PERMISSIONS.QCSTATUS_UPDATE,
   ],
 
   // Executes repairs, updates job card progress
@@ -1154,7 +1164,7 @@ const existingRolePermissions = {
     PERMISSIONS.FPC_VEHICLES_READ,
   ],
 
-  // Handles warranty claims with the manufacturer and runs recall / free-fix campaigns
+  // Handles warranty claims with the manufacturer and runs recall / field fix campaigns
   [ROLES.WARRANTY_OFFICER]: [
     PERMISSIONS.REQUISITION_READ,
     PERMISSIONS.REQUISITION_GOODWILL,
@@ -1169,6 +1179,8 @@ const existingRolePermissions = {
     PERMISSIONS.CUSTOMER_READ,
     PERMISSIONS.VEHICLE_READ,
     PERMISSIONS.JOBCARD_READ,
+    // Returns the job to the advisor from the warranty check (stage action, job card revamp phase 4).
+    PERMISSIONS.JOBCARD_UPDATE,
     PERMISSIONS.JOBCARD_LINE_UPDATE,
     PERMISSIONS.SPAREPART_READ,
     PERMISSIONS.LABOUR_ITEM_READ,
@@ -1220,31 +1232,17 @@ const creditReviewerPermissions: PermissionType[] = [
   PERMISSIONS.CUSTOMER_READ,
 ];
 
-export const ROLE_PERMISSIONS: Record<RoleType, PermissionType[]> = {
-  ...existingRolePermissions,
-  ...newRolePermissions,
-  [ROLES.CREDIT_CONTROL]: creditReviewerPermissions,
-  [ROLES.CREDIT_MANAGER]: creditReviewerPermissions,
-  [ROLES.COO]: [PERMISSIONS.CREDIT_CONTROL_REQUEST_APPROVE],
-  [ROLES.CCU_MANAGER]: [...existingRolePermissions[ROLES.CCU_MANAGER], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
-  [ROLES.GENERAL_CCU_MANAGER]: [...newRolePermissions[ROLES.GENERAL_CCU_MANAGER], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
-  [ROLES.CCU_OFFICER]: [...existingRolePermissions[ROLES.CCU_OFFICER], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
-  [ROLES.SERVICE_MANAGER]: [...existingRolePermissions[ROLES.SERVICE_MANAGER], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
-  [ROLES.SERVICE_ADVISOR]: [...existingRolePermissions[ROLES.SERVICE_ADVISOR], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
-  [ROLES.ACCOUNT_MANAGER]: [
-    ...newRolePermissions[ROLES.ACCOUNT_MANAGER],
-    PERMISSIONS.CREDIT_CONTROL_VIEW,
-    PERMISSIONS.CREDIT_CONTROL_EXPORT,
-    PERMISSIONS.CREDIT_CONTROL_ONBOARD,
-    PERMISSIONS.CREDIT_CONTROL_RECOMMEND,
-    PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE,
-  ],
-  [ROLES.GENERAL_ACCOUNT_MANAGER]: [
-    ...newRolePermissions[ROLES.GENERAL_ACCOUNT_MANAGER],
-    PERMISSIONS.CREDIT_CONTROL_VIEW,
-    PERMISSIONS.CREDIT_CONTROL_EXPORT,
-    PERMISSIONS.CREDIT_CONTROL_ONBOARD,
-    PERMISSIONS.CREDIT_CONTROL_RECOMMEND,
-    PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE,
-  ],
-};
+/**
+ * Permissions every role holds, whatever its department. Deployed to every existing role by
+ * migration 20261126130000_campaign_manual_read_permission.
+ */
+export const EVERY_ROLE_PERMISSIONS: PermissionType[] = [PERMISSIONS.CAMPAIGN_MANUAL_READ];
+
+export const ROLE_PERMISSIONS: Record<RoleType, PermissionType[]> = Object.fromEntries(
+  Object.entries<PermissionType[]>({ ...existingRolePermissions, ...newRolePermissions }).map(([role, permissions]) => [
+    role,
+    EVERY_ROLE_PERMISSIONS.every((p) => permissions.includes(p))
+      ? permissions
+      : [...permissions, ...EVERY_ROLE_PERMISSIONS.filter((p) => !permissions.includes(p))],
+  ]),
+) as Record<RoleType, PermissionType[]>;

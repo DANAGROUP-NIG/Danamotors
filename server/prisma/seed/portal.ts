@@ -1,4 +1,5 @@
 import { nextDocumentNumber } from "../../src/modules/finance/document-number";
+import { stageForLegacyStatus } from "../../src/modules/service/job-stage.logic";
 import { PrismaClient } from "@prisma/client";
 import { hash } from "./helpers";
 
@@ -152,12 +153,10 @@ export default async function seedCustomerPortal(
           vehicleId: vehicle.id,
           branchId: branch.id,
           jobNumber,
-          description: `${v.year} ${v.make} ${v.model} — routine service and inspection`,
-          status: jobSeq % 2 === 0 ? "In Progress" : "Open",
-          progress: jobSeq % 2 === 0 ? 45 : 10,
-          estimatedHours: 6,
-          estimatedCost: 85000,
-          qcStatus: "Pending",
+          description: `${v.year} ${v.make} ${v.model}, routine service and inspection`,
+          // Canonical lifecycle status, with the stage that status implies (job-stage.logic.ts).
+          status: jobSeq % 2 === 0 ? "IN_PROGRESS" : "OPEN",
+          stage: stageForLegacyStatus(jobSeq % 2 === 0 ? "IN_PROGRESS" : "OPEN"),
         },
       });
 
@@ -201,10 +200,10 @@ export default async function seedCustomerPortal(
       });
     }
 
-    console.log(`  👤 Demo customer '${demo.email}' (${demo.firstName} ${demo.lastName})`);
+    console.log(`  Demo customer '${demo.email}' (${demo.firstName} ${demo.lastName})`);
   }
 
-  console.log(`✅ Seeded customer portal demo data (password: ${CUSTOMER_PASSWORD})`);
+  console.log(`Seeded customer portal demo data (password: ${CUSTOMER_PASSWORD})`);
 }
 
 // Self-execute when run directly: `npx ts-node prisma/seed/portal.ts`

@@ -65,8 +65,6 @@ Their dependencies live outside the project and are supplied explicitly:
 
 ```powershell
 node prisma/tests/service-type-options.cjs <path-to-pglite-package>
-# From client:
-node tests/service-types.cjs <directory-containing-test-node_modules>
 ```
 
 The local lookup benchmark excludes network latency and production concurrency;

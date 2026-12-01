@@ -10,6 +10,14 @@ import { ServiceService } from "../service/service.service";
 import { CreditService } from "../credit/credit.service";
 import { availablePartyCredit } from "../finance/party-account.service";
 import { coverageFor, vehicleWarrantySelect } from "../warranty/warranty.coverage";
+import { Prisma, type FindingPayer, type LineDecision } from "@prisma/client";
+import { estimateTotals } from "../service/job-estimate.logic";
+import { qcStateOf } from '../service/job-quality-check.logic';
+
+/** What the customer pays on the job's latest estimate, with VAT (approved lines once answered). Null without an estimate. */
+function customerPays(estimate: { vatRate: Prisma.Decimal; lines: { payer: FindingPayer; amount: Prisma.Decimal; customerDecision: LineDecision | null }[] } | undefined) {
+  return estimate ? Number(estimateTotals(estimate.lines, estimate.vatRate).approvedTotal) : null;
+}
 
 export class PortalService {
   private portalRepository: PortalRepository;
@@ -319,7 +327,7 @@ export class PortalService {
               id: latestJob.id,
               jobNumber: latestJob.jobNumber,
               status: latestJob.status,
-              progress: latestJob.progress,
+              stage: latestJob.stage,
               description: latestJob.description,
               createdAt: latestJob.createdAt,
             }
@@ -355,9 +363,9 @@ export class PortalService {
         id: jobCard.id,
         jobNumber: jobCard.jobNumber,
         status: jobCard.status,
-        progress: jobCard.progress,
+        stage: jobCard.stage,
         description: jobCard.description,
-        estimatedCost: jobCard.estimatedCost,
+        estimatedCost: customerPays(jobCard.estimates[0]),
         createdAt: jobCard.createdAt,
         updatedAt: jobCard.updatedAt,
       })),
@@ -383,17 +391,18 @@ export class PortalService {
       jobNumber: jobCard.jobNumber,
       description: jobCard.description,
       status: jobCard.status,
-      estimatedHours: jobCard.estimatedHours,
-      estimatedCost: jobCard.estimatedCost,
-      progress: jobCard.progress,
-      qcStatus: jobCard.qcStatus,
+      estimatedCost: customerPays(jobCard.estimates[0]),
+      stage: jobCard.stage,
+      // The job's quality check result (current inspection); customers see the result and date only.
+      // TODO(confirm): whether customers should also see the supervisor's notes.
+      qualityCheck: qcStateOf(jobCard.inspections.find((inspection) => !inspection.supersededAt) ?? null, jobCard.estimationCharge?.status === 'ADDED'),
       createdAt: jobCard.createdAt,
       updatedAt: jobCard.updatedAt,
       vehicle: jobCard.vehicle,
       branch: jobCard.branch,
-      estimates: jobCard.estimates,
+      estimates: jobCard.estimates.map(({ lines: _lines, vatRate: _vatRate, ...estimate }) => ({ ...estimate, amount: estimate.amount.toNumber() })),
       invoices: [...new Map([...jobCard.invoices, ...(jobCard.consolidatedInvoices ?? [])].map(invoice => [invoice.id, invoice])).values()],
-      inspections: jobCard.inspections,
+      inspections: jobCard.inspections.map(({ id, result, createdAt }) => ({ id, result, createdAt })),
     };
   }
 

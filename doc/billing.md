@@ -76,16 +76,16 @@ Admin/SuperAdmin, with party:opening:create, can use **Customer → Account → 
 
 ### Permissions and endpoints
 
-| Endpoint under /api/finance | Permission / restriction |
-| --- | --- |
-| GET /parties | receipt:adjust; bounded debtor lookup |
-| GET /parties/:customerId/account | customer:read |
-| GET /parties/:customerId/documents | receipt:adjust; pageSize ≤ 100 |
-| GET /parties/:customerId/adjustments | receipt:adjust; latest 20 |
-| POST /adjustments/fifo-preview | receipt:adjust |
-| POST /adjustments | receipt:adjust |
-| POST /adjustments/:id/reverse | Admin/SuperAdmin + receipt:adjust:reverse |
-| POST /opening-balances | Admin/SuperAdmin + party:opening:create |
+| Endpoint under /api/finance          | Permission / restriction                  |
+| ------------------------------------ | ----------------------------------------- |
+| GET /parties                         | receipt:adjust; bounded debtor lookup     |
+| GET /parties/:customerId/account     | customer:read                             |
+| GET /parties/:customerId/documents   | receipt:adjust; pageSize ≤ 100            |
+| GET /parties/:customerId/adjustments | receipt:adjust; latest 20                 |
+| POST /adjustments/fifo-preview       | receipt:adjust                            |
+| POST /adjustments                    | receipt:adjust                            |
+| POST /adjustments/:id/reverse        | Admin/SuperAdmin + receipt:adjust:reverse |
+| POST /opening-balances               | Admin/SuperAdmin + party:opening:create   |
 
 Branch users can only access their own branch and parties registered there. Admin/SuperAdmin can read all branches or select one; saves always name a branch and every selected document must belong to it. Default adjustment grants go to Admin, Accountant and BillingOfficer; reversal/opening grants go only to Admin (SuperAdmin bypass applies). Accountant also receives customer:read to use the Account tab. Refresh staff sessions after migration so new permission grants are reflected.
 
@@ -116,7 +116,6 @@ JSON rows are paginated (max 100); totals cover the entire filter. Ledger and bi
 
 Historical limits: deleted legacy allocations and unknown old cancellation provenance cannot be reconstructed; cutover values are explicit. Later-dated matches, reversals, edits and cancellations preserve earlier balances. Backdated new documents are intentional book restatements, so those dates can change a previous report. Adjustment creation now rejects a date before the latest retained balance change on any selected document, preventing restored credits being spent before their reversal. Old outstanding cache inconsistencies remain for the phase 5 repair tool; reports derive amounts from canonical document/allocation history. Party identity/status is current master data, including merges; transactions are not separately duplicated under obsolete identities.
 
-
 ## Debit and credit notes (#77, phase 4)
 
 PartyNote is the canonical debit/credit header. Receipt references and account lines are saved in PartyNoteReceiptLine and PartyNoteAccountLine, with receipt/account/party display snapshots. Creating a note is immutable and idempotent, using the existing party lock, serializable retries, Decimal validation and document sequence. Numbers are YYYY###### in independent debit/credit series (shared with the existing opening-note direction series).
@@ -126,6 +125,7 @@ A RECEIPT debit selects active receipts belonging to the party and branch, inclu
 Note dates are Africa/Lagos calendar dates; future dates are rejected. Notes can be backdated deliberately. Cancellation requires the direction cancel permission, a remark, full remaining balance, no active adjustments and no confirmed Tally posting. After an eligible adjustment is reversed, an unposted restored note can be cancelled. Cancellation sets remaining to zero and records cancelledAt plus an audit; unconfirmed exported XML is invalidated. Opening balances remain excluded from these note APIs and Tally.
 
 Endpoints under /finance:
+
 - POST /party-notes — direction-specific create permission.
 - GET /party-notes — direction-specific read permission; direction, from, to, optional branch/customer, page/pageSize.
 - GET /party-notes/:id and /:id/print — direction-specific read permission.
@@ -169,7 +169,7 @@ Permissions: letter:outstanding goes to Accountant, BillingOfficer, Admin and Su
 
 The preview/generate filters include asOn, inclusive party range/order, CUSTOMER/DEALER or both, nonnegative net threshold, branch and includePrinted. Net must be strictly greater than the threshold. FA/Vendor parties and credit/zero-net parties are excluded. As-on balances reuse the Phase 3 SQL query, including receipt edits, dated allocations, reversals and cancellations. Invalid negative document balances are rejected. Printed-party exclusion checks saved printed timestamps within the selected branch, or all branches when unscoped.
 
-Each run is bounded to 100 parties and 10000 open document rows. Generate requires the reviewed previewHash and UUID idempotencyKey. Serializable retries and a request-key advisory lock return previously saved letters for an identical retry; conflicting details return 409. DocumentSequence keys OUTSTANDING_LETTER_<prefix> allocate <prefix><six digits>, default DML. A prefix owns its continuing sequence. Exhausted six-digit sequences require a new prefix.
+Each run is bounded to 100 parties and 10000 open document rows. Generate requires the reviewed previewHash and UUID idempotencyKey. Serializable retries and a request-key advisory lock return previously saved letters for an identical retry; conflicting details return 409. DocumentSequence keys OUTSTANDING*LETTER*<prefix> allocate <prefix><six digits>, default DML. A prefix owns its continuing sequence. Exhausted six-digit sequences require a new prefix.
 
 OutstandingLetter stores the party ID, branch, asOn, generation timestamp, net Decimal(18,2), request hash, escaped rendered content, and immutable JSON snapshots of party identity/address, branch letterhead, original template and bill rows. Credit rows are labelled available credit so the recipient can reconcile the net. Snapshot JSON provides saved letter lines without separate mutable references. Customer merges reassign ownership while retaining saved content/identity/branch snapshots.
 
@@ -183,7 +183,8 @@ Frontend entries: Finance → Receipts → Update Outstanding and Outstanding Le
 
 Migration 20261008220000_outstanding_maintenance_letters is additive, transactional and rerunnable. It adds creditDays, saved letters, indexes, company defaults, overdue trigger and permissions. Apply with the existing server npm run db:prepare workflow before startup; checkDatabaseSchema rejects a stale database. No production migration or deployment was performed during this implementation.
 
-Automated validation and frontend acceptance steps are recorded in issue-77-progress.md and issue-77-frontend-testing.md. The Word-compatible walkthrough is Dana-Motors-Frontend-Testing-Guide.rtf. It covers startup, fixture preparation, advances/FIFO/reversal, advance requests, notes, reports, Tally, credit days/overdue, repair preview/apply, letter generation/reprints and access checks. Manual browser/Excel/printing/external-Tally results remain for the tester to record separately.
+Automated validation and frontend acceptance steps are recorded in issue-77-progress.md and issue-77-frontend-testing.md. The walkthrough covers startup, fixture preparation, advances/FIFO/reversal, credit applications, notes, reports, Tally, credit days/overdue, repair preview/apply, letter generation/reprints and access checks. Manual browser/Excel/printing/external-Tally results remain for the tester to record separately.
+
 # Parts VAT (issue #79)
 
 Parts VAT defaults off. Admin and SuperAdmin can enable it at Reports ? Parts VAT settings after the preflight list is clear. The default rate is 7.5% for spares, oil and accessories. An environment opt-in also requires a clear preflight and a recorded setting takes precedence. A new customer estimate saves its tax settings and rounded total. Bills use that saved policy, including the government parts exemption. Existing estimate revisions without a snapshot retain the previous parts VAT treatment, and historical invoices keep their stored amounts.

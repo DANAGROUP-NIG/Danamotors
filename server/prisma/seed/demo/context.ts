@@ -30,6 +30,10 @@ export interface BranchStaff {
   store: Staff;
   /** Creates bills and receipts: a billing officer at the branch, else the advisor. */
   billing: Staff;
+  /** Workshop supervisor (WorkshopManager) at the branch, else the admin. Passes QC to the advisor. */
+  supervisor: Staff;
+  /** Reviews the technician's findings: the workshop supervisor (there is no separate service engineer). */
+  engineer: Staff;
 }
 
 export interface DemoContext {
@@ -42,6 +46,8 @@ export interface DemoContext {
 
 export interface Reference {
   bayId: string;
+  /** Bays A1 to A4 (the first active bay, then A2 to A4), so the diagnosis allocation shows free and occupied bays. */
+  bays: string[];
   teamId: string;
   serviceTypes: Record<ServiceTypeCode, string>;
   workshopModels: Record<WorkshopModelKey, { modelId: string; variantId: string; colourId: string }>;
@@ -65,7 +71,7 @@ function findStaff(roles: string[], branchId?: string) {
  * Finds the branches and the existing staff the seed acts as. Read-only: the seed never
  * creates or changes user accounts, so missing roles are reported instead.
  */
-export async function loadContext(branchNames: Record<BranchKey, string>): Promise<DemoContext> {
+export async function loadContext(branchNames: Record<BranchKey, string>, options: { mainStaffOnly?: boolean } = {}): Promise<DemoContext> {
   const branches = {} as DemoContext["branches"];
   for (const key of ["main", "second"] as const) {
     assertDemoBranch({ name: branchNames[key], code: null });
@@ -81,9 +87,16 @@ export async function loadContext(branchNames: Record<BranchKey, string>): Promi
     if (!user) missing.push(who);
     return user as Staff;
   };
+  const warrantyOfficer = need(ROLES.WARRANTY_OFFICER, await findStaff([ROLES.WARRANTY_OFFICER]));
+  const admin = need(`${ROLES.ADMIN} or ${ROLES.SUPER_ADMIN}`, (await findStaff([ROLES.ADMIN], branches.main.id)) ?? (await findStaff([ROLES.SUPER_ADMIN])));
   const staff = {} as DemoContext["staff"];
   for (const key of ["main", "second"] as const) {
     const { id, name } = branches[key];
+    // --stage-only seeds main-branch jobs only: the second branch may have no staff of its own.
+    if (key === "second" && options.mainStaffOnly && !(await findStaff([ROLES.SERVICE_ADVISOR], id))) {
+      staff.second = staff.main;
+      continue;
+    }
     const advisor = need(`${ROLES.SERVICE_ADVISOR} at ${name}`, await findStaff([ROLES.SERVICE_ADVISOR], id));
     const technician = need(`${ROLES.TECHNICIAN} at ${name}`, await findStaff([ROLES.TECHNICIAN], id));
     const store =
@@ -91,10 +104,12 @@ export async function loadContext(branchNames: Record<BranchKey, string>): Promi
       (await findStaff([ROLES.GENERAL_STORE_MANAGER])) ??
       advisor;
     const billing = (await findStaff([ROLES.BILLING_OFFICER], id)) ?? advisor;
-    staff[key] = { advisor, technician, store, billing };
+    // TODO(confirm): the workshop supervisor is the WorkshopManager role (doc/plans/jobcard-revamp-implementation.md).
+    const supervisor = (await findStaff([ROLES.WORKSHOP_MANAGER], id)) ?? admin;
+    // The workshop manager reviews the technician's findings (owner, 30 Nov 2026).
+    const engineer = supervisor;
+    staff[key] = { advisor, technician, store, billing, supervisor, engineer };
   }
-  const warrantyOfficer = need(ROLES.WARRANTY_OFFICER, await findStaff([ROLES.WARRANTY_OFFICER]));
-  const admin = need(`${ROLES.ADMIN} or ${ROLES.SUPER_ADMIN}`, (await findStaff([ROLES.ADMIN], branches.main.id)) ?? (await findStaff([ROLES.SUPER_ADMIN])));
   if (missing.length) {
     throw new Error(`The demo seed acts as existing staff and never creates users. Missing active users: ${missing.join("; ")}.`);
   }
@@ -138,8 +153,10 @@ export async function ensureReference(ctx: DemoContext): Promise<Reference> {
   }
   const bay = await activeMaster("BAY", { code: "A1", description: "Bay A1", category: "A" });
   const team = await activeMaster("TEAM", { code: "A", description: "Workshop team A" });
+  const bays = [bay.id];
+  for (const code of ["A2", "A3", "A4"]) bays.push((await master("BAY", code, `Bay ${code}`, { category: "A" })).id);
   const serviceTypes = {} as Reference["serviceTypes"];
-  for (const code of ["RG", "RR"] as const) {
+  for (const code of ["RG", "RR", "1F"] as const) {
     const row = await prisma.workshopMaster.findFirst({ where: { kind: "SERVICE_TYPE", code, active: true } });
     if (!row) throw new Error(`Service type ${code} is missing or inactive.`);
     serviceTypes[code] = row.id;
@@ -150,6 +167,15 @@ export async function ensureReference(ctx: DemoContext): Promise<Reference> {
   for (const [key, m] of Object.entries(WARRANTY_MODELS) as [WorkshopModelKey, (typeof WARRANTY_MODELS)[WorkshopModelKey]][]) {
     const existing = await prisma.vehicleModel.findFirst({ where: { OR: [{ code: m.code }, { make: "Kia", name: m.name }] } });
     warrantyModels[key] = (existing ?? (await prisma.vehicleModel.create({ data: { ...m, make: "Kia", warrantyCovered: true } }))).id;
+  }
+
+  // One vehicle master: each workshop model takes its Kia catalogue model and warranty policy, so the demo
+  // vehicles get both from their variant. Links someone already set are kept.
+  for (const key of Object.keys(WORKSHOP_MODELS) as WorkshopModelKey[]) {
+    const id = workshopModels[key].modelId;
+    await prisma.workshopMaster.updateMany({ where: { id, warrantyModelId: null }, data: { warrantyModelId: warrantyModels[key] } });
+    const catalogModel = await prisma.vehicleCatalogModel.findFirst({ where: { name: WARRANTY_MODELS[key].name, make: { name: "Kia" } }, select: { id: true } });
+    if (catalogModel) await prisma.workshopMaster.updateMany({ where: { id, catalogModelId: null }, data: { catalogModelId: catalogModel.id } });
   }
 
   const codes = {
@@ -184,12 +210,12 @@ export async function ensureReference(ctx: DemoContext): Promise<Reference> {
       const level = stock[branchKey];
       if (await prisma.inventoryStock.findUnique({ where: { branchId_partId: { branchId, partId: part.id } } })) continue;
       const recordedById = ctx.staff[branchKey].store.id;
-      await inventory.adjustStock({ branchId, partId: part.id, quantity: level.quantity, type: "RECEIVED", notes: `${DEMO_TAG} opening stock`, recordedById });
+      await inventory.adjustStock({ branchId, partId: part.id, quantity: level.quantity, type: "STOCKED", notes: `${DEMO_TAG} opening stock`, recordedById });
       await inventory.updateStockLocation(branchId, part.id, { minimumStock: level.minimum, rackLocation: level.rack }, recordedById);
     }
   }
 
-  return { bayId: bay.id, teamId: team.id, serviceTypes, workshopModels, warrantyModels, parts, labour, codes };
+  return { bayId: bay.id, bays, teamId: team.id, serviceTypes, workshopModels, warrantyModels, parts, labour, codes };
 }
 
 /** The seed's own ledger: one audit row per finished scenario, so a finished scenario is never re-run over testers' changes. */

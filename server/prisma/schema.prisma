@@ -102,14 +102,14 @@ enum CsiApplicability {
 }
 
 model CsiAttribute {
-  id               String @id @default(uuid())
+  id               String             @id @default(uuid())
   branchId         String
-  branch           Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  branch           Branch             @relation(fields: [branchId], references: [id], onDelete: Restrict)
   code             String
   description      String
   shortDescription String
-  weightage        Decimal @db.Decimal(7, 6)
-  active           Boolean @default(true)
+  weightage        Decimal            @db.Decimal(7, 6)
+  active           Boolean            @default(true)
   cardRows         CsiCardAttribute[]
 
   @@unique([branchId, code])
@@ -117,13 +117,13 @@ model CsiAttribute {
 }
 
 model CsiResponse {
-  id          String @id @default(uuid())
+  id          String            @id @default(uuid())
   branchId    String
-  branch      Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  branch      Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
   code        String
   description String
-  marks       Decimal @db.Decimal(12, 6)
-  active      Boolean @default(true)
+  marks       Decimal           @db.Decimal(12, 6)
+  active      Boolean           @default(true)
   cardRows    CsiCardResponse[]
 
   @@unique([branchId, code])
@@ -131,12 +131,12 @@ model CsiResponse {
 }
 
 model CsiCard {
-  id        String @id @default(uuid())
+  id        String            @id @default(uuid())
   branchId  String
-  branch    Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  branch    Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
   code      String
-  active    Boolean @default(true)
-  version   Int @default(1)
+  active    Boolean           @default(true)
+  version   Int               @default(1)
   revisions CsiCardRevision[]
 
   @@unique([branchId, code])
@@ -145,15 +145,15 @@ model CsiCard {
 
 model CsiCardRevision {
   surveys       CsiSurvey[]
-  id            String @id @default(uuid())
+  id            String             @id @default(uuid())
   branchId      String
   cardId        String
-  card          CsiCard @relation(fields: [branchId, cardId], references: [branchId, id], onDelete: Restrict)
+  card          CsiCard            @relation(fields: [branchId, cardId], references: [branchId, id], onDelete: Restrict)
   version       Int
   code          String
   description   String
-  cardDate      DateTime @db.Date
-  effectiveDate DateTime @db.Date
+  cardDate      DateTime           @db.Date
+  effectiveDate DateTime           @db.Date
   appliesTo     CsiApplicability
   attributes    CsiCardAttribute[]
   responses     CsiCardResponse[]
@@ -168,10 +168,10 @@ model CsiCardAttribute {
   revisionId  String
   revision    CsiCardRevision @relation(fields: [branchId, revisionId], references: [branchId, id], onDelete: Restrict)
   attributeId String
-  attribute   CsiAttribute @relation(fields: [branchId, attributeId], references: [branchId, id], onDelete: Restrict)
+  attribute   CsiAttribute    @relation(fields: [branchId, attributeId], references: [branchId, id], onDelete: Restrict)
   sequence    Int
   description String
-  weightage   Decimal @db.Decimal(7, 6)
+  weightage   Decimal         @db.Decimal(7, 6)
 
   @@id([revisionId, attributeId])
   @@unique([revisionId, sequence])
@@ -183,10 +183,10 @@ model CsiCardResponse {
   revisionId  String
   revision    CsiCardRevision @relation(fields: [branchId, revisionId], references: [branchId, id], onDelete: Restrict)
   responseId  String
-  response    CsiResponse @relation(fields: [branchId, responseId], references: [branchId, id], onDelete: Restrict)
+  response    CsiResponse     @relation(fields: [branchId, responseId], references: [branchId, id], onDelete: Restrict)
   sequence    Int
   description String
-  marks       Decimal @db.Decimal(12, 6)
+  marks       Decimal         @db.Decimal(12, 6)
 
   @@id([revisionId, responseId])
   @@unique([revisionId, sequence])
@@ -199,22 +199,22 @@ enum CsiSurveyStatus {
 }
 
 model CsiSurvey {
-  id            String @id @default(uuid())
+  id            String            @id @default(uuid())
   branchId      String
-  jobCardId     String @unique
-  jobCard       JobCard @relation(fields: [branchId, jobCardId], references: [branchId, id], onDelete: Restrict)
+  jobCardId     String            @unique
+  jobCard       JobCard           @relation(fields: [branchId, jobCardId], references: [branchId, id], onDelete: Restrict)
   revisionId    String
-  revision      CsiCardRevision @relation(fields: [branchId, revisionId], references: [branchId, id], onDelete: Restrict)
-  generatedAt   DateTime @default(now())
+  revision      CsiCardRevision   @relation(fields: [branchId, revisionId], references: [branchId, id], onDelete: Restrict)
+  generatedAt   DateTime          @default(now())
   generatedById String
-  status        CsiSurveyStatus @default(ISSUED)
+  status        CsiSurveyStatus   @default(ISSUED)
   jobSnapshot   Json
-  responseDate  DateTime? @db.Date
+  responseDate  DateTime?         @db.Date
   comments      String?
   enteredById   String?
-  score         Decimal? @db.Decimal(12, 6)
-  scorePercent  Decimal? @db.Decimal(9, 6)
-  version       Int @default(0)
+  score         Decimal?          @db.Decimal(12, 6)
+  scorePercent  Decimal?          @db.Decimal(9, 6)
+  version       Int               @default(0)
   answers       CsiSurveyAnswer[]
 
   @@unique([branchId, jobCardId])
@@ -224,14 +224,14 @@ model CsiSurvey {
 }
 
 model CsiSurveyAnswer {
-  surveyId            String
-  survey              CsiSurvey @relation(fields: [surveyId], references: [id], onDelete: Restrict)
-  attributeId         String
-  responseId          String
+  surveyId             String
+  survey               CsiSurvey @relation(fields: [surveyId], references: [id], onDelete: Restrict)
+  attributeId          String
+  responseId           String
   attributeDescription String
-  weightage           Decimal @db.Decimal(7, 6)
-  responseDescription String
-  marks               Decimal @db.Decimal(12, 6)
+  weightage            Decimal   @db.Decimal(7, 6)
+  responseDescription  String
+  marks                Decimal   @db.Decimal(12, 6)
 
   @@id([surveyId, attributeId])
   @@index([attributeId, responseId])
@@ -299,11 +299,34 @@ model User {
   advisedJobs         JobCard[]              @relation("JobServiceAdvisor")
   deliveredJobs       JobCard[]              @relation("JobDeliveryAdvisor")
   creditApprovedJobs  JobCard[]              @relation("JobCreditApprover")
+  vehicleWashedJobs   JobCard[]              @relation("JobVehicleWashedBy")
+  releaseApprovals    JobReleaseApproval[]   @relation("JobReleaseApprovedBy")
+  customerContacts    CustomerContact[]      @relation("CustomerContactBy")
   jobStatusChanges    JobCardStatusHistory[]
   createdJobCards     JobCard[]              @relation("CreatedJobCards")
 
-  technicianAssignments       JobCard[] @relation("TechnicianAssignments")
-  qualityInspectorAssignments JobCard[] @relation("QualityInspectorAssignments")
+  technicianAssignments       JobCard[]               @relation("TechnicianAssignments")
+  stageOwnedJobs              JobCard[]               @relation("JobStageOwner")
+  jobStageEventsActed         JobStageEvent[]         @relation("JobStageEventActor")
+  jobStageEventsOwned         JobStageEvent[]         @relation("JobStageEventOwner")
+  diagnosesAllocated          JobDiagnosis[]          @relation("DiagnosisAllocatedBy")
+  diagnosesSubmitted          JobDiagnosis[]          @relation("DiagnosisSubmittedBy")
+  diagnosesReturned           JobDiagnosis[]          @relation("DiagnosisReturnedBy")
+  diagnosesConfirmed          JobDiagnosis[]          @relation("DiagnosisConfirmedBy")
+  jobFindingsCreated          JobFinding[]            @relation("JobFindingCreatedBy")
+  findingItemsDecided         JobFindingItem[]        @relation("FindingItemDecidedBy")
+  advanceExemptionsGranted    JobCard[]               @relation("JobAdvanceExemptedBy")
+  phoneApprovalsRecorded      CustomerApproval[]      @relation("ApprovalRecordedBy")
+  estimationChargesCreated    EstimationCharge[]      @relation("EstimationChargeCreatedBy")
+  estimationWaiversRequested  EstimationCharge[]      @relation("EstimationChargeWaiverRequestedBy")
+  estimationChargesDecided    EstimationCharge[]      @relation("EstimationChargeDecidedBy")
+  jobPartsRequests            JobPartsRequest[]       @relation("JobPartsRequestCreatedBy")
+  workLines                   JobWorkLine[]           @relation("WorkLineTechnician")
+  inspectionsDone             Inspection[]            @relation("InspectionInspector")
+  inspectionsCertified        Inspection[]            @relation("InspectionCertifier")
+  externalServicesAdded       ExternalServiceRecord[] @relation("ExternalServiceAddedBy")
+  externalServicesRemoved     ExternalServiceRecord[] @relation("ExternalServiceRemovedBy")
+  qualityInspectorAssignments JobCard[]               @relation("QualityInspectorAssignments")
 
   purchaseRequests PurchaseRequest[] @relation("UserPurchaseRequests")
 
@@ -366,6 +389,7 @@ model User {
   campaignsCreated             Campaign[]                  @relation("CampaignCreatedBy")
   campaignContactLogs          CampaignContactLog[]        @relation("CampaignContactActor")
   campaignVinRangesCreated     CampaignVinRange[]          @relation("CampaignVinRangeCreatedBy")
+  campaignDocumentsUploaded    CampaignDocument[]          @relation("CampaignDocumentUploadedBy")
   jobCardCampaignsAttended     JobCardCampaign[]           @relation("JobCardCampaignAttendedBy")
 
   customerOrdersCreated       CustomerOrder[]         @relation("CustomerOrderCreatedBy")
@@ -719,28 +743,37 @@ model ServiceAppointment {
 // ============================================================
 
 model JobCard {
-  csiSurvey CsiSurvey?
-  @@unique([branchId, id])
+  csiSurvey                CsiSurvey?
   /// SERVICE (default) or PDI. PDI jobs have their own number series and stay out of service history.
-  jobType              JobCardType          @default(SERVICE)
+  jobType                  JobCardType             @default(SERVICE)
   /// PDI only: the temporary registration (default: last 6 of the VIN). Never the vehicle's real plate.
-  pdiRegistration      String?
+  pdiRegistration          String?
   /// First print of the job card; edit-after-print rules (PDI settings) apply from then.
-  printedAt            DateTime?
-  openingSignatureRequired Boolean @default(true)
-  openingSignatures JobOpeningSignature[]
-  openingConsent Json?
-  advanceReceipts Receipt[] @relation("JobAdvances")
-  consolidatedInvoices Invoice[] @relation("WarrantyJobBills")
-  depositReceiptId String? @unique
-  depositReceipt Receipt? @relation("JobDeposit", fields: [depositReceiptId], references: [id], onDelete: Restrict)
-  followUpAppointments ServiceAppointment[] @relation("BookingFollowUp")
-  requisitions         PartRequisition[]
-  returnSlips          PartReturnSlip[]
-  labourSlips          LabourSlip[]
-  engineerId           String?
-  engineer             User?                @relation("JobEngineer", fields: [engineerId], references: [id], onDelete: Restrict)
-  id                   String               @id @default(uuid())
+  printedAt                DateTime?
+  openingSignatureRequired Boolean                 @default(true)
+  openingSignatures        JobOpeningSignature[]
+  openingConsent           Json?
+  /// Check-in record (fuel, checklist, belongings, instructions), damage marks and photos (job card revamp phase 2).
+  checkIn                  JobCheckIn?
+  damageMarks              JobDamageMark[]
+  photos                   JobPhoto[]
+  /// Diagnosis: allocation note, technician findings and the service engineer's review (job card revamp phase 3).
+  diagnosis                JobDiagnosis?
+  findings                 JobFinding[]
+  /// Warranty check (job card revamp phase 4): why warranty or goodwill was approved although the
+  /// service history is irregular. Required in that case before the job returns to the advisor.
+  warrantyDecisionReason   String?
+  /// Outside service records added while this job was at the warranty check.
+  externalServiceRecords   ExternalServiceRecord[]
+  advanceReceipts          Receipt[]               @relation("JobAdvances")
+  consolidatedInvoices     Invoice[]               @relation("WarrantyJobBills")
+  followUpAppointments     ServiceAppointment[]    @relation("BookingFollowUp")
+  requisitions             PartRequisition[]
+  returnSlips              PartReturnSlip[]
+  labourSlips              LabourSlip[]
+  engineerId               String?
+  engineer                 User?                   @relation("JobEngineer", fields: [engineerId], references: [id], onDelete: Restrict)
+  id                       String                  @id @default(uuid())
 
   appointmentId String?
   appointment   ServiceAppointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
@@ -774,7 +807,6 @@ model JobCard {
   inHouse            Boolean                @default(true)
   remarks            String?
   customerRemarks    String?
-  observations       String?
   workDone           String?
   isRepeat           Boolean                @default(false)
   previousJobId      String?
@@ -796,31 +828,52 @@ model JobCard {
   lateRemarks        String?
   creditApprovedById String?
   creditApprovedBy   User?                  @relation("JobCreditApprover", fields: [creditApprovedById], references: [id], onDelete: Restrict)
+  /// When delivery on credit was approved (job card revamp phase 8). Older approvals: from the audit log.
+  creditApprovedAt   DateTime?
+  /// Billing (phase 8): the "Vehicle washed" tick, with who ticked it. Null: not washed.
+  vehicleWashedAt    DateTime?
+  vehicleWashedById  String?
+  vehicleWashedBy    User?                  @relation("JobVehicleWashedBy", fields: [vehicleWashedById], references: [id], onDelete: Restrict)
+  /// Delivery (phase 9): the date the post-service follow-up call is due, set when the vehicle is delivered.
+  psfFollowUpDueAt   DateTime?
+  /// Delivery (phase 9): the customer's delivery signature with the belongings and the collector.
+  deliverySignature  JobDeliverySignature?
+  /// Delivery (phase 9): managers' approvals to release the vehicle to someone other than the owner or signer.
+  releaseApprovals   JobReleaseApproval[]
   complaints         JobComplaint[]
   statusHistory      JobCardStatusHistory[]
 
   jobNumber   String @unique
   description String
 
-  status          String  @default("Open")
-  estimatedHours  Float?
-  tyres           Json?
-  batteryMake     String?
-  batteryNumber   String?
-  customField1    String?
-  acType          String?
-  checklist       String?
-  estimatedParts  Float?
-  estimatedOil    Float?
-  estimatedLabour Float?
-  serviceCharge   Float?
-  estimatedCost   Float?
-
-  assignedTo String?
-  progress   Int?    @default(0)
-
-  qcStatus String? @default("Pending")
-  qcNotes  String?
+  status                 String            @default("OPEN")
+  // Where the job is in the staged job card. Written only by the stage service (job-stage.service.ts).
+  stage                  JobStage          @default(CHECK_IN)
+  stageOwnerId           String?
+  stageOwner             User?             @relation("JobStageOwner", fields: [stageOwnerId], references: [id], onDelete: SetNull)
+  stageOwnerRole         String?
+  stageEnteredAt         DateTime          @default(now())
+  stageEvents            JobStageEvent[]
+  tyres                  Json?
+  batteryMake            String?
+  batteryNumber          String?
+  customField1           String?
+  acType                 String?
+  /// The agreed service charge for the job's service type (model rate), set when the estimate is approved.
+  serviceCharge          Decimal?          @db.Decimal(18, 2)
+  /// Why no advance is needed before work starts (job card revamp phase 5). Null: an advance is needed,
+  /// unless the approved estimate has nothing for the customer to pay.
+  advanceExemption       AdvanceExemption?
+  advanceExemptionReason String?
+  advanceExemptedById    String?
+  advanceExemptedBy      User?             @relation("JobAdvanceExemptedBy", fields: [advanceExemptedById], references: [id], onDelete: SetNull)
+  advanceExemptedAt      DateTime?
+  estimationCharge       EstimationCharge?
+  partsRequests          JobPartsRequest[]
+  /// Repair (job card revamp phase 6): the approved work the technician ticks off.
+  workLines              JobWorkLine[]
+  /// Billing (phase 8): every time the customer was told the vehicle is ready. The first starts the storage counter.
+  customerContacts       CustomerContact[]
 
   qualityInspectorId String?
   qualityInspector   User?   @relation("QualityInspectorAssignments", fields: [qualityInspectorId], references: [id], onDelete: SetNull)
@@ -861,6 +914,7 @@ model JobCard {
   warrantyCase              WarrantyCase?
   completedCampaignVehicles CampaignVehicle[] @relation("CampaignVehicleCompletedBy")
 
+  @@unique([branchId, id])
   @@index([branchId])
   @@index([customerId])
   @@index([vehicleId])
@@ -877,6 +931,7 @@ model JobCard {
   @@index([customerId, createdAt, id])
   @@index([jobType, branchId, createdAt])
   @@index([vehicleId, jobType])
+  @@index([branchId, stage])
 }
 
 enum JobCardType {
@@ -885,20 +940,23 @@ enum JobCardType {
 }
 
 model JobOpeningSignature {
-  id String @id @default(uuid())
-  jobCardId String
-  jobCard JobCard @relation(fields: [jobCardId], references: [id], onDelete: Restrict)
-  revision Int
-  idempotencyKey String @unique
-  documentHash String @db.Char(64)
-  scopeHash String @db.Char(64)
-  evidenceHash String @db.Char(64)
-  snapshot Json
-  signerName String
-  relationship String?
-  capturedById String
-  signedAt DateTime @default(now())
-  signatureImage String @db.Text
+  id             String   @id @default(uuid())
+  jobCardId      String
+  jobCard        JobCard  @relation(fields: [jobCardId], references: [id], onDelete: Restrict)
+  revision       Int
+  idempotencyKey String   @unique
+  documentHash   String   @db.Char(64)
+  scopeHash      String   @db.Char(64)
+  evidenceHash   String   @db.Char(64)
+  snapshot       Json
+  signerName     String
+  relationship   String?
+  /// Phone number of a representative signing for the customer. Null for the owner and for older signatures.
+  signerPhone    String?
+  capturedById   String
+  signedAt       DateTime @default(now())
+  signatureImage String   @db.Text
+
   @@unique([jobCardId, revision])
 }
 
@@ -906,6 +964,9 @@ model JobOpeningSignature {
 // INSPECTION
 // ============================================================
 
+/// A quality check of a job (job card revamp phase 7). The job's QC result is its current inspection
+/// (supersededAt null; at most one); none means pending. A fail, a fresh check or changed work after
+/// a pass supersedes it, so history keeps every check. Created only by the quality check service and PDI.
 model Inspection {
   id String @id @default(uuid())
 
@@ -913,16 +974,49 @@ model Inspection {
   jobCard   JobCard @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
 
   inspectorId String?
+  inspector   User?   @relation("InspectionInspector", fields: [inspectorId], references: [id], onDelete: SetNull)
 
-  findings String
-  passed   Boolean?
-  status   String   @default("Pending")
-  notes    String?
+  result InspectionResult
+  /// { lines: [{ workLineId, description, result }], general: [{ code, label, passed }] }
+  checks Json             @default("{}")
+  /// Fail: what the technician must fix. Pass: optional remarks.
+  notes  String?
+
+  roadTestStartKm Int?
+  roadTestEndKm   Int?
+  roadTestNotes   String?
+  acOutletTempC   Decimal? @db.Decimal(4, 1)
+
+  /// "Vehicle checked and certified as roadworthy in all respects", signed (pass only).
+  certifiedById String?
+  certifiedBy   User?                @relation("InspectionCertifier", fields: [certifiedById], references: [id], onDelete: SetNull)
+  certifiedAt   DateTime?
+  signature     InspectionSignature?
+
+  supersededAt DateTime?
+  /// The client request that recorded it, so a double submit records once.
+  requestId    String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([jobCardId])
+  @@unique([jobCardId, requestId])
+  @@index([jobCardId, supersededAt])
+}
+
+enum InspectionResult {
+  PASSED
+  FAILED
+}
+
+/// The certification signature, kept apart so normal job responses never carry the image.
+model InspectionSignature {
+  inspectionId   String     @id
+  inspection     Inspection @relation(fields: [inspectionId], references: [id], onDelete: Restrict)
+  signerId       String
+  signedAt       DateTime   @default(now())
+  contentHash    String     @db.Char(64)
+  signatureImage String     @db.Text
 }
 
 // ============================================================
@@ -930,15 +1024,16 @@ model Inspection {
 // ============================================================
 
 model Estimate {
-  partsVatSnapshot Json?
-  customerRemarks String?
-  upfrontPaymentPercent Decimal @default(60) @db.Decimal(5, 2)
-  remarks String?
-  version Int @default(1)
-  supersedesId String? @unique
-  supersedes Estimate? @relation("EstimateVersions", fields: [supersedesId], references: [id], onDelete: Restrict)
-  successor Estimate? @relation("EstimateVersions")
-  signatures EstimateSignature[]
+  customerRemarks       String?
+  /// The suggested advance as a share of the customer total. The advisor types an amount; it is kept to
+  /// 12 decimal places so the amount converts back exactly.
+  upfrontPaymentPercent Decimal             @default(60) @db.Decimal(16, 12)
+  remarks               String?
+  version               Int                 @default(1)
+  supersedesId          String?             @unique
+  supersedes            Estimate?           @relation("EstimateVersions", fields: [supersedesId], references: [id], onDelete: Restrict)
+  successor             Estimate?           @relation("EstimateVersions")
+  signatures            EstimateSignature[]
 
   estimateNumber String?   @unique
   estimateDate   DateTime?
@@ -953,10 +1048,21 @@ model Estimate {
   jobCardId String?
   jobCard   JobCard? @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
 
-  description String
-  amount      Float
-  currency    String @default("NGN")
-  status      String @default("Pending")
+  description      String
+  /// Sum of every line, all payers (before VAT). Customer totals come from the lines (job-estimate.logic.ts).
+  amount           Decimal           @db.Decimal(18, 2)
+  currency         String            @default("NGN")
+  status           String            @default("Pending")
+  /// VAT percentage on the customer's lines, taken from branch settings when the revision is created.
+  vatRate          Decimal           @default(7.5) @db.Decimal(5, 2)
+  /// When the advisor presented this revision to the customer. Editing the draft clears it.
+  presentedAt      DateTime?
+  partsRequest     JobPartsRequest?
+  estimationCharge EstimationCharge?
+  /// Repair (phase 6): a revision prepared during repair for new findings. Earlier lines are copied
+  /// unchanged with their decisions (carriedOver); only the new lines are priced and decided.
+  supplementary    Boolean           @default(false)
+  answeredFindings JobFinding[]      @relation("FindingSupplementaryEstimate")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -970,9 +1076,23 @@ model Estimate {
 }
 
 model CustomerApproval {
-  signatureRequired Boolean            @default(true)
-  overrideReason    String?
-  signature         EstimateSignature?
+  signatureRequired      Boolean            @default(true)
+  overrideReason         String?
+  signature              EstimateSignature?
+  /// COUNTER (signed on the tablet) or PHONE (recorded by the advisor; the customer signs at delivery).
+  channel                String             @default("COUNTER")
+  /// The estimate content (version 2 hash, line decisions included) this decision covers.
+  contentHash            String?
+  /// Client request ID: a retried submission returns the first decision.
+  requestId              String?            @unique
+  /// PHONE only: who approved, on which number and when, and the advisor who took the call.
+  approverName           String?
+  approverPhone          String?
+  approvedAt             DateTime?
+  recordedById           String?
+  recordedBy             User?              @relation("ApprovalRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
+  /// PHONE only: the customer still has to sign this revision at delivery (phase 9 clears it).
+  signatureDueAtDelivery Boolean            @default(false)
 
   id String @id @default(uuid())
 
@@ -1085,14 +1205,16 @@ model Vehicle {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  images           VehicleImage[]
-  ownerships       VehicleOwnership[]
-  appointments     ServiceAppointment[]
-  jobCards         JobCard[]
-  warrantyCases    WarrantyCase[]
-  campaignVehicles CampaignVehicle[]
-  cscCases         CscCase[]
-  psfFollowUps     PsfFollowUp[]
+  images                 VehicleImage[]
+  ownerships             VehicleOwnership[]
+  appointments           ServiceAppointment[]
+  jobCards               JobCard[]
+  warrantyCases          WarrantyCase[]
+  campaignVehicles       CampaignVehicle[]
+  cscCases               CscCase[]
+  psfFollowUps           PsfFollowUp[]
+  /// Services done at another authorised dealer, added by the warranty officer (phase 4).
+  externalServiceRecords ExternalServiceRecord[]
 
   @@index([customerId])
   @@index([modelId])
@@ -1198,10 +1320,10 @@ model SparePart {
   underAmc         Boolean   @default(false)
 
   // --- new: main/alternate relationship ---
-  role           PartRole    @default(MAIN)
-  mainPartId     String?
-  mainPart       SparePart?  @relation("PartAlternates", fields: [mainPartId], references: [id], onDelete: Restrict)
-  alternateParts SparePart[] @relation("PartAlternates")
+  role                      PartRole              @default(MAIN)
+  mainPartId                String?
+  mainPart                  SparePart?            @relation("PartAlternates", fields: [mainPartId], references: [id], onDelete: Restrict)
+  alternateParts            SparePart[]           @relation("PartAlternates")
   requestedRequisitionLines PartRequisitionLine[] @relation("RequisitionRequestedPart")
 
   // Part source records: a local, used or repaired version of a part is its own record, with its
@@ -1526,10 +1648,10 @@ model PurchaseRequest {
 
 model PartIssuance {
   collectionSignature PartCollectionSignature?
-  receivedById String?
-  receivedAt DateTime?
-  requisitionLine PartRequisitionLine?
-  id              String               @id @default(uuid())
+  receivedById        String?
+  receivedAt          DateTime?
+  requisitionLine     PartRequisitionLine?
+  id                  String                   @id @default(uuid())
 
   // The branch whose inventory is being reduced
   branchId String
@@ -1569,12 +1691,12 @@ model PartIssuance {
 }
 
 model PartCollectionSignature {
-  issuanceId String @id
-  issuance PartIssuance @relation(fields: [issuanceId], references: [id], onDelete: Restrict)
-  signerId String
-  signedAt DateTime @default(now())
-  contentHash String @db.Char(64)
-  signatureImage String @db.Text
+  issuanceId     String       @id
+  issuance       PartIssuance @relation(fields: [issuanceId], references: [id], onDelete: Restrict)
+  signerId       String
+  signedAt       DateTime     @default(now())
+  contentHash    String       @db.Char(64)
+  signatureImage String       @db.Text
 }
 
 // ============================================================
@@ -1722,7 +1844,7 @@ model Invoice {
   tax      Float @default(0)
   total    Float
 
-  partsTotal            Float @default(0)
+  partsTotal            Float    @default(0)
   kiaSpareTotal         Decimal? @db.Decimal(18, 2)
   nonKiaSpareTotal      Decimal? @db.Decimal(18, 2)
   labourTotal           Float @default(0)
@@ -1745,6 +1867,8 @@ model Invoice {
   cancelledById String?
   cancelledBy   User?     @relation("InvoiceCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
   cancelRemark  String?
+  /// The client request that created this job bill; a repeated request returns the same bill (phase 8).
+  requestId     String?   @unique
 
   // PDI bills: credit company and card for INVOICE bills, and the first print time.
   creditCompany String?
@@ -1845,6 +1969,7 @@ model JobCardLabour {
   // Who pays for this labour line (warranty / goodwill / free / customer).
   chargeLine   JobCardLine?
   psfCallLines PsfCallLine[]
+  workLine     JobWorkLine?
 
   @@index([labourSlipId])
   @@index([groupId])
@@ -1933,15 +2058,13 @@ model Payment {
 
 model Receipt {
   advanceJobCardId String?
-  advanceJobCard JobCard? @relation("JobAdvances", fields: [advanceJobCardId], references: [id], onDelete: Restrict)
-  advanceSnapshot Json?
-  @@index([advanceJobCardId, status])
-  depositJobCard JobCard? @relation("JobDeposit")
-  id             String   @id @default(uuid())
-  branchId       String?
-  branch         Branch?  @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  idempotencyKey String?  @unique
-  requestHash    String?
+  advanceJobCard   JobCard? @relation("JobAdvances", fields: [advanceJobCardId], references: [id], onDelete: Restrict)
+  advanceSnapshot  Json?
+  id               String   @id @default(uuid())
+  branchId         String?
+  branch           Branch?  @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  idempotencyKey   String?  @unique
+  requestHash      String?
 
   receiptNumber String   @unique
   customerId    String
@@ -1983,6 +2106,7 @@ model Receipt {
   editLogs       ReceiptEditLog[]
   payments       Payment[]              @relation("PaymentReceiptLink")
 
+  @@index([advanceJobCardId, status])
   @@index([invoiceId])
   @@index([customerId, issuedAt])
   @@index([branchId, issuedAt])
@@ -2003,21 +2127,21 @@ model Bank {
 
 model ReceiptAllocation {
   advanceReference String?
-  id           String                @id @default(uuid())
-  receiptId    String?
-  receipt      Receipt?              @relation(fields: [receiptId], references: [id], onDelete: Restrict)
-  invoiceId    String?
-  invoice      Invoice?              @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
-  debitNoteId  String?
-  debitNote    PartyNote?            @relation("DebitNoteAdjustments", fields: [debitNoteId], references: [id], onDelete: Restrict)
-  creditNoteId String?
-  creditNote   PartyNote?            @relation("CreditNoteAdjustments", fields: [creditNoteId], references: [id], onDelete: Restrict)
-  batchId      String?
-  batch        PartyAdjustmentBatch? @relation(fields: [batchId], references: [id], onDelete: Restrict)
-  amount       Float
-  adjustedAt   DateTime              @default(now())
-  reversedAt   DateTime?
-  createdAt    DateTime              @default(now())
+  id               String                @id @default(uuid())
+  receiptId        String?
+  receipt          Receipt?              @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+  invoiceId        String?
+  invoice          Invoice?              @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  debitNoteId      String?
+  debitNote        PartyNote?            @relation("DebitNoteAdjustments", fields: [debitNoteId], references: [id], onDelete: Restrict)
+  creditNoteId     String?
+  creditNote       PartyNote?            @relation("CreditNoteAdjustments", fields: [creditNoteId], references: [id], onDelete: Restrict)
+  batchId          String?
+  batch            PartyAdjustmentBatch? @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  amount           Float
+  adjustedAt       DateTime              @default(now())
+  reversedAt       DateTime?
+  createdAt        DateTime              @default(now())
 
   @@index([invoiceId])
   @@index([invoiceId, adjustedAt])
@@ -2221,39 +2345,42 @@ model CustomerCreditApplication {
 // ============================================================
 
 model JobcardNotificationEvent {
-  id String @id @default(uuid())
-  jobCardId String
-  actorId String?
-  before Json?
-  after Json
-  createdAt DateTime @default(now())
+  id          String    @id @default(uuid())
+  jobCardId   String
+  actorId     String?
+  before      Json?
+  after       Json
+  createdAt   DateTime  @default(now())
   processedAt DateTime?
+
   @@index([processedAt, createdAt], map: "jobcard_notification_events_pending")
   @@index([jobCardId, createdAt], map: "jobcard_notification_events_job")
   @@map("jobcard_notification_events")
 }
 
 model JobcardNotificationAudit {
-  id String @id @default(uuid())
-  jobCardId String
-  eventId String
-  eventType String
+  id          String   @id @default(uuid())
+  jobCardId   String
+  eventId     String
+  eventType   String
   recipientId String
-  channel String @default("in-app")
-  status String
-  createdAt DateTime @default(now())
+  channel     String   @default("in-app")
+  status      String
+  createdAt   DateTime @default(now())
+
   @@unique([eventId, eventType, recipientId, channel], map: "jobcard_notification_audit_eventId_eventType_recipientId_ch_key")
   @@index([jobCardId, createdAt], map: "jobcard_notification_audit_job")
   @@map("jobcard_notification_audit")
 }
 
 model NotificationFailure {
-  id String @id @default(uuid())
+  id        String   @id @default(uuid())
   jobCardId String
-  eventId String @unique
-  reason String
-  attempts Int
+  eventId   String   @unique
+  reason    String
+  attempts  Int
   createdAt DateTime @default(now())
+
   @@map("notification_failures")
 }
 
@@ -2352,6 +2479,8 @@ model WorkshopMaster {
   category                 String?
   chargedTo                String                    @default("CUSTOMER")
   freeService              Boolean                   @default(false)
+  /// SERVICE_TYPE only: a periodic maintenance service, counted by the warranty service history rule.
+  isPeriodicMaintenance    Boolean                   @default(false)
   displayOrder             Int?
   preDelivery              Boolean                   @default(false)
   parentId                 String?
@@ -2362,6 +2491,17 @@ model WorkshopMaster {
   acFitted                 Boolean                   @default(false)
   warrantyDays             Int?
   warrantyKm               Int?
+  /// MODEL only: the Kia catalogue model this workshop model is. Vehicles of the model take it as Vehicle.modelId.
+  catalogModelId           String?
+  catalogModel             VehicleCatalogModel?      @relation(fields: [catalogModelId], references: [id], onDelete: Restrict)
+  /// MODEL only: the warranty policy for vehicles of this model. Vehicles take it as Vehicle.vehicleModelId.
+  warrantyModelId          String?
+  warrantyModel            VehicleModel?             @relation(fields: [warrantyModelId], references: [id], onDelete: Restrict)
+  /// VARIANT only: the catalogue generation and engine, within the parent model's catalogue model.
+  catalogGenerationId      String?
+  catalogGeneration        VehicleCatalogGeneration? @relation(fields: [catalogGenerationId], references: [id], onDelete: Restrict)
+  catalogEngineId          String?
+  catalogEngine            VehicleCatalogEngine?     @relation(fields: [catalogEngineId], references: [id], onDelete: Restrict)
   createdAt                DateTime                  @default(now())
   updatedAt                DateTime                  @updatedAt
   serviceJobs              JobCard[]                 @relation("JobServiceType")
@@ -2395,6 +2535,10 @@ model WorkshopMaster {
   @@unique([kind, code])
   @@index([kind, active])
   @@index([parentId])
+  @@index([catalogModelId])
+  @@index([warrantyModelId])
+  @@index([catalogGenerationId])
+  @@index([catalogEngineId])
 }
 
 model ServiceTypeModelSetting {
@@ -2444,11 +2588,141 @@ model JobComplaint {
   complaintCode   WorkshopMaster? @relation(fields: [complaintCodeId], references: [id], onDelete: Restrict)
   description     String
   defectCode      String?
-  spare           Float           @default(0)
-  oil             Float           @default(0)
-  labour          Float           @default(0)
+  /// PDI defect estimate amounts (the PDI flow). Service jobs price work on the staged estimate instead.
+  spare           Decimal         @default(0) @db.Decimal(18, 2)
+  oil             Decimal         @default(0) @db.Decimal(18, 2)
+  labour          Decimal         @default(0) @db.Decimal(18, 2)
+  findings        JobFinding[]
+  estimateLines   EstimateLine[]
 
   @@index([jobCardId])
+}
+
+enum JobStage {
+  CHECK_IN
+  DIAGNOSIS
+  WARRANTY
+  ESTIMATE
+  REPAIR
+  QUALITY_CHECK
+  BILLING
+  DELIVERY
+  CLOSED
+  CANCELLED
+}
+
+/// One row per stage move or owner handoff on a job card. requestId makes client retries idempotent.
+enum FuelLevel {
+  EMPTY
+  QUARTER
+  HALF
+  THREE_QUARTER
+  FULL
+}
+
+enum DamageType {
+  CRACK
+  DENT
+  SCRATCH
+}
+
+/// What a job photo is for. Later phases add their own categories (findings, service book stamps).
+enum JobPhotoCategory {
+  CHECK_IN
+  DAMAGE
+  FINDING
+  /// A stamped service book page for an outside service record (warranty check).
+  SERVICE_BOOK
+}
+
+/// The service advisor's check-in record, one per job. Written only while the job is at check-in.
+model JobCheckIn {
+  jobCardId                String     @id
+  jobCard                  JobCard    @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  fuelLevel                FuelLevel?
+  /// Keyed by checklist item code (job-check-in.logic.ts); each value PRESENT, MISSING or NOT_WORKING.
+  checklist                Json       @default("{}")
+  checklistNote            String?
+  serviceBookSeen          Boolean    @default(false)
+  serviceBookStamps        Int?
+  noValuables              Boolean    @default(false)
+  belongingsNote           String?
+  instructionsToTechnician String?
+  /// Optimistic version for the walk-around autosave.
+  version                  Int        @default(0)
+  updatedById              String?
+  updatedAt                DateTime   @updatedAt
+  createdAt                DateTime   @default(now())
+  /// Set when the advisor sends the job to the workshop supervisor.
+  completedAt              DateTime?
+  completedById            String?
+}
+
+/// A body or paint mark on the top-down diagram. x and y are percentages of the diagram (0 to 100).
+model JobDamageMark {
+  id          String     @id @default(uuid())
+  jobCardId   String
+  jobCard     JobCard    @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  type        DamageType
+  x           Decimal    @db.Decimal(5, 2)
+  y           Decimal    @db.Decimal(5, 2)
+  note        String?
+  photoId     String?    @unique
+  photo       JobPhoto?  @relation(fields: [photoId], references: [id], onDelete: SetNull)
+  requestId   String
+  createdById String
+  createdAt   DateTime   @default(now())
+
+  @@unique([jobCardId, requestId])
+  @@index([jobCardId, createdAt])
+}
+
+/// A photo stored in the database. Bytes are served only by the photo endpoint, never in job responses.
+model JobPhoto {
+  id                    String                 @id @default(uuid())
+  jobCardId             String
+  jobCard               JobCard                @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  category              JobPhotoCategory
+  /// For check-in photos: FRONT, REAR, LEFT, RIGHT or ODOMETER. Null for other categories.
+  slot                  String?
+  contentType           String
+  byteSize              Int
+  width                 Int
+  height                Int
+  sha256                String                 @db.Char(64)
+  data                  Bytes
+  requestId             String
+  createdById           String
+  createdAt             DateTime               @default(now())
+  damageMark            JobDamageMark?
+  externalServiceRecord ExternalServiceRecord?
+  /// For FINDING photos: the technician's finding the photo belongs to.
+  findingId             String?
+  finding               JobFinding?            @relation(fields: [findingId], references: [id], onDelete: Cascade)
+
+  @@unique([jobCardId, requestId])
+  @@index([jobCardId, category])
+  @@index([findingId])
+}
+
+model JobStageEvent {
+  id        String    @id @default(uuid())
+  jobCardId String
+  jobCard   JobCard   @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  fromStage JobStage?
+  toStage   JobStage
+  action    String?
+  actorId   String?
+  actor     User?     @relation("JobStageEventActor", fields: [actorId], references: [id], onDelete: Restrict)
+  ownerId   String?
+  owner     User?     @relation("JobStageEventOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  ownerRole String?
+  note      String?
+  requestId String?
+  createdAt DateTime  @default(now())
+
+  @@unique([jobCardId, requestId])
+  @@index([jobCardId, createdAt])
 }
 
 model JobCardStatusHistory {
@@ -2480,19 +2754,108 @@ model LabourRate {
 }
 
 model EstimateLine {
-  id          String   @id @default(uuid())
-  estimateId  String
-  estimate    Estimate @relation(fields: [estimateId], references: [id], onDelete: Cascade)
-  type        String
-  referenceId String?
+  id               String          @id @default(uuid())
+  estimateId       String
+  estimate         Estimate        @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+  type             String
+  referenceId      String?
   // Part lines: the part source code the rate was priced from. Internal only; never shown to the customer.
-  partSource  String?
-  description String
-  quantity    Float    @default(1)
-  rate        Float    @default(0)
-  amount      Float    @default(0)
+  partSource       String?
+  description      String
+  quantity         Decimal         @default(1) @db.Decimal(12, 2)
+  rate             Decimal         @default(0) @db.Decimal(18, 2)
+  amount           Decimal         @default(0) @db.Decimal(18, 2)
+  /// Who pays: from the warranty check (finding item payer); CUSTOMER when nobody decided otherwise.
+  payer            FindingPayer    @default(CUSTOMER)
+  /// The customer's answer for a customer-pay line on this revision. Null until decided; other payers stay null.
+  customerDecision LineDecision?
+  /// The diagnosed item this line was drafted from. Null for lines the advisor added.
+  findingItemId    String?
+  findingItem      JobFindingItem? @relation(fields: [findingItemId], references: [id], onDelete: SetNull)
+  /// The customer request (complaint) the line answers, for the customer's view grouped by request.
+  complaintId      String?
+  complaint        JobComplaint?   @relation(fields: [complaintId], references: [id], onDelete: SetNull)
+  sortOrder        Int             @default(0)
+  /// Supplementary revisions: copied from the revision before, with its decision. The customer decides only the other lines.
+  carriedOver      Boolean         @default(false)
+  workLines        JobWorkLine[]
 
   @@index([estimateId])
+  @@index([findingItemId])
+}
+
+/// A customer's answer to one estimate line.
+enum LineDecision {
+  APPROVED
+  DECLINED
+}
+
+/// Why a job may start work without an advance (terms: cashier records the advance).
+enum AdvanceExemption {
+  WARRANTY_ONLY
+  FREE_SERVICE
+  CAMPAIGN
+  INTERNAL
+  CREDIT_APPROVED
+}
+
+enum EstimationChargeStatus {
+  ADDED
+  WAIVER_REQUESTED
+  WAIVED
+}
+
+/// Terms clause 4: the customer declined all work, so the estimation charge is billed unless a
+/// manager waives it. One per job; it follows the latest fully declined revision.
+model EstimationCharge {
+  id                  String                 @id @default(uuid())
+  jobCardId           String                 @unique
+  jobCard             JobCard                @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  estimateId          String                 @unique
+  estimate            Estimate               @relation(fields: [estimateId], references: [id], onDelete: Restrict)
+  amount              Decimal                @db.Decimal(18, 2)
+  status              EstimationChargeStatus
+  createdById         String
+  createdBy           User                   @relation("EstimationChargeCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  waiverReason        String?
+  waiverRequestedById String?
+  waiverRequestedBy   User?                  @relation("EstimationChargeWaiverRequestedBy", fields: [waiverRequestedById], references: [id], onDelete: SetNull)
+  waiverRequestedAt   DateTime?
+  decidedById         String?
+  decidedBy           User?                  @relation("EstimationChargeDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt           DateTime?
+  decisionNote        String?
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+}
+
+enum JobPartsRequestStatus {
+  SENT
+  FAILED
+}
+
+/// The store request made automatically from an approved estimate revision's customer-approved and
+/// other-payer part lines. One per revision; a retry reuses it, so the store is told once.
+model JobPartsRequest {
+  id          String                @id @default(uuid())
+  jobCardId   String
+  jobCard     JobCard               @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  estimateId  String                @unique
+  estimate    Estimate              @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+  /// Part lines requested: [{ sparePartId, description, quantity }]. Stock is not touched.
+  lines       Json
+  itemCount   Int
+  status      JobPartsRequestStatus
+  /// Why the last attempt failed, in plain words.
+  failure     String?
+  attempts    Int                   @default(1)
+  sentAt      DateTime?
+  createdById String
+  createdBy   User                  @relation("JobPartsRequestCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+
+  @@index([jobCardId])
 }
 
 model VehicleCatalogMake {
@@ -2512,6 +2875,8 @@ model VehicleCatalogModel {
   yearEnd     Int?
   generations VehicleCatalogGeneration[]
   vehicles    Vehicle[]
+  // Workshop models linked to this catalogue model.
+  workshopMasters WorkshopMaster[]
 
   @@unique([makeId, name])
   @@index([makeId, searchName])
@@ -2528,6 +2893,7 @@ model VehicleCatalogGeneration {
   sourceOrdinal Int                    @default(0)
   engines       VehicleCatalogEngine[]
   vehicles      Vehicle[]
+  workshopMasters WorkshopMaster[]
 
   @@unique([modelId, name, yearStart, sourceOrdinal])
   @@index([modelId])
@@ -2556,6 +2922,7 @@ model VehicleCatalogEngine {
   curbWeightKg            Int?
   specs                   Json
   vehicles                Vehicle[]
+  workshopMasters         WorkshopMaster[]
 
   @@unique([generationId, label, sourceOrdinal])
   @@index([generationId])
@@ -3426,8 +3793,15 @@ enum WarrantyLineRole {
   CONSEQUENTIAL
 }
 
+// Reimbursement from the manufacturer for a settled warranty case.
+enum WarrantyReimbursementStatus {
+  PENDING
+  RECEIVED
+}
+
 enum CampaignType {
   RECALL
+  // Shown to users as "Field fix". The stored value keeps its original name.
   FREE_FIX
   SERVICE_CAMPAIGN
   // Manufacturer field product check bulletin (legacy FPC). Behaves like RECALL.
@@ -3480,11 +3854,20 @@ model VehicleModel {
   warrantyCovered Boolean @default(true)
   isActive        Boolean @default(true)
 
+  // Service history rule for this model (phase 4). Null uses the warranty settings value.
+  serviceIntervalMonths Int?
+  serviceIntervalKm     Int?
+  servicesPerYear       Int?
+  serviceGraceKm        Int?
+  serviceGraceDays      Int?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   vehicles  Vehicle[]
   campaigns CampaignModel[]
+  // Workshop models (WorkshopMaster MODEL) whose vehicles take this policy.
+  workshopModels WorkshopMaster[]
 
   @@unique([make, name])
 }
@@ -3641,9 +4024,15 @@ model WarrantyCase {
   approvedAmount Float?
 
   settledAt     DateTime?
+  // Credit note or payment reference from the manufacturer.
   settlementRef String?
   settledAmount Float?
   closedAt      DateTime?
+
+  // A settled case can be closed while the manufacturer's reimbursement is still pending.
+  reimbursementStatus WarrantyReimbursementStatus?
+  reimbursedAmount    Float?
+  reimbursedAt        DateTime?
 
   assignedOfficerId String?
   assignedOfficer   User?   @relation("WarrantyCaseOfficer", fields: [assignedOfficerId], references: [id], onDelete: SetNull)
@@ -3723,7 +4112,7 @@ model WarrantyCaseStatusHistory {
   @@index([caseId, createdAt])
 }
 
-// Recall, free fix or service campaign targeted by VIN.
+// Recall, field fix or service campaign targeted by VIN.
 model Campaign {
   id     String         @id @default(uuid())
   code   String         @unique
@@ -3759,8 +4148,10 @@ model Campaign {
   coveredItems CampaignCoveredItem[]
   vehicles     CampaignVehicle[]
   vinRanges    CampaignVinRange[]
+  documents    CampaignDocument[]
   jobCards     JobCardCampaign[]
   jobCardLines JobCardLine[]
+  findingItems JobFindingItem[]
 
   @@index([status, type])
 }
@@ -3783,6 +4174,29 @@ model CampaignVinRange {
 
   @@unique([campaignId, vinFrom, vinTo])
   @@index([vinFrom, vinTo])
+}
+
+/// Campaign manual or bulletin (PDF or image) imported by the warranty team.
+/// Stored in the database so it is backed up with the campaign; files are capped at 10 MB.
+model CampaignDocument {
+  id String @id @default(uuid())
+
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  title       String @db.VarChar(120)
+  fileName    String @db.VarChar(200)
+  contentType String @db.VarChar(100)
+  sizeBytes   Int
+  sha256      String @db.Char(64)
+  data        Bytes
+
+  uploadedById String?
+  uploadedBy   User?    @relation("CampaignDocumentUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+
+  @@unique([campaignId, sha256])
+  @@index([campaignId, createdAt])
 }
 
 model CampaignModel {
@@ -4667,8 +5081,12 @@ model EstimateSignature {
   capturedBy       User?            @relation(fields: [capturedByUserId], references: [id], onDelete: Restrict)
   deviceOrIp       String
   estimateVersion  Int
-  totalSigned      Float
+  totalSigned      Decimal          @db.Decimal(18, 2)
   contentHash      String
+  /// 1: the original hash (all lines, no decisions). 2: the staged estimate hash with payers, line decisions and VAT.
+  hashVersion      Int              @default(1)
+  /// A representative's phone number. Null for the owner and older signatures.
+  signerPhone      String?
   signedAt         DateTime         @default(now())
   channel          String           @default("COUNTER")
   consentStatement String?
@@ -4844,9 +5262,26 @@ model BranchSettings {
   booksClosedUpTo DateTime? @db.Date
 
   // Billing
-  labourVatPercent Float @default(7.5)
+  labourVatPercent        Float   @default(7.5)
   // Job bills are rounded down to a multiple of this (legacy RoundOffValue).
-  roundOffValue    Int   @default(10)
+  roundOffValue           Int     @default(10)
+  /// Terms clause 4: when the customer declines all work, the larger of this amount and
+  /// estimationChargePercent of the estimate's customer total is proposed.
+  estimationChargeMinimum Decimal @default(25000) @db.Decimal(18, 2)
+  estimationChargePercent Decimal @default(10) @db.Decimal(5, 2)
+  /// Terms clause 3: storage is free for this many hours after the customer is first told the
+  /// vehicle is ready, then storageDailyRate is proposed per started day at billing.
+  storageFreeHours        Int     @default(48)
+  storageDailyRate        Decimal @default(2000) @db.Decimal(18, 2)
+  /// Delivery (phase 9): the post-service follow-up call is due this many days after delivery.
+  psfFollowUpDays         Int     @default(2)
+  /// Workshop board (phase 10): minutes a job may spend in a step before its time shows amber
+  /// (over target) or red (over twice the target). Repair, waiting parts and ready have no target.
+  stageTargetCheckInMinutes      Int @default(30)
+  stageTargetDiagnosisMinutes    Int @default(120)
+  stageTargetWarrantyMinutes     Int @default(120)
+  stageTargetEstimateMinutes     Int @default(120)
+  stageTargetQualityCheckMinutes Int @default(60)
 
   // Workshop rules. A job is a repeat when it is within either limit of the vehicle's last billed job.
   repeatWindowDays Int     @default(15)
@@ -5009,33 +5444,33 @@ model PartRequisition {
 
 model PartRequisitionLine {
   requestedSparePartId String?
-  requestedSparePart SparePart? @relation("RequisitionRequestedPart", fields: [requestedSparePartId], references: [id], onDelete: Restrict)
-  substitutionReason String?
-  id String @id @default(uuid())
-  requisitionId String
-  requisition PartRequisition @relation(fields: [requisitionId], references: [id], onDelete: Restrict)
-  sparePartId String
-  sparePart SparePart @relation(fields: [sparePartId], references: [id], onDelete: Restrict)
-  partIssuanceId String? @unique
-  partIssuance PartIssuance? @relation(fields: [partIssuanceId], references: [id], onDelete: Restrict)
-  partSource String
-  description String
-  uom String?
-  location String?
-  binCard String?
-  quantityRequired Int
-  quantityIssued   Int             @default(0)
-  rate             Decimal         @db.Decimal(18, 2)
-  warrantyRate     Decimal?        @db.Decimal(18, 2)
-  amount           Decimal         @db.Decimal(18, 2)
+  requestedSparePart   SparePart?      @relation("RequisitionRequestedPart", fields: [requestedSparePartId], references: [id], onDelete: Restrict)
+  substitutionReason   String?
+  id                   String          @id @default(uuid())
+  requisitionId        String
+  requisition          PartRequisition @relation(fields: [requisitionId], references: [id], onDelete: Restrict)
+  sparePartId          String
+  sparePart            SparePart       @relation(fields: [sparePartId], references: [id], onDelete: Restrict)
+  partIssuanceId       String?         @unique
+  partIssuance         PartIssuance?   @relation(fields: [partIssuanceId], references: [id], onDelete: Restrict)
+  partSource           String
+  description          String
+  uom                  String?
+  location             String?
+  binCard              String?
+  quantityRequired     Int
+  quantityIssued       Int             @default(0)
+  rate                 Decimal         @db.Decimal(18, 2)
+  warrantyRate         Decimal?        @db.Decimal(18, 2)
+  amount               Decimal         @db.Decimal(18, 2)
   // Null for CUSTOMER/FREE; WARRANTY is 100/0, GOODWILL may split.
-  approvalPercent  Decimal?        @db.Decimal(5, 2)
-  customerPercent  Decimal?        @db.Decimal(5, 2)
-  approvedAmount   Decimal         @default(0) @db.Decimal(18, 2)
-  customerAmount   Decimal         @default(0) @db.Decimal(18, 2)
-  createdAt        DateTime        @default(now())
-  jobCardLines     JobCardLine[]
-  returns          PartReturn[]
+  approvalPercent      Decimal?        @db.Decimal(5, 2)
+  customerPercent      Decimal?        @db.Decimal(5, 2)
+  approvedAmount       Decimal         @default(0) @db.Decimal(18, 2)
+  customerAmount       Decimal         @default(0) @db.Decimal(18, 2)
+  createdAt            DateTime        @default(now())
+  jobCardLines         JobCardLine[]
+  returns              PartReturn[]
 
   @@index([requisitionId])
   @@index([sparePartId])
@@ -5407,101 +5842,269 @@ model PsfCallLine {
   @@index([jobCardLabourId])
 }
 
-enum CreditType {
-  NONE
-  SIGNED_MOU
-  ONE_TIME_APPROVED
+enum DiagnosisRoute {
+  WARRANTY
+  ESTIMATE
 }
 
-enum CreditCheckStatus {
-  PENDING
-  APPROVED
-  DECLINED
-  SUPERSEDED
+enum JobFindingItemKind {
+  LABOUR
+  PART
+  OIL
 }
 
-enum CreditRequestKind {
-  ONE_TIME
-  SIGNED_MOU
+/// Diagnosis for a job (job card revamp phase 3), one per job: the supervisor's note to the
+/// technician, when the technician sent the findings, the engineer's return or confirmation and
+/// where the job was routed. Written only while the job is at Diagnosis.
+model JobDiagnosis {
+  jobCardId      String          @id
+  jobCard        JobCard         @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  allocationNote String?
+  allocatedById  String?
+  allocatedBy    User?           @relation("DiagnosisAllocatedBy", fields: [allocatedById], references: [id], onDelete: SetNull)
+  allocatedAt    DateTime?
+  /// Set when the technician sends the findings to the service engineer; cleared when returned.
+  submittedAt    DateTime?
+  submittedById  String?
+  submittedBy    User?           @relation("DiagnosisSubmittedBy", fields: [submittedById], references: [id], onDelete: SetNull)
+  returnedAt     DateTime?
+  returnedById   String?
+  returnedBy     User?           @relation("DiagnosisReturnedBy", fields: [returnedById], references: [id], onDelete: SetNull)
+  returnedNote   String?
+  confirmedAt    DateTime?
+  confirmedById  String?
+  confirmedBy    User?           @relation("DiagnosisConfirmedBy", fields: [confirmedById], references: [id], onDelete: SetNull)
+  route          DiagnosisRoute?
+  updatedAt      DateTime        @updatedAt
+  createdAt      DateTime        @default(now())
 }
 
-enum CreditRequestStatus {
-  RAISED
-  UNDER_REVIEW
-  RECOMMENDED
-  NOT_RECOMMENDED
-  APPROVED
-  DECLINED
-  CLOSED
+/// What the technician found (the paper card's "cause and nature of defect"). One per customer
+/// request, plus findings the customer did not mention (complaintId null).
+model JobFinding {
+  id                 String           @id @default(uuid())
+  jobCardId          String
+  jobCard            JobCard          @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  complaintId        String?
+  complaint          JobComplaint?    @relation(fields: [complaintId], references: [id], onDelete: SetNull)
+  causeAndDefect     String           @default("")
+  possibleWarranty   Boolean          @default(false)
+  /// Optimistic version for the autosave.
+  version            Int              @default(1)
+  createdById        String
+  createdBy          User             @relation("JobFindingCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedById        String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  items              JobFindingItem[]
+  photos             JobPhoto[]
+  /// Repair (phase 6): raised by the technician during repair ("Need a part" or "Add a finding"). Needs a supplementary estimate.
+  raisedDuringRepair Boolean          @default(false)
+  /// The client request that raised it during repair, so a double tap records it once.
+  requestId          String?          @unique
+  /// The supplementary revision that prices it. Null until the advisor prepares one.
+  estimateId         String?
+  estimate           Estimate?        @relation("FindingSupplementaryEstimate", fields: [estimateId], references: [id], onDelete: SetNull)
+
+  @@unique([jobCardId, complaintId])
+  @@index([jobCardId, createdAt])
 }
 
-model CreditCheck {
-  id             String            @id @default(uuid())
-  estimateId     String            @unique
-  estimate       Estimate          @relation(fields: [estimateId], references: [id], onDelete: Restrict)
-  customerId     String
-  customer       Customer          @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  amount         Decimal           @db.Decimal(18, 2)
-  status         CreditCheckStatus @default(PENDING)
-  decidedById    String?
-  decidedAt      DateTime?
-  comment        String?
-  createdAt      DateTime          @default(now())
+/// Work or a part the technician says is needed. No prices: the estimate prices them later.
+model JobFindingItem {
+  id            String             @id @default(uuid())
+  findingId     String
+  finding       JobFinding         @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  kind          JobFindingItemKind
+  /// LabourItem id for LABOUR, SparePart id for PART and OIL.
+  referenceId   String
+  description   String
+  quantity      Decimal            @db.Decimal(12, 2)
+  sortOrder     Int
+  /// Who pays, decided by the warranty officer at the warranty check. Null until decided.
+  payer         FindingPayer?
+  decidedById   String?
+  decidedBy     User?              @relation("FindingItemDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt     DateTime?
+  /// CAMPAIGN only: the linked campaign that pays.
+  campaignId    String?
+  campaign      Campaign?          @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  estimateLines EstimateLine[]
 
-  @@index([customerId, status])
+  @@index([findingId, sortOrder])
 }
 
-model CreditControlRequest {
-  id           String              @id @default(uuid())
-  customerId   String
-  customer     Customer            @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  jobCardId    String?
-  jobCard      JobCard?            @relation(fields: [jobCardId], references: [id], onDelete: Restrict)
-  estimateId   String?
-  estimate     Estimate?           @relation(fields: [estimateId], references: [id], onDelete: Restrict)
-  kind         CreditRequestKind
-  status       CreditRequestStatus @default(RAISED)
-  amount       Decimal             @db.Decimal(18, 2)
-  creditDays   Int
-  reason       String
-  createdById  String
-  createdAt    DateTime            @default(now())
-  decisions    CreditRequestDecision[]
-
-  @@index([customerId, status])
-  @@index([jobCardId])
-  @@index([status, createdAt])
+/// Repair (job card revamp phase 6): where one approved work line is.
+enum WorkLineStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  WAITING_PARTS
+  DONE
 }
 
-model CreditRequestDecision {
-  id        String               @id @default(uuid())
-  requestId String
-  request   CreditControlRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
-  status    CreditRequestStatus
-  actorId   String
-  comment   String
-  createdAt DateTime             @default(now())
-
-  @@index([requestId, status])
+/// One approved piece of work (the service, or a labour operation) on the technician's tick-list.
+/// Created on release from the approved estimate, and on an approved supplementary estimate.
+/// Labour time is recorded through the labour slip when the line is done (labourLineId).
+/// How the advisor told the customer (job card revamp phase 8). There is no SMS gateway:
+/// SMS records that the advisor sent one.
+enum ReadyNoticeChannel {
+  PHONE_CALL
+  SMS
 }
 
-model CreditTermChange {
-  id          String     @id @default(uuid())
-  customerId  String
-  customer    Customer   @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  actorId     String
-  oldLimit    Decimal?   @db.Decimal(18, 2)
-  newLimit    Decimal?   @db.Decimal(18, 2)
-  oldDays     Int?
-  newDays     Int?
-  createdAt   DateTime   @default(now())
+/// One "customer told the vehicle is ready" entry. Never updated or deleted.
+model CustomerContact {
+  id            String             @id @default(uuid())
+  jobCardId     String
+  jobCard       JobCard            @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  channel       ReadyNoticeChannel
+  /// The number used, copied from the customer when the entry was made.
+  phone         String?
+  note          String?
+  contactedAt   DateTime           @default(now())
+  contactedById String
+  contactedBy   User               @relation("CustomerContactBy", fields: [contactedById], references: [id], onDelete: Restrict)
+  requestId     String
 
-  @@index([customerId, createdAt])
+  @@unique([jobCardId, requestId])
+  @@index([jobCardId, contactedAt])
 }
 
+/// Who collected the vehicle at delivery (terms clause 7: only the owner or the person who signed the job card).
+enum CollectorType {
+  OWNER
+  CHECK_IN_SIGNER
+  OTHER
+}
 
-model CreditDocumentFile {
-  documentId String           @id
-  document   CustomerDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  pdf        Bytes
+/// The customer's delivery signature (job card revamp phase 9). Kept like JobOpeningSignature: a separate row
+/// with the signed document and hashes, never updated or deleted. One per job.
+model JobDeliverySignature {
+  id                 String              @id @default(uuid())
+  jobCardId          String              @unique
+  jobCard            JobCard             @relation(fields: [jobCardId], references: [id], onDelete: Restrict)
+  /// Client request ID: a repeated submission returns this delivery.
+  requestId          String              @unique
+  collectorType      CollectorType
+  /// [{ code, label, returned }] for every belonging listed at check-in.
+  belongingsReturned Json
+  /// The manager's approval when the collector is someone else.
+  releaseApprovalId  String?
+  releaseApproval    JobReleaseApproval? @relation(fields: [releaseApprovalId], references: [id], onDelete: Restrict)
+  signerName         String
+  signerPhone        String?
+  /// The signed document: statement, work done, declined items, belongings and collector.
+  snapshot           Json
+  documentHash       String              @db.Char(64)
+  evidenceHash       String              @db.Char(64)
+  capturedById       String
+  signedAt           DateTime            @default(now())
+  signatureImage     String              @db.Text
+}
+
+/// A service or workshop manager's approval to release a vehicle to someone other than the owner or the
+/// person who signed the job card (terms clause 7). The latest one counts.
+model JobReleaseApproval {
+  id             String                 @id @default(uuid())
+  jobCardId      String
+  jobCard        JobCard                @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  collectorName  String
+  collectorPhone String
+  reason         String
+  approvedById   String
+  approvedBy     User                   @relation("JobReleaseApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  approvedAt     DateTime               @default(now())
+  requestId      String
+  deliveries     JobDeliverySignature[]
+
+  @@unique([jobCardId, requestId])
+  @@index([jobCardId, approvedAt])
+}
+
+model JobWorkLine {
+  id             String         @id @default(uuid())
+  jobCardId      String
+  jobCard        JobCard        @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  /// SERVICE:<service type> or LABOUR:<labour item>, one line per piece of work on the job.
+  sourceKey      String
+  /// The approved estimate line it came from (the revision current at release or approval).
+  estimateLineId String?
+  estimateLine   EstimateLine?  @relation(fields: [estimateLineId], references: [id], onDelete: SetNull)
+  kind           String
+  labourItemId   String?
+  description    String
+  /// Approved hours (or 1 for the service and fixed-price operations), charged on the labour slip.
+  quantity       Decimal        @db.Decimal(12, 2)
+  payer          FindingPayer   @default(CUSTOMER)
+  campaignId     String?
+  supplementary  Boolean        @default(false)
+  status         WorkLineStatus @default(NOT_STARTED)
+  technicianId   String?
+  technician     User?          @relation("WorkLineTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
+  startedAt      DateTime?
+  /// Start of the running stretch while IN_PROGRESS; time worked adds up across pauses.
+  resumedAt      DateTime?
+  workedSeconds  Int            @default(0)
+  doneAt         DateTime?
+  labourLineId   String?        @unique
+  labourLine     JobCardLabour? @relation(fields: [labourLineId], references: [id], onDelete: SetNull)
+  /// Set when a failed quality check reopened it (phase 7); the technician sees "Returned from quality check".
+  reopenedAt     DateTime?
+  /// The last request that changed it, so a double tap changes it once.
+  lastRequestId  String?
+  sortOrder      Int            @default(0)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@unique([jobCardId, sourceKey])
+  @@index([technicianId, status])
+}
+
+/// Who pays for a diagnosed item. CAMPAIGN becomes a FREE line charged to the job's linked campaign.
+enum FindingPayer {
+  WARRANTY
+  GOODWILL
+  CAMPAIGN
+  CUSTOMER
+}
+
+/// The service history rule (Reading A, maintenance compliance): a service at least every
+/// intervalMonths or intervalKm, whichever comes first, in every warranty year. One row, id "default".
+/// A vehicle model can override each value (VehicleModel.service*).
+model WarrantySettings {
+  id                    String   @id @default("default")
+  serviceIntervalMonths Int      @default(3)
+  serviceIntervalKm     Int      @default(5000)
+  servicesPerYear       Int      @default(4)
+  serviceGraceKm        Int      @default(0)
+  serviceGraceDays      Int      @default(0)
+  updatedById           String?
+  updatedAt             DateTime @updatedAt
+}
+
+/// A service done at another authorised dealer, from the stamped service book. Counted by the
+/// service history rule. Removed only by its creator or an admin, with a reason (soft delete).
+model ExternalServiceRecord {
+  id            String    @id @default(uuid())
+  vehicleId     String
+  vehicle       Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  /// The job at the warranty check when the record was added; its photo belongs to that job.
+  jobCardId     String?
+  jobCard       JobCard?  @relation(fields: [jobCardId], references: [id], onDelete: SetNull)
+  serviceDate   DateTime  @db.Date
+  mileage       Int
+  dealerName    String
+  note          String?
+  photoId       String?   @unique
+  photo         JobPhoto? @relation(fields: [photoId], references: [id], onDelete: SetNull)
+  addedById     String
+  addedBy       User      @relation("ExternalServiceAddedBy", fields: [addedById], references: [id], onDelete: Restrict)
+  requestId     String    @unique
+  createdAt     DateTime  @default(now())
+  removedAt     DateTime?
+  removedById   String?
+  removedBy     User?     @relation("ExternalServiceRemovedBy", fields: [removedById], references: [id], onDelete: SetNull)
+  removedReason String?
+
+  @@index([vehicleId, serviceDate])
 }

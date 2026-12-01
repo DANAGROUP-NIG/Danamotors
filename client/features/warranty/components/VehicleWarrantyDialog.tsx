@@ -35,14 +35,15 @@ export function VehicleWarrantyDialog({ check, onClose }: { check: WarrantyCheck
   function save() {
     const body: UpdateVehicleWarrantyPayload = {};
     if (canUpdate) {
-      body.vehicleModelId = modelId || null;
+      // A policy set by the vehicle's variant is changed on its model, not here.
+      if (!check.policyFromVariant) body.vehicleModelId = modelId || null;
       body.saleDate = startDate || null;
     }
     if (canOverride) {
       if (mode === "NONE") {
         if (check.override) body.override = null;
       } else {
-        if (reason.trim().length < 3) return setError("Give a reason (certificate number, approval reference…)");
+        if (reason.trim().length < 3) return setError("Give a reason (certificate number, approval reference...)");
         if (mode === "GOODWILL" && !until) return setError("Goodwill needs an end date");
         if (mode === "EXTENDED" && !until && !km) return setError("An extended warranty needs an end date or a km limit");
         body.override = { type: mode, until: until || null, km: km ? Number(km) : null, reason: reason.trim() };
@@ -56,16 +57,23 @@ export function VehicleWarrantyDialog({ check, onClose }: { check: WarrantyCheck
     <ModalFame isOpen onClose={onClose} title="Vehicle warranty details">
       <div className="grid gap-5">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Vehicle model (warranty policy)">
-            <select className={inputCls} value={modelId} onChange={(e) => setModelId(e.target.value)} disabled={!canUpdate}>
-              <option value="">Not linked</option>
-              {models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.make} {m.name} ({m.code})
-                </option>
-              ))}
-            </select>
-          </Field>
+          {check.policyFromVariant ? (
+            <Field label="Vehicle model (warranty policy)">
+              <input className={inputCls} readOnly value={[check.policy?.name, check.policy?.code && `(${check.policy.code})`].filter(Boolean).join(" ") || "Not linked"} />
+              <span className="text-sm text-muted-foreground">Set by the vehicle&apos;s model. Change it in Settings, Workshop masters.</span>
+            </Field>
+          ) : (
+            <Field label="Vehicle model (warranty policy)">
+              <select className={inputCls} value={modelId} onChange={(e) => setModelId(e.target.value)} disabled={!canUpdate}>
+                <option value="">Not linked</option>
+                {models.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.make} {m.name} ({m.code})
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field label="Warranty start (sale) date">
             <DateInput value={startDate} onChange={setStartDate} disabled={!canUpdate} />
           </Field>
@@ -109,7 +117,7 @@ export function VehicleWarrantyDialog({ check, onClose }: { check: WarrantyCheck
             Cancel
           </Button>
           <Button onClick={save} disabled={update.isPending || (!canUpdate && !canOverride)}>
-            {update.isPending ? "Saving…" : "Save"}
+            {update.isPending ? "Saving..." : "Save"}
           </Button>
         </div>
       </div>

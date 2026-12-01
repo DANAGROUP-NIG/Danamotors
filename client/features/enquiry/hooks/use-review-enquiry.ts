@@ -19,7 +19,7 @@ export function useReviewEnquiry() {
 
       toast.success(
         action === 'approve'
-          ? `Enquiry approved — appointment created for ${name}.`
+          ? `Enquiry approved: appointment created for ${name}.`
           : `Enquiry rejected.`,
       );
 

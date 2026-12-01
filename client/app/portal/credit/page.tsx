@@ -5,10 +5,7 @@ import Link from "next/link";
 import { Wallet } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/headers/page-header";
-import {
-  EmptyState,
-  SimpleTable,
-} from "@/features/customer-portal/components/portal-ui";
+import { EmptyState } from "@/features/customer-portal/components/portal-ui";
 import { StatusBadge } from "@/features/customer-portal/components/StatusBadge";
 import {
   usePortalCredit,

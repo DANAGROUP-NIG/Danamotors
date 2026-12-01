@@ -25,12 +25,12 @@ const CHANNELS: { value: ContactChannel; label: string; icon: React.ReactNode }[
 ];
 
 export const OUTCOME_LABELS: Record<ContactOutcome, string> = {
-  REACHED: "Reached — customer agreed to visit",
+  REACHED: "Reached: customer agreed to visit",
   CALL_BACK: "Call back requested",
   NO_ANSWER: "No answer",
   WRONG_NUMBER: "Wrong number",
-  DECLINED: "Reached — customer declined",
-  SENT: "Sent — letter or call list, not reached yet",
+  DECLINED: "Reached: customer declined",
+  SENT: "Sent: letter or call list, not reached yet",
 };
 
 export const OUTCOME_SHORT: Record<ContactOutcome, string> = {
@@ -70,7 +70,7 @@ export function OutreachDialog({ campaignId, vehicleId, initialSection = "contac
 
   const customer = row.vehicle?.customer;
   const effectiveBranch = branchId || customer?.branch.id || "";
-  const note = serviceNote ?? `${CAMPAIGN_TYPE_LABELS[row.campaign.type]} ${row.campaign.code} — ${row.campaign.title}`;
+  const note = serviceNote ?? `${CAMPAIGN_TYPE_LABELS[row.campaign.type]} ${row.campaign.code}: ${row.campaign.title}`;
   const canSchedule = Boolean(row.vehicle) && Boolean(scheduledAt) && Boolean(effectiveBranch) && row.status !== "COMPLETED";
   const pending = addContact.isPending || schedule.isPending;
 
@@ -84,7 +84,7 @@ export function OutreachDialog({ campaignId, vehicleId, initialSection = "contac
   }
 
   return (
-    <ModalFame isOpen onClose={onClose} title={`${CAMPAIGN_TYPE_LABELS[row.campaign.type]} outreach — ${row.vin}`}>
+    <ModalFame isOpen onClose={onClose} title={`${CAMPAIGN_TYPE_LABELS[row.campaign.type]} outreach: ${row.vin}`}>
       <div className="grid gap-5">
         <div className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
           {customer ? (

@@ -1,6 +1,6 @@
 "use client";
 import { VehicleCustomerField } from "./VehicleCustomerField";
-import { VehicleIdentityFields } from "./VehicleIdentityFields";
+import { VehicleCatalogueFields } from "./VehicleCatalogueFields";
 
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
@@ -15,7 +15,6 @@ import {
   Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import ModalFame from "@/components/modals/ModalFame";
 import { Field, inputCls } from "@/components/forms/FormField";
 import { useAllVehicles } from "@/features/appointments/hooks/use-all-vehicles";
 import { useCreateVehicle } from "@/features/vehicles/hooks/use-create-vehicle";
@@ -74,7 +73,7 @@ export function VehicleSelectWithCreate({
 
   const createVehicleMutation = useCreateVehicle();
 
-  // Selected vehicle object — falls back to locally-stored just-created vehicle
+  // Selected vehicle object; falls back to locally-stored just-created vehicle
   const selectedVehicle = useMemo(() => {
     return (
       vehicles.find((v) => v.id === value) ??
@@ -168,21 +167,14 @@ export function VehicleSelectWithCreate({
       colourId: null,
       year: initialVehicle?.year,
       trim: "",
-      color: "",
-      vehicleModelId: "",
       ownershipStatus: "",
     });
   }, [customerId, initialVehicle?.vin, initialVehicle?.make, initialVehicle?.model, initialVehicle?.registrationNumber, initialVehicle?.year, resetVehicleForm, searchQuery, showInlineCreate]);
 
   function handleCreateInlineVehicle(values: CreateVehicleFormValues) {
     if (!customerId || values.customerId !== customerId) return;
-    // The inline form has no warranty policy field; never send an empty ID.
-    const { vehicleModelId, ...rest } = values;
-    const payload = {
-      ...rest,
-      customerId,
-      ...(vehicleModelId && { vehicleModelId }),
-    };
+    // The warranty policy comes from the variant's model on the server.
+    const payload = { ...values, customerId };
     createVehicleMutation.mutate(payload, {
       onSuccess: (res) => {
         const createdVehicle = res.vehicle;
@@ -279,8 +271,8 @@ export function VehicleSelectWithCreate({
             className={`${inputCls} pl-9 pr-8`}
             placeholder={
               loadingVehicles
-                ? "Loading vehicles…"
-                : "Type vehicle registration number…"
+                ? "Loading vehicles..."
+                : "Type vehicle registration number..."
             }
             value={searchQuery}
             disabled={isDisabled || loadingVehicles}
@@ -324,7 +316,7 @@ export function VehicleSelectWithCreate({
             {loadingVehicles ? (
               <div className="flex items-center justify-center p-4 text-sm text-muted-foreground">
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Loading customer vehicles…
+                Loading customer vehicles...
               </div>
             ) : filteredVehicles.length > 0 ? (
               <div className="py-1">
@@ -403,83 +395,78 @@ export function VehicleSelectWithCreate({
           document.body,
         )}
 
+      {/* Inner Vehicle Modal Portal (z-[99999]) */}
       {showInlineCreate &&
         customerId &&
         mounted &&
         createPortal(
-          <ModalFame
-            isOpen
-            title="Add vehicle"
-            onClose={() => setShowInlineCreate(false)}
-            disableBackdropClose
-            preventAccidentalClose={createVehicleMutation.isPending}
-            fitViewport
-            nested
+          <div
+            className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in-50"
+            role="dialog"
+            aria-modal="true"
           >
-            <form
-              className="flex min-h-0 flex-1 flex-col"
-              noValidate
-              onSubmit={(event) => {
-                // A portal still bubbles React events to the enclosing approval form.
-                event.stopPropagation();
-                if (createVehicleMutation.isPending) {
-                  event.preventDefault();
-                  return;
-                }
-                void handleSubmitVehicle(handleCreateInlineVehicle)(event);
-              }}
-            >
-              <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain wrap-anywhere p-5 sm:p-6">
-                <VehicleCustomerField value={customerId} readOnly branchId={branchId} />
-                <fieldset disabled={createVehicleMutation.isPending} className="min-w-0">
-                  <legend className="mb-3 text-sm font-semibold">Vehicle details</legend>
-                  <div className="grid items-start gap-4 sm:grid-cols-2">
-                    <Field label="Registration number" error={vehicleErrors.registrationNumber?.message}>
-                      <input className={inputCls} {...registerVehicle("registrationNumber")} />
-                    </Field>
-                    <Field label="VIN" error={vehicleErrors.vin?.message}>
-                      <input className={inputCls} {...registerVehicle("vin")} />
-                    </Field>
-                    <Field label="Year" error={vehicleErrors.year?.message}>
-                      <NumberInput className={inputCls} {...registerVehicle("year", { setValueAs: (value: string) => value === "" ? undefined : Number(value) })} />
-                    </Field>
-                  </div>
-                </fieldset>
-                <section className="space-y-3" aria-label="Catalogue and specifications">
-                  <h3 className="text-sm font-semibold">Catalogue and specifications</h3>
-                  <VehicleIdentityFields
-                    inlineModelOptions
-                    value={{
-                      catalogueId: watchVehicle("catalogueId"), colourId: watchVehicle("colourId"),
-                      modelId: watchVehicle("modelId"), generationId: watchVehicle("generationId"),
-                      engineId: watchVehicle("engineId"), customModel: watchVehicle("customModel"),
-                      customMake: watchVehicle("customMake"),
-                    }}
-                    disabled={createVehicleMutation.isPending}
-                    modelError={vehicleErrors.modelId?.message || vehicleErrors.customModel?.message}
-                    catalogueError={vehicleErrors.catalogueId?.message}
-                    colourError={vehicleErrors.colourId?.message}
-                    onChange={(next) => {
-                      for (const key of ["catalogueId", "colourId", "modelId", "generationId", "engineId", "customModel", "customMake"] as const) {
-                        setValue(key, next[key], { shouldDirty: true, shouldValidate: true });
-                      }
-                    }}
-                  />
-                </section>
+            <div
+              className="fixed inset-0"
+              onClick={() => setShowInlineCreate(false)}
+              aria-hidden="true"
+            />
+            <div className="relative z-[100000] my-auto w-full max-w-md rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+              <div className="flex items-center justify-between pb-3 mb-4 border-b border-border">
+                <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
+                  <Car className="h-4 w-4 text-primary" />
+                  Add New Vehicle
+                </h4>
+                <button
+                  type="button"
+                  aria-label="Close add vehicle form"
+                  onClick={() => setShowInlineCreate(false)}
+                  className="rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
-              <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border px-5 py-4 sm:px-6">
+
+              <div className="grid gap-3.5">
+                <VehicleCustomerField value={customerId} readOnly branchId={branchId} />
+                <Field
+                  label="Registration number (Reg No)"
+                  error={vehicleErrors.registrationNumber?.message}
+                >
+                  <input
+                    className={inputCls}
+                    placeholder="e.g. KJA-837-AA"
+                    {...registerVehicle("registrationNumber")}
+                  />
+                </Field>
+
+                <VehicleCatalogueFields catalogueId={watchVehicle("catalogueId")} colourId={watchVehicle("colourId")}
+                  disabled={createVehicleMutation.isPending}
+                  variantError={vehicleErrors.catalogueId?.message} colourError={vehicleErrors.colourId?.message}
+                  onChange={(catalogueId, colourId) => {
+                    setValue("catalogueId", catalogueId, { shouldDirty: true, shouldValidate: true });
+                    setValue("colourId", colourId, { shouldDirty: true, shouldValidate: !!catalogueId });
+                  }} />
+                <Field label="VIN" error={vehicleErrors.vin?.message}>
+                  <input className={inputCls} placeholder="Vehicle identification number" {...registerVehicle("vin")} />
+                </Field>
+                <Field label="Year" error={vehicleErrors.year?.message}>
+                  <NumberInput className={inputCls} {...registerVehicle("year", { setValueAs: (value: string) => value === "" ? undefined : Number(value) })} />
+                </Field>
+
+                <div className="flex items-center justify-end gap-2 pt-3 border-t border-border mt-2">
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="ghost"
                     size="sm"
                     onClick={() => setShowInlineCreate(false)}
                   >
                     Cancel
                   </Button>
                   <Button
-                    type="submit"
+                    type="button"
                     size="sm"
                     disabled={createVehicleMutation.isPending}
+                    onClick={handleSubmitVehicle(handleCreateInlineVehicle)}
                   >
                     {createVehicleMutation.isPending ? (
                       <>
@@ -487,12 +474,13 @@ export function VehicleSelectWithCreate({
                         Saving...
                       </>
                     ) : (
-                      "Save and select vehicle"
+                      "Save & Select Vehicle"
                     )}
                   </Button>
+                </div>
               </div>
-            </form>
-          </ModalFame>,
+            </div>
+          </div>,
           document.body,
         )}
     </div>

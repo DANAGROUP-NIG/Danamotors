@@ -18,10 +18,12 @@ import {
 //icons
 import {
   LayoutDashboard,
+  Wrench,
   Users,
   Bell,
   Car,
   LogOut,
+  CircleHelp,
   Package,
   FileText,
   BarChart2,
@@ -56,10 +58,6 @@ import {
   Barcode,
   Repeat2,
   PhoneCall,
-  Frown,
-  Mail,
-  SmilePlus,
-  Tags,
 } from "lucide-react";
 
 // ─── Nav structure ─────────────────────────────────────────────────────────────
@@ -144,10 +142,24 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
     items: [
       {
+        // The technician's home on a phone: assigned jobs by Today, Waiting parts and Done.
+        label: "My jobs",
+        href: "/my-jobs",
+        icon: Wrench,
+        roles: ["technician"],
+      },
+      {
         label: "Job Cards",
         href: "/job-cards",
         icon: ClipboardList,
         permissions: ["jobcard:read"],
+      },
+      {
+        // The store's queue of approved parts to issue to job cards.
+        label: "Parts to issue",
+        href: "/parts-to-issue",
+        icon: PackageSearch,
+        permissions: ["partissuance:create"],
       },
       {
         label: "PDI",
@@ -286,7 +298,7 @@ export const NAV_GROUPS: NavGroup[] = [
         label: "Campaigns",
         href: "/campaigns",
         icon: Megaphone,
-        permissions: [CAMPAIGN_PERMISSIONS.READ],
+        permissions: [CAMPAIGN_PERMISSIONS.READ, CAMPAIGN_PERMISSIONS.MANUAL_READ],
       },
       {
         label: "Reports",
@@ -681,9 +693,15 @@ export const NAV_GROUPS: NavGroup[] = [
       },
     ],
   },
-  // No heading: log out sits on its own at the bottom.
+  // No heading: help and log out sit on their own at the bottom, for everyone.
   {
     items: [
+      {
+        // The staff quick guides, one per role.
+        label: "Help",
+        href: "/help",
+        icon: CircleHelp,
+      },
       {
         label: "Log out",
         href: "/logout",
@@ -694,6 +712,12 @@ export const NAV_GROUPS: NavGroup[] = [
 ];
 
 export const BOTTOM_NAV: NavItem[] = [
+  {
+    label: "My jobs",
+    href: "/my-jobs",
+    icon: Wrench,
+    roles: ["technician"],
+  },
   {
     label: "Home",
     href: "/dashboard",
@@ -724,36 +748,6 @@ export const BOTTOM_NAV: NavItem[] = [
     icon: Settings,
     permissions: ["role:read"],
   },
-];
-
-// ─── Dashboard Mock & Static Data ─────────────────────────────────────────────
-
-export const REVENUE_DATA = [
-  { day: "Mon", value: 1_800_000 },
-  { day: "Tue", value: 2_200_000 },
-  { day: "Wed", value: 1_950_000 },
-  { day: "Thu", value: 3_100_000 },
-  { day: "Fri", value: 2_750_000 },
-  { day: "Sat", value: 3_456_789 },
-  { day: "Sun", value: 2_400_000 },
-];
-
-export const JOBS_BY_STATUS = [
-  { name: "Checked In", value: 18, color: "#2563eb" },
-  { name: "Inspection", value: 14, color: "#7c3aed" },
-  { name: "Diagnosis", value: 16, color: "#0ea5e9" },
-  { name: "Quotation", value: 20, color: "#f59e0b" },
-  { name: "Repair", value: 24, color: "#f97316" },
-  { name: "QC", value: 10, color: "#10b981" },
-  { name: "Ready", value: 10, color: "#22c55e" },
-];
-
-export const TOP_TECHNICIANS = [
-  { rank: 1, name: "James Kim", jobs: 34, rate: 92, avatar: "JK" },
-  { rank: 2, name: "Michael Brown", jobs: 18, rate: 88, avatar: "MB" },
-  { rank: 3, name: "David Wilson", jobs: 16, rate: 85, avatar: "DW" },
-  { rank: 4, name: "Robert Fox", jobs: 14, rate: 82, avatar: "RF" },
-  { rank: 5, name: "John Carter", jobs: 12, rate: 76, avatar: "JC" },
 ];
 
 export const SPARKLINES: Record<string, { v: number }[]> = {

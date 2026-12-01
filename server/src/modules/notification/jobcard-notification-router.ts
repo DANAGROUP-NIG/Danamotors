@@ -1,4 +1,5 @@
 import { Prisma, type JobcardNotificationEvent } from '@prisma/client';
+import { failureReason } from './notification-failure-reason';
 import { z } from 'zod';
 import prisma from '../../prisma/client';
 import { DURABLE_WORKSHOP_EVENTS, deliverWorkshopNotification } from './workshop-notification-outbox';
@@ -15,13 +16,32 @@ const jobSnapshot = z.object({
   technicianId: z.string().nullable(), qualityInspectorId: z.string().nullable(),
   serviceAdvisorId: z.string().nullable(), deliveryAdvisorId: z.string().nullable(),
   createdById: z.string().nullable(), customerId: z.string().nullable(),
-  qcStatus: z.string().nullable(), qcNotes: z.string().nullable(), promisedAt: z.string().nullable().transform((value, context) => {
+  stage: z.string().nullable().optional(), promisedAt: z.string().nullable().transform((value, context) => {
     if (value === null) return null;
     const date = notificationInstant(value);
     if (!Number.isFinite(date.getTime())) { context.addIssue({ code: 'custom', message: 'Invalid promised date in notification snapshot' }); return z.NEVER; }
     return date.toISOString();
   }),
 });
+
+const QC_REVIEW_EVENTS = ['QC_PASSED', 'QC_FAILED'] as const;
+
+/**
+ * A recorded quality check (phase 7) queues the existing QC review notice with the inspection, in the
+ * same transaction: QC_FAILED to the technician assigned now (plus advisor and supervisors), QC_PASSED
+ * to the technician. One event per inspection, so a retry never sends it twice.
+ */
+export async function queueQcReviewNotification(
+  tx: Prisma.TransactionClient,
+  card: Pick<NotificationJob, 'id' | 'branchId' | 'jobNumber' | 'status' | 'technicianId' | 'qualityInspectorId' | 'serviceAdvisorId' | 'deliveryAdvisorId' | 'createdById' | 'customerId' | 'promisedAt' | 'stage'>,
+  event: typeof QC_REVIEW_EVENTS[number],
+  inspectionId: string,
+  actorId: string,
+) {
+  const id = `qc:${card.id}:${inspectionId}`;
+  const after = { ...card, notificationEvent: event } satisfies Prisma.InputJsonObject;
+  await tx.jobcardNotificationEvent.upsert({ where: { id }, create: { id, jobCardId: card.id, actorId, after }, update: {} });
+}
 
 function warning(message: string) {
   process.emitWarning(message, { code: 'JOBCARD_NOTIFICATION_WARNING' });
@@ -98,7 +118,7 @@ async function deliver(tx: Prisma.TransactionClient, row: JobcardNotificationEve
     targets = routeJobNotification(event, before, card);
   }
   const stale = canonicalNotificationStatus(live.status) !== canonicalNotificationStatus(card.status)
-    || live.technicianId !== card.technicianId || live.qcStatus?.toUpperCase() !== card.qcStatus?.toUpperCase()
+    || live.technicianId !== card.technicianId
     || live.qualityInspectorId !== card.qualityInspectorId || live.serviceAdvisorId !== card.serviceAdvisorId
     || live.deliveryAdvisorId !== card.deliveryAdvisorId;
   if (live.branchId !== card.branchId || (stale && !isQcReview)) {
@@ -133,14 +153,14 @@ async function deliver(tx: Prisma.TransactionClient, row: JobcardNotificationEve
   await tx.jobcardNotificationAudit.createMany({ data: deliveries.map(delivery => ({ jobCardId: card.id, eventId: row.id, eventType: event, recipientId: delivery.recipientId, channel: 'in-app', status: 'DELIVERED', createdAt: new Date() })), skipDuplicates: true });
 }
 
-async function recordFailure(row: JobcardNotificationEvent, attempts: number) {
-  warning(`Jobcard ${row.jobCardId}: notification event ${row.id} failed after ${attempts} attempts`);
+async function recordFailure(row: JobcardNotificationEvent, attempts: number, reason: string) {
+  warning(`Jobcard ${row.jobCardId}: notification event ${row.id} failed after ${attempts} attempts. ${reason}`);
   // Store a bounded technical reason, never driver errors/SQL parameters.
   await prisma.$transaction(async tx => {
     await tx.$queryRaw(Prisma.sql`SELECT id FROM jobcard_notification_events WHERE id = ${row.id} FOR UPDATE`);
     const current = await tx.jobcardNotificationEvent.findUnique({ where: { id: row.id } });
     if (!current || current.processedAt) return;
-    await tx.notificationFailure.upsert({ where: { eventId: row.id }, create: { jobCardId: row.jobCardId, eventId: row.id, reason: 'Notification routing or persistence failed; inspect server warning and event snapshot', attempts, createdAt: new Date() }, update: { attempts } });
+    await tx.notificationFailure.upsert({ where: { eventId: row.id }, create: { jobCardId: row.jobCardId, eventId: row.id, reason, attempts, createdAt: new Date() }, update: { attempts, reason } });
     const snapshot = jobSnapshot.extend({ vehicleId: z.string().nullable().optional() }).safeParse(row.after);
     const card = snapshot.success ? snapshot.data : null;
     const admins = (await activeAdmins(tx, card?.branchId)).filter(admin => admin.id !== row.actorId);
@@ -156,6 +176,7 @@ async function recordFailure(row: JobcardNotificationEvent, attempts: number) {
 
 export async function processJobcardNotification(row: JobcardNotificationEvent, now = new Date()) {
   const policy = notificationPolicy();
+  let lastError: unknown;
   for (let attempt = 0; attempt <= policy.retryMs.length; attempt += 1) {
     try {
       await prisma.$transaction(async tx => {
@@ -186,16 +207,18 @@ export async function processJobcardNotification(row: JobcardNotificationEvent, 
             return;
           }
         }
-        const events = timerEvent ? [timerEvent] : notificationEvents(before, card);
+        const qcReview = QC_REVIEW_EVENTS.find(event => event === metadata.notificationEvent);
+        const events = timerEvent ? [timerEvent] : qcReview ? [qcReview] : notificationEvents(before, card);
         for (const event of events) await deliver(tx, current, event, before, card, now);
         await tx.jobcardNotificationEvent.update({ where: { id: row.id }, data: { processedAt: new Date() } });
       }, { maxWait: 5000, timeout: 15000 });
       return;
-    } catch {
+    } catch (error) {
+      lastError = error;
       if (attempt < policy.retryMs.length) await new Promise(resolve => setTimeout(resolve, policy.retryMs[attempt]));
     }
   }
-  try { await recordFailure(row, policy.retryMs.length + 1); }
+  try { await recordFailure(row, policy.retryMs.length + 1, failureReason(lastError)); }
   catch {
     // A database outage cannot persist its own failure. Leave the outbox pending
     // for the next sweep and emit an observable warning rather than dropping it.

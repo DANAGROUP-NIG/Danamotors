@@ -6,6 +6,7 @@ import { PsfLetterToolbar, PsfMailingLabels, PsfLetters, MailingToolbar } from "
 import { fmtDate, fmtDateTime, fmtNumber } from "../lib/report-format";
 import type { ReportColumn, ReportConfig, ReportResponse, ReportRow } from "../types";
 import { jobColumn, modelColumn, RANGE_PRESETS, registrationColumn, str } from "./shared";
+import { formatBookingNumber } from "@/lib/format";
 
 const CATEGORY = "Service · Follow-up (PSF)" as const;
 const CALLS = "Calls and lists";
@@ -285,7 +286,7 @@ const history: ReportConfig = {
     { key: "calledBy", label: "Called by" },
     statusColumn("callStatus", "Status"),
     remarkColumn,
-    { key: "booking", label: "Booking", className: "text-xs", text: (row) => (row.bookingAt ? `${fmtDateTime(row.bookingAt)}${row.bookingNumber ? ` · ${str(row, "bookingNumber")}` : ""}` : "") },
+    { key: "booking", label: "Booking", className: "text-xs", text: (row) => (row.bookingAt ? `${fmtDateTime(row.bookingAt)}${row.bookingNumber ? ` · ${formatBookingNumber(str(row, "bookingNumber"))}` : ""}` : "") },
     {
       key: "lines",
       label: "Labour / service status",

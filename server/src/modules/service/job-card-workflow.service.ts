@@ -3,13 +3,15 @@ import { assertNewServiceAllowed } from "../credit-control/service-opening-credi
 import { creditDeliveryAuthorization } from "../credit-control/estimate-credit";
 import { drainJobcardNotifications } from "../notification/jobcard-notification-router";
 import { JOB_TRANSITION_ROLES, assertTransitionRole } from "./job-transitions";
-import { assertDepositPaid } from "./job-deposit.service";
+import { assertAdvanceOrExempt } from "./job-deposit.service";
+import { loadQcState, supersedeCurrentInspection } from "./job-qc-state";
 import { assertSignedJobOpening } from "./job-opening-signature.service";
+import { loadDeliveryPaymentFacts } from "./job-billing-gate";
+import { followJobOwners, syncStage, type StageContext } from "./job-stage.writer";
 import {
   loadOpeningConsent,
   recordOpeningConsent,
 } from "./job-opening-consent";
-import { sumMoney } from "../finance/money";
 import {
   assertBookable,
   assertPromisedDate,
@@ -20,6 +22,7 @@ import {
   assertRecordedScope,
 } from "./estimate-approval";
 import { getBranchSettings } from "../company-settings/company-settings.service";
+import { followUpDueAt } from "../psf/psf.logic";
 import { JobCardType, Prisma, WarrantyCoverageStatus } from "@prisma/client";
 import { nextSequenceNumber } from "../../shared/db/documentSequence";
 import { assertNotFrozen, assertServiceTypeForJob, pdiDocumentNumber, pdiRegistrationFromVin, pdiSequenceKey } from "../pdi/pdi.logic";
@@ -32,6 +35,7 @@ import {
   AppError,
   BadRequestError,
   ConflictError,
+  ForbiddenError,
   NotFoundError,
   UnauthorizedError,
 } from "../../shared/errors/appError";
@@ -39,7 +43,7 @@ import { ROLES } from "../../shared/constants/roles";
 import { nextDocumentNumber } from "../finance/document-number";
 import { requireMaster } from "../workshop/workshop-master.service";
 import { ServiceTypeService } from "../workshop/service-type.service";
-import { resolveJobComplaints } from "./job-card-complaints";
+import { resolveJobComplaints, withOrderedIds } from "./job-card-complaints";
 import { jobOpeningBody, jobUpdateBody } from "./service.validation";
 import {
   NOTIFICATION_TYPES,
@@ -116,30 +120,6 @@ export function jobStatusFilter(status: string) {
       "Closed",
       "Cancelled",
     ].filter((value) => canonicalJobStatus(value) === canonical),
-  };
-}
-
-export function repeatWindowStart(
-  now = new Date(),
-  days = Number(process.env.JOB_REPEAT_WINDOW_DAYS ?? 30),
-) {
-  if (!Number.isInteger(days) || days < 1 || days > 3650)
-    throw new BadRequestError("Invalid repeat window days");
-  return new Date(now.getTime() - days * 86400000);
-}
-
-export function repeatCandidateWhere(
-  window: { repeatWindowDays: number; repeatWindowKm: number | null },
-  mileage?: number,
-  now = new Date(),
-): Prisma.JobCardWhereInput {
-  return {
-    OR: [
-      { createdAt: { gte: repeatWindowStart(now, window.repeatWindowDays) } },
-      ...(window.repeatWindowKm && mileage !== undefined
-        ? [{ mileage: { gte: mileage - window.repeatWindowKm, lte: mileage } }]
-        : []),
-    ],
   };
 }
 
@@ -250,7 +230,7 @@ export class JobCardWorkflowService {
       if (data.isRepeat) throw new BadRequestError("A PDI job card cannot be a repeat job").withCode("FIELD_VALIDATION", { field: "isRepeat" });
       if (!data.engineerId) throw new BadRequestError("Select the engineer for the PDI").withCode("FIELD_VALIDATION", { field: "engineerId" });
     }
-    if (!data.appointmentId) assertPromisedDate(data.promisedAt, new Date());
+    if (!data.appointmentId && data.promisedAt) assertPromisedDate(data.promisedAt, new Date());
 
     const result = await prisma.$transaction(
       async (tx) => {
@@ -342,12 +322,15 @@ export class JobCardWorkflowService {
             ).withCode("FIELD_VALIDATION", { field: "appointmentId" });
 
           assertBookable(appointment);
-          openingConsent = recordOpeningConsent(
-            await loadOpeningConsent(tx, appointment),
-            data.openingConsent,
-            createdById,
-          );
-          assertPromisedDate(data.promisedAt, appointment.scheduledAt);
+          // The customer signs the job card terms at check-in (Consent step); a proof sent at opening is still recorded.
+          if (data.openingConsent)
+            openingConsent = recordOpeningConsent(
+              await loadOpeningConsent(tx, appointment),
+              data.openingConsent,
+              createdById,
+            );
+          // Without a promised delivery the check-in Details step asks for one.
+          if (data.promisedAt) assertPromisedDate(data.promisedAt, appointment.scheduledAt);
           data.remarks =
             [appointment.notes, data.remarks].filter(Boolean).join("\n") ||
             undefined;
@@ -383,7 +366,7 @@ export class JobCardWorkflowService {
             ).withCode("FIELD_VALIDATION", { field: "appointmentId" });
         }
 
-        await openingField("bayId", () => requireMaster(tx, data.bayId, "BAY"));
+        if (data.bayId) await openingField("bayId", () => requireMaster(tx, data.bayId!, "BAY"));
 
       const serviceType = await openingField("serviceTypeId", async () => {
         const option = await new ServiceTypeService().requireAvailable(tx, vehicle.id, data.serviceTypeId, new Date(), jobType);
@@ -450,21 +433,6 @@ export class JobCardWorkflowService {
           ? (await requireMaster(tx, data.batteryMakeId, "BATTERY_MAKE"))
               .description
           : undefined;
-        const hasRequestAmounts = data.complaints.some(
-          (row) =>
-            row.spare !== undefined ||
-            row.oil !== undefined ||
-            row.labour !== undefined,
-        );
-        const sum = (key: "spare" | "oil" | "labour") =>
-          sumMoney(complaints.map((row) => row[key]));
-        const estimatedParts = hasRequestAmounts
-          ? sum("spare")
-          : data.estimatedParts;
-        const estimatedOil = hasRequestAmounts ? sum("oil") : data.estimatedOil;
-        const estimatedLabour = hasRequestAmounts
-          ? sum("labour")
-          : data.estimatedLabour;
         const {
           tyres: _tyres,
           batteryMakeId: _batteryMakeId,
@@ -495,26 +463,23 @@ export class JobCardWorkflowService {
             tyres,
             batteryMake,
             acFitted: data.acType ? data.acType !== "NONE" : data.acFitted,
-            estimatedParts,
-            estimatedOil,
-            estimatedLabour,
-            estimatedCost: [
-              estimatedParts,
-              estimatedOil,
-              estimatedLabour,
-              serviceCharge,
-            ].some((value) => value !== undefined)
-              ? sumMoney([
-                  estimatedParts ?? 0,
-                  estimatedOil ?? 0,
-                  estimatedLabour ?? 0,
-                  serviceCharge ?? 0,
-                ])
-              : data.estimatedCost,
             branchId: branch.id,
             createdById,
-            promisedAt: new Date(promisedAt),
+            promisedAt: promisedAt ? new Date(promisedAt) : null,
             status: "OPEN",
+            // Every job starts at check-in with its service advisor.
+            stage: "CHECK_IN",
+            stageOwnerId: data.serviceAdvisorId,
+            stageOwnerRole: ROLES.SERVICE_ADVISOR,
+            stageEvents: {
+              create: {
+                toStage: "CHECK_IN",
+                action: "OPENED",
+                actorId: createdById,
+                ownerId: data.serviceAdvisorId,
+                ownerRole: ROLES.SERVICE_ADVISOR,
+              },
+            },
             jobType,
           pdiRegistration: pdi ? (options.pdiRegistration?.trim().toUpperCase() || pdiRegistrationFromVin(vehicle.vin)) : undefined,
           jobNumber: pdi
@@ -522,7 +487,7 @@ export class JobCardWorkflowService {
             : await nextDocumentNumber(tx, "JOB_CARD"),
 
             complaints: {
-              create: complaints,
+              create: withOrderedIds(complaints),
             },
 
             statusHistory: {
@@ -573,6 +538,11 @@ export class JobCardWorkflowService {
             where: { id: data.appointmentId },
             data: { bookingStatus: "CONVERTED" },
           });
+          // Opening the job card from the booking is the vehicle's check-in.
+          await tx.serviceAppointment.updateMany({
+            where: { id: data.appointmentId, status: "Pending" },
+            data: { status: "Checked In" },
+          });
           await tx.auditLog.create({
             data: {
               userId: createdById,
@@ -584,17 +554,18 @@ export class JobCardWorkflowService {
               }),
             },
           });
-          await tx.auditLog.create({
-            data: {
-              userId: createdById,
-              action: "JOB_OPENING_CONSENT_ACCEPTED",
-              details: JSON.stringify({
-                bookingId: data.appointmentId,
-                jobCardId: card.id,
-                termsHash: openingConsent?.termsHash,
-              }),
-            },
-          });
+          if (openingConsent)
+            await tx.auditLog.create({
+              data: {
+                userId: createdById,
+                action: "JOB_OPENING_CONSENT_ACCEPTED",
+                details: JSON.stringify({
+                  bookingId: data.appointmentId,
+                  jobCardId: card.id,
+                  termsHash: openingConsent.termsHash,
+                }),
+              },
+            });
         }
 
         await tx.vehicle.update({
@@ -669,16 +640,28 @@ export class JobCardWorkflowService {
     const data = jobUpdateBody.parse(input);
 
     const card = await prisma.$transaction(
-      async (tx) => {
-        if (data.status === "DELIVERED") {
-          await tx.$queryRaw`
-            SELECT customer.id FROM "Customer" customer
-            JOIN "JobCard" job ON job.id = ${id}
-            LEFT JOIN "ServiceAppointment" booking ON booking.id = job."appointmentId"
-            WHERE customer.id = COALESCE(job."customerId", booking."customerId")
-            FOR UPDATE OF customer
-          `;
-        }
+      (tx) => this.updateInTx(tx, id, data, actorId),
+      { maxWait: 5000, timeout: 15000 },
+    );
+
+    await drainJobcardNotifications(id);
+
+    return card;
+  }
+
+  /**
+   * The job-card lifecycle write, inside the caller's transaction. Every gate, the status
+   * history and the stage sync run here. The stage service calls it for actions that change
+   * the status; `stage` carries that action's request ID and note onto the stage event.
+   */
+  async updateInTx(
+    tx: Prisma.TransactionClient,
+    id: string,
+    input: z.infer<typeof jobUpdateBody>,
+    actorId: string,
+    stage?: StageContext,
+  ) {
+        const data = jobUpdateBody.parse(input);
         await tx.$queryRaw(
           Prisma.sql`SELECT id FROM "JobCard" WHERE id = ${id} FOR UPDATE`,
         );
@@ -720,7 +703,6 @@ export class JobCardWorkflowService {
           billed &&
           (data.status !== "DELIVERED" ||
             data.description !== undefined ||
-            data.observations !== undefined ||
             data.workDone !== undefined ||
             data.serviceCharge !== undefined ||
             data.engineerId !== undefined)
@@ -739,27 +721,24 @@ export class JobCardWorkflowService {
 
         const update: Prisma.JobCardUncheckedUpdateInput = {
           description: data.description,
-          observations: data.observations,
           workDone: data.workDone,
           serviceCharge: data.serviceCharge,
           engineerId: data.engineerId,
-          ...(data.serviceCharge !== undefined
-            ? {
-                estimatedCost:
-                  [
-                    current.estimatedParts,
-                    current.estimatedOil,
-                    current.estimatedLabour,
-                    data.serviceCharge,
-                  ].reduce<number>(
-                    (sum, value) => sum + Math.round((value ?? 0) * 100),
-                    0,
-                  ) / 100,
-              }
-            : {}),
         };
 
+        // The customer declined all work: only the estimation charge is billed (no work, no QC).
+        const declinedToBilling = from === "OPEN" && data.status === "READY";
+        if (declinedToBilling) {
+          const charge = await tx.estimationCharge.findUnique({ where: { jobCardId: id }, select: { status: true } });
+          if (charge?.status !== "ADDED")
+            throw new BadRequestError(
+              "Only a job whose customer declined all work, with the estimation charge added, can go to billing without repair",
+            );
+        }
+        // Read only when a move needs it: marking ready, or returning a failed check to repair.
+        const qcState = () => loadQcState(tx, id);
         if (
+          !declinedToBilling &&
           data.status &&
           data.status !== from &&
           ["IN_PROGRESS", "QC", "READY"].includes(data.status)
@@ -769,16 +748,17 @@ export class JobCardWorkflowService {
           await assertApprovedOperation(tx, id, current.customerId, []);
         }
         if (data.status === "IN_PROGRESS" && data.status !== from)
-          await assertDepositPaid(tx, id);
+          await assertAdvanceOrExempt(tx, id);
         if (
+          !declinedToBilling &&
           data.status === "READY" &&
-          current.qcStatus?.toUpperCase() !== "PASSED"
+          (await qcState()) !== "PASSED"
         )
           throw new BadRequestError(
             "Record a passed quality check before marking the job Ready",
           );
 
-        if (data.status === "READY" || (data.status === "DELIVERED" && !billed))
+        if (!declinedToBilling && (data.status === "READY" || (data.status === "DELIVERED" && !billed)))
           await assertRecordedScope(tx, id);
         if (data.status && data.status !== from) {
           const actor = await tx.user.findUnique({
@@ -793,10 +773,20 @@ export class JobCardWorkflowService {
             actorId,
             current.technicianId,
           );
+          // Work on a service job starts when the workshop supervisor says so (Tell technician to start).
+          if (
+            from === "OPEN" &&
+            data.status === "IN_PROGRESS" &&
+            actor.role.name === ROLES.TECHNICIAN &&
+            current.jobType !== JobCardType.PDI
+          )
+            throw new ForbiddenError(
+              "Wait for the workshop supervisor to tell you to start this job.",
+            );
           if (
             from === "QC" &&
             data.status === "IN_PROGRESS" &&
-            current.qcStatus?.toUpperCase() !== "FAILED"
+            (await qcState()) !== "FAILED"
           )
             throw new BadRequestError(
               "QC must fail before returning the job for rework",
@@ -812,45 +802,29 @@ export class JobCardWorkflowService {
           );
 
           if (data.status === "DELIVERED") {
-            const activeBills = [...new Map(current.invoices.map(invoice => [invoice.id, invoice])).values()]
-              .filter(invoice => !["CANCELLED", "CANCELED", "VOID"].includes(invoice.status.toUpperCase()));
-            const paymentRequired = !billed || activeBills.length === 0 || activeBills.some(invoice => invoice.outstandingAmount > 0);
-            if (paymentRequired) {
-              const customerId = current.customerId ?? current.appointment?.customerId ?? activeBills[0]?.customerId ?? null;
-              const authorization = await creditDeliveryAuthorization(tx, customerId, id);
-              let approvedLimit = authorization?.limit ?? null;
-              if (approvedLimit && current.consolidatedInvoices?.length) {
-                const activeIds = new Set(activeBills.map(bill => bill.id));
-                const relatedJobIds = new Set(current.consolidatedInvoices
-                  .filter(invoice => activeIds.has(invoice.id))
-                  .flatMap(invoice => (invoice.jobCards ?? []).map(card => card.id))
-                  .filter(jobCardId => jobCardId !== id));
-                for (const relatedJobId of relatedJobIds) {
-                  const related = await creditDeliveryAuthorization(tx, customerId, relatedJobId);
-                  if (!related?.limit) {
-                    approvedLimit = null;
-                    break;
-                  }
-                  approvedLimit = approvedLimit.plus(related.limit);
-                }
-              }
-              const permitted = authorization
-                ? billed && activeBills.length > 0 && approvedLimit?.gte(
-                    activeBills.reduce((total, invoice) => total.plus(invoice.total), new Prisma.Decimal(0)),
+            // Delivery (phase 9): a service job is delivered only from the Delivery step, which records the
+            // belongings, the collector and the customer's signature first. PDI jobs keep their own path.
+            const pdi = current.jobType === JobCardType.PDI;
+            if (!pdi && stage?.action !== "DELIVER")
+              throw new BadRequestError(
+                "Deliver the vehicle from the Delivery step of the job card. It records the belongings, who collected the vehicle and the customer's signature.",
+              );
+            // Payment before delivery: a paid bill, approved credit, or nothing for the customer to pay
+            // (warranty, campaign or free work only, phase 8).
+            if (
+              (billed
+                ? current.invoices.some(
+                    (invoice) =>
+                      !["CANCELLED", "CANCELED", "VOID"].includes(
+                        invoice.status.toUpperCase(),
+                      ) && invoice.outstandingAmount > 0,
                   )
-                : Boolean(current.creditApprovedById);
-              if (!permitted) {
-                throw new BadRequestError(
-                  "Delivery requires a fully paid bill or approved credit covering the final bill.",
-                );
-              }
-              if (authorization && customerId) {
-                const exposure = (await creditExposure(tx, [customerId])).get(customerId);
-                if (!exposure || exposure.available < 0) {
-                  throw new BadRequestError("Clear the amount above the credit limit before delivery.");
-                }
-              }
-            }
+                : !(await loadDeliveryPaymentFacts(tx, id)).nothingToPay) &&
+              !current.creditApprovedById
+            )
+              throw new BadRequestError(
+                "Delivery requires a fully paid bill or approved credit",
+              );
 
             if (!data.deliveryAdvisorId)
               throw new BadRequestError("Select a delivery advisor");
@@ -869,11 +843,14 @@ export class JobCardWorkflowService {
             update.deliveryAdvisorId = data.deliveryAdvisorId;
             update.lateReasonIds = data.lateReasonIds ?? [];
             update.lateRemarks = data.lateRemarks?.trim() || null;
-          update.gatePassNumber = await nextDocumentNumber(
+            update.gatePassNumber = await nextDocumentNumber(
               tx,
               "GATE_PASS",
               now,
             );
+            // The post-service follow-up call is scheduled now (PSF leaves PDI jobs out).
+            if (!pdi)
+              update.psfFollowUpDueAt = followUpDueAt(now, (await getBranchSettings(current.branchId, tx)).psfFollowUpDays);
           }
 
           if (data.status === "READY") {
@@ -884,9 +861,8 @@ export class JobCardWorkflowService {
             await completeCampaignVehiclesForJobCard(tx, id);
           }
 
-          if (from === "QC" && data.status === "IN_PROGRESS") {
-            update.qcStatus = "PENDING";
-          }
+          // The failed check stays in the history; the next check starts fresh.
+          if (from === "QC" && data.status === "IN_PROGRESS") await supersedeCurrentInspection(tx, id, now);
           update.status = data.status;
 
           await tx.jobCardStatusHistory.create({
@@ -900,20 +876,20 @@ export class JobCardWorkflowService {
           });
         }
 
-        return tx.jobCard.update({
+        const updated = await tx.jobCard.update({
           where: {
             id,
           },
 
           data: update,
         });
-      },
-      { maxWait: 5000, timeout: 15000 },
-    );
-
-    await drainJobcardNotifications(id);
-
-    return card;
+        if (!update.status) return updated;
+        // The stage follows every status change, in the same transaction.
+        const moved = await syncStage(tx, id, actorId, {
+          ...stage,
+          note: stage?.note ?? data.remarks,
+        });
+        return moved ? { ...updated, ...moved } : updated;
   }
 
   /**
@@ -972,17 +948,7 @@ export class JobCardWorkflowService {
 
   /** Authorizes delivery before full payment. Allowed once, on a READY or BILLED job. */
   async approveCredit(id: string, actorId: string, remarks: string) {
-    return prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM "JobCard" WHERE id = ${id} FOR UPDATE`;
-      const card = await tx.jobCard.findUnique({
-        where: { id },
-        select: { customerId: true, appointment: { select: { customerId: true } } },
-      });
-      if (!card) throw new NotFoundError("Job card not found");
-      if (await creditDeliveryAuthorization(tx, card.customerId ?? card.appointment?.customerId ?? null, id)) {
-        throw new BadRequestError("Credit Control must approve credit for this customer.");
-      }
-
+    const approved = await prisma.$transaction(async (tx) => {
       const updated = await tx.jobCard.updateMany({
         where: {
           id,
@@ -992,7 +958,7 @@ export class JobCardWorkflowService {
           ],
           creditApprovedById: null,
         },
-        data: { creditApprovedById: actorId },
+        data: { creditApprovedById: actorId, creditApprovedAt: new Date() },
       });
       if (!updated.count)
         throw new ConflictError(
@@ -1010,6 +976,9 @@ export class JobCardWorkflowService {
       });
       return updated;
     });
+    // Approved credit: nothing more to collect before delivery, so the billing officer hands the job back.
+    await followJobOwners([id], actorId);
+    return approved;
   }
 }
 
@@ -1051,7 +1020,7 @@ async function notifyWarrantyJob(result: {
     await notifyWarrantyOfficers(branch.id, {
       type: NOTIFICATION_TYPES.WARRANTY_JOB_CREATED,
       title: "Warranty job opened",
-      message: `${who} · ${car} · VIN ${vehicle.vin} · ${km} · job card ${card.jobNumber} at ${branch.name}. Complaint: ${card.description}. Case ${warrantyCase.caseNumber} opened.`,
+      message: `${who}, ${car}, VIN ${vehicle.vin}, ${km}, job card ${card.jobNumber} at ${branch.name}. Complaint: ${card.description}. Case ${warrantyCase.caseNumber} opened.`,
       link: `/warranty/${warrantyCase.id}`,
       branchId: branch.id,
     });

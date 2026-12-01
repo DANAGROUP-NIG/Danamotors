@@ -1,2 +1,5 @@
 /.audit-local/
 /.next/
+# Local crash and debug logs
+debug.log
+*.tsbuildinfo

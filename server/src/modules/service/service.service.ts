@@ -16,10 +16,19 @@ import {
   advanceReceiptDateLimit,
 } from "../finance/job-advance";
 import {
+  approvedCustomerTotal,
   assertSignaturePng,
   estimateContentHash,
   signatureState,
+  stagedContentHash,
 } from "./estimate-signature";
+import {
+  ESTIMATE_HASH_VERSION,
+  estimateOutcome,
+  estimateTotals,
+  resolveDecisions,
+  withDecisions,
+} from "./job-estimate.logic";
 import { planEstimateRevision } from "./estimate-revision";
 import { scopeJobCard } from "./job-card-visibility";
 import { nextDocumentNumber } from "../finance/document-number";
@@ -32,7 +41,7 @@ import {
 import { calculateBillWithPartsVat, partsVatSettings, resolveGovernmentPartsExemption, type TaxPart } from "../finance/parts-vat";
 import { categoryOf } from "../reports/report.logic";
 import { lineAmount, sumMoney } from "../finance/money";
-import { Prisma, WarrantyCoverageStatus } from "@prisma/client";
+import { Prisma, WarrantyCoverageStatus, type JobStage, type LineDecision } from "@prisma/client";
 import {
   canonicalJobStatus,
   jobStatusFilter,
@@ -46,7 +55,7 @@ import {
 import { JobCardWorkflowService } from "./job-card-workflow.service";
 import prisma from "../../prisma/client";
 import { setNotificationActor } from "../notification/jobcard-notification-router";
-import { ServiceRepository } from "./service.repository";
+import { ServiceRepository, inspectionListWhere, type InspectionListFilter } from "./service.repository";
 import {
   NotFoundError,
   ConflictError,
@@ -54,12 +63,14 @@ import {
 } from "../../shared/errors/appError";
 import { ROLES } from "../../shared/constants/roles";
 import { NotificationService } from "../notification/notification.service";
+import { syncStage } from "./job-stage.writer";
 import { assertMileage } from "../warranty/warranty.logic";
 import {
   buildCheck,
   findOpenCampaigns,
   loadVehicleForWarranty,
 } from "../warranty/warranty.coverage";
+import { supersedeCurrentInspection } from "./job-qc-state";
 
 /**
  * Valid status transitions for a ServiceAppointment.
@@ -94,6 +105,12 @@ export async function assertWithinBookingHorizon(
       `Bookings can be made up to ${bookingMaxDays} days ahead at this branch`,
     );
 }
+
+/** An estimate line copied unchanged into a supplementary revision (repair, phase 6). */
+export type CarriedEstimateLine = Pick<
+  Prisma.EstimateLineGetPayload<object>,
+  "type" | "referenceId" | "partSource" | "description" | "quantity" | "rate" | "amount" | "payer" | "customerDecision" | "findingItemId" | "complaintId"
+>;
 
 export class ServiceService {
   private serviceRepository: ServiceRepository;
@@ -176,7 +193,7 @@ export class ServiceService {
       type: "APPOINTMENT_CREATE",
       title: "New walk-in appointment",
       message: appointmentMessage,
-      link: `/appointments/${appointment.id}`,
+      link: `/appointments?booking=${appointment.id}`,
       branchId: branch.id,
     };
 
@@ -466,7 +483,7 @@ export class ServiceService {
         type: "APPOINTMENT_RESCHEDULED",
         title: "Appointment rescheduled",
         message: `Appointment for ${customerName} at ${branchName} rescheduled from ${new Date(oldScheduledAt).toLocaleString("en-GB", { timeZone: "Africa/Lagos" })} to ${new Date(data.scheduledAt!).toLocaleString("en-GB", { timeZone: "Africa/Lagos" })}.`,
-        link: `/appointments/${id}`,
+        link: `/appointments?booking=${id}`,
         branchId,
       };
       await Promise.all([
@@ -492,14 +509,14 @@ export class ServiceService {
           type: "APPOINTMENT_CHECKED_IN",
           title:
             checkInCampaigns.length > 0
-              ? "Checked in — open campaign"
+              ? "Checked in, open campaign"
               : "Appointment checked in",
           message:
             `${customerName} has checked in at ${branchName}.` +
             (checkInCampaigns.length > 0
               ? ` Open campaign work: ${checkInCampaigns.map((c) => `${c.code} ${c.title}`).join("; ")}.`
               : ""),
-          link: `/appointments/${id}`,
+          link: `/appointments?booking=${id}`,
           branchId,
         };
         await Promise.all([
@@ -519,7 +536,7 @@ export class ServiceService {
           type: "APPOINTMENT_CANCELLED",
           title: "Appointment cancelled",
           message: `Appointment for ${customerName} at ${branchName} has been cancelled.`,
-          link: `/appointments/${id}`,
+          link: `/appointments?booking=${id}`,
           branchId,
         };
         await Promise.all([
@@ -538,7 +555,7 @@ export class ServiceService {
           type: "APPOINTMENT_COMPLETED",
           title: "Appointment completed",
           message: `Appointment for ${customerName} at ${branchName} has been completed.`,
-          link: `/appointments/${id}`,
+          link: `/appointments?booking=${id}`,
           branchId,
         };
         await Promise.all([
@@ -620,6 +637,9 @@ export class ServiceService {
     jobType?: "SERVICE" | "PDI" | "ALL" | "HISTORY";
     dateFrom?: string;
     dateTo?: string;
+    advisorId?: string;
+    technicianId?: string;
+    stages?: JobStage[];
   }) {
     const jobType =
       params?.jobType === "HISTORY"
@@ -636,6 +656,9 @@ export class ServiceService {
     if (params?.status) where.status = jobStatusFilter(params.status);
 
     if (params?.unassignedTechnician) where.technicianId = null;
+    if (params?.technicianId) where.technicianId = params.technicianId;
+    if (params?.advisorId) where.serviceAdvisorId = params.advisorId;
+    if (params?.stages?.length) where.stage = { in: params.stages };
     if (jobType !== "ALL") where.jobType = jobType ?? "SERVICE";
 
     if (params?.search) {
@@ -701,6 +724,9 @@ export class ServiceService {
         jobType,
         dateFrom: params?.dateFrom,
         dateTo: params?.dateTo,
+        advisorId: params?.advisorId,
+        technicianId: params?.technicianId,
+        stages: params?.stages,
       }),
       prisma.jobCard.count({ where }),
     ]);
@@ -776,6 +802,14 @@ export class ServiceService {
             receipt.advanceAmount >= 0.01 &&
             receipt.issuedAt <= advanceReceiptDateLimit(),
         ),
+        serviceCharge: card.serviceCharge == null ? null : Number(card.serviceCharge),
+        // Request amounts (PDI defects; booking estimates on service jobs) as numbers, as the screens send them back.
+        complaints: card.complaints.map((complaint) => ({
+          ...complaint,
+          spare: Number(complaint.spare),
+          oil: Number(complaint.oil),
+          labour: Number(complaint.labour),
+        })),
         advanceSummary: (() => {
           const advances = card.advanceReceipts.filter(
             (receipt) =>
@@ -797,7 +831,9 @@ export class ServiceService {
           );
           const total = bills.length
             ? sumMoney(bills.map((invoice) => invoice.total))
-            : (card.estimates[0]?.amount ?? 0);
+            : card.estimates[0]
+              ? Number(approvedCustomerTotal(card.estimates[0]))
+              : 0;
           const received = bills.length
             ? sumMoney(
                 bills.map((invoice) =>
@@ -830,17 +866,30 @@ export class ServiceService {
           role,
           actorId ? { actorId, technicianId: card.technicianId } : undefined,
         ),
+        // Money as numbers for the client; the staged estimate screens read GET /job-cards/:id/estimate.
         estimates: card.estimates.map((estimate) => ({
           ...estimate,
+          amount: estimate.amount.toNumber(),
+          customerTotal: Number(approvedCustomerTotal(estimate)),
+          vatRate: estimate.vatRate.toNumber(),
+          lines: estimate.lines.map((line) => ({
+            ...line,
+            quantity: line.quantity.toNumber(),
+            rate: line.rate.toNumber(),
+            amount: line.amount.toNumber(),
+          })),
           upfrontPaymentPercent:
             estimate.upfrontPaymentPercent?.toNumber() ?? 60,
           upfrontAmount: upfrontAmount(
-            estimate.amount,
+            Number(approvedCustomerTotal(estimate)),
             estimate.upfrontPaymentPercent ?? 60,
           ),
-          contentHash: estimateContentHash(estimate),
+          contentHash: stagedContentHash(estimate),
           approvals: estimate.approvals.map((approval) => ({
             ...approval,
+            signature: approval.signature
+              ? { ...approval.signature, totalSigned: approval.signature.totalSigned.toNumber() }
+              : approval.signature,
             signatureState: signatureState(estimate, approval),
           })),
         })),
@@ -864,38 +913,28 @@ export class ServiceService {
     return new JobCardWorkflowService().update(id, data, actorId);
   }
 
-  async addInspection(
-    jobCardId: string,
-    data: {
-      inspectorId?: string;
-      findings: string;
-      passed?: boolean;
-      status?: string;
-      notes?: string;
-    },
-  ) {
-    const card = await this.serviceRepository.findJobCardById(jobCardId);
-    if (!card) {
-      throw new NotFoundError("Job card not found");
-    }
-
-    return this.serviceRepository.addInspection({
-      jobCardId,
-      inspectorId: data.inspectorId,
-      findings: data.findings,
-      passed: data.passed,
-      status: data.status,
-      notes: data.notes,
-    });
-  }
-
+  /**
+   * Creates the next estimate revision, or (draft: true) saves the undecided draft revision in place.
+   * Prices come from the catalogue: parts at retail rate, labour at the vehicle model's rate, the
+   * service charge by the existing rule. Each line keeps who pays (the warranty check's decision for
+   * diagnosed items) and the request it answers.
+   */
   async addEstimate(
     jobCardId: string,
     input: z.infer<typeof estimateBody>,
     actorId?: string,
     supersedesId?: string,
+    options: {
+      draft?: { estimateId: string; updatedAt: Date };
+      /**
+       * Repair (phase 6): a supplementary revision. These lines of the revision before are copied as they
+       * are, with their prices and decisions; only `input.lines` (the new work) is priced.
+       */
+      supplementary?: { carried: CarriedEstimateLine[] };
+    } = {},
   ) {
     const data = estimateBody.parse(input);
+    const carried = options.supplementary?.carried ?? [];
     return prisma.$transaction(
       async (tx) => {
         await setNotificationActor(tx, actorId);
@@ -911,8 +950,6 @@ export class ServiceService {
           where: { id: jobCardId },
           include: {
             serviceType: { select: { description: true, chargedTo: true } },
-            customer: { select: { governmentVehicle: true, type: true } },
-            appointment: { select: { customer: { select: { governmentVehicle: true, type: true } } } },
             vehicle: { include: { catalogue: true } },
           },
         });
@@ -926,7 +963,19 @@ export class ServiceService {
           throw new BadRequestError(
             "Estimates can only be added to unbilled jobs",
           );
-        const billable = data.lines.filter((line) => line.type !== "COMPLAINT");
+        // A service type the company pays for (free services) is not charged to the customer, as on the bill.
+        // TODO(confirm): free-service charge shown at zero on the customer's estimate.
+        const companyPaidService = card.serviceType?.chargedTo === "COMPANY";
+        const billable = [
+          ...carried.filter((line) => line.type !== "COMPLAINT").map((line) => ({ type: line.type.replace("INCLUDED_", ""), referenceId: line.referenceId, quantity: Number(line.quantity) })),
+          ...data.lines.filter((line) => line.type !== "COMPLAINT"),
+        ];
+        // A supplementary line for work or a part already on the estimate: say which, in plain words.
+        const repeated = data.lines.find((line) => carried.some((old) => old.type.replace("INCLUDED_", "") === line.type && old.referenceId === line.referenceId));
+        if (repeated)
+          throw new BadRequestError(
+            `${carried.find((old) => old.referenceId === repeated.referenceId)?.description ?? "This item"} is already on the approved estimate. A supplementary estimate can only add new work or parts.`,
+          );
         // Each part record once: a used or local version of a part is its own record (source record).
         if (
           new Set(billable.map((line) => `${line.type}:${line.referenceId}`))
@@ -962,10 +1011,21 @@ export class ServiceService {
           throw new BadRequestError(
             "Package inclusions require the selected service line",
           );
-        const lines: Array<Prisma.EstimateLineCreateManyEstimateInput & { amount: number }> = [];
-        const taxParts: TaxPart[] = [];
-        const customerPaid = card.serviceType?.chargedTo !== "COMPANY";
-        for (const line of data.lines) {
+        // Who pays for a diagnosed item was decided at the warranty check; the estimate keeps it.
+        const itemIds = data.lines.flatMap((line) => (line.findingItemId ? [line.findingItemId] : []));
+        const items = itemIds.length
+          ? await tx.jobFindingItem.findMany({
+              where: { id: { in: itemIds }, finding: { jobCardId } },
+              select: { id: true, payer: true, finding: { select: { complaintId: true } } },
+            })
+          : [];
+        const itemMap = new Map(items.map((item) => [item.id, item]));
+        const complaintIds = data.lines.flatMap((line) => (line.complaintId ? [line.complaintId] : []));
+        const knownComplaints = complaintIds.length
+          ? new Set((await tx.jobComplaint.findMany({ where: { id: { in: complaintIds }, jobCardId }, select: { id: true } })).map((row) => row.id))
+          : new Set<string>();
+        const lines = [];
+        for (const [index, line] of data.lines.entries()) {
           let description = line.description ?? "";
           let rate = 0;
           let quantity = line.quantity;
@@ -979,7 +1039,7 @@ export class ServiceService {
             if (!part) throw new BadRequestError("Select a part");
             if (part.retailRate == null)
               throw new BadRequestError(
-                `Retail rate is not set for ${part.partNumber}`,
+                `Retail rate is not set for ${part.partNumber}. Ask the store to set it, then try again.`,
               );
             // Snapshot of the chosen record's source (part flag), kept for reporting.
             partSource = part.partFlag;
@@ -1012,7 +1072,7 @@ export class ServiceService {
           } else if (line.type === "SERVICE") {
             if (card.serviceTypeId && line.referenceId === card.serviceTypeId) {
               description = serviceChargeDescription(card);
-              rate = card.serviceCharge ?? 0;
+              rate = companyPaidService || card.serviceCharge == null ? 0 : Number(card.serviceCharge);
             } else {
               const service = line.referenceId
                 ? await tx.service.findFirst({
@@ -1022,7 +1082,7 @@ export class ServiceService {
               if (!service)
                 throw new BadRequestError("Select an active service");
               description = service.name;
-              rate = card.serviceCharge ?? service.price;
+              rate = (card.serviceCharge == null ? service.price : Number(card.serviceCharge));
             }
           } else if (line.referenceId) {
             const complaint = await tx.jobComplaint.findFirst({
@@ -1034,7 +1094,22 @@ export class ServiceService {
           }
           if (!description)
             throw new BadRequestError("Complaint description is required");
-          const { includedInService, ...fields } = line;
+          const item = line.findingItemId ? itemMap.get(line.findingItemId) : undefined;
+          if (line.findingItemId && !item)
+            throw new BadRequestError(`${description}: the diagnosed item is no longer on this job. Reload the estimate.`);
+          const decided = item?.payer ?? "CUSTOMER";
+          const payer = line.payer ?? decided;
+          // TODO(confirm): only the warranty officer changes who pays; lines the advisor adds are customer pay.
+          if (payer !== decided)
+            throw new BadRequestError(
+              item
+                ? `${description}: who pays was decided at the warranty check. Ask the warranty officer to change it.`
+                : `${description}: lines you add are paid by the customer. Warranty items come from the warranty check.`,
+            );
+          const complaintId = line.complaintId ?? item?.finding.complaintId ?? null;
+          if (line.complaintId && !knownComplaints.has(line.complaintId))
+            throw new BadRequestError(`${description}: the customer request is no longer on this job. Reload the estimate.`);
+          const { includedInService, findingItemId: _item, complaintId: _complaint, payer: _payer, ...fields } = line;
           lines.push({
             ...fields,
             partSource,
@@ -1043,14 +1118,79 @@ export class ServiceService {
             rate: includedInService ? 0 : rate,
             quantity,
             amount: includedInService ? 0 : lineAmount(quantity, rate),
+            payer,
+            findingItemId: line.findingItemId ?? null,
+            complaintId,
+            sortOrder: carried.length + index,
+            carriedOver: false,
+          });
+        }
+        // Earlier lines of a supplementary revision: copied unchanged, decision included.
+        const copied = carried.map((line, index) => ({
+          type: line.type,
+          referenceId: line.referenceId,
+          partSource: line.partSource,
+          description: line.description,
+          quantity: line.quantity,
+          rate: line.rate,
+          amount: line.amount,
+          payer: line.payer,
+          customerDecision: line.customerDecision,
+          findingItemId: line.findingItemId,
+          complaintId: line.complaintId,
+          sortOrder: index,
+          carriedOver: true,
+        }));
+        const amount = sumMoney([...copied.map((line) => Number(line.amount)), ...lines.map((line) => line.amount)]);
+        const previous = (
+          await tx.estimate.findMany({
+            where: { jobCardId },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            take: 1,
+            include: { lines: true, approvals: { select: { id: true } } },
+          })
+        )?.[0];
+        if (options.draft) {
+          // The undecided draft is edited in place: same revision, presentation cleared.
+          if (!previous || previous.id !== options.draft.estimateId)
+            throw new ConflictError("This estimate has a newer revision. Reload the estimate.");
+          if (previous.approvals.length || previous.status !== "Pending")
+            throw new ConflictError("The customer has already answered this estimate. Reload the estimate.");
+          if (previous.updatedAt.getTime() !== options.draft.updatedAt.getTime())
+            throw new ConflictError("Someone else saved this estimate after you opened it. Reload the estimate to see their changes.");
+          await tx.estimateLine.deleteMany({ where: { estimateId: previous.id } });
+          if (actorId)
+            await tx.auditLog.create({
+              data: {
+                userId: actorId,
+                action: "ESTIMATE_DRAFT_SAVED",
+                details: JSON.stringify({
+                  jobCardId,
+                  estimateId: previous.id,
+                  version: previous.version,
+                  before: { amount: previous.amount.toNumber(), lines: previous.lines.length, upfrontPaymentPercent: previous.upfrontPaymentPercent.toNumber() },
+                  after: { amount, lines: lines.length, upfrontPaymentPercent: data.upfrontPaymentPercent ?? 60 },
+                }),
+              },
+            });
+          return tx.estimate.update({
+            where: { id: previous.id },
+            data: {
+              description: data.description,
+              amount,
+              upfrontPaymentPercent: data.upfrontPaymentPercent ?? 60,
+              presentedAt: null,
+              lines: { createMany: { data: [...copied, ...lines] } },
+            },
+            include: { lines: true },
           });
         }
         // A new scope needs a fresh QC result and fresh credit authorization.
         const reopening = canonicalJobStatus(card.status) === "READY";
+        await supersedeCurrentInspection(tx, jobCardId);
         await tx.jobCard.update({
           where: { id: jobCardId },
           data: {
-            qcStatus: "PENDING",
             creditApprovedById: null,
             ...(reopening
               ? {
@@ -1069,39 +1209,13 @@ export class ServiceService {
               : {}),
           },
         });
-        const previous = (
-          await tx.estimate.findMany({
-            where: { jobCardId },
-            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-            take: 1,
-            include: { lines: true },
-          })
-        )?.[0];
-        const tax = await partsVatSettings(tx);
-        const settings = await getBranchSettings(card.branchId, tx);
-        const exemption = resolveGovernmentPartsExemption(card.customer ?? card.appointment?.customer);
-        const subtotal = (type: string) => customerPaid
-          ? sumMoney(lines.filter(line => line.type === type).map(line => line.amount))
-          : 0;
-        const { totals } = calculateBillWithPartsVat({
-          partsTotal: subtotal("PART"),
-          labourTotal: subtotal("LABOUR"),
-          serviceTotal: subtotal("SERVICE"),
-          partsDiscountPercent: 0,
-          labourDiscountPercent: 0,
-          vatRate: settings.labourVatPercent,
-          roundOffValue: settings.roundOffValue,
-        }, taxParts, tax.enabled, tax.rates, exemption !== null);
-        const partsVatSnapshot = {
-          ...tax, exemption, labourVatPercent: settings.labourVatPercent,
-          roundOffValue: settings.roundOffValue, vatAmount: totals.vatAmount, roundOff: totals.roundOff,
-        };
-        const quoteTotal = customerPaid ? totals.total : sumMoney(lines.map(line => line.amount));
-        const revision = planEstimateRevision(previous, supersedesId, {
-          description: data.description,
-          amount: quoteTotal,
-          lines,
-        });
+        // A ready job reopened for approval and QC goes back to the quality check step.
+        await syncStage(tx, jobCardId, actorId ?? card.createdById ?? null);
+        const revision = planEstimateRevision(
+          previous && { ...previous, amount: Number(previous.amount) },
+          supersedesId,
+          { description: data.description, amount, lines },
+        );
         if (previous)
           await tx.estimate.update({
             where: { id: previous.id },
@@ -1124,7 +1238,8 @@ export class ServiceService {
         const createdAt = new Date(
           Math.max(Date.now(), (previous?.createdAt?.getTime() ?? 0) + 1),
         );
-        const estimate = await tx.estimate.create({
+        const settings = await getBranchSettings(card.branchId, tx);
+        return tx.estimate.create({
           data: {
             createdAt,
             estimateDate: createdAt,
@@ -1136,9 +1251,10 @@ export class ServiceService {
             description: data.description,
             currency: "NGN",
             status: "Pending",
-            amount: quoteTotal,
-            ...(customerPaid && { partsVatSnapshot }),
-            lines: { createMany: { data: lines } },
+            amount,
+            vatRate: settings.labourVatPercent,
+            supplementary: !!options.supplementary,
+            lines: { createMany: { data: [...copied, ...lines] } },
           },
           include: { lines: true },
         });
@@ -1149,6 +1265,13 @@ export class ServiceService {
     );
   }
 
+  /**
+   * Records the customer's decision on the latest revision. With `decisions`, each customer-pay line is
+   * approved or declined (the staged estimate); without, every customer line takes the overall answer
+   * (customer portal). COUNTER decisions carry a signature (version 2 hash with the decisions); PHONE
+   * decisions carry who approved, on which number and when, and the customer signs at delivery.
+   * A retry with the same requestId returns the first decision.
+   */
   async addApproval(
     estimateId: string,
     data: {
@@ -1162,8 +1285,13 @@ export class ServiceService {
       expectedHash?: string;
       signerName?: string;
       relationship?: string;
+      signerPhone?: string;
       signatureImage?: string;
       overrideReason?: string;
+      decisions?: { lineId: string; decision: LineDecision }[];
+      channel?: "COUNTER" | "PHONE";
+      phone?: { approverName: string; approverPhone: string; approvedAt: Date };
+      requestId?: string;
     },
     actorId?: string,
     capture?: { deviceOrIp: string; allowOverride?: boolean },
@@ -1175,11 +1303,20 @@ export class ServiceService {
     if (!identity?.jobCardId)
       throw new NotFoundError("Job-linked estimate not found");
     const approvalJobCardId = identity.jobCardId;
+    const phone = data.channel === "PHONE";
     return prisma.$transaction(
       async (tx) => {
         await tx.$queryRaw(
           Prisma.sql`SELECT id FROM "JobCard" WHERE id = ${identity.jobCardId} FOR UPDATE`,
         );
+        if (data.requestId) {
+          const replay = await tx.customerApproval.findUnique({ where: { requestId: data.requestId } });
+          if (replay) {
+            if (replay.estimateId !== estimateId)
+              throw new ConflictError("This request was already used for another estimate. Reload the page.");
+            return replay;
+          }
+        }
         const estimates = await tx.estimate.findMany({
           where: { jobCardId: identity.jobCardId },
           ...latestEstimateQuery,
@@ -1209,58 +1346,77 @@ export class ServiceService {
           throw new ConflictError(
             "This revision already has a decision. Create a new revision to change scope.",
           );
-        if (!data.approved && !data.comments?.trim())
+        if (!data.decisions && !data.approved && !data.comments?.trim())
           throw new BadRequestError("A decline reason is required");
-        if (data.approved) await assertEstimateCreditApproved(tx, card.customerId, estimate.id);
-        const hash = estimateContentHash(estimate);
+        // The content the customer was shown: either hash form is accepted (older screens send version 1).
         if (
-          data.expectedVersion !== estimate.version ||
-          data.expectedHash !== hash
+          (data.expectedVersion !== undefined && data.expectedVersion !== estimate.version) ||
+          (data.expectedHash !== estimateContentHash(estimate) && data.expectedHash !== stagedContentHash(estimate))
         )
           throw new ConflictError(
-            "Estimate changed; reload the signature summary",
+            "The estimate changed. Reload it and show the customer the latest version.",
           );
-        const override = !!data.overrideReason?.trim();
+        const staged = !!data.decisions;
+        let decisionMap: Map<string, LineDecision | null>;
+        if (staged) {
+          const resolved = resolveDecisions(estimate.lines, data.decisions!);
+          if (resolved.problems.length)
+            throw new BadRequestError(resolved.problems[0].message).withCode("FIELD_VALIDATION", { field: "decisions", lineId: resolved.problems[0].lineId });
+          decisionMap = resolved.decisions;
+        } else {
+          decisionMap = new Map(estimate.lines.map((line) => [line.id, line.payer === "CUSTOMER" ? (data.approved ? "APPROVED" : "DECLINED") : null]));
+        }
+        const decided = withDecisions(
+          estimate.lines.map((line) => ({ ...line, customerDecision: line.customerDecision ?? null })),
+          decisionMap,
+        );
+        const outcome = estimateOutcome(decided);
+        const approved = outcome !== "ALL_DECLINED";
+        const override = !phone && !!data.overrideReason?.trim();
         if (override && !capture?.allowOverride)
           throw new BadRequestError("Only Admin may override with a reason");
-        if (!override) {
+        if (!override && !phone) {
           if (!data.signatureImage || !data.signerName?.trim() || !actorId)
             throw new BadRequestError(
               "A customer signature and signer name are required; portal capture is not yet available",
             );
           assertSignaturePng(data.signatureImage);
-          if (data.approved && !data.consentAccepted)
+          if (approved && !data.consentAccepted)
             throw new BadRequestError(
               "Accept the estimate terms before approving",
             );
-          const customer = await tx.customer.findUniqueOrThrow({
-            where: { id: card.customerId! },
-          });
-          const customerName =
-            `${customer.firstName} ${customer.lastName}`.trim();
-          if (
-            data.signerName.trim().toLowerCase() !==
-              customerName.toLowerCase() &&
-            !data.relationship?.trim()
-          )
-            throw new BadRequestError(
-              "Relationship is required when signing for the customer",
-            );
+          if (!staged) {
+            const customer = await tx.customer.findUniqueOrThrow({
+              where: { id: card.customerId! },
+            });
+            const customerName =
+              `${customer.firstName} ${customer.lastName}`.trim();
+            if (
+              data.signerName.trim().toLowerCase() !==
+                customerName.toLowerCase() &&
+              !data.relationship?.trim()
+            )
+              throw new BadRequestError(
+                "Relationship is required when signing for the customer",
+              );
+          }
         }
-        const status = data.approved ? "Approved" : "Declined";
-        if (data.approved) {
+        const status = approved ? "Approved" : "Declined";
+        if (approved) {
           const services = estimate.lines.filter(
-            (line) => line.type === "SERVICE",
+            (line) => line.type === "SERVICE" && decisionMap.get(line.id) !== "DECLINED",
           );
           const chargeReference = serviceChargeReference(card);
           if (
             chargeReference &&
             (services.length !== 1 ||
               services[0].referenceId !== chargeReference ||
-              services[0].quantity !== 1)
+              Number(services[0].quantity) !== 1)
           )
             throw new BadRequestError(
-              "Revise the estimate to include the selected service exactly once",
+              staged
+                ? `Approve the ${serviceChargeDescription(card)} line, or ask the advisor to remove the service type before the customer approves`
+                : "Revise the estimate to include the selected service exactly once",
             );
           if (services.length)
             await tx.jobCard.update({
@@ -1268,6 +1424,14 @@ export class ServiceService {
               data: { serviceCharge: services[0].amount },
             });
         }
+        for (const line of estimate.lines) {
+          const decision = decisionMap.get(line.id) ?? null;
+          if ((line.customerDecision ?? null) !== decision)
+            await tx.estimateLine.update({ where: { id: line.id }, data: { customerDecision: decision } });
+        }
+        const signedContent = { ...estimate, lines: decided };
+        const hash = stagedContentHash(signedContent);
+        const totals = estimateTotals(decided, estimate.vatRate);
         await tx.estimate.update({
           where: { id: estimateId },
           data: { status },
@@ -1276,14 +1440,20 @@ export class ServiceService {
           await tx.auditLog.create({
             data: {
               userId: actorId,
-              action: "ESTIMATE_DECISION_RECORDED",
+              action: phone ? "ESTIMATE_PHONE_APPROVAL_RECORDED" : "ESTIMATE_DECISION_RECORDED",
               details: JSON.stringify({
                 jobCardId: card.id,
                 estimateId,
+                version: estimate.version,
                 customerId: data.customerId,
                 status,
+                outcome,
+                channel: phone ? "PHONE" : "COUNTER",
+                approvedTotal: totals.approvedTotal,
+                decisions: decided.filter((line) => line.customerDecision).map((line) => ({ lineId: line.id, description: line.description, decision: line.customerDecision })),
                 comments: data.comments,
                 overrideReason: data.overrideReason,
+                ...(phone ? { approverName: data.phone!.approverName, approverPhone: data.phone!.approverPhone, approvedAt: data.phone!.approvedAt } : {}),
                 contentHash: hash,
               }),
             },
@@ -1292,16 +1462,28 @@ export class ServiceService {
           data: {
             estimateId,
             customerId: data.customerId,
-            approved: data.approved,
+            approved,
             signatureRequired: true,
             overrideReason: override ? data.overrideReason!.trim() : null,
-            decisionDate: new Date(),
+            decisionDate: phone ? data.phone!.approvedAt : new Date(),
             comments: data.comments,
             status,
+            channel: phone ? "PHONE" : "COUNTER",
+            contentHash: hash,
+            requestId: data.requestId,
+            ...(phone
+              ? {
+                  approverName: data.phone!.approverName,
+                  approverPhone: data.phone!.approverPhone,
+                  approvedAt: data.phone!.approvedAt,
+                  recordedById: actorId,
+                  signatureDueAtDelivery: true,
+                }
+              : {}),
           },
         });
         const terms =
-          data.approved && !override
+          approved && !override && !phone
             ? await tx.documentTerms.findFirst({
                 where: {
                   type: "JOB_ESTIMATE",
@@ -1310,10 +1492,10 @@ export class ServiceService {
                 orderBy: { branchId: { sort: "asc", nulls: "last" } },
               })
             : null;
-        if (!override)
+        if (!override && !phone)
           await tx.estimateSignature.create({
             data: {
-              consentStatement: data.approved
+              consentStatement: approved
                 ? [
                     "I approve this estimate and accept its terms and conditions.",
                     ...(terms?.terms ?? []),
@@ -1324,11 +1506,13 @@ export class ServiceService {
               imageReference: data.signatureImage!,
               signerName: data.signerName!.trim(),
               relationship: data.relationship?.trim(),
+              signerPhone: data.signerPhone,
               capturedByUserId: actorId,
               deviceOrIp: capture?.deviceOrIp ?? "unknown",
               estimateVersion: estimate.version,
-              totalSigned: estimate.amount,
+              totalSigned: totals.approvedTotal,
               contentHash: hash,
+              hashVersion: ESTIMATE_HASH_VERSION,
             },
           });
         return approval;
@@ -1348,56 +1532,15 @@ export class ServiceService {
     return this.serviceRepository.getApprovals(estimateId);
   }
 
-  async listInspections(params?: {
-    page?: number;
-    limit?: number;
-    branchId?: string;
-    status?: string;
-    search?: string;
-  }) {
+  async listInspections(params?: InspectionListFilter & { page?: number; limit?: number }) {
     const page = params?.page ?? 1;
     const limit = params?.limit ?? 10;
     const skip = (page - 1) * limit;
-
-    const where: Record<string, unknown> = {};
-    if (params?.branchId) where.jobCard = { branchId: params.branchId };
-    if (params?.status) where.status = params.status;
-
-    if (params?.search) {
-      where.OR = [
-        { findings: { contains: params.search, mode: "insensitive" } },
-        { notes: { contains: params.search, mode: "insensitive" } },
-        {
-          jobCard: {
-            jobNumber: { contains: params.search, mode: "insensitive" },
-          },
-        },
-        {
-          jobCard: {
-            customer: {
-              firstName: { contains: params.search, mode: "insensitive" },
-            },
-          },
-        },
-        {
-          jobCard: {
-            customer: {
-              lastName: { contains: params.search, mode: "insensitive" },
-            },
-          },
-        },
-      ];
-    }
+    const filter = { branchId: params?.branchId, result: params?.result, search: params?.search };
 
     const [inspections, total] = await Promise.all([
-      this.serviceRepository.listInspections({
-        skip,
-        take: limit,
-        branchId: params?.branchId,
-        status: params?.status,
-        search: params?.search,
-      }),
-      prisma.inspection.count({ where }),
+      this.serviceRepository.listInspections({ ...filter, skip, take: limit }),
+      prisma.inspection.count({ where: inspectionListWhere(filter) }),
     ]);
 
     return {
