@@ -290,7 +290,7 @@ namespace Danamotors.Hhdc.Device
                 homeList.Add(r);
             }
             homeList.SelectedIndex = keep >= 0 ? keep : first >= 0 ? first : 0;
-            header.Set("Motors Handheld", total == 0 ? "" : total + (total == 1 ? " job" : " jobs"), true, 0, 0);
+            header.Set(Theme.AppName, total == 0 ? "" : total + (total == 1 ? " job" : " jobs"), true, 0, 0);
             SetHomeNote(total == 0
                 ? "No jobs on this handheld yet. The store sends them from the web (Send to handheld); they arrive when the handheld is in its cradle."
                 : "New jobs and finished work move by themselves while the handheld is in its cradle.", Theme.Muted);
