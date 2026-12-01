@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import { authMiddleware } from "../../middleware/authMiddleware";
 import { requireAnyPermission, requirePermission } from "../../middleware/authorize";
@@ -27,7 +27,7 @@ const checkListSchema = z.object({
 router.get(
   "/checks",
   authMiddleware,
-  requirePermission(PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE),
+  requirePermission(PERMISSIONS.CREDIT_CONTROL_VIEW),
   validateRequest(checkListSchema),
   async (req, res, next) => {
     try {
@@ -46,21 +46,20 @@ const creditCustomerListSchema = checkListSchema.extend({
   }),
 });
 
-router.get(
-  "/customers",
-  authMiddleware,
-  requirePermission(PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE),
-  validateRequest(creditCustomerListSchema),
-  async (req, res, next) => {
-    try {
-      const { query } = creditCustomerListSchema.parse(req);
-      const data = await listCreditCustomers(req.user!, query);
-      res.json({ success: true, data });
-    } catch (error) {
-      next(error);
-    }
-  },
-);
+const listCustomers: RequestHandler = async (req, res, next) => {
+  try {
+    const { query } = creditCustomerListSchema.parse(req);
+    const data = await listCreditCustomers(req.user!, query);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+router.get("/customers", authMiddleware, requirePermission(PERMISSIONS.CREDIT_CONTROL_VIEW),
+  validateRequest(creditCustomerListSchema), listCustomers);
+router.get("/customers/export", authMiddleware, requirePermission(PERMISSIONS.CREDIT_CONTROL_VIEW, PERMISSIONS.CREDIT_CONTROL_EXPORT),
+  validateRequest(creditCustomerListSchema), listCustomers);
 
 router.post(
   "/checks/:id/decision",
@@ -97,7 +96,7 @@ const newCreditRequest = z.object({
       kind: z.literal("SIGNED_MOU"),
       creditDays: z.number().int().min(0).max(3650).default(30),
       documents: z.array(z.object({
-        type: z.enum(requiredCreditDocuments),
+        type: z.string().refine(type => requiredCreditDocuments.includes(type), "Select a required document type"),
         url: z.string().url().max(2000).regex(/^https:\/\//, "Use an HTTPS file link").optional(),
         pdf: z.string().max(2097152).regex(/^[A-Za-z0-9+/]+={0,2}$/, "Upload a valid PDF file").optional(),
       }).strict().refine(document => Boolean(document.pdf) !== Boolean(document.url),
@@ -106,7 +105,7 @@ const newCreditRequest = z.object({
   ]),
 });
 
-router.get("/requests", authMiddleware, requireAnyPermission(PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE, PERMISSIONS.CREDIT_CONTROL_REQUEST_APPROVE), validateRequest(checkListSchema), async (req, res, next) => {
+router.get("/requests", authMiddleware, requireAnyPermission(PERMISSIONS.CREDIT_CONTROL_VIEW, PERMISSIONS.CREDIT_CONTROL_REQUEST_APPROVE), validateRequest(checkListSchema), async (req, res, next) => {
   try {
     const { query } = checkListSchema.parse(req);
     const data = await listCreditRequests(req.user!, query.page, query.limit);
@@ -116,9 +115,12 @@ router.get("/requests", authMiddleware, requireAnyPermission(PERMISSIONS.CREDIT_
   }
 });
 
-router.post("/requests", authMiddleware, requireAnyPermission(PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE, PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE), validateRequest(newCreditRequest), async (req, res, next) => {
+router.post("/requests", authMiddleware, requireAnyPermission(PERMISSIONS.CREDIT_CONTROL_ONBOARD, PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE), validateRequest(newCreditRequest), async (req, res, next) => {
   try {
     const { body } = newCreditRequest.parse(req);
+    requirePermission(body.kind === "SIGNED_MOU"
+      ? PERMISSIONS.CREDIT_CONTROL_ONBOARD
+      : PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE)(req, res, () => undefined);
     const data = await raiseCreditRequest(body, req.user!);
     res.status(201).json({ success: true, data });
   } catch (error) {
@@ -136,11 +138,14 @@ const requestDecisionSchema = decisionSchema.extend({
 router.post(
   "/requests/:id/decision",
   authMiddleware,
-  requireAnyPermission(PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE, PERMISSIONS.CREDIT_CONTROL_REQUEST_APPROVE),
+  requireAnyPermission(PERMISSIONS.CREDIT_CONTROL_RECOMMEND, PERMISSIONS.CREDIT_CONTROL_REQUEST_APPROVE),
   validateRequest(requestDecisionSchema),
   async (req, res, next) => {
     try {
       const { params, body } = requestDecisionSchema.parse(req);
+      requirePermission(body.status === "APPROVED" || body.status === "DECLINED"
+        ? PERMISSIONS.CREDIT_CONTROL_REQUEST_APPROVE
+        : PERMISSIONS.CREDIT_CONTROL_RECOMMEND)(req, res, () => undefined);
       const data = await decideCreditRequest(params.id, body.status, body.comment, req.user!);
       res.json({ success: true, data });
     } catch (error) {
@@ -150,7 +155,7 @@ router.post(
 );
 
 router.get("/documents/:id", authMiddleware,
-  requireAnyPermission(PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE, PERMISSIONS.CREDIT_CONTROL_REQUEST_APPROVE),
+  requireAnyPermission(PERMISSIONS.CREDIT_CONTROL_VIEW, PERMISSIONS.CREDIT_CONTROL_REQUEST_APPROVE),
   async (req, res, next) => {
     try {
       const id = z.string().uuid().safeParse(req.params.id);

@@ -19,7 +19,7 @@ router.use(authMiddleware);
 
 /**
  * @openapi
- * /credit/applications:
+ * /credit/advance-requests:
  *   get:
  *     tags:
  *       - Credit
@@ -69,7 +69,7 @@ router.use(authMiddleware);
  *             schema:
  *               $ref: '#/components/schemas/StandardResponse'
  *
- * /credit/applications/{id}:
+ * /credit/advance-requests/{id}:
  *   get:
  *     tags:
  *       - Credit
@@ -164,19 +164,19 @@ router.use(authMiddleware);
  *               $ref: '#/components/schemas/StandardResponse'
  */
 router.get(
-  "/applications",
+  ["/advance-requests", "/applications"],
   requirePermission(PERMISSIONS.CUSTOMER_READ),
   validateRequest(listApplicationsQuerySchema),
   controller.listApplications,
 );
 router.get(
-  "/applications/:id",
+  ["/advance-requests/:id", "/applications/:id"],
   requirePermission(PERMISSIONS.CUSTOMER_READ),
   validateRequest(applicationIdParamSchema),
   controller.getApplication,
 );
 router.post(
-  "/applications",
+  ["/advance-requests", "/applications"],
   requirePermission(PERMISSIONS.CREDIT_APPLICATION_CREATE),
   validateRequest(createCreditApplicationSchema),
   controller.createApplication,

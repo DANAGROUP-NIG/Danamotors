@@ -28,19 +28,24 @@ interface CheckRow {
 export function creditControlBranch(actor: CreditActor) {
   const general = actor.role === ROLES.GENERAL_ACCOUNT_MANAGER;
   if (!general && (
-    (actor.role !== ROLES.CREDIT_CONTROL && actor.role !== ROLES.ACCOUNT_MANAGER) ||
+    (![ROLES.CREDIT_CONTROL, ROLES.CREDIT_MANAGER, ROLES.ACCOUNT_MANAGER].some(role => role === actor.role)) ||
     !actor.branchId
   )) throw new ForbiddenError("You cannot access Credit Control in this branch.");
   return general ? null : actor.branchId!;
 }
 
-function creditCheckBranchScope(actor: CreditActor) {
-  const branch = creditControlBranch(actor);
+export function creditControlViewBranch(actor: CreditActor) {
+  if (actor.role === ROLES.ADMIN && actor.branchId) return actor.branchId;
+  if (actor.role === ROLES.SUPER_ADMIN) return null;
+  return creditControlBranch(actor);
+}
+
+function creditCheckBranchScope(branch: string | null) {
   return branch ? Prisma.sql`AND job."branchId" = ${branch} AND customer."branchId" = ${branch}` : Prisma.empty;
 }
 
 export async function listEstimateCreditChecks(actor: CreditActor, page: number, limit: number) {
-  const scope = creditCheckBranchScope(actor);
+  const scope = creditCheckBranchScope(creditControlViewBranch(actor));
   const rows = await prisma.$queryRaw<Array<{
     id: string;
     jobCardId: string;
@@ -87,7 +92,7 @@ export async function decideEstimateCreditCheck(
   approve: boolean,
   comment: string,
 ) {
-  const scope = creditCheckBranchScope(actor);
+  const scope = creditCheckBranchScope(creditControlBranch(actor));
 
   return prisma.$transaction(async tx => {
     const loadCheck = async () => {

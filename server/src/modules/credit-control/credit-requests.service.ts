@@ -5,11 +5,17 @@ import { ROLES } from "../../shared/constants/roles";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../shared/errors/appError";
 import { lockParty } from "../finance/party-account.service";
 import { money } from "../finance/money";
-import { creditControlBranch, type CreditActor } from "./credit-check.service";
+import { creditControlBranch, creditControlViewBranch, type CreditActor } from "./credit-check.service";
 import { notifyCreditRecipients } from "./credit-notifications";
 import { recordEstimateCreditCheck } from "./estimate-credit";
 
-export const requiredCreditDocuments = ["MOU", "CAC certificate", "TIN certificate", "ID of signatory"] as const;
+// TODO(confirm): Replace this placeholder checklist once the business confirms the required documents.
+const placeholderCreditDocuments = ["MOU", "CAC certificate", "TIN certificate", "ID of signatory"];
+const configuredCreditDocuments = process.env.CREDIT_CONTROL_REQUIRED_DOCUMENTS
+  ?.split(",").map(type => type.trim()).filter(Boolean) ?? [];
+export const requiredCreditDocuments = configuredCreditDocuments.length
+  ? [...new Map(configuredCreditDocuments.map(type => [type.toLowerCase(), type])).values()]
+  : placeholderCreditDocuments;
 type RequestKind = "ONE_TIME" | "SIGNED_MOU";
 type Decision = "UNDER_REVIEW" | "RECOMMENDED" | "NOT_RECOMMENDED" | "APPROVED" | "DECLINED";
 
@@ -25,7 +31,7 @@ interface RequestInput {
 }
 
 const cooTarget = { label: "COO", roles: [ROLES.COO], allBranches: true };
-const controlTarget = { label: "Credit Control", roles: [ROLES.CREDIT_CONTROL, ROLES.ACCOUNT_MANAGER] };
+const controlTarget = { label: "Credit Control", roles: [ROLES.CREDIT_CONTROL, ROLES.CREDIT_MANAGER, ROLES.ACCOUNT_MANAGER] };
 
 const raiseRoles = new Set<string>([
   ROLES.CCU_MANAGER, ROLES.GENERAL_CCU_MANAGER, ROLES.CCU_OFFICER,
@@ -282,7 +288,7 @@ async function activateCredit(tx: Prisma.TransactionClient, request: RequestRow,
 
 export async function listCreditRequests(actor: CreditActor, page: number, limit: number) {
   const coo = actor.role === ROLES.COO;
-  const branch = coo ? null : creditControlBranch(actor);
+  const branch = coo ? null : creditControlViewBranch(actor);
   const rows = await prisma.$queryRaw<Array<{
     id: string;
     customerId: string;
@@ -345,7 +351,7 @@ export async function listCreditRequests(actor: CreditActor, page: number, limit
 
 export async function getCreditDocument(id: string, actor: CreditActor) {
   const coo = actor.role === ROLES.COO;
-  const branch = coo ? null : creditControlBranch(actor);
+  const branch = coo ? null : creditControlViewBranch(actor);
   const [file] = await prisma.$queryRaw<Array<{ pdf: Buffer }>>(Prisma.sql`
     SELECT file.pdf FROM "CreditDocumentFile" file
     JOIN "CustomerDocument" doc ON doc.id = file."documentId"

@@ -38,10 +38,10 @@ type CreditCustomer = {
   creditLimit: number; creditDays: number; creditType: CreditType; exposure?: Exposure;
 };
 
-export function getCreditCustomers(page: number, creditType: CreditType | "", limit = 25) {
+export function getCreditCustomers(page: number, creditType: CreditType | "", limit = 25, exporting = false) {
   const params = new URLSearchParams({ page: String(page), limit: String(limit) });
   if (creditType) params.set("creditType", creditType);
-  return apiGet<Page & { customers: CreditCustomer[] }>(`${root}/customers?${params}`);
+  return apiGet<Page & { customers: CreditCustomer[] }>(`${root}/customers${exporting ? "/export" : ""}?${params}`);
 }
 
 export function useCreditControlLists(view: "checks" | "requests" | "customers" | null, page: number, type: CreditType | "") {

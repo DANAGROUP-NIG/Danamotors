@@ -279,7 +279,7 @@ router.get('/catalogue', validateRequest(z.object({ query: z.object({ kind: z.en
  *             schema:
  *               $ref: '#/components/schemas/StandardResponse'
  *
- * /portal/credit/applications:
+ * /portal/credit/advance-requests:
  *   get:
  *     tags:
  *       - Customer Portal
@@ -318,10 +318,10 @@ router.get('/invoices/:id', validateRequest(idParamSchema), controller.getInvoic
 router.post('/estimates/:id/approval', validateRequest(estimateApprovalSchema), controller.submitEstimateApproval);
 
 router.get('/credit', controller.getCredit);
-router.get('/credit/applications', controller.getCreditApplications);
+router.get(['/credit/advance-requests', '/credit/applications'], controller.getCreditApplications);
 /**
  * @openapi
- * /portal/credit/applications/{id}/decision:
+ * /portal/credit/advance-requests/{id}/decision:
  *   post:
  *     tags: [Customer Portal]
  *     summary: Approve or decline a pending customer advance request
@@ -358,7 +358,7 @@ router.get('/credit/applications', controller.getCreditApplications);
  *       409:
  *         description: Already decided, insufficient customer credit, or amount exceeds current invoice outstanding
  */
-router.post('/credit/applications/:id/decision', validateRequest(creditDecisionSchema), controller.decideCreditApplication);
+router.post(['/credit/advance-requests/:id/decision', '/credit/applications/:id/decision'], validateRequest(creditDecisionSchema), controller.decideCreditApplication);
 
 export default router;
 

@@ -1,5 +1,4 @@
 import { Prisma } from "@prisma/client";
-import { lagosDay } from "../finance/credit-terms";
 import { creditPosition } from "./credit-policy";
 
 interface ExposureRow {
@@ -18,13 +17,12 @@ export async function creditExposure(
 ) {
   if (!customerIds.length) return new Map<string, ReturnType<typeof mapExposure>>();
   const ids = Prisma.join(customerIds);
-  const today = lagosDay(new Date());
   const rows = await tx.$queryRaw<ExposureRow[]>(Prisma.sql`
     WITH unpaid AS (
       SELECT "customerId", SUM(ROUND("outstandingAmount"::numeric, 2)) AS balance,
-        COUNT(*) FILTER (WHERE ("dueDate" AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Lagos')::date < ${today}::date)::int AS overdue_count,
+        COUNT(*) FILTER (WHERE UPPER(status) = 'OVERDUE')::int AS overdue_count,
         SUM(ROUND("outstandingAmount"::numeric, 2)) FILTER (
-          WHERE ("dueDate" AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Lagos')::date < ${today}::date
+          WHERE UPPER(status) = 'OVERDUE'
         ) AS overdue_amount
       FROM "Invoice"
       WHERE "customerId" IN (${ids})

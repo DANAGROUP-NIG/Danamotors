@@ -120,6 +120,7 @@ const ACTION_MAP: Record<string, string> = {
   'DELETE /api/branches': 'BRANCH_DELETE',
 
   // ── Credit ───────────────────────────────────────────────────────────────
+  'POST /api/credit/advance-requests': 'CREDIT_APPLICATION_CREATE',
   'POST /api/credit/applications': 'CREDIT_APPLICATION_CREATE',
   'POST /api/credit/customers/credit': 'CREDIT_ADJUST',
 
@@ -138,6 +139,7 @@ const ACTION_MAP: Record<string, string> = {
   'POST /api/portal/vehicles': 'PORTAL_VEHICLE_REGISTER',
   'POST /api/portal/appointments': 'PORTAL_APPOINTMENT_BOOK',
   'POST /api/portal/estimates/approval': 'PORTAL_ESTIMATE_APPROVAL',
+  'POST /api/portal/credit/advance-requests/decision': 'PORTAL_CREDIT_DECISION',
   'POST /api/portal/credit/applications/decision': 'PORTAL_CREDIT_DECISION',
 };
 

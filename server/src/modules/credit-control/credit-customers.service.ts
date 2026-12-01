@@ -1,6 +1,6 @@
 ﻿import { Prisma } from "@prisma/client";
 import prisma from "../../prisma/client";
-import { creditControlBranch, type CreditActor } from "./credit-check.service";
+import { creditControlViewBranch, type CreditActor } from "./credit-check.service";
 import { creditExposure } from "./credit-exposure";
 
 type ListedCreditType = "SIGNED_MOU" | "ONE_TIME_APPROVED";
@@ -9,7 +9,7 @@ export async function listCreditCustomers(
   actor: CreditActor,
   { page, limit, creditType }: { page: number; limit: number; creditType?: ListedCreditType },
 ) {
-  const branch = creditControlBranch(actor);
+  const branch = creditControlViewBranch(actor);
   const offset = (page - 1) * limit;
   const rows = await prisma.$queryRaw<Array<{
     id: string;

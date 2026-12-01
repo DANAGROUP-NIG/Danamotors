@@ -58,6 +58,13 @@ const local = databaseUrl && ["localhost", "127.0.0.1", "[::1]"].includes(new UR
       await tx.$executeRaw`SET CONSTRAINTS close_paid_one_time_credit IMMEDIATE`;
       expect((await creditExposure(tx, [customer.id])).get(customer.id)).toMatchObject({ outstanding: 100.15 });
       await tx.invoice.update({ where: { id: invoice.id }, data: { outstandingAmount: 0.01, status: "Partially Paid" } });
+      expect((await creditExposure(tx, [customer.id])).get(customer.id)).toMatchObject({
+        outstanding: 0.01, overdueBills: 0, overdueAmount: 0,
+      });
+      await tx.invoice.update({ where: { id: invoice.id }, data: { dueDate: new Date("2020-01-01T00:00:00Z") } });
+      expect((await creditExposure(tx, [customer.id])).get(customer.id)).toMatchObject({
+        outstanding: 0.01, overdueBills: 1, overdueAmount: 0.01,
+      });
       const requestStatus = () => tx.$queryRaw<Array<{ status: string }>>`
         SELECT status::text FROM "CreditControlRequest" WHERE id = ${request}
       `;
@@ -108,6 +115,7 @@ const local = databaseUrl && ["localhost", "127.0.0.1", "[::1]"].includes(new UR
         const advisor = await makeActor(ROLES.SERVICE_ADVISOR);
         const reviewer = await makeActor(ROLES.CREDIT_CONTROL);
         const coo = await makeActor(ROLES.COO);
+        const admin = await makeActor(ROLES.ADMIN);
         const customer = await tx.customer.create({ data: {
           firstName: "Credit", lastName: "Customer", branchId: branch.id,
         } });
@@ -165,7 +173,9 @@ const local = databaseUrl && ["localhost", "127.0.0.1", "[::1]"].includes(new UR
         expect(list.customers).toContainEqual(expect.objectContaining({
           id: signedCustomer.id, creditLimit: 250, creditDays: 30, creditType: "SIGNED_MOU",
         }));
-        const foreign = await listCreditCustomers({ ...reviewer, branchId: randomUUID() }, { page: 1, limit: 25 });
+        const adminList = await listCreditCustomers(admin, { page: 1, limit: 25, creditType: "SIGNED_MOU" });
+        expect(adminList).toEqual(list);
+        const foreign = await listCreditCustomers({ ...admin, branchId: randomUUID() }, { page: 1, limit: 25 });
         expect(foreign.customers).toEqual([]);
         throw rollback;
       })).rejects.toBe(rollback);
