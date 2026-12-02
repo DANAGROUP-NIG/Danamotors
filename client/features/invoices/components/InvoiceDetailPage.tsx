@@ -14,6 +14,7 @@ import { CancelJobBillModal } from "./CancelJobBillModal";
 import { useState } from "react";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { DocumentTermsBlock } from "@/components/DocumentTermsBlock";
+import { usePrintOnLoad } from "@/hooks/use-print-on-load";
 
 const currency = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" });
 
@@ -23,6 +24,7 @@ export function InvoiceDetailPage() {
   const { hasPermission } = useAuth();
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+  usePrintOnLoad(!!invoice);
 
   if (isLoading) return <LoadingSkeleton label="Loading bill" />;
   if (isError || !invoice) return <div className="p-8 text-center"><p role="alert" className="text-sm text-destructive">Bill could not be loaded.</p><Button variant="outline" size="sm" className="mt-3" onClick={() => refetch()}>Retry</Button></div>;

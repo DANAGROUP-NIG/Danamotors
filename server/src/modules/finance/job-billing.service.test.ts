@@ -472,6 +472,31 @@ describe("Job billing after delivery on credit", () => {
     ).toHaveLength(1);
   });
 
+  it("bills customer-approved repairs on a free service, and keeps the free service itself free", async () => {
+    (prisma.jobCard.findUnique as jest.Mock).mockResolvedValue({
+      ...card,
+      serviceTypeId: "free-service",
+      serviceType: { description: "FIRST SERVICE", chargedTo: "COMPANY" },
+      serviceCharge: 0,
+      labourLines: [
+        { ...card.labourLines[0], labourSlipId: "slip", chargeLine: { id: "charge", chargeType: "CUSTOMER", quantity: 1, rate: 100, amount: 100 } },
+      ],
+    });
+    const preview = await new JobBillingService().previewJobBill(input);
+    expect(preview.lines).toEqual([expect.objectContaining({ type: "LABOUR", amount: 100 })]);
+    expect(preview.totals.total).toBeGreaterThan(0);
+  });
+
+  it("keeps older lines without a charge line free on a free service", async () => {
+    (prisma.jobCard.findUnique as jest.Mock).mockResolvedValue({
+      ...card,
+      serviceTypeId: "free-service",
+      serviceType: { description: "FIRST SERVICE", chargedTo: "COMPANY" },
+      serviceCharge: 0,
+    });
+    await expect(new JobBillingService().previewJobBill(input)).rejects.toThrow();
+  });
+
   it("bills the workshop-only service charge using its approved type reference", async () => {
     (prisma.jobCard.findUnique as jest.Mock).mockResolvedValue({
       ...card,

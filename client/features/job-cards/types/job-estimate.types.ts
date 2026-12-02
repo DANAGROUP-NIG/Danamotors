@@ -1,3 +1,4 @@
+import type { PartChangeReason, StockAnswer } from "./job-parts-check.types";
 /** The staged estimate step (GET /service/job-cards/:id/estimate). Money is a 2-decimal string. */
 export type EstimatePayer = "CUSTOMER" | "WARRANTY" | "GOODWILL" | "CAMPAIGN";
 export type LineDecision = "APPROVED" | "DECLINED";
@@ -23,6 +24,10 @@ export interface EstimateLine {
   complaintId: string | null;
   /** Supplementary revisions: copied from the revision before with its decision; the customer decides only the other lines. */
   carriedOver: boolean;
+  /** Part lines: the store's parts check answer, for the advisor to tell the customer. */
+  stock?: { answer: StockAnswer; expectedOn: string | null } | null;
+  /** Part lines: the part changed from what the technician asked for. */
+  partChange?: { reason: PartChangeReason; requestedDescription: string | null } | null;
 }
 
 export interface EstimateTotals {

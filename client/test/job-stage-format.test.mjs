@@ -101,9 +101,11 @@ test('the job list Step column shows the step name in the badge colour', () => {
 });
 
 test('phone stepper label', () => {
-  assert.equal(stages.phoneStepLabel('REPAIR'), 'Step 5 of 8: Repair');
-  assert.equal(stages.phoneStepLabel('CHECK_IN'), 'Step 1 of 8: Check-in');
-  assert.equal(stages.phoneStepLabel('DELIVERY'), 'Step 8 of 8: Delivery');
+  // Nine steps since the store's parts check joined the flow (2 Dec 2026).
+  assert.equal(stages.phoneStepLabel('REPAIR'), 'Step 6 of 9: Repair');
+  assert.equal(stages.phoneStepLabel('CHECK_IN'), 'Step 1 of 9: Check-in');
+  assert.equal(stages.phoneStepLabel('PARTS_CHECK'), 'Step 3 of 9: Parts check');
+  assert.equal(stages.phoneStepLabel('DELIVERY'), 'Step 9 of 9: Delivery');
   assert.equal(stages.phoneStepLabel('CANCELLED'), 'Cancelled');
   assert.equal(stages.phoneStepLabel('CLOSED'), 'Closed');
 });
@@ -114,13 +116,14 @@ test('stepper states: completed, skipped, current and upcoming', () => {
     summaries: [
       { stage: 'CHECK_IN', state: 'COMPLETED', by: 'Chidi Eze', at: '2026-11-25T08:40:00Z' },
       { stage: 'DIAGNOSIS', state: 'COMPLETED', by: 'Musa Abdullahi', at: '2026-11-25T10:00:00Z' },
+      { stage: 'PARTS_CHECK', state: 'COMPLETED', by: 'Ngozi Store', at: '2026-11-25T10:30:00Z' },
       { stage: 'WARRANTY', state: 'SKIPPED', by: null, at: null },
       { stage: 'ESTIMATE', state: 'COMPLETED', by: null, at: null },
     ],
   });
-  assert.deepEqual(JSON.parse(JSON.stringify(states.map((s) => s.state))), ['completed', 'completed', 'skipped', 'completed', 'current', 'upcoming', 'upcoming', 'upcoming']);
+  assert.deepEqual(JSON.parse(JSON.stringify(states.map((s) => s.state))), ['completed', 'completed', 'completed', 'skipped', 'completed', 'current', 'upcoming', 'upcoming', 'upcoming']);
   const cancelled = stages.stepStates({ stage: 'CANCELLED', summaries: [{ stage: 'CHECK_IN', state: 'COMPLETED', by: 'A', at: null }] });
-  assert.deepEqual(JSON.parse(JSON.stringify(cancelled.map((s) => s.state))), ['completed', 'upcoming', 'upcoming', 'upcoming', 'upcoming', 'upcoming', 'upcoming', 'upcoming']);
+  assert.deepEqual(JSON.parse(JSON.stringify(cancelled.map((s) => s.state))), ['completed', 'upcoming', 'upcoming', 'upcoming', 'upcoming', 'upcoming', 'upcoming', 'upcoming', 'upcoming']);
 });
 
 test('summary lines name the person and time, or say Not provided', () => {

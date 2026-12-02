@@ -17,6 +17,7 @@ import {
   qualityCheckGate,
   secondsWorked,
   workLinePartsState,
+  outstandingParts,
   workLinePlans,
   type IssuedPart,
   type MyJobTab,
@@ -237,6 +238,24 @@ export async function loadParts(db: Database, jobId: string) {
   };
 }
 
+/** Where the parts for one work line are (the parts on the same finding), or null when it has none. */
+async function linePartsState(db: Database, jobId: string, estimateLineId: string | null) {
+  if (!estimateLineId) return null;
+  const source = await db.estimateLine.findUnique({ where: { id: estimateLineId }, select: { findingItem: { select: { findingId: true } } } });
+  const findingId = source?.findingItem?.findingId;
+  if (!findingId) return null;
+  const items = await db.jobFindingItem.findMany({ where: { findingId, kind: { in: ["PART", "OIL"] } }, select: { referenceId: true } });
+  if (!items.length) return null;
+  const { rows } = await loadParts(db, jobId);
+  return workLinePartsState(items.map((item) => item.referenceId), rows);
+}
+
+/** Facts for "Pause job, waiting parts": a part the approved estimate asked for is not issued in full yet. */
+export async function loadPartsOutstanding(db: Database, jobId: string) {
+  const { rows } = await loadParts(db, jobId);
+  return outstandingParts(rows).length > 0;
+}
+
 export class JobRepairService {
   private readonly labourSlips = new LabourSlipService();
 
@@ -353,7 +372,7 @@ export class JobRepairService {
       if (!line) throw new NotFoundError("This work line is no longer on the job. Reload the job.");
       if (line.lastRequestId === input.requestId) return;
       const now = new Date();
-      const move = moveWorkLine(line, input.action, now, job.status === "WAITING_PARTS");
+      const move = moveWorkLine(line, input.action, now, job.status === "WAITING_PARTS", await linePartsState(tx, jobId, line.estimateLineId));
       if (!move.ok) throw new ConflictError(move.reason).withCode("WORK_LINE_BLOCKED", { reasons: [move.reason] });
       if (!move.changed) return;
       let labourLineId = line.labourLineId;

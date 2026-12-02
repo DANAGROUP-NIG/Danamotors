@@ -352,11 +352,13 @@ describe("allowed and blocked moves", () => {
   });
 
   it("repair: pause, resume and send to QC, for the assigned technician", () => {
-    const repair = facts({ stage: "REPAIR", status: "IN_PROGRESS" });
+    const repair = facts({ stage: "REPAIR", status: "IN_PROGRESS", partsOutstanding: true });
     expect(availableActions(repair, technician).map(({ action, kind }) => [action, kind])).toEqual([
       ["PAUSE_FOR_PARTS", "secondary"],
       ["SEND_TO_QC", "primary"],
     ]);
+    // A job with no part still to come from the store is never paused for parts.
+    expect(names(availableActions(facts({ stage: "REPAIR", status: "IN_PROGRESS" }), technician))).toEqual(["SEND_TO_QC"]);
     expect(checkStageAction("PAUSE_FOR_PARTS", repair, technician)).toEqual({ ok: true, to: "REPAIR", toStatus: "WAITING_PARTS" });
     expect(checkStageAction("SEND_TO_QC", repair, technician)).toEqual({ ok: true, to: "QUALITY_CHECK", toStatus: "QC" });
     const paused = facts({ stage: "REPAIR", status: "WAITING_PARTS" });
@@ -463,17 +465,19 @@ describe("sub-step, alerts and summaries", () => {
     expect(stageSummaries("ESTIMATE", events)).toEqual([
       { stage: "CHECK_IN", state: "COMPLETED", by: "Chidi Eze", at: at(9), reason: null },
       { stage: "DIAGNOSIS", state: "COMPLETED", by: "Kelechi Nwosu", at: at(10), reason: null },
+      // No part on the diagnosis: the store's parts check is skipped.
+      { stage: "PARTS_CHECK", state: "SKIPPED", by: "Kelechi Nwosu", at: at(10), reason: "No parts to check" },
       { stage: "WARRANTY", state: "SKIPPED", by: "Kelechi Nwosu", at: at(10), reason: "Not under warranty" },
     ]);
     // A skip recorded before phase 3 has no note: the reason is still given.
     const legacy = events.map((event, index) => (index === 2 ? { ...event, note: null } : event));
-    expect(stageSummaries("ESTIMATE", legacy)[2].reason).toBe("Not under warranty");
+    expect(stageSummaries("ESTIMATE", legacy)[3].reason).toBe("Not under warranty");
     expect(stageSummaries("REPAIR", []).map((row) => [row.stage, row.by])).toEqual([
-      ["CHECK_IN", null], ["DIAGNOSIS", null], ["WARRANTY", null], ["ESTIMATE", null],
+      ["CHECK_IN", null], ["DIAGNOSIS", null], ["PARTS_CHECK", null], ["WARRANTY", null], ["ESTIMATE", null],
     ]);
-    expect(stageSummaries("CLOSED", [])).toHaveLength(8);
+    expect(stageSummaries("CLOSED", [])).toHaveLength(9);
     const cancelled = [...events, { fromStage: "ESTIMATE" as const, toStage: "CANCELLED" as const, actorName: "Tunde Bakare", createdAt: at(11) }];
-    expect(stageSummaries("CANCELLED", cancelled).map((row) => row.stage)).toEqual(["CHECK_IN", "DIAGNOSIS", "WARRANTY"]);
+    expect(stageSummaries("CANCELLED", cancelled).map((row) => row.stage)).toEqual(["CHECK_IN", "DIAGNOSIS", "PARTS_CHECK", "WARRANTY"]);
   });
 });
 

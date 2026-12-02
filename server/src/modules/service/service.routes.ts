@@ -5,6 +5,7 @@ import { jobCheckInRoutes, jobPhotoRoutes } from "./job-check-in.routes";
 import { jobDiagnosisRoutes } from "./job-diagnosis.routes";
 import { jobWarrantyRoutes } from "./job-warranty.routes";
 import { jobEstimateRoutes } from "./job-estimate.routes";
+import { jobPartsCheckRoutes } from "./job-parts-check.routes";
 import { jobRepairRoutes, myJobsRoutes } from "./job-repair.routes";
 import { partsToIssue } from "./job-parts-issue.service";
 import { jobQualityCheckRoutes } from "./job-quality-check.routes";
@@ -38,7 +39,7 @@ import { campaignAttendanceSchema } from "../campaign/campaign.validation";
 import { validateRequest } from "../../middleware/requestValidator";
 import { authMiddleware } from "../../middleware/authMiddleware";
 import { requirePermission } from "../../middleware/authorize";
-import { PERMISSIONS } from "../../shared/constants/roles";
+import { PERMISSIONS, ROLES } from "../../shared/constants/roles";
 import {
   createAppointmentSchema,
   convertAppointmentSchema,
@@ -66,6 +67,7 @@ router.use("/job-cards/:id/photos", jobPhotoRoutes);
 router.use("/job-cards/:id/diagnosis", jobDiagnosisRoutes);
 router.use("/job-cards/:id/warranty", jobWarrantyRoutes);
 router.use("/job-cards/:id/estimate", jobEstimateRoutes);
+router.use("/job-cards/:id/parts-check", jobPartsCheckRoutes);
 router.use("/job-cards/:id/repair", jobRepairRoutes);
 router.use("/job-cards/:id/quality-check", jobQualityCheckRoutes);
 router.use("/job-cards/:id/billing", jobBillingRoutes);
@@ -118,7 +120,8 @@ router.get(
       const users = await prisma.user.findMany({
         where: {
           branchId: String(q.branchId),
-          role: { name: String(q.role) },
+          // Service managers also receive vehicles, so the advisor list includes them.
+          role: { name: q.role === ROLES.SERVICE_ADVISOR ? { in: [ROLES.SERVICE_ADVISOR, ROLES.SERVICE_MANAGER] } : String(q.role) },
           isActive: true,
           ...(q.search
             ? {
@@ -147,9 +150,9 @@ router.get(
         },
         take: Number(q.limit),
         orderBy: [{ firstName: "asc" }, { lastName: "asc" }, { id: "asc" }],
-        select: { id: true, firstName: true, lastName: true },
+        select: { id: true, firstName: true, lastName: true, role: { select: { name: true } } },
       });
-      res.json({ status: "success", data: { users } });
+      res.json({ status: "success", data: { users: users.map(({ role, ...user }) => ({ ...user, roleName: role.name })) } });
     } catch (error) {
       next(error);
     }

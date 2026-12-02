@@ -257,6 +257,8 @@ export interface DraftLine {
   complaintId: string | null;
   /** The service charge line follows the service type; it cannot be removed here. */
   locked: boolean;
+  stock?: EstimateLine["stock"];
+  partChange?: EstimateLine["partChange"];
 }
 
 export function draftFromLines(lines: EstimateLine[]): DraftLine[] {
@@ -274,6 +276,8 @@ export function draftFromLines(lines: EstimateLine[]): DraftLine[] {
       findingItemId: line.findingItemId,
       complaintId: line.complaintId,
       locked: line.type === "SERVICE",
+      stock: line.stock ?? null,
+      partChange: line.partChange ?? null,
     }));
 }
 
