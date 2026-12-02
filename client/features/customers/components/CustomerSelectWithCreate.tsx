@@ -199,7 +199,7 @@ export function CustomerSelectWithCreate({
   };
 
   return (
-    <div className="relative w-full" ref={containerRef}>
+    <div className="relative w-full min-w-0" ref={containerRef}>
       {/* Selected View (Strict h-10 height with text ellipsis - NEVER extends input box) */}
       {selectedCustomer && !isOpen ? (
         <div className="h-10 w-full flex items-center justify-between rounded-md border border-border bg-background px-3 text-sm shadow-sm overflow-hidden select-none transition-colors hover:border-primary/50">

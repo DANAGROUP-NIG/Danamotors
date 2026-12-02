@@ -59,7 +59,8 @@ export function useBookingCustomerDetails(customerId: string) {
         onChange={(field, value) => setDraft({
           customerId,
           values: { ...values, [field]: value },
-          errors: { ...errors, [field]: undefined },
+          // TIN and NIN share one rule (at least one), so typing either clears both.
+          errors: { ...errors, [field]: undefined, ...(field === "tin" || field === "nin" ? { tin: undefined, nin: undefined } : {}) },
         })}
       />
     ),

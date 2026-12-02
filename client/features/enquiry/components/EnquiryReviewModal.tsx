@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Field, inputCls } from '@/components/forms/FormField';
 import { DateTimeInput } from '@/components/forms/DateTimeInput';
 import { useBookingCustomerDetails } from "@/features/customers/components/BookingCustomerFields";
+import type { BookingCustomerDetails } from "../../../../server/src/shared/booking-customer-details";
 import { CustomerSelectWithCreate } from '@/features/customers/components/CustomerSelectWithCreate';
 import { VehicleSelectWithCreate } from '@/features/vehicles/components/VehicleSelectWithCreate';
 import { useServices } from '@/features/services/hooks/use-services';
@@ -118,6 +119,7 @@ export function EnquiryReviewModal({
 }: EnquiryReviewModalProps) {
   const [step, setStep] = useState<'details' | 'approve-form' | 'approve-confirm' | 'reject-confirm'>(initialStep);
   const [approveFormValues, setApproveFormValues] = useState<ApproveFormValues | null>(null);
+  const [approveCustomerDetails, setApproveCustomerDetails] = useState<BookingCustomerDetails>({});
   const [selectedCustomerName, setSelectedCustomerName] = useState('');
   const approvalFormId = useId();
   const isApproval = initialStep === 'approve-form';
@@ -145,6 +147,8 @@ export function EnquiryReviewModal({
 
   function onApproveSubmit(values: ApproveFormValues) {
     if (!customerDetails.validate()) return;
+    // Kept with the form values: the details fields unmount on the confirm step, so read them now.
+    setApproveCustomerDetails(customerDetails.values);
     setApproveFormValues(values);
     setStep('approve-confirm');
   }
@@ -156,7 +160,7 @@ export function EnquiryReviewModal({
         id: enquiry.id,
         payload: {
           action:       'approve',
-          customerDetails: customerDetails.values,
+          customerDetails: approveCustomerDetails,
           customerId:   approveFormValues.customerId,
           vehicleId:    approveFormValues.vehicleId,
           scheduledAt:  new Date(approveFormValues.scheduledAt).toISOString(),
