@@ -162,6 +162,13 @@ test("Receive advance closes once the suggested advance is paid, and says what i
   });
 });
 
+test("the advance receipt opens with the suggested advance still to pay", () => {
+  assert.equal(logic.advancePrefillAmount({ paidInFull: false, stillToPay: "64500.00" }), "64500.00");
+  assert.equal(logic.advancePrefillAmount({ paidInFull: false, stillToPay: "44500.00" }), "44500.00");
+  assert.equal(logic.advancePrefillAmount({ paidInFull: true, stillToPay: "0.00" }), "");
+  assert.equal(logic.advancePrefillAmount({ paidInFull: false, stillToPay: "0.00" }), "");
+});
+
 test("a phone approval, like presenting, saves a changed line or advance first", () => {
   // The customer approves the saved estimate; an advance typed in naira and not saved would be lost.
   const step = fs.readFileSync(path.join(root, "features/job-cards/components/estimate/EstimateStep.tsx"), "utf8");

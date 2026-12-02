@@ -106,6 +106,14 @@ export function advanceReceiveState(advance: { paidInFull: boolean; suggestedAmo
   return { open: true, note: null };
 }
 
+/**
+ * The amount the advance receipt opens with: what is left of the suggested advance, so the full
+ * suggestion on the first receipt and the remainder after a part payment. Empty when nothing is left.
+ */
+export function advancePrefillAmount(advance: { paidInFull: boolean; stillToPay: string }): string {
+  return !advance.paidInFull && toKobo(advance.stillToPay) > 0 ? advance.stillToPay : "";
+}
+
 export function advanceAmountText(amount: string): string {
   return amount.replace(/,/g, "").trim();
 }
