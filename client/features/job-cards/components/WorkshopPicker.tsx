@@ -399,7 +399,7 @@ export function WorkshopPicker({
                 >
                   {renderOption ? renderOption(row) : <span className="min-w-0">
                     <span className="block break-words font-medium">
-                      {recordLabel(row)}
+                      {formatLabel(row)}
                     </span>
                     {recordHint(row) && (
                       <span className="block text-sm text-muted-foreground">
