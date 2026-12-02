@@ -1,4 +1,16 @@
-import { adjustedStock, describeCriteria, discrepancy, groupCounts, inRange, mergeBins, mergeRemarks, summarise } from "./stockTake.logic";
+import {
+  adjustedStock,
+  binInRange,
+  describeCriteria,
+  discrepancy,
+  groupCounts,
+  inRange,
+  mergeBins,
+  mergeRemarks,
+  splitBins,
+  summarise,
+  summariseBins,
+} from "./stockTake.logic";
 
 describe("discrepancy", () => {
   it("is null until counted", () => {
@@ -27,6 +39,41 @@ describe("inRange", () => {
     expect(inRange("ZIZHIGONGJU211104", "0001217203", "")).toBe(true);
     expect(inRange("0001217202", "0001217203")).toBe(false);
     expect(inRange(null)).toBe(true);
+  });
+});
+
+describe("binInRange", () => {
+  it("takes a multi-bin part when any of its bins is in the range", () => {
+    expect(binInRange("1D3/1D2", "1D3", "1D3")).toBe(true);
+    expect(binInRange("1D3/1D2", "1D2", "1D2")).toBe(true);
+    expect(binInRange("27A1 / 27a3", "27A3", "27A3")).toBe(true);
+    expect(binInRange("1D3/1D2", "1D4", "1D9")).toBe(false);
+  });
+
+  it("still matches everything the whole-value range matched", () => {
+    expect(binInRange("1D3/1D2", "1D3", "1D3/ZZZ")).toBe(true);
+    expect(binInRange("N-3D3", "N-3A1", "N-3D3")).toBe(true);
+    expect(binInRange("", "", "")).toBe(true);
+    expect(binInRange(null)).toBe(true);
+    expect(binInRange(null, "1D3", "1D3")).toBe(false);
+  });
+});
+
+describe("summariseBins", () => {
+  it("lists each bin once, split from multi-bin locations, without blanks or UNDEFINED", () => {
+    expect(splitBins(" 1d3 / 1D2 /")).toEqual(["1D3", "1D2"]);
+    expect(
+      summariseBins([
+        { bin: "1D3/1D2", open: true, quantity: 4 },
+        { bin: "1d3", open: false, quantity: 0 },
+        { bin: "1D3/1D3", open: true, quantity: 1 },
+        { bin: "UNDEFINED", open: true, quantity: 9 },
+        { bin: null, open: true, quantity: 9 },
+      ]),
+    ).toEqual([
+      { bin: "1D2", parts: 1, open: 1, quantity: 4 },
+      { bin: "1D3", parts: 3, open: 2, quantity: 5 },
+    ]);
   });
 });
 

@@ -12,6 +12,7 @@ import {
   idParamSchema,
   listDocumentsSchema,
   listPickersSchema,
+  reassignStationSchema,
   listSourcesSchema,
   postDocumentSchema,
   renameDeviceSchema,
@@ -79,11 +80,12 @@ const manageStations = requirePermission(PERMISSIONS.HANDHELD_STATIONS);
  *     summary: Send a picking list, CPO, MIT or count sheet to the next handheld docked at the branch
  *     description: |
  *       Queues the job (QUEUED). Documents take the picker (employee); a count sheet takes its checker (user)
- *       if it changes. `manual: true` is for HHDC Link signed in by IT: the job is SENT at once and Link writes it.
+ *       if it changes. `stationId` sends it to one station of the branch (only a handheld docked there takes it);
+ *       omitted, any station of the branch. `manual: true` is for HHDC Link signed in by IT: the job is SENT at once and Link writes it.
  *     requestBody:
  *       content:
  *         application/json:
- *           example: { type: INDENT_PICK, sourceId: 0f1e2d3c-4b5a-4968-8776-655443322110, pickerId: 1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d }
+ *           example: { type: INDENT_PICK, sourceId: 0f1e2d3c-4b5a-4968-8776-655443322110, pickerId: 1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d, stationId: 2b3c4d5e-6f70-4a81-92a3-b4c5d6e7f809 }
  *     responses:
  *       201: { description: Job with its lines, in bin order (MIT in case order) }
  *       409: { description: Already waiting, on a handheld or waiting to be posted, or nothing left to pick or receive }
@@ -125,6 +127,19 @@ const manageStations = requirePermission(PERMISSIONS.HANDHELD_STATIONS);
  *       200: { description: Document with results and totals }
  *       400: { description: Picked above reserved, received above invoiced, or a short line without a reason }
  *       409: { description: Already uploaded, cancelled, or the source changed after it was sent }
+ * /handheld/documents/{id}/station:
+ *   patch:
+ *     tags: [Handheld]
+ *     summary: Send a waiting job to another station of its branch
+ *     description: |
+ *       Only while the job waits for a handheld (QUEUED). `stationId` null lets any station of the branch take it.
+ *       A job already on a handheld is refused (409): cancel it and send it again.
+ *     parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           example: { stationId: 2b3c4d5e-6f70-4a81-92a3-b4c5d6e7f809 }
+ *     responses: { 200: { description: The job with its new targetStation }, 409: { description: Not waiting any more } }
  * /handheld/documents/{id}/cancel:
  *   patch:
  *     tags: [Handheld]
@@ -187,6 +202,7 @@ router.get("/documents/:id", validateRequest(idParamSchema), controller.getDocum
 router.post("/documents/:id/post", validateRequest(postDocumentSchema), controller.post);
 router.post("/documents/:id/upload", validateRequest(uploadDocumentSchema), controller.upload);
 router.patch("/documents/:id/cancel", validateRequest(cancelDocumentSchema), controller.cancel);
+router.patch("/documents/:id/station", validateRequest(reassignStationSchema), controller.reassignStation);
 router.get("/stations/status", validateRequest(branchQuerySchema), controller.stationState);
 router.get("/stations", validateRequest(branchQuerySchema), controller.overview);
 router.post("/stations", manageStations, validateRequest(createStationSchema), controller.createStation);

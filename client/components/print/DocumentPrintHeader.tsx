@@ -12,6 +12,8 @@ export type PrintBranch = {
   city?: string | null;
   state?: string | null;
   phoneNumber?: string | null;
+  phone2?: string | null;
+  fax?: string | null;
 };
 
 /** Company details (Settings → Company), printed at the top of documents. */
@@ -38,6 +40,7 @@ export function DocumentPrintHeader({
 }) {
   const { data: company } = useCompanyProfile();
   const place = [branch.address, branch.city, branch.state].filter(Boolean).join(", ");
+  const phones = [branch.phoneNumber, branch.phone2].filter(Boolean).join(", ");
   const ids = [company?.tin && `TIN ${company.tin}`, company?.rcNumber && `RC ${company.rcNumber}`].filter(Boolean).join(" · ");
   return (
     <header className="flex items-start justify-between gap-6 border-b-2 border-black pb-3">
@@ -45,7 +48,13 @@ export function DocumentPrintHeader({
         <p className="text-lg font-bold uppercase leading-tight">{company?.name ?? "Dana Motors Limited"}</p>
         <p className="font-semibold">{branch.name}</p>
         {place && <p>{place}</p>}
-        {branch.phoneNumber && <p>Tel: {branch.phoneNumber}</p>}
+        {(phones || branch.fax) && (
+          <p>
+            {phones && `Tel: ${phones}`}
+            {phones && branch.fax && " · "}
+            {branch.fax && `Fax: ${branch.fax}`}
+          </p>
+        )}
         {ids && <p>{ids}</p>}
       </div>
       <div className="shrink-0 text-right">

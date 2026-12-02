@@ -90,6 +90,10 @@ namespace Danamotors.Hhdc.Device
         DeviceSettings settings;
         ScanMode mode = ScanMode.Type;
         readonly Dictionary<string, bool> offSheetOk = new Dictionary<string, bool>(); // off-sheet parts already confirmed in the scan modes
+        // Walking the sheet (legacy Part wise / Bin Location wise): the part asked for, or null when counting freely.
+        SheetWalk walk;
+        bool walkBinPick;                                                              // the bin list is open to choose the bin to walk
+        readonly Dictionary<string, bool> offWalkOk = new Dictionary<string, bool>();  // other parts already confirmed in the scan modes
 
         /// <summary>The quantity, damaged and note boxes are in use: typing mode, or an entry being edited.</summary>
         bool TypingUi { get { return mode == ScanMode.Type || editingId != 0; } }
@@ -290,7 +294,7 @@ namespace Danamotors.Hhdc.Device
                 homeList.Add(r);
             }
             homeList.SelectedIndex = keep >= 0 ? keep : first >= 0 ? first : 0;
-            header.Set("Motors Handheld", total == 0 ? "" : total + (total == 1 ? " job" : " jobs"), true, 0, 0);
+            header.Set(Theme.AppName, total == 0 ? "" : total + (total == 1 ? " job" : " jobs"), true, 0, 0);
             SetHomeNote(total == 0
                 ? "No jobs on this handheld yet. The store sends them from the web (Send to handheld); they arrive when the handheld is in its cradle."
                 : "New jobs and finished work move by themselves while the handheld is in its cradle.", Theme.Muted);
@@ -380,7 +384,9 @@ namespace Danamotors.Hhdc.Device
             else
             {
                 r = new ListItem(it.Number);
-                r.Detail = (it.Branch.Length > 0 ? it.Branch + " \u00B7 " : "") + it.Lines + (it.Lines == 1 ? " part" : " parts");
+                // Annual count / Perpetual count / Stock audit first: the legacy main menu had a button for each.
+                r.Detail = (it.CountType.Length > 0 ? it.CountType + " \u00B7 " : "") + (it.Branch.Length > 0 ? it.Branch + " \u00B7 " : "") +
+                           it.Lines + (it.Lines == 1 ? " part" : " parts");
                 if (!it.Finished && it.Entries > 0) { r.Badge = it.Entries + " counted"; r.BadgeColor = Theme.Busy; }
             }
             if (it.Finished) { r.Badge = "DONE"; r.BadgeColor = Good; r.Detail += " \u00B7 waiting for the cradle"; }
@@ -443,6 +449,9 @@ namespace Danamotors.Hhdc.Device
             txtBin.Text = session.LastBin; // carry on in the bin the last entry was counted in (never the previous sheet's bin)
             workBin = txtBin.Text;
             offSheetOk.Clear();
+            walk = null;
+            walkBinPick = false;
+            offWalkOk.Clear();
             CheckScanner();
             if (session.Finished) ShowReview(); else ShowCount();
         }
@@ -484,7 +493,8 @@ namespace Danamotors.Hhdc.Device
             if (editingId != 0)
                 keys.Clear().Add("Ent", "Next / save", Keys.Enter).Add("Esc", "Cancel edit", Keys.Escape);
             else
-                keys.Clear().Add("F1", "Find", Keys.F1).Add("F2", "Review", Keys.F2).Add("F3", "Bin", Keys.F3).Add("F4", "Clear", Keys.F4).Add("Esc", "Menu", Keys.Escape);
+                keys.Clear().Add("F1", "Find", Keys.F1).Add("F2", "Review", Keys.F2).Add("F3", "Bin", Keys.F3)
+                    .Add("F4", walk != null ? "Next" : "Clear", Keys.F4).Add("Esc", "Menu", Keys.Escape);
         }
 
         void ShowReview()
@@ -583,7 +593,11 @@ namespace Danamotors.Hhdc.Device
                 case Keys.F1: ShowFind(); return true;
                 case Keys.F2: ShowReview(); return true;
                 case Keys.F3: FocusBin(); return true;
-                case Keys.F4: ClearEntry(true); return true;
+                case Keys.F4:
+                    // Walking: F4 first clears an entry being typed, then goes on to the next part.
+                    if (walk != null && editingId == 0 && txtPart.Text.Trim().Length == 0) WalkAdvance("");
+                    else ClearEntry(true);
+                    return true;
                 case Keys.Escape:
                     if (editingId != 0) { editingId = 0; ShowReview(); } else CountMenu();
                     return true;
@@ -619,12 +633,159 @@ namespace Danamotors.Hhdc.Device
         void CountMenu()
         {
             int c = ChoiceDialog.Ask(this, "Menu", "Entries are already saved.\r\nScanning: " + ModeName(mode),
-                "Review entries", "Parts left in bin / find a part", "New bin", "Scan mode (adds 1 per scan, or type)", "Back to the jobs");
+                "Review entries", "Parts left in bin / find a part", "New bin", "Scan mode (adds 1 per scan, or type)",
+                walk == null ? "Walk the sheet (asks for each part)" : "Walking: previous part / stop", "Back to the jobs");
             if (c == 0) ShowReview();
             else if (c == 1) ShowFind();
             else if (c == 2) FocusBin();
             else if (c == 3) ChooseMode();
-            else if (c == 4) ShowBack();
+            else if (c == 4) WalkMenu();
+            else if (c == 5) ShowBack();
+        }
+
+        // ── Walking the sheet ─────────────────────────────────────────────────────
+
+        /// <summary>Legacy count screen: "Part Wise" or "Bin Location Wise", then Proceed.</summary>
+        void WalkMenu()
+        {
+            if (walk == null)
+            {
+                int c = ChoiceDialog.Ask(this, "Walk the sheet", "The handheld asks for one part at a time; counted parts drop out.",
+                    "Part by part, in sheet order", "Bin by bin (choose the bin)");
+                if (c == 0) StartWalk(SheetWalk.PartWise(session));
+                else if (c == 1) { walkBinPick = true; ShowFind(true); }
+                return;
+            }
+            int d = ChoiceDialog.Ask(this, "Walking the sheet", WalkWhere(), "Previous part", "Stop walking (count freely)");
+            if (d == 0)
+            {
+                walk.Previous();
+                ClearEntry(true);
+                ShowWalkTarget(true);
+            }
+            else if (d == 1)
+            {
+                walk = null;
+                ClearEntry(true);
+                CountKeys();
+                SetStatus("Walking stopped: scan any part", Good);
+            }
+        }
+
+        string WalkWhere()
+        {
+            return walk.BinWise ? "Bin " + walk.Bin + ": " + walk.Left + " of " + walk.Total + " parts left" : walk.Left + " of " + walk.Total + " parts left";
+        }
+
+        void StartWalk(SheetWalk w)
+        {
+            walk = w;
+            offWalkOk.Clear();
+            if (screen != Screen.Count) ShowCount();
+            ClearEntry(true);
+            CountKeys();
+            ShowWalkTarget(true);
+            if (walk != null) SetStatus("Scan " + walk.Target.PartNumber + ". F4 skips it", Good);
+        }
+
+        /// <summary>
+        /// The part asked for, on the info band while the part box is empty. setBin also puts its bin in the Bin box (the
+        /// walked bin, or the first of the part's bins with no count of it). A finished bin walk goes on to the next bin.
+        /// </summary>
+        void ShowWalkTarget(bool setBin)
+        {
+            if (walk == null) return;
+            if (walk.Done) { WalkDone(); return; }
+            SheetLine t = walk.Target;
+            if (setBin)
+            {
+                txtBin.Text = walk.TargetBin;
+                workBin = txtBin.Text;
+            }
+            string bins = walk.BinWise ? "" : t.Bin.Length > 0 ? "Bin " + t.Bin + "  \u00B7  " : "No bin  \u00B7  ";
+            SetInfo("NEXT: " + t.PartNumber + "\r\n" + t.Description + "\r\n" + bins + WalkWhere());
+            SetWarn("");
+            FocusOn(txtPart);
+        }
+
+        void WalkDone()
+        {
+            if (walk.BinWise)
+            {
+                string was = walk.Bin;
+                List<string> order = new List<string>();
+                int noBin;
+                Cursor.Current = Cursors.WaitCursor;
+                string next;
+                try
+                {
+                    foreach (BinSummary b in session.Bins(out noBin)) order.Add(b.Bin);
+                    next = walk.NextBin(order);
+                }
+                finally { Cursor.Current = Cursors.Default; }
+                if (next.Length > 0)
+                {
+                    walk = SheetWalk.InBin(session, next);
+                    ShowWalkTarget(true);
+                    SetStatus("Bin " + was + " done. Next bin: " + next, Good);
+                    return;
+                }
+                walk = null;
+                CountKeys();
+                SetInfo("");
+                SetStatus("Every bin is counted. F2 to review and finish", Good);
+                return;
+            }
+            walk = null;
+            CountKeys();
+            SetInfo("");
+            SetStatus("Every part has a count. F2 to review and finish", Good);
+        }
+
+        /// <summary>
+        /// After the part asked for is saved, or F4: when it is counted and its other bins are not (legacy "Do you want to
+        /// check this part from its other Bin Locations?"), offer the next of them; otherwise on to the next part.
+        /// </summary>
+        void WalkAdvance(string countedBin)
+        {
+            if (walk == null) return;
+            if (walk.Done) { WalkDone(); return; }
+            SheetLine t = walk.Target;
+            if (session.CountedSoFar(t.PartNumber).Length > 0)
+            {
+                List<string> other = walk.OtherBins(countedBin.Length > 0 ? countedBin : Norm.Code(txtBin.Text));
+                if (other.Count > 0)
+                {
+                    int c = ChoiceDialog.Ask(this, "Other bins", t.PartNumber + " is also listed in " + string.Join(", ", other.ToArray()) + ".\r\nCount it there now?",
+                        "Yes, go to " + other[0], "No, next part");
+                    if (c < 0) { pendingFocus = txtPart; return; }
+                    if (c == 0)
+                    {
+                        txtBin.Text = other[0];
+                        workBin = other[0];
+                        ShowWalkTarget(false);
+                        SetStatus("Count " + t.PartNumber + " in " + other[0], Good);
+                        pendingFocus = txtPart;
+                        return;
+                    }
+                }
+            }
+            walk.Next();
+            ShowWalkTarget(true);
+            pendingFocus = txtPart;
+        }
+
+        /// <summary>Legacy "Part scanned does not match with the required part. Do you wish to continue with this part?"</summary>
+        bool WalkAllows(PartInfo p)
+        {
+            if (walk == null || walk.Done || !p.OnSheet || walk.IsTarget(p.PartNumber)) return true; // off the sheet: its own question
+            if (!TypingUi && offWalkOk.ContainsKey(p.PartNumber)) return true;
+            Beeper.Error();
+            int c = ChoiceDialog.Ask(this, "Not the part asked for", p.PartNumber + " is not the part asked for (" + walk.Target.PartNumber + ").\r\nCount it anyway?",
+                "Yes, count " + p.PartNumber);
+            if (c != 0) return false;
+            if (!TypingUi) offWalkOk[p.PartNumber] = true;
+            return true;
         }
 
         static string ModeName(ScanMode m)
@@ -664,11 +825,13 @@ namespace Danamotors.Hhdc.Device
 
         // ── Parts left in the bin / find a part ───────────────────────────────────
 
-        void ShowFind()
+        void ShowFind() { ShowFind(Norm.Code(txtBin.Text).Length == 0); }
+
+        void ShowFind(bool bins)
         {
             screen = Screen.Find;
             // No bin chosen yet: start with the bins of the sheet, to choose where to count.
-            findBins = Norm.Code(txtBin.Text).Length == 0;
+            findBins = bins;
             if (findBins) LoadBins();
             txtFind.Text = "";
             RefreshFind();
@@ -760,7 +923,7 @@ namespace Danamotors.Hhdc.Device
         {
             switch (k)
             {
-                case Keys.Escape: ShowCount(); return true;
+                case Keys.Escape: walkBinPick = false; ShowCount(); if (walk != null) ShowWalkTarget(false); return true;
                 case Keys.Enter: if (findBins) UseBin(); else UseFound(); return true;
                 case Keys.F1:
                     findBins = !findBins;
@@ -779,6 +942,12 @@ namespace Danamotors.Hhdc.Device
         {
             int i = findList.SelectedIndex;
             if (i < 0 || i >= binHits.Count) { Beeper.Error(); return; }
+            if (walkBinPick)
+            {
+                walkBinPick = false;
+                StartWalk(SheetWalk.InBin(session, binHits[i].Bin));
+                return;
+            }
             txtBin.Text = binHits[i].Bin;
             workBin = txtBin.Text;
             findBins = false;
@@ -803,6 +972,7 @@ namespace Danamotors.Hhdc.Device
         void AfterPart()
         {
             if (part == null) return;
+            if (!WalkAllows(part)) { ClearEntry(true); pendingFocus = txtPart; return; }
             if (TypingUi) { FocusQty(); return; }
             CountByScan(mode == ScanMode.Add ? 1 : -1);
         }
@@ -1020,6 +1190,7 @@ namespace Danamotors.Hhdc.Device
             SetWarn("");
             if (editingId != 0) { editingId = 0; txtBin.Text = ""; CountKeys(); }
             if (screen == Screen.Count) { FocusOn(txtPart); scan.Reset(); }
+            if (walk != null && !walk.Done && screen == Screen.Count && editingId == 0) ShowWalkTarget(false);
         }
 
         void SetStatus(string text, Color color)
@@ -1086,6 +1257,7 @@ namespace Danamotors.Hhdc.Device
                 workBin = savedBin;
                 RefreshTitle();
                 if (wasEdit) ShowReview();
+                else if (walk != null && walk.IsTarget(saved.PartNumber)) WalkAdvance(savedBin);
             }
             catch (CountException ex) { SetStatus(ex.Message, Warn); }
             catch (IOException ex) { SetStatus("NOT SAVED: " + ex.Message, Warn); }

@@ -58,7 +58,6 @@ const ROUTE_PERMISSIONS: Record<string, string[]> = {
   "/inspections": ["inspection:read"],
   "/technicians": ["workshop:read"],
   "/inventory/part-query": [INVENTORY_PERMISSIONS.STOCK_READ],
-  "/inventory/part-catalogue": [INVENTORY_PERMISSIONS.SPAREPART_READ],
   "/inventory/barcode-labels": [LABEL_PERMISSIONS.PRINT],
   "/inventory/mit/new": [INVENTORY_PERMISSIONS.STOCK_UPDATE],
   "/inventory/mit": [INVENTORY_PERMISSIONS.STOCK_READ],
@@ -93,7 +92,13 @@ const ROUTE_PERMISSIONS: Record<string, string[]> = {
   "/finance/receipts/credit-notes": ["creditnote:read", "creditnote:create"],
   "/finance/receipts/advance-adjustment": ["receipt:adjust"],
   "/finance/tally": ["tally:post", "tally:import"],
+  "/finance/mobis-pricing": ["mobispricing:manage", "audit:read"],
+  // The Finance overview opens for anyone who can use one of its cards.
   "/finance": [
+    "mobispricing:manage",
+    "audit:read",
+    "tally:post",
+    "tally:import",
     "invoice:read",
     "payment:read",
     "receipt:create",
@@ -143,6 +148,7 @@ const ROUTE_PERMISSIONS: Record<string, string[]> = {
   "/campaigns/new": [CAMPAIGN_PERMISSIONS.CREATE],
   "/campaigns": [CAMPAIGN_PERMISSIONS.READ, CAMPAIGN_PERMISSIONS.MANUAL_READ],
   "/settings/party-reports": ["role:read", "report:party-outstanding-age"],
+  "/settings/mobis-catalogue": [INVENTORY_PERMISSIONS.SPAREPART_READ],
   "/settings": ["role:read"],
 };
 

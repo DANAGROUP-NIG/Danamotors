@@ -365,6 +365,31 @@ public static class LinkTests
         Check.Equal("", r.Sheets.RemoveOldNames(), "nothing left to remove the second time");
     }
 
+    public static void TestRemoveAppTakesTheAppOffAndKeepsJobsWithTheirData()
+    {
+        Rig r = new Rig();
+        r.Device.WriteFile("\\Application\\StartUpCtl\\StartUpCtlConfig.txt", new byte[] { 1 });
+        r.Sheets.InstallApp(new byte[] { 1, 2, 3 });
+        r.Device.WriteFile("\\Application\\Danamotors\\device.txt", new byte[] { 1 });
+        r.Device.WriteFile("\\Application\\Danamotors\\sheets\\D2026000131.hdoc", new byte[] { 7 });
+        r.Device.WriteFile("\\Windows\\Desktop\\AEHHDC.lnk", new byte[] { 9 });
+        string msg = r.Sheets.RemoveApp();
+        Check.True(msg.Contains("Removed Kia Motors Handheld") && msg.Contains("Kept"), "message: " + msg);
+        foreach (string f in new string[] { "\\Application\\Danamotors\\KMHH.exe", "\\Windows\\Programs\\Kia Motors Handheld.lnk", "\\Windows\\Desktop\\Kia Motors Handheld.lnk",
+                                            "\\Application\\Danamotors\\Kia Motors Handheld.lnk", "\\Application\\StartUpCtl\\OnReset\\OnReset_KMHH.txt" })
+            Check.True(!r.Device.FileExists(f), f + " removed");
+        Check.True(r.Device.FileExists("\\Application\\Danamotors\\sheets\\D2026000131.hdoc"), "a job on the device is kept");
+        Check.True(r.Device.FileExists("\\Application\\Danamotors\\device.txt"), "the handheld keeps its name while jobs are on it");
+        Check.True(r.Device.FileExists("\\Windows\\Desktop\\AEHHDC.lnk"), "the legacy app is not touched");
+
+        // With the job gone, removing again clears the data folder.
+        r.Device.DeleteFile("\\Application\\Danamotors\\sheets\\D2026000131.hdoc");
+        msg = r.Sheets.RemoveApp();
+        Check.True(msg.Contains("was not on this handheld") && msg.Contains("removed too"), "message: " + msg);
+        Check.True(!r.Device.DirectoryExists("\\Application\\Danamotors"), "data folder removed");
+        Check.True(r.Device.DirectoryExists("\\Application\\StartUpCtl"), "StartUpCtl left alone");
+    }
+
     public static void TestServerAddressNormalising()
     {
         Check.Equal("http://localhost:8000/api", ApiClient.NormalizeUrl("localhost:8000"), "bare host");

@@ -34,6 +34,7 @@ namespace Danamotors.Hhdc.Device
         readonly Panel whereBand;
         readonly Label lblPart = new Label();
         readonly Label lblDesc = new Label();
+        readonly Label lblRate = new Label();
         readonly Label lblBig = new Label();
         readonly Panel bigBand;
         readonly Label lblNote = new Label();
@@ -99,6 +100,9 @@ namespace Danamotors.Hhdc.Device
             Theme.Colour(where, lblWhere, Color.White, Theme.Midnight);
             Put(workPanel, lblPart, 6, 48, 306, 22, Theme.Bold(13f), Theme.Ink);
             Put(workPanel, lblDesc, 6, 70, 306, 16, Theme.Plain(9f), Theme.Muted);
+            // The line's rate, right of the description (legacy BI and CPO pick screens showed it).
+            Put(workPanel, lblRate, 200, 70, 112, 16, Theme.Bold(9f), Theme.Ink);
+            lblRate.TextAlign = ContentAlignment.TopRight;
             big = Theme.Band(workPanel, lblBig, new Rectangle(6, 88, 306, 32), Theme.Bold(14f));
             note = Theme.Band(workPanel, lblNote, new Rectangle(6, 123, 306, 31), Theme.Bold(8f));
             Put(workPanel, lblBox, 6, 164, 48, 16, Theme.Bold(8f), Theme.Muted);
@@ -135,22 +139,31 @@ namespace Danamotors.Hhdc.Device
             HandheldDoc d = session.Doc;
             DocLine l = session.Line(current);
             int n = session.LineCount;
-            header.Set(DocTypes.Short(d.Type) + " " + d.Reference, d.Party, false, session.DoneLines, n);
+            header.Set(DocTypes.Short(d.Type) + " " + d.Reference, d.Party + (d.Date.Length > 0 ? "  ·  " + d.DateText : ""), false, session.DoneLines, n);
             lblProgress.Text = (session.Finished ? "FINISHED  ·  " : "") + "Line " + (current + 1) + " of " + n + "  ·  " + session.DoneLines + " done  ·  " +
                                (session.TotalQuantity + session.TotalDamaged) + "/" + d.TotalExpected + " pcs";
             lblProgress.ForeColor = session.Finished ? Good : Theme.Muted;
-            lblWhere.Text = session.Picking ? (l.Bin.Length > 0 ? "Bin " + l.Bin : "No bin")
-                                            : "Case " + (l.Case.Length > 0 ? l.Case : "-") + (l.Bin.Length > 0 ? "  bin " + l.Bin : "");
-            lblPart.Text = l.PartNumber;
-            lblDesc.Text = l.Description;
+            string sub = session.Picking ? session.Substitute(current) : "";
             int q = session.Quantity(current), dm = session.Damaged(current);
+            lblWhere.Text = session.Picking ? (l.Bin.Length > 0 ? "Bin " + l.Bin : "No bin") + FlagText(l, sub)
+                                            : "Case " + (l.Case.Length > 0 ? l.Case : "-") + (l.Bin.Length > 0 ? "  bin " + l.Bin : "");
+            // The part being picked is the big one; the ordered part stays in view when it differs.
+            lblPart.Text = sub.Length > 0 ? sub : l.PartNumber;
+            lblDesc.Text = sub.Length > 0 ? "For " + l.PartNumber + ": " + l.Description : l.Description;
+            // The ordered part's rate; hidden while another part is picked in its place (that one has its own rate).
+            string rate = session.Picking && sub.Length == 0 ? l.RateText : "";
+            lblRate.Text = rate.Length > 0 ? "Rate " + rate : "";
+            lblRate.Visible = rate.Length > 0;
+            lblDesc.Width = rate.Length > 0 ? 192 : 306;
             lblBig.Text = (session.Picking ? "PICKED " : "RECEIVED ") + q + " of " + l.Expected + (dm > 0 ? "  DMG " + dm : "");
             Color bigFore = session.Done(current) ? Good : q + dm > 0 ? Theme.Busy : Theme.Ink;
             Theme.Colour(bigBand, lblBig, bigFore, bigFore == Theme.Ink ? Theme.Shade : Theme.BackFor(bigFore));
             LineResult r = session.Result(current);
             string note = "";
             if (r != null && r.Reason.Length > 0) note = "Short: " + ShortReasons.Label(r.Reason);
-            if (r != null && r.Scanned.Length > 0) note += (note.Length > 0 ? "\r\n" : "") + "Found instead: " + r.Scanned;
+            if (r != null && r.Scanned.Length > 0)
+                note += (note.Length > 0 ? "\r\n" : "") + (q > 0 || r.Reason.Length == 0 ? "Picking " + r.Scanned + " in place of " + l.PartNumber
+                                                                                         : "Found " + r.Scanned + " instead (not picked)");
             if (r != null && r.Note.Length > 0) note += (note.Length > 0 ? "  " : "") + r.Note;
             lblNote.Text = note;
             Theme.Colour(noteBand, lblNote, Warn, note.Length > 0 ? Theme.WarnBack : Theme.Paper);
@@ -161,6 +174,14 @@ namespace Danamotors.Hhdc.Device
             }
             WorkKeys();
             if (!keepStatus) SetStatus("", Good);
+        }
+
+        /// <summary>"  Flag O", or "  Flag O > L" when another source of the part is picked (legacy flag ordered and flag picked).</summary>
+        static string FlagText(DocLine l, string sub)
+        {
+            if (l.Flag.Length == 0) return "";
+            string picked = sub.Length > 0 ? l.FlagOf(sub) : "";
+            return "   Flag " + l.Flag + (picked.Length > 0 && picked != l.Flag ? " > " + picked : "");
         }
 
         void WorkKeys()
@@ -190,7 +211,7 @@ namespace Danamotors.Hhdc.Device
                 string where = session.Picking ? l.Bin : l.Case;
                 int got = session.Quantity(i) + session.Damaged(i);
                 LineResult res = session.Result(i);
-                ListItem row = new ListItem(l.PartNumber);
+                ListItem row = new ListItem(l.PartNumber + (session.Picking && session.Substitute(i).Length > 0 && got > 0 ? " > " + session.Substitute(i) : ""));
                 row.Detail = (session.Picking ? "Bin " : "Case ") + (where.Length > 0 ? where : "-") +
                              (res != null && res.Reason.Length > 0 ? "  ·  short: " + ShortReasons.Label(res.Reason) : "  ·  " + l.Description);
                 row.Badge = got + "/" + l.Expected;
@@ -207,7 +228,8 @@ namespace Danamotors.Hhdc.Device
                 row.BadgeColor = Warn;
                 linesList.Add(row);
             }
-            linesTitle.Text = session.DoneLines + " of " + session.LineCount + " lines done" + (session.Extras.Count > 0 ? ", " + session.Extras.Count + " extra" : "");
+            linesTitle.Text = session.DoneLines + " of " + session.LineCount + " lines done" + (session.Extras.Count > 0 ? ", " + session.Extras.Count + " extra" : "") +
+                              (session.Picking ? "  ·  by " + (session.ByPartNumber ? "part no." : "bin") : "");
             keys.Clear().Add("Ent", "Go to line", Keys.Enter).Add("Esc", "Back", Keys.Escape);
             linesList.SelectedIndex = Math.Min(current, linesList.Count - 1);
             workPanel.Visible = false;
@@ -281,16 +303,51 @@ namespace Danamotors.Hhdc.Device
 
         void ShowMenu()
         {
-            int c = ChoiceDialog.Ask(this, "Menu", "Everything is already saved.",
+            const string flag = "Pick another flag of this part";
+            string order = session.ByPartNumber ? "Order lines by bin" : "Order lines by part no.";
+            List<string> items = new List<string>(new string[] {
                 "Lines (F1)", "Type the quantity (F2)", session.Picking ? "Short reason (F3)" : "Type the damaged quantity",
-                "Remove 1 from this line", "Note on this line", "Finish (F4)", "Back to the list");
+                "Remove 1 from this line", "Note on this line", "Finish (F4)", "Back to the list" });
+            DocLine l = session.Line(current);
+            if (session.Picking) items.Insert(5, order);
+            if (session.Picking && (l.FlagParts.Count > 0 || session.Substitute(current).Length > 0)) items.Insert(5, flag);
+            int c = ChoiceDialog.Ask(this, "Menu", "Everything is already saved.", items.ToArray());
+            string chosen = c < 0 ? "" : items[c];
             if (c == 0) ShowLines();
             else if (c == 1) StartTyping(Typing.Quantity);
             else if (c == 2) { if (session.Picking) AskReason(current); else StartTyping(Typing.Damaged); }
             else if (c == 3) Try(delegate { session.Scan(current, -1, damagedMode); SetStatus("-1 on this line", Good); });
             else if (c == 4) StartTyping(Typing.Note);
-            else if (c == 5) FinishDoc();
-            else if (c == 6) { Close(); return; }
+            else if (chosen == flag) { AskFlag(); return; }
+            else if (chosen == order)
+            {
+                // Legacy "Pick Part by BIN" / "Pick Part by Part No.": same line stays on screen.
+                current = session.SortLines(!session.ByPartNumber, current);
+                Redraw(false);
+                SetStatus("Lines by " + (session.ByPartNumber ? "part number" : "bin"), Good);
+                return;
+            }
+            else if (chosen == "Finish (F4)") FinishDoc();
+            else if (chosen == "Back to the list") { Close(); return; }
+            Redraw(true);
+        }
+
+        /// <summary>Legacy flag picked: pick another source (O, A, L, F, U, R) of the ordered part on this line.</summary>
+        void AskFlag()
+        {
+            DocLine l = session.Line(current);
+            List<string> parts = new List<string>();
+            List<string> labels = new List<string>();
+            parts.Add(l.PartNumber);
+            labels.Add((l.Flag.Length > 0 ? l.Flag + "  " : "") + l.PartNumber + "  (ordered)");
+            foreach (FlagPart p in l.FlagParts) { parts.Add(p.PartNumber); labels.Add(p.Flag + "  " + p.PartNumber); }
+            int c = ChoiceDialog.Ask(this, "Flag picked", "Ordered: " + l.PartNumber + (l.Flag.Length > 0 ? ", flag " + l.Flag : "") + ".\r\nWhich one are you picking?", labels.ToArray());
+            if (c >= 0 && Try(delegate { session.SetSubstitute(current, parts[c]); }))
+            {
+                Redraw(false);
+                SetStatus(c == 0 ? "Picking the ordered part" : "Picking " + parts[c] + ": scan it", Good);
+                return;
+            }
             Redraw(true);
         }
 
@@ -377,7 +434,8 @@ namespace Danamotors.Hhdc.Device
                 }
                 bool moved = i != current;
                 current = i;
-                if (Try(delegate { session.Scan(i, 1, damagedMode); }))
+                string part = m.Part;
+                if (Try(delegate { session.ScanPart(i, part, 1, damagedMode); }))
                     AfterChange((moved ? "Line " + (i + 1) + ": " : "") + (damagedMode ? "+1 damaged" : "+1"));
                 return;
             }
@@ -388,13 +446,27 @@ namespace Danamotors.Hhdc.Device
         {
             Beeper.Error();
             if (part.Length == 0) return;
+            if (session.Picking && session.NotAPart(part))
+            {
+                // Legacy "Part not found.": nothing is recorded and no substitute question is asked.
+                SetStatus("Part not found: " + part + ". Scan again.", Warn);
+                return;
+            }
             if (session.Picking)
             {
+                // Legacy: "picked part does not match the required part, continue?" Yes picks it in the ordered part's place.
                 DocLine l = session.Line(current);
-                int c = ChoiceDialog.Ask(this, "Not on this document",
-                    part + " is not on this document.\r\nThis line needs " + l.PartNumber + ".\r\nA part found instead is not picked: the store decides.",
-                    "Record " + part + " as found instead");
-                if (c == 0 && Try(delegate { session.SetSubstitute(current, part); })) { Redraw(false); SetStatus("Recorded for the store", Good); }
+                string flag = l.FlagOf(part);
+                int had = session.Quantity(current);
+                string msg = part + (flag.Length > 0 ? " (flag " + flag + ")" : "") + " does not match.\r\nThis line needs " + l.PartNumber +
+                             (had > 0 ? ".\r\n" + had + " of " + session.PickedPart(current) + " already picked: one line ships one part." : ".");
+                int c = had > 0
+                    ? ChoiceDialog.Ask(this, "Part does not match", msg, "Only note that " + part + " was found")
+                    : ChoiceDialog.Ask(this, "Part does not match", msg, "Pick " + part + " in its place (+1)", "Only note that it was found");
+                bool pick = had == 0 && c == 0, note = had > 0 ? c == 0 : c == 1;
+                if (pick && Try(delegate { session.SetSubstitute(current, part); session.Scan(current, 1, false); }))
+                    AfterChange("Picking " + part + " in place of " + l.PartNumber + ": +1");
+                else if (note && Try(delegate { session.SetNote(current, "Found " + part); })) { Redraw(false); SetStatus("Noted for the store", Good); }
                 else Redraw(true);
                 return;
             }

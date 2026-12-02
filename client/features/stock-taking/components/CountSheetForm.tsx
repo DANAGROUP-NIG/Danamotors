@@ -16,7 +16,7 @@ import { DetailField } from "@/features/part-sale/components/OrderDetail";
 import { PartPicker, type PartSearchQuery } from "@/features/stock-transfers/components/PartPicker";
 import { searchStockTakePartsRequest, stockTakeKeys } from "../api/stock-taking.api";
 import { useCountSheet, useUploadSheet } from "../hooks/use-stock-taking";
-import { KINDS, fmtDateTime, kindOf, sheetIsOpen, sheetStatus, toCount, userName } from "../lib/stock-taking-format";
+import { KINDS, fmtCurrency, fmtDateTime, kindOf, sheetIsOpen, sheetStatus, toCount, userName } from "../lib/stock-taking-format";
 import type { CountEntry, Kind } from "../types/stock-taking.types";
 import { NumberInput } from "@/components/forms/NumberInput";
 
@@ -80,6 +80,15 @@ export function CountSheetForm({ id, sheetId, kind = "COUNT" }: { id: string; sh
   const setExtra = (key: string, patch: Partial<Extra>) => setExtras((prev) => prev.map((x) => (x.key === key ? { ...x, ...patch } : x)));
 
   const blanks = lines.filter((l) => blank(entries[l.id])).length;
+  // Legacy Total Items, Total Phy.Stk.Qty and Total Damage Qty: what is entered (or was uploaded).
+  const totals = editable
+    ? [...lines.map((l) => entries[l.id]).filter((e): e is Entry => !blank(e)), ...extras].reduce(
+        (t, e) => ({ items: t.items + 1, good: t.good + (toCount(e.qty) ?? 0), damaged: t.damaged + (toCount(e.damaged) ?? 0) }),
+        { items: 0, good: 0, damaged: 0 },
+      )
+    : lines
+        .filter((l) => l.countedQuantity != null)
+        .reduce((t, l) => ({ items: t.items + 1, good: t.good + (l.countedQuantity ?? 0), damaged: t.damaged + l.damagedQuantity }), { items: 0, good: 0, damaged: 0 });
   const invalid =
     lines.some((l) => !blank(entries[l.id]) && !valid(entries[l.id])) || extras.some((x) => blank(x) || !valid(x));
   const searchQuery: PartSearchQuery = (search) => ({
@@ -195,6 +204,8 @@ export function CountSheetForm({ id, sheetId, kind = "COUNT" }: { id: string; sh
                   <th className={thCls}>Bin</th>
                   <th className={thCls}>Part</th>
                   <th className={thCls}>Description</th>
+                  <th className={thCls}>Flag</th>
+                  <th className={cn(thCls, "text-right print:hidden")}>Rate</th>
                   {sheet.showSystemStock && <th className={cn(thCls, "text-right")}>System</th>}
                   <th className={cn(thCls, "text-right")}>Good qty</th>
                   <th className={cn(thCls, "text-right")}>Damaged</th>
@@ -210,6 +221,8 @@ export function CountSheetForm({ id, sheetId, kind = "COUNT" }: { id: string; sh
                       <td className={cn(tdCls, "font-mono text-slate-500")}>{l.binLocation ?? "—"}</td>
                       <td className={cn(tdCls, "font-mono font-medium")}>{l.partNumber}</td>
                       <td className={cn(tdCls, "max-w-56 truncate")}>{l.part?.name ?? ""}</td>
+                      <td className={cn(tdCls, "text-slate-500")}>{l.part?.partFlag ?? ""}</td>
+                      <td className={cn(tdCls, "text-right text-slate-500 print:hidden")}>{l.part ? fmtCurrency(l.part.unitPrice) : ""}</td>
                       {sheet.showSystemStock && <td className={cn(tdCls, "text-right text-slate-500")}>{l.systemStock}</td>}
                       {editable ? (
                         <>
@@ -242,6 +255,8 @@ export function CountSheetForm({ id, sheetId, kind = "COUNT" }: { id: string; sh
                     <td className={cn(tdCls, "text-xs text-amber-700")}>Found</td>
                     <td className={cn(tdCls, "font-mono font-medium")}>{x.partNumber}</td>
                     <td className={cn(tdCls, "max-w-56 truncate")}>{x.name || <span className="text-red-600">Not in Part Master</span>}</td>
+                    <td />
+                    <td className="print:hidden" />
                     {sheet.showSystemStock && <td />}
                     <td className={cn(tdCls, "text-right")}>
                       <NumberInput min={0} inputMode="numeric" className={qtyCls} value={x.qty} onChange={(ev) => setExtra(x.key, { qty: ev.target.value })} />
@@ -268,6 +283,18 @@ export function CountSheetForm({ id, sheetId, kind = "COUNT" }: { id: string; sh
                   </tr>
                 ))}
               </tbody>
+              <tfoot>
+                <tr className="border-t-2 border-slate-200 font-medium text-slate-700">
+                  <td className={tdCls} colSpan={4}>
+                    Total items: {totals.items}
+                  </td>
+                  <td className="print:hidden" />
+                  {sheet.showSystemStock && <td />}
+                  <td className={cn(tdCls, "text-right")}>{totals.good}</td>
+                  <td className={cn(tdCls, "text-right")}>{totals.damaged}</td>
+                  <td colSpan={2} />
+                </tr>
+              </tfoot>
             </table>
           </div>
 

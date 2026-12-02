@@ -107,6 +107,7 @@ sheet.
 | Legacy option | New |
 | --- | --- |
 | Current Stock List | Parts Reports → **Current Stock Balance**, as on today: part category, purchase source (part flag), part, rate and value |
+| From Part / To Part | **Part from / Part to** on Current Stock Balance and List of Zero Balance Items: an inclusive part-number range, either end optional (2026-11-27) |
 | Only those parts having stock unticked | **List of Zero Balance Items** for the parts without stock |
 | Physical Stock List (quarterly), blank balances for counting | Stock Taking count sheets ([stock-taking.md](./stock-taking.md)), with or without system stock shown |
 

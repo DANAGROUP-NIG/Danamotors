@@ -28,6 +28,7 @@ router.use(controller.authenticate);
  *       4. Results: a finished file. Stored (RECEIVED), not applied. The same result again changes nothing; a different
  *          one for a received job is refused (409). `clear: true` means the device file may be deleted.
  *       5. Cleared: what was removed from the device after a cancel, or kept because it had entries.
+ *       6. Parts: when the heartbeat's partsVersion is not the docked handheld's, the Part Master list for picking.
  *
  *       Label printer (Zebra on the PC's USB): the heartbeat carries `printer` (null = none attached); while it is
  *       READY the station claims the branch's waiting label jobs every few seconds, prints the ZPL as it comes, and
@@ -47,7 +48,7 @@ router.use(controller.authenticate);
  *               appVersion: "1.4"
  *               appStatus: OK
  *               files: [{ kind: DOC, id: 0f1e2d3c-4b5a-4968-8776-655443322110, started: true, finished: true }]
- *     responses: { 200: { description: "{ device: { id, name }, deliver, files: [{ kind, id, action, reason }] }" }, 401: { description: Unknown or revoked key } }
+ *     responses: { 200: { description: "{ device: { id, name }, deliver, files: [{ kind, id, action, reason }], partsVersion }" }, 401: { description: Unknown or revoked key } }
  * /handheld/station/deliveries/claim:
  *   post:
  *     tags: [Handheld Station]
@@ -90,6 +91,12 @@ router.use(controller.authenticate);
  *     parameters: [{ in: path, name: deviceId, required: true, schema: { type: string, format: uuid } }]
  *     requestBody: { content: { application/json: { example: { removed: [0f1e2d3c-4b5a-4968-8776-655443322110], kept: [] } } } }
  *     responses: { 200: { description: Recorded } }
+ * /handheld/station/parts:
+ *   get:
+ *     tags: [Handheld Station]
+ *     summary: Every part number in Part Master, for the handheld's "Part not found" check on picking
+ *     description: Fetched when the heartbeat's partsVersion differs from the docked handheld's copy (about 0.5 MB).
+ *     responses: { 200: { description: "{ version, count, parts: [partNumber] }" } }
  * /handheld/station/prints/claim:
  *   post:
  *     tags: [Handheld Station]
@@ -110,6 +117,7 @@ router.post("/deliveries/:id/confirm", validateRequest(confirmSchema), controlle
 router.post("/deliveries/:id/release", validateRequest(releaseSchema), controller.release);
 router.post("/results", validateRequest(resultSchema), controller.result);
 router.post("/devices/:deviceId/cleared", validateRequest(clearedSchema), controller.cleared);
+router.get("/parts", controller.parts);
 router.post("/prints/claim", validateRequest(claimPrintsSchema), controller.claimPrints);
 router.post("/prints/:id/done", validateRequest(printDoneSchema), controller.printDone);
 

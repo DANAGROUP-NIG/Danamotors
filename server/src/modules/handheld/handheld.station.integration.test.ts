@@ -53,7 +53,7 @@ describeDb("Handheld stations (database)", () => {
     partSale = new (require("../part-sale/partSale.service").PartSaleService)();
     stockTake = new (require("../stock-take/stockTake.service").StockTakeService)();
 
-    const role = await prisma.role.upsert({ where: { name: "BranchStoreManager" }, update: {}, create: { name: "BranchStoreManager" } });
+    const role = await prisma.role.upsert({ where: { name: "StoreOfficer" }, update: {}, create: { name: "StoreOfficer" } });
     const officerRole = await prisma.role.upsert({ where: { name: "StoreOfficer" }, update: {}, create: { name: "StoreOfficer" } });
     cpd = await prisma.branch.create({ data: { name: `CPD ST ${run}` } });
     kp = await prisma.branch.create({ data: { name: `Kia Plaza ST ${run}` } });
@@ -336,6 +336,42 @@ describeDb("Handheld stations (database)", () => {
     await service.cancel(job.id, "Test done", manager.id);
   });
 
+  // User decision 2026-11-30: the manager may send a job to one station (the store it is picked in; legacy StoreLocation).
+  it("delivers a job sent to one station only to a handheld docked there, reassigns it while waiting, and frees it if that station is revoked", async () => {
+    const order = await partSale.createOrder({ branchId: cpd.id, customerId: customer.id, pick: true, lines: [{ partId: filter.id, quantity: 1 }] }, manager.id);
+    const kpStation = (await stations.createStation({ branchId: kp.id, name: `KP-${run}` }, manager.id)).station;
+    await expect(service.createDocument({ type: "CPO_PICK", sourceId: order.id, pickerId: picker.id, stationId: kpStation.id }, manager.id)).rejects.toThrow(
+      /station of this branch/,
+    );
+    const job = await service.createDocument({ type: "CPO_PICK", sourceId: order.id, pickerId: picker.id, stationId: pc2.id }, manager.id);
+    expect(job).toMatchObject({ status: "QUEUED", targetStation: { id: pc2.id } });
+    expect((await stations.heartbeat(pc1, { docked: { deviceId: device1, files: [] } })).deliver).toBe(0);
+    expect((await stations.claim(pc1, device1)).jobs).toEqual([]);
+    expect((await stations.heartbeat(pc2, { docked: { deviceId: device2, files: [] } })).deliver).toBe(1);
+    expect((await stations.claim(pc2, device2)).jobs.map((j) => j.id)).toEqual([job.id]);
+
+    // Reassigned to PC1 while PC2 is writing it: PC2 loses its claim, PC1 takes it.
+    expect(await service.reassignStation(job.id, pc1.id)).toMatchObject({ status: "QUEUED", targetStation: { id: pc1.id } });
+    expect(await stations.confirm(pc2, job.id, device2)).toEqual({ status: "QUEUED" });
+    expect((await stations.claim(pc2, device2)).jobs).toEqual([]);
+    expect((await stations.claim(pc1, device1)).jobs.map((j) => j.id)).toEqual([job.id]);
+    expect(await stations.confirm(pc1, job.id, device1)).toEqual({ status: "SENT" });
+    // On a handheld it stays there: cancel and send again instead.
+    await expect(service.reassignStation(job.id, pc2.id)).rejects.toThrow(/already on a handheld/);
+    await service.cancel(job.id, "Test done", manager.id);
+    await expect(service.reassignStation(job.id, null)).rejects.toThrow(/Only a job waiting/);
+
+    const spare = await stations.createStation({ branchId: cpd.id, name: `SPARE-${run}` }, manager.id);
+    const order2 = await partSale.createOrder({ branchId: cpd.id, customerId: customer.id, pick: true, lines: [{ partId: filter.id, quantity: 1 }] }, manager.id);
+    const waiting = await service.createDocument({ type: "CPO_PICK", sourceId: order2.id, pickerId: picker.id, stationId: spare.station.id }, manager.id);
+    expect((await stations.claim(pc1, device1)).jobs).toEqual([]);
+    await stations.revoke(spare.station.id);
+    expect((await service.getDocument(waiting.id)).targetStation).toBeNull();
+    expect((await stations.claim(pc1, device1)).jobs.map((j) => j.id)).toEqual([waiting.id]);
+    await stations.release(pc1, waiting.id, "Test: back to the queue");
+    await service.cancel(waiting.id, "Test done", manager.id);
+  });
+
   it("reports a job still waiting after 2 h and a station that went offline while jobs wait, once each", async () => {
     const order = await partSale.createOrder({ branchId: cpd.id, customerId: customer.id, pick: true, lines: [{ partId: filter.id, quantity: 2 }] }, manager.id);
     const job = await service.createDocument({ type: "CPO_PICK", sourceId: order.id, pickerId: picker.id }, manager.id);
@@ -365,5 +401,22 @@ describeDb("Handheld stations (database)", () => {
     const failed = await notices(storeOfficer.id, "HANDHELD_INSTALL_FAILED");
     expect(failed.map((n) => n.message)).toEqual(["The Kia Motors Handheld app could not be installed on handheld MC3190-1 at STORE-PC1: KMHH.exe is in use"]);
     expect(pc1Key).toBeTruthy();
+  });
+  it("sends Part Master to the docked handheld for its \"Part not found\" check, with a version that follows changes", async () => {
+    const hb = await stations.heartbeat(pc1, { docked: { deviceId: device1, files: [] } });
+    const list = await stations.parts();
+    expect(hb.partsVersion).toBe(list.version);
+    expect(list.count).toBe(list.parts.length);
+    expect(list.parts).toEqual(expect.arrayContaining([filter.partNumber, pad.partNumber]));
+    expect(list.version).toMatch(/^\d+\/\d{4}-/);
+
+    const added = await prisma.sparePart.create({ data: { partNumber: `96611P2710-${run}`, name: "HORN ASSY", unitPrice: 1 } });
+    const after = await stations.parts();
+    expect(after.version).not.toBe(list.version);
+    expect(after.parts).toContain(added.partNumber);
+    // The fresh version is what the next heartbeat reports too.
+    expect((await stations.heartbeat(pc1, { docked: { deviceId: device1, files: [] } })).partsVersion).toBe(after.version);
+    // Undocked: no list.
+    expect(await stations.heartbeat(pc1, {})).not.toHaveProperty("partsVersion");
   });
 });

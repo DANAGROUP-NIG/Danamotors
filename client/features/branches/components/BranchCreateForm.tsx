@@ -87,6 +87,12 @@ export function BranchCreateForm({ onSuccess }: BranchCreateFormProps) {
             {...register("email")}
           />
         </Field>
+        <Field label="Phone 2" error={errors.phone2?.message}>
+          <input className={inputCls} {...register("phone2")} />
+        </Field>
+        <Field label="Fax" error={errors.fax?.message}>
+          <input className={inputCls} {...register("fax")} />
+        </Field>
       </div>
 
       <BranchPlacementFields register={register} errors={errors} />

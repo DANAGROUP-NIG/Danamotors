@@ -19,6 +19,7 @@ import { lockStock, nextDocumentNumber, StockTransferService } from "../stock-tr
 import { DOC_TYPES } from "../stock-transfer/stockTransfer.logic";
 import { recordBinChange } from "../inventory/partHistory";
 import { cancelSentHandheldDocuments } from "../handheld/handheld.hooks";
+import { ROLES } from "../../shared/constants/roles";
 import {
   adjustedStock,
   Basis,
@@ -26,7 +27,9 @@ import {
   describeCriteria,
   discrepancy,
   groupCounts,
+  binInRange,
   inRange,
+  summariseBins,
   Kind,
   mergeBins,
   mergeRemarks,
@@ -105,13 +108,38 @@ export class StockTakeService {
     return new StockTransferService().searchParts({ search, sourceBranchId: branchId });
   }
 
-  /** Staff who can be given a count sheet (legacy Checker). */
+  /**
+   * Staff who can be given a count sheet (legacy Checker), store staff first. Legacy checkers were
+   * nearly all Stores Staff, now and then a Parts data entry operator or supervisor, so the rest of
+   * the branch is still listed, flagged `storeStaff: false`.
+   */
   async listCheckers(branchId: string) {
-    return prisma.user.findMany({
+    const users = await prisma.user.findMany({
       where: { branchId, isActive: true },
       orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
-      ...userSelect,
+      select: { id: true, firstName: true, lastName: true, role: { select: { name: true } } },
     });
+    const store: string[] = [ROLES.GENERAL_STORE_MANAGER, ROLES.BRANCH_STORE_MANAGER];
+    const checkers = users.map(({ role, ...u }) => ({ ...u, role: role.name, storeStaff: store.includes(role.name) }));
+    return [...checkers.filter((c) => c.storeStaff), ...checkers.filter((c) => !c.storeStaff)];
+  }
+
+  /** The branch's bins (split from each part's bin location), for picking a bin range. */
+  async listBranchBins(branchId: string) {
+    const stocks = await prisma.inventoryStock.findMany({
+      where: { branchId, rackLocation: { not: null }, part: { partStatus: PartStatus.ACTIVE } },
+      select: { rackLocation: true, quantity: true },
+    });
+    return summariseBins(stocks.map((s) => ({ bin: s.rackLocation, open: s.quantity > 0, quantity: s.quantity })));
+  }
+
+  /** A batch's bins, with how many parts in each can still go on a new count sheet. */
+  async listTakeBins(id: string) {
+    const lines = await prisma.stockTakeLine.findMany({
+      where: { stockTakeId: id, partId: { not: null } },
+      select: { binLocation: true, countedQuantity: true, sheet: { select: { uploadedAt: true, cancelledAt: true } } },
+    });
+    return summariseBins(lines.map((l) => ({ bin: l.binLocation, open: l.countedQuantity == null && !sheetIsOpen(l.sheet) })));
   }
 
   /** Legacy "Load Parts": the parts a batch would take, flagged when already in another open count (audits are never held back). */
@@ -156,7 +184,7 @@ export class StockTakeService {
         dealerRate: st.part.unitPrice,
         stock: st.quantity,
       }))
-      .filter((r) => inRange(s.basis === "BIN" ? r.bin : r.partNumber, s.from, s.to));
+      .filter((r) => (s.basis === "BIN" ? binInRange(r.bin, s.from, s.to) : inRange(r.partNumber, s.from, s.to)));
 
     if (s.topConsumed) {
       const since = new Date();
@@ -452,7 +480,9 @@ export class StockTakeService {
         },
         select: { id: true, partNumber: true, binLocation: true },
       });
-      const chosen = input.lineIds ? free : free.filter((l) => inRange(input.basis === "BIN" ? l.binLocation : l.partNumber, input.from, input.to));
+      const chosen = input.lineIds ? free : free.filter((l) =>
+            input.basis === "BIN" ? binInRange(l.binLocation, input.from, input.to) : inRange(l.partNumber, input.from, input.to),
+          );
       if (!chosen.length) throw new BadRequestError("No parts are left to count for this selection");
       const sheet = await tx.stockTakeSheet.create({
         data: {
@@ -859,6 +889,42 @@ export class StockTakeService {
       .filter((l) => (l.currentBin ?? "").toUpperCase() !== l.countedBins.toUpperCase());
   }
 
+  /**
+   * Legacy batch Edit → Remove: take parts out of an active count before they are counted. Counted
+   * parts are corrected instead, part numbers not in Part Master are set as not required, and a part on
+   * an open sheet waits for that sheet. Legacy refused to delete every part ("Can not delete all
+   * parts"): cancel the count instead. A removed part leaves an annual count's freeze at once.
+   */
+  async removeLines(id: string, lineIds: string[]) {
+    await prisma.$transaction(async (tx) => {
+      await this.lockTake(tx, id, [StockTakeStatus.ACTIVE]);
+      const lines = await tx.stockTakeLine.findMany({
+        where: { stockTakeId: id, id: { in: lineIds } },
+        select: { id: true, partId: true, partNumber: true, countedQuantity: true, sheet: { select: { sheetNumber: true, uploadedAt: true, cancelledAt: true } } },
+      });
+      if (lines.length !== new Set(lineIds).size) throw new BadRequestError("A part does not belong to this stock taking");
+      const counted = lines.find((l) => l.countedQuantity != null);
+      if (counted) throw new ConflictError(`${counted.partNumber} is already counted: correct its count instead`);
+      const unknown = lines.find((l) => !l.partId);
+      if (unknown) throw new BadRequestError(`${unknown.partNumber} is not in Part Master: set it as not required instead`);
+      const onSheet = lines.find((l) => sheetIsOpen(l.sheet));
+      if (onSheet) throw new ConflictError(`${onSheet.partNumber} is on open count sheet ${onSheet.sheet!.sheetNumber}: upload or cancel that sheet first`);
+      const total = await tx.stockTakeLine.count({ where: { stockTakeId: id } });
+      if (total <= lines.length) throw new BadRequestError("Every part would be removed: cancel the stock taking instead");
+      await tx.stockTakeLine.deleteMany({ where: { id: { in: lines.map((l) => l.id) } } });
+    }, TX_OPTIONS);
+    return this.getStockTake(id);
+  }
+
+  /** Legacy upload-screen Remarks: the count's remark can change until it is cancelled. */
+  async updateRemarks(id: string, remarks: string | undefined) {
+    const take = await prisma.stockTake.findUnique({ where: { id }, select: { status: true } });
+    if (!take) throw new NotFoundError("Stock taking not found");
+    if (take.status === StockTakeStatus.CANCELLED) throw new ConflictError("This stock taking is cancelled");
+    await prisma.stockTake.update({ where: { id }, data: { remarks: remarks?.trim() || null } });
+    return this.getStockTake(id);
+  }
+
   /** Legacy "Update Bin Location in Part Master": set the branch bin of each part, once per count. */
   async updateBins(id: string, lines: { lineId: string; binLocation: string }[], actorId: string) {
     let updated = 0;
@@ -882,7 +948,7 @@ export class StockTakeService {
           update: { rackLocation: bin },
           create: { branchId: take.branchId, partId, quantity: 0, rackLocation: bin },
         });
-        await recordBinChange(tx, partId, take.branchId, old, bin, actorId);
+        await recordBinChange(tx, partId, take.branchId, old, bin, actorId, take.id);
         updated++;
       }
       await tx.stockTake.update({ where: { id }, data: { binsUpdatedAt: new Date() } });

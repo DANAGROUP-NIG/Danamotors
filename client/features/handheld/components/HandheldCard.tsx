@@ -9,7 +9,7 @@ import { StatusBadge, type StatusTone } from "@/components/ui/table-components/S
 import { fmtDateTime } from "@/features/stock-transfers/lib/indent-status";
 import { cn } from "@/lib/utils";
 import { useCancelHandheldDocument, useHandheldDocuments, usePostHandheldResult, useStationState } from "../hooks/use-handheld";
-import { SendToHandheldDialog, StationStateLine } from "./SendToHandheldDialog";
+import { ChosenStationLine, ReassignStationDialog, SendToHandheldDialog, StationStateLine } from "./SendToHandheldDialog";
 import type {
   HandheldDocument,
   HandheldDocumentStatus,
@@ -72,6 +72,49 @@ function CancelDialog({ doc, onClose }: { doc: HandheldDocument; onClose: () => 
         </div>
       </div>
     </ModalFame>
+  );
+}
+
+/**
+ * Legacy Device File Details: lines (and quantity) to be checked, and how many were checked once the
+ * handheld reports. A count sheet's quantity to check is its system stock, which audits never show, so
+ * only its counted quantity is given.
+ */
+function JobTotals({ doc }: { doc: HandheldDocument }) {
+  const verb = doc.type === "MIT_RECEIVE" ? "received" : doc.type === "COUNT_SHEET" ? "counted" : "picked";
+  const base = doc.type === "MIT_RECEIVE" ? "receive" : doc.type === "COUNT_SHEET" ? "count" : "pick";
+  let toCheckQty: number | null = null;
+  let checked: { lines: number; quantity: number; damaged: number } | null = null;
+  if (doc.type === "COUNT_SHEET") {
+    const t = doc.review?.totals;
+    if (doc.status === "RECEIVED" && t) {
+      checked = { lines: doc.lineCount - (t.notCounted ?? 0), quantity: t.quantity ?? 0, damaged: t.damaged ?? 0 };
+    }
+  } else if (doc.lines) {
+    // Lists without lines (several sources at once) show the line count only.
+    const lines = doc.lines.filter((l) => !l.extra);
+    toCheckQty = lines.reduce((sum, l) => sum + l.expectedQuantity, 0);
+    const reported =
+      doc.status === "RECEIVED"
+        ? (doc.review?.lines ?? []).filter((l) => l.reported)
+        : doc.status === "UPLOADED"
+          ? lines.filter((l) => l.quantity != null)
+          : null;
+    if (reported) {
+      checked = {
+        lines: reported.length,
+        quantity: reported.reduce((sum, l) => sum + (l.quantity ?? 0), 0),
+        damaged: reported.reduce((sum, l) => sum + l.damagedQuantity, 0),
+      };
+    }
+  }
+  return (
+    <p className="mt-1 text-sm text-slate-500">
+      Lines: {doc.lineCount} to {base}
+      {checked && `, ${checked.lines} ${verb}`}
+      {toCheckQty != null && ` · Qty: ${toCheckQty} to ${base}`}
+      {checked && `${toCheckQty != null ? "," : " · Qty:"} ${checked.quantity} ${verb}${checked.damaged ? ` (${checked.damaged} damaged)` : ""}`}
+    </p>
   );
 }
 
@@ -149,7 +192,8 @@ function LinesTable({ receiving, rows }: { receiving: boolean; rows: Row[] }) {
                 {l.shortReason && <span className="mr-2 rounded bg-amber-50 px-1.5 py-0.5 text-amber-800">{SHORT_REASON_LABELS[l.shortReason]}</span>}
                 {l.scannedPartNumber && (
                   <span className="mr-2 text-purple-700">
-                    Scanned <span className="font-mono">{l.scannedPartNumber}</span> instead
+                    {(l.quantity ?? 0) > 0 ? "Picked " : "Found "}
+                    <span className="font-mono">{l.scannedPartNumber}</span> {(l.quantity ?? 0) > 0 ? "in its place" : "instead (not picked)"}
                   </span>
                 )}
                 {l.note && <span className="text-slate-600">{l.note}</span>}
@@ -165,7 +209,12 @@ function LinesTable({ receiving, rows }: { receiving: boolean; rows: Row[] }) {
 function Notes({ doc, substitutes, extras }: { doc: HandheldDocument; substitutes: boolean; extras: { partNumber: string; quantity: number; damagedQuantity?: number; note?: string }[] }) {
   return (
     <>
-      {substitutes && <p className="text-sm text-slate-500">A scanned substitute is not counted; supply it as an alternate if it should go.</p>}
+      {substitutes && (
+        <p className="text-sm text-slate-500">
+          A part picked in place of the ordered one is what goes: posting moves the reservation to it, so an indent ships it and a CPO bills it at its own
+          rate. Posting is refused if it is not in Part Master or not free in stock.
+        </p>
+      )}
       {doc.type === "MIT_RECEIVE" && extras.length > 0 && (
         <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
@@ -351,9 +400,14 @@ function StatusLine({ doc }: { doc: HandheldDocument }) {
     return (
       <div className="mt-2 space-y-1">
         <p className="text-sm text-slate-500">
-          Waiting for the next handheld docked at {doc.branch.name} ({doc.lineCount} line(s), {worker} {doc.pickerName || "—"}).
+          Waiting for the next handheld docked at {doc.targetStation ? `station ${doc.targetStation.name}` : doc.branch.name} ({doc.lineCount} line(s),{" "}
+          {worker} {doc.pickerName || "—"}).
         </p>
-        <StationStateLine state={state} branchName={doc.branch.name} />
+        {doc.targetStation ? (
+          <ChosenStationLine state={state} stationId={doc.targetStation.id} branchName={doc.branch.name} />
+        ) : (
+          <StationStateLine state={state} branchName={doc.branch.name} />
+        )}
       </div>
     );
   }
@@ -396,6 +450,7 @@ export function HandheldCard({
 }) {
   const { data: documents } = useHandheldDocuments(filter);
   const [cancelling, setCancelling] = useState<HandheldDocument | null>(null);
+  const [moving, setMoving] = useState<HandheldDocument | null>(null);
   const [sending, setSending] = useState(false);
   const docs = documents ?? [];
   const active = docs.some(isActiveJob);
@@ -435,6 +490,11 @@ export function HandheldCard({
                   status={doc.status === "SENT" && doc.deliveredDevice ? `On handheld (${doc.deliveredDevice.name})` : HANDHELD_STATUS[doc.status].label}
                   tone={HANDHELD_STATUS[doc.status].tone}
                 />
+                {doc.status === "QUEUED" && canWrite && (
+                  <Button size="sm" variant="outline" onClick={() => setMoving(doc)}>
+                    Change station
+                  </Button>
+                )}
                 {isActiveJob(doc) && canWrite && (
                   <Button size="sm" variant="outline" className="text-red-600" onClick={() => setCancelling(doc)}>
                     Cancel
@@ -443,6 +503,7 @@ export function HandheldCard({
               </div>
             </div>
             <StatusLine doc={doc} />
+            <JobTotals doc={doc} />
             {doc.status === "RECEIVED" && <ReviewAndPost doc={doc} canWrite={canWrite} onPosted={onPosted} />}
             {doc.status === "UPLOADED" && doc.type !== "COUNT_SHEET" && <Results doc={doc} />}
             {doc.status === "UPLOADED" && doc.type === "COUNT_SHEET" && (
@@ -452,6 +513,7 @@ export function HandheldCard({
         ))}
       </div>
       {cancelling && <CancelDialog doc={cancelling} onClose={() => setCancelling(null)} />}
+      {moving && <ReassignStationDialog job={moving} onClose={() => setMoving(null)} />}
       {sending && send && <SendToHandheldDialog target={send} onClose={() => setSending(false)} />}
     </div>
   );

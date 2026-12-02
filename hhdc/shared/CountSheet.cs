@@ -32,6 +32,11 @@ namespace Danamotors.Hhdc
         public string SheetId = "";
         public string SheetNumber = "";
         public string BatchNumber = "";
+        /// <summary>
+        /// What the store calls the count: "Annual count", "Perpetual count" or "Stock audit" (the legacy main menu had
+        /// a button for each). Optional: a sheet written before it existed has none, and an older app ignores the line.
+        /// </summary>
+        public string CountType = "";
         public string Branch = "";
         public string Checker = "";
         public string Criteria = "";
@@ -61,6 +66,7 @@ namespace Danamotors.Hhdc
             Pair(b, "sheetId", SheetId);
             Pair(b, "sheetNumber", SheetNumber);
             Pair(b, "batchNumber", BatchNumber);
+            if (CountType.Length > 0) Pair(b, "countType", CountType);
             Pair(b, "branch", Branch);
             Pair(b, "checker", Checker);
             Pair(b, "criteria", Criteria);
@@ -81,6 +87,18 @@ namespace Danamotors.Hhdc
         static void Pair(StringBuilder b, string key, string value)
         {
             b.Append(key).Append('\t').Append(Esc.Escape(value)).Append('\n');
+        }
+
+        /// <summary>The device label for a stock taking type (server ANNUAL / PERPETUAL / AUDIT); empty if unknown.</summary>
+        public static string CountTypeLabel(string stockTakeType)
+        {
+            switch ((stockTakeType ?? "").Trim().ToUpper())
+            {
+                case "ANNUAL": return "Annual count";
+                case "PERPETUAL": return "Perpetual count";
+                case "AUDIT": return "Stock audit";
+                default: return "";
+            }
         }
 
         /// <summary>Lines the header says the sheet has (the part lines themselves are not read by ParseHeader).</summary>
@@ -148,6 +166,7 @@ namespace Danamotors.Hhdc
                         case "sheetId": s.SheetId = v; break;
                         case "sheetNumber": s.SheetNumber = v; break;
                         case "batchNumber": s.BatchNumber = v; break;
+                        case "countType": s.CountType = v; break;
                         case "branch": s.Branch = v; break;
                         case "checker": s.Checker = v; break;
                         case "criteria": s.Criteria = v; break;

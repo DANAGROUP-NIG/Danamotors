@@ -90,6 +90,8 @@ export interface HandheldDocument {
   cancelledBy: PersonRef | null;
   deliveredDevice: { id: string; name: string } | null;
   deliveredStation: { id: string; name: string } | null;
+  /** The station the job was sent to; null = any station of the branch. */
+  targetStation: { id: string; name: string } | null;
   pickingList: { id: string; pickingNumber: string; status: string } | null;
   lines?: HandheldDocumentLine[];
   review?: HandheldReview | null;
@@ -101,6 +103,9 @@ export interface HandheldPicker {
   id: string;
   code: string;
   name: string;
+  designation: string | null;
+  /** Store side (a store or spares designation, or a store login): listed first. */
+  storeStaff: boolean;
 }
 
 export interface StationState {
@@ -176,9 +181,11 @@ export interface HandheldJobRow {
   queuedAt: string;
   sentAt: string | null;
   receivedAt: string | null;
+  branchId: string;
   branch: { name: string };
   deliveredDevice: { name: string } | null;
   deliveredStation: { name: string } | null;
+  targetStation: { id: string; name: string } | null;
   pickingList: { indent: { id: string; indentNumber: string } } | null;
   customerOrder: { id: string; cpoNumber: string } | null;
   mit: { id: string; mitNumber: string } | null;

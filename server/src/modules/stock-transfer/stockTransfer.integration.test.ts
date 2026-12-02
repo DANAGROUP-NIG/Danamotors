@@ -58,7 +58,7 @@ describeDb("Stock transfer workflow (database)", () => {
     const role = async (name: string) =>
       prisma.role.upsert({ where: { name }, update: {}, create: { name } });
     const gsmRole = await role("GeneralStoreManager");
-    const bsmRole = await role("BranchStoreManager");
+    const bsmRole = await role("StoreOfficer");
     // General store managers approve shortages on any branch's receipts (seeded role grants).
     for (const name of ["stock:discrepancy:approve", "inventory:cross-branch"]) {
       const permission = await prisma.permission.upsert({ where: { name }, update: {}, create: { name } });

@@ -19,6 +19,8 @@ import {
   previewSchema,
   recordCountsSchema,
   remarkSchema,
+  remarksSchema,
+  removeLinesSchema,
   sheetParamSchema,
   updateBinsSchema,
   uploadSheetSchema,
@@ -62,9 +64,20 @@ const confirm = requirePermission(PERMISSIONS.STOCK_TAKE_CONFIRM);
  * /stock-takes/checkers:
  *   get:
  *     tags: [Stock Taking]
- *     summary: Active staff at the branch who can be given a count sheet
+ *     summary: Active staff at the branch who can be given a count sheet, store staff first (storeStaff flag)
  *     parameters: [{ in: query, name: branchId, required: true, schema: { type: string, format: uuid } }]
  *     responses: { 200: { description: Checkers } }
+ * /stock-takes/bins:
+ *   get:
+ *     tags: [Stock Taking]
+ *     summary: The branch's bins, for picking a bin range (multi-bin locations split)
+ *     parameters: [{ in: query, name: branchId, required: true, schema: { type: string, format: uuid } }]
+ *     responses: { 200: { description: "Bins: { bin, parts, open (parts with stock), quantity }" } }
+ * /stock-takes/{id}/sheet-bins:
+ *   get:
+ *     tags: [Stock Taking]
+ *     summary: The batch's bins, with the parts in each still free for a new count sheet
+ *     responses: { 200: { description: "Bins: { bin, parts, open (parts left to issue) }" } }
  * /stock-takes/preview:
  *   post:
  *     tags: [Stock Taking]
@@ -194,6 +207,18 @@ const confirm = requirePermission(PERMISSIONS.STOCK_TAKE_CONFIRM);
  *     responses:
  *       200: { description: Stock taking }
  *       409: { description: Stock moved since counting and would go below zero or below reserved stock }
+ * /stock-takes/{id}/lines/remove:
+ *   post:
+ *     tags: [Stock Taking]
+ *     summary: Remove parts from an active count before they are counted (legacy batch Edit, Remove)
+ *     requestBody: { content: { application/json: { example: { lineIds: [3d4e5f6a-7b8c-4d9e-0f1a-2b3c4d5e6f7a] } } } }
+ *     responses: { 200: { description: Stock taking }, 409: { description: A part is counted or on an open sheet } }
+ * /stock-takes/{id}/remarks:
+ *   patch:
+ *     tags: [Stock Taking]
+ *     summary: Change the count's remarks (until it is cancelled)
+ *     requestBody: { content: { application/json: { example: { remarks: Recounted aisle 3 } } } }
+ *     responses: { 200: { description: Stock taking } }
  * /stock-takes/{id}/bins:
  *   get:
  *     tags: [Stock Taking]
@@ -207,6 +232,7 @@ const confirm = requirePermission(PERMISSIONS.STOCK_TAKE_CONFIRM);
  */
 router.get("/parts", read, validateRequest(partSearchSchema), controller.searchParts);
 router.get("/checkers", read, validateRequest(branchQuerySchema), controller.listCheckers);
+router.get("/bins", read, validateRequest(branchQuerySchema), controller.listBranchBins);
 router.post("/preview", manage, validateRequest(previewSchema), controller.previewParts);
 
 router.get("/", read, validateRequest(listStockTakesSchema), controller.listStockTakes);
@@ -224,10 +250,13 @@ router.patch("/:id/sheets/:sheetId/cancel", manage, validateRequest(cancelSheetS
 router.post("/:id/counts", manage, validateRequest(recordCountsSchema), controller.recordCounts);
 router.patch("/:id/lines/:lineId", manage, validateRequest(correctLineSchema), controller.correctLine);
 router.patch("/:id/lines/:lineId/not-required", manage, validateRequest(notRequiredSchema), controller.setNotRequired);
+router.post("/:id/lines/remove", manage, validateRequest(removeLinesSchema), controller.removeLines);
+router.patch("/:id/remarks", manage, validateRequest(remarksSchema), controller.updateRemarks);
 
 router.patch("/:id/complete", manage, validateRequest(completeSchema), controller.completeStockTake);
 router.patch("/:id/confirm", confirm, validateRequest(idParamSchema), controller.confirmStockTake);
 router.get("/:id/bins", read, validateRequest(idParamSchema), controller.binProposals);
+router.get("/:id/sheet-bins", read, validateRequest(idParamSchema), controller.listTakeBins);
 router.patch("/:id/bins", manage, validateRequest(updateBinsSchema), controller.updateBins);
 
 export default router;

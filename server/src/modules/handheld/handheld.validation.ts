@@ -36,6 +36,8 @@ export const createDocumentSchema = z.object({
       checkerId: uuid("checker ID").optional(),
       // IT tool only: HHDC Link writes it to the device itself.
       manual: z.boolean().optional(),
+      // The station to deliver to; omitted = any station of the branch.
+      stationId: uuid("station ID").optional(),
     })
     .refine((b) => b.type === HandheldDocumentType.COUNT_SHEET || b.pickerId, { message: "Choose the picker", path: ["pickerId"] }),
 });
@@ -130,6 +132,12 @@ export const resultSchema = z.object({
 export const clearedSchema = z.object({
   params: z.object({ deviceId }),
   body: z.object({ removed: z.array(uuid("job ID")).max(200), kept: z.array(uuid("job ID")).max(200) }),
+});
+
+export const reassignStationSchema = z.object({
+  params: z.object({ id: uuid("ID") }),
+  // null = any station of the branch.
+  body: z.object({ stationId: uuid("station ID").nullable() }),
 });
 
 export const cancelDocumentSchema = z.object({

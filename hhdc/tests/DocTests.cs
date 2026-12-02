@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using Danamotors.Hhdc;
 using Danamotors.Hhdc.Device;
 using Danamotors.Hhdc.Link;
@@ -195,14 +196,154 @@ public static class DocTests
         Rule(delegate { s.SetReason(0, "OTHER"); }, "picked in full", "no reason for a full line");
     }
 
-    public static void TestSubstituteIsRecordedNotPicked()
+    /// <summary>Legacy: a part that does not match is picked in the ordered part's place after the question (CPD 2026: 503103E102 for 503103E101).</summary>
+    public static void TestSubstituteIsPickedInPlaceOfTheOrderedPart()
     {
         string log;
         DocSession s = Session(Indent(), out log);
         s.SetSubstitute(0, "96611p2710");
         Check.Equal("96611P2710", s.Result(0).Scanned, "kept in upper case");
-        Check.Equal(0, s.Quantity(0), "nothing picked");
+        Check.Equal("96611P2710", s.PickedPart(0), "the line now picks the substitute");
+        ScanMatch m = s.Match("96611P2710", 1);
+        Check.Equal(ScanKind.Part, m.Kind, "a scan of the substitute finds its line");
+        s.ScanPart(m.Lines[0], m.Part, 1, false);
+        Check.Equal(1, s.Quantity(0), "the substitute counts");
+        Check.True(s.Done(0), "and completes the line");
+        Rule(delegate { s.ScanPart(0, "96611P2700", 1, false); }, "picking 96611P2710 in place of 96611P2700", "ordered part refused once the substitute is picked");
+        Rule(delegate { s.SetSubstitute(0, "96611P2720"); }, "One line ships one part", "no second substitute once picked");
         Rule(delegate { s.ScanExtra("X", 1, false); }, "Only an MIT", "no extra parts on a pick");
+
+        DocSession again = new DocSession(Indent(), new CountStore(log), Now);
+        Check.Equal("96611P2710", again.Substitute(0), "kept in the results file");
+        Check.Equal(1, again.Quantity(0), "with its quantity");
+    }
+
+    public static void TestOrderedPartScanPutsAnUnpickedLineBack()
+    {
+        string log;
+        DocSession s = Session(Indent(), out log);
+        s.SetSubstitute(0, "96611P2710");
+        s.ScanPart(0, "96611P2700", 1, false);
+        Check.Equal("", s.Substitute(0), "back on the ordered part");
+        Check.Equal(1, s.Quantity(0), "and it counts");
+        s.Scan(0, -1, false);
+        s.SetSubstitute(0, "96611P2710");
+        s.SetSubstitute(0, "96611P2700");
+        Check.Equal("", s.Substitute(0), "choosing the ordered part again clears the substitute");
+    }
+
+    public static void TestUnknownCodeIsPartNotFoundNeverASubstitute()
+    {
+        string log;
+        HandheldDoc doc = Indent();
+        doc.Lines[0].FlagPartsText = "L=96611P2700-L";
+        DocSession s = Session(doc, out log);
+        s.Parts = new PartList("v1", new string[] { "96611P2700", "8659028000", "96611P2710", "0K081 33211" });
+        Check.True(s.NotAPart("29169240000"), "a label's other barcode is no part");
+        Check.True(s.NotAPart("ZZZ999"), "a code missing from Part Master is no part");
+        Check.True(!s.NotAPart("96611p2710        KL22"), "a Part Master part, label suffix removed, case ignored");
+        Check.True(!s.NotAPart("0K08133211"), "spacing ignored");
+        Check.True(!s.NotAPart("96611P2700-L"), "the line's own flag record counts even if the list is older");
+        Rule(delegate { s.SetSubstitute(0, "29169240000"); }, "Part not found", "refused as a substitute");
+        Check.Equal("", s.Substitute(0), "nothing recorded");
+        s.SetSubstitute(0, "96611P2710");
+        Check.Equal("96611P2710", s.Substitute(0), "a real part is still a substitute");
+    }
+
+    public static void TestWithoutAPartListNothingIsRefused()
+    {
+        string log;
+        DocSession s = Session(Indent(), out log);
+        // Live Part Master has all-digit parts of 11 and 12 digits (23110237801 at CPD), so the shape proves nothing.
+        Check.True(!s.NotAPart("23110237801"), "no list: an 11-digit code may be a part");
+        Check.True(!s.NotAPart("ZZZ999"), "no list: as before");
+    }
+
+    public static void TestSubstituteRefusedOnAPickedLine()
+    {
+        string log;
+        DocSession s = Session(Indent(), out log);
+        s.Scan(1, 1, false);
+        Rule(delegate { s.SetSubstitute(1, "8659028001"); }, "1 of 8659028000 already picked", "one part per line");
+        Check.Equal("", s.Substitute(1), "unchanged");
+    }
+
+    public static void TestFlagsAndDateTravelInTheFile()
+    {
+        HandheldDoc d = Indent();
+        d.Date = "2026-01-09";
+        d.Lines[1].Flag = "O";
+        d.Lines[1].FlagPartsText = "A=8659028000A;L=8659028000-L";
+        HandheldDoc back = HandheldDoc.Parse(d.Serialize());
+        Check.Equal("09/01/2026", back.DateText, "date as the store writes it");
+        Check.Equal("O", back.Lines[1].Flag, "ordered flag");
+        Check.Equal(2, back.Lines[1].FlagParts.Count, "other flags");
+        Check.Equal("L", back.Lines[1].FlagOf("8659028000-l"), "flag of a source record");
+        Check.Equal("O", back.Lines[1].FlagOf("8659028000"), "flag of the ordered part");
+        Check.Equal("", back.Lines[0].Flag, "no flag sent");
+
+        // A file from the earlier app: eight fields per line, no date.
+        string old = d.Serialize().Replace("date\t2026-01-09\n", "");
+        StringBuilder trimmed = new StringBuilder();
+        foreach (string row in old.Split('\n'))
+        {
+            if (row.Length == 0) continue;
+            string[] f = row.Split('\t');
+            trimmed.Append(f[0] == "L" ? string.Join("\t", f, 0, 8) : row).Append('\n');
+        }
+        HandheldDoc earlier = HandheldDoc.Parse(trimmed.ToString());
+        Check.Equal("", earlier.Date, "no date");
+        Check.Equal("", earlier.Lines[1].Flag, "no flag");
+        Check.Equal(10, earlier.Lines[1].Expected, "lines still read");
+    }
+
+    public static void TestRateTravelsInTheFile()
+    {
+        HandheldDoc d = Indent();
+        d.Lines[1].Rate = "1155.06";
+        d.Lines[0].Rate = "12000";
+        HandheldDoc back = HandheldDoc.Parse(d.Serialize());
+        Check.Equal("1155.06", back.Lines[1].Rate, "rate as sent");
+        Check.Equal("1,155.06", back.Lines[1].RateText, "rate on the screen");
+        Check.Equal("12,000.00", back.Lines[0].RateText, "whole rate");
+
+        // A file from the 2026-11-27 app: ten fields per line, no rate.
+        StringBuilder trimmed = new StringBuilder();
+        foreach (string row in d.Serialize().Split('\n'))
+        {
+            if (row.Length == 0) continue;
+            string[] f = row.Split('\t');
+            trimmed.Append(f[0] == "L" ? string.Join("\t", f, 0, 10) : row).Append('\n');
+        }
+        HandheldDoc earlier = HandheldDoc.Parse(trimmed.ToString());
+        Check.Equal("", earlier.Lines[1].Rate, "no rate");
+        Check.Equal("", earlier.Lines[1].RateText, "nothing to show");
+        Check.Equal(10, earlier.Lines[1].Expected, "lines still read");
+        DocLine bad = new DocLine();
+        bad.Rate = "abc";
+        Check.Equal("", bad.RateText, "an unreadable rate shows nothing");
+    }
+
+    public static void TestLinesByPartNumberOrBinKeepResults()
+    {
+        HandheldDoc d = Indent();
+        d.Lines.Add(Line("l3", 3, "60B1", "0000A11111", "WASHER", "", 2));
+        string log;
+        DocSession s = Session(d, out log);
+        s.Scan(1, 1, false); // 8659028000 in 59A3
+        Check.Equal(false, s.ByPartNumber, "bin order as sent");
+        int at = s.SortLines(true, 1);
+        Check.Equal(true, s.ByPartNumber, "part-number order");
+        Check.Equal("0000A11111", s.Line(0).PartNumber, "first by part number");
+        Check.Equal("8659028000", s.Line(1).PartNumber, "second by part number");
+        Check.Equal("96611P2700", s.Line(2).PartNumber, "third by part number");
+        Check.Equal(1, at, "the same line stays on screen");
+        Check.Equal(1, s.Quantity(at), "its pick follows it");
+        Check.Equal(0, s.Quantity(0), "the others are untouched");
+        at = s.SortLines(false, at);
+        Check.Equal("96611P2700", s.Line(0).PartNumber, "back in bin order");
+        Check.Equal(1, at, "still the same line");
+        Check.Equal(1, s.Quantity(1), "pick kept");
     }
 
     // ── Device rules: MIT ──

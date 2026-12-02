@@ -33,7 +33,7 @@ public static class Cli
             }
             else words.Add(args[i]);
         }
-        if (words.Count == 0) { Console.Error.WriteLine("Commands: list | device | send SHEET | receive SHEET ZERO|RELEASE | install EXE | sources TYPE | senddoc TYPE NUMBER PICKERCODE | receivedoc NUMBER | station key KEY|once|run | printer status|test"); return 1; }
+        if (words.Count == 0) { Console.Error.WriteLine("Commands: list | device | send SHEET | receive SHEET ZERO|RELEASE | install EXE | uninstall | sources TYPE | senddoc TYPE NUMBER PICKERCODE | receivedoc NUMBER | station key KEY|once|run | printer status|test"); return 1; }
 
         try
         {
@@ -53,6 +53,12 @@ public static class Cli
                     device.Connect();
                     foreach (DeviceSheet d in new DeviceSheets(device).List()) Console.WriteLine(d.Describe());
                     foreach (DeviceDoc d in new DeviceDocs(device).List()) Console.WriteLine(d.Describe());
+                    return 0;
+                }
+                if (cmd == "uninstall")
+                {
+                    device.Connect();
+                    Console.WriteLine(new DeviceSheets(device).RemoveApp());
                     return 0;
                 }
                 if (cmd == "install")

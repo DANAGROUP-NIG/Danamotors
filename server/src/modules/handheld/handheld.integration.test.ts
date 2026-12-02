@@ -42,7 +42,7 @@ describeDb("Handheld documents (database)", () => {
     partSale = new (require("../part-sale/partSale.service").PartSaleService)();
     mobis = new (require("../mobis-purchase/mobisPurchase.service").MobisPurchaseService)();
 
-    const role = await prisma.role.upsert({ where: { name: "BranchStoreManager" }, update: {}, create: { name: "BranchStoreManager" } });
+    const role = await prisma.role.upsert({ where: { name: "StoreOfficer" }, update: {}, create: { name: "StoreOfficer" } });
     cpd = await prisma.branch.create({ data: { name: `CPD HH ${run}` } });
     kp = await prisma.branch.create({ data: { name: `Kia Plaza HH ${run}` } });
     const user = (label: string, branchId: string) =>
@@ -156,6 +156,9 @@ describeDb("Handheld documents (database)", () => {
     const doc = await service.createDocument({ type: "CPO_PICK", sourceId: order.id, pickerId: picker.id, manual: true }, manager.id);
     const retainerLine = doc.lines.find((l) => l.partId === retainer.id)!;
     const hornLine = doc.lines.find((l) => l.partId === horn.id)!;
+    // Legacy CPO pick screen showed the line's rate: the CPO's retail rate goes to the device.
+    const orderLines = await prisma.customerOrderLine.findMany({ where: { orderId: order.id }, select: { partId: true, retailRate: true } });
+    expect(retainerLine.rate).toBe(orderLines.find((l) => l.partId === retainer.id)!.retailRate);
     await service.upload(
       doc.id,
       {
@@ -171,6 +174,74 @@ describeDb("Handheld documents (database)", () => {
     expect(after.lines.map((l: { partId: string; pickedQuantity: number }) => [l.partId === retainer.id ? "retainer" : "horn", l.pickedQuantity]).sort()).toEqual([["horn", 0], ["retainer", 3]]);
     const uploaded = await service.getDocument(doc.id);
     expect(uploaded.lines.find((l) => l.partId === horn.id)).toMatchObject({ quantity: 0, scannedPartNumber: "96611P2710", shortReason: "OTHER" });
+  });
+
+  // Legacy CPD 2026: 503103E102 picked for 503103E101 after the "does not match, continue?" prompt; the STN shipped it.
+  it("ships a substitute picked on the handheld in place of the ordered part, and sends the flag and date to the device", async () => {
+    const superseded = await prisma.sparePart.create({ data: { partNumber: `96611P2710-${run}`, name: "HORN ASSY (NEW)", unitPrice: 12500, retailRate: 18500 } });
+    const local = await prisma.sparePart.create({ data: { partNumber: `96611P2700-${run}-L`, name: "HORN ASSY", partFlag: "L", sourceOfPartId: horn.id, unitPrice: 6000, retailRate: 9000 } });
+    await prisma.inventoryStock.create({ data: { branchId: cpd.id, partId: superseded.id, quantity: 5, rackLocation: "1D4" } });
+    await prisma.inventoryStock.update({ where: { branchId_partId: { branchId: cpd.id, partId: horn.id } }, data: { reservedQuantity: 0 } });
+    const indent = await transfers.createIndent(
+      { requestingBranchId: kp.id, sourceBranchId: cpd.id, authorisedBy: "SM", lines: [{ partId: horn.id, urgentQuantity: 3 }] },
+      requester.id,
+    );
+    const approved = await transfers.approveIndent(indent.id, manager.id);
+    const doc = await service.createDocument({ type: "INDENT_PICK", sourceId: approved.openPickingList.id, pickerId: picker.id, manual: true }, manager.id);
+    expect(doc.documentDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    // An indent never offers a local (branch-bought) source of the part.
+    expect(doc.lines[0]).toMatchObject({ partFlag: "O", flagParts: [] });
+    // Legacy BI pick screen showed the line's rate: the indent's unit rate goes to the device.
+    const indentLine = await prisma.branchIndentLine.findFirstOrThrow({ where: { indentId: indent.id }, select: { unitRate: true } });
+    expect(doc.lines[0].rate).toBe(indentLine.unitRate);
+
+    await service.upload(doc.id, { lines: [{ lineId: doc.lines[0].id, quantity: 2, shortReason: "NOT_FOUND", scannedPartNumber: superseded.partNumber.toLowerCase() }] }, manager.id);
+    expect((await stockOf(horn.id)).reservedQuantity).toBe(0);
+    expect((await stockOf(superseded.id)).reservedQuantity).toBe(2);
+    const after = await transfers.getIndent(indent.id);
+    expect(after.openPickingList.lines[0]).toMatchObject({ requestedPartId: horn.id, partId: superseded.id, isAlternate: true, pickedQuantity: 2, binLocation: "1D4" });
+    expect(after.lines[0].backOrderQuantity).toBe(1);
+
+    await transfers.dispatchIndent(indent.id, manager.id);
+    expect(await stockOf(superseded.id)).toMatchObject({ quantity: 3, reservedQuantity: 0 });
+    expect(await stockOf(horn.id)).toMatchObject({ reservedQuantity: 0 });
+    await prisma.inventoryStock.deleteMany({ where: { partId: local.id } });
+  });
+
+  it("refuses a substitute that is not in Part Master, leaving the job to post again", async () => {
+    await prisma.inventoryStock.update({ where: { branchId_partId: { branchId: cpd.id, partId: horn.id } }, data: { reservedQuantity: 0 } });
+    const indent = await transfers.createIndent(
+      { requestingBranchId: kp.id, sourceBranchId: cpd.id, authorisedBy: "SM", lines: [{ partId: horn.id, urgentQuantity: 1 }] },
+      requester.id,
+    );
+    const approved = await transfers.approveIndent(indent.id, manager.id);
+    const doc = await service.createDocument({ type: "INDENT_PICK", sourceId: approved.openPickingList.id, pickerId: picker.id, manual: true }, manager.id);
+    await expect(
+      service.upload(doc.id, { lines: [{ lineId: doc.lines[0].id, quantity: 1, scannedPartNumber: `NOPE-${run}` }] }, manager.id),
+    ).rejects.toThrow(/not in Part Master/);
+    expect((await service.getDocument(doc.id)).status).toBe("SENT");
+    expect((await stockOf(horn.id)).reservedQuantity).toBe(1);
+  });
+
+  it("bills a CPO substitute picked on the handheld at its own rate", async () => {
+    const other = await prisma.sparePart.create({ data: { partNumber: `8659028001-${run}`, name: "RETAINER (NEW)", unitPrice: 1200, retailRate: 1300 } });
+    await prisma.inventoryStock.create({ data: { branchId: cpd.id, partId: other.id, quantity: 4, rackLocation: "59A4" } });
+    const order = await partSale.createOrder(
+      { branchId: cpd.id, customerId: customer.id, pick: true, lines: [{ partId: retainer.id, quantity: 3 }] },
+      manager.id,
+    );
+    const reservedBefore = (await stockOf(retainer.id)).reservedQuantity;
+    const doc = await service.createDocument({ type: "CPO_PICK", sourceId: order.id, pickerId: picker.id, manual: true }, manager.id);
+    await service.upload(doc.id, { lines: [{ lineId: doc.lines[0].id, quantity: 2, shortReason: "LESS_IN_BIN", scannedPartNumber: other.partNumber }] }, manager.id);
+
+    expect((await stockOf(retainer.id)).reservedQuantity).toBe(reservedBefore - 3);
+    expect((await stockOf(other.id)).reservedQuantity).toBe(2);
+    const after = await partSale.getOrder(order.id);
+    const byPart = (id: string) => after.lines.find((l: { partId: string }) => l.partId === id);
+    expect(byPart(retainer.id)).toMatchObject({ orderedQuantity: 1, pickedQuantity: 0, handheldCheckedQuantity: 0 });
+    expect(byPart(other.id)).toMatchObject({ orderedQuantity: 2, pickedQuantity: 2, handheldCheckedQuantity: 2, retailRate: 1300, amount: 2600 });
+    expect(after.totalQuantity).toBe(3);
+    expect(after.totalAmount).toBeCloseTo(1155.06 + 2600, 2);
   });
 
   it("refuses an upload after the CPO changed on the web", async () => {

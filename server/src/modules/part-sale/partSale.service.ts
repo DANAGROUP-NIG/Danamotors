@@ -86,7 +86,7 @@ export interface CreateReturnInput {
 
 const userSelect = { select: { id: true, firstName: true, lastName: true } } as const;
 // Address and phone print in the document header.
-const branchSelect = { select: { id: true, name: true, code: true, address: true, city: true, state: true, phoneNumber: true } } as const;
+const branchSelect = { select: { id: true, name: true, code: true, address: true, city: true, state: true, phoneNumber: true, phone2: true, fax: true } } as const;
 const customerSelect = {
   select: {
     id: true,
@@ -335,15 +335,22 @@ export class PartSaleService {
    * checked; what it found joins the checked units, and the short goes back to free stock. Runs
    * inside the caller's transaction.
    */
-  async applyHandheldPickInTx(tx: Tx, orderId: string, picked: { lineId: string; quantity: number }[]) {
+  async applyHandheldPickInTx(tx: Tx, orderId: string, picked: { lineId: string; quantity: number; supplyPartNumber?: string | null }[]) {
     const order = await this.lockOrder(tx, orderId);
     let short = 0;
+    const substitutes: { line: (typeof order.lines)[number]; quantity: number; partNumber: string }[] = [];
     for (const line of [...order.lines].sort((a, b) => a.partId.localeCompare(b.partId))) {
       const entry = picked.find((p) => p.lineId === line.id);
       if (!entry) continue;
       const sent = line.pickedQuantity - line.handheldCheckedQuantity;
       if (entry.quantity > sent) {
         throw new ConflictError(`${line.part.partNumber}: ${entry.quantity} picked but only ${Math.max(0, sent)} reserved and unchecked now`);
+      }
+      const supplyNumber = entry.supplyPartNumber?.trim();
+      if (entry.quantity > 0 && supplyNumber && supplyNumber.toUpperCase() !== line.part.partNumber.toUpperCase()) {
+        // Applied after the other lines, so a line of the order for the substitute part is read fresh.
+        substitutes.push({ line, quantity: entry.quantity, partNumber: supplyNumber });
+        continue;
       }
       const nowPicked = line.handheldCheckedQuantity + entry.quantity;
       const released = line.pickedQuantity - nowPicked;
@@ -357,7 +364,80 @@ export class PartSaleService {
       }
       await tx.customerOrderLine.update({ where: { id: line.id }, data: { pickedQuantity: nowPicked, handheldCheckedQuantity: nowPicked } });
     }
-    return { short };
+    for (const sub of substitutes) short += await this.applyHandheldSubstituteInTx(tx, order, sub.line, sub.quantity, sub.partNumber);
+    return { short, substituted: substitutes.length };
+  }
+
+  /**
+   * Legacy HHDC CPO pick of a different part after the "does not match, continue?" prompt: the picked part
+   * is what the customer is billed (TICKETDETAIL.part, the ordered part kept in partordered). The units
+   * sent for the ordered line go back to free stock and the picked quantity moves from it to a line for
+   * the substitute at its retail rate, picked and checked. Returns the units released.
+   */
+  private async applyHandheldSubstituteInTx(
+    tx: Tx,
+    order: { id: string; branchId: string },
+    line: { id: string; partId: string; orderedQuantity: number; pickedQuantity: number; handheldCheckedQuantity: number; retailRate: number; amount: number; part: { partNumber: string } },
+    quantity: number,
+    partNumber: string,
+  ): Promise<number> {
+    const label = `${line.part.partNumber}: the picker picked ${partNumber} in its place`;
+    const alt = await tx.sparePart.findFirst({
+      where: { partNumber: { equals: partNumber, mode: "insensitive" } },
+      select: { id: true, partNumber: true, partStatus: true, retailRate: true },
+    });
+    if (!alt) throw new BadRequestError(`${label}, which is not in Part Master. Add it first, or cancel this job and pick again.`);
+    if (alt.partStatus !== PartStatus.ACTIVE) throw new BadRequestError(`${label}, which is blocked in Part Master`);
+    if (alt.retailRate == null) throw new BadRequestError(`${label}; set the retail rate for ${alt.partNumber} in Part Master first`);
+
+    const sent = line.pickedQuantity - line.handheldCheckedQuantity;
+    const stock = await lockStock(tx, order.branchId, line.partId);
+    if (!stock || stock.reservedQuantity < sent) {
+      throw new ConflictError(`Reserved stock for ${line.part.partNumber} no longer matches the pick; nothing was released`);
+    }
+    await tx.inventoryStock.update({ where: { id: stock.id }, data: { reservedQuantity: { decrement: sent } } });
+    const altStock = await lockStock(tx, order.branchId, alt.id);
+    const free = altStock ? altStock.quantity - altStock.reservedQuantity : 0;
+    if (!altStock || free < quantity) throw new ConflictError(`${label}, but only ${Math.max(0, free)} of ${alt.partNumber} are free in stock`);
+    await tx.inventoryStock.update({ where: { id: altStock.id }, data: { reservedQuantity: { increment: quantity } } });
+
+    const ordered = line.orderedQuantity - quantity;
+    const amount = money(ordered * line.retailRate);
+    await tx.customerOrderLine.update({
+      where: { id: line.id },
+      data: { orderedQuantity: ordered, pickedQuantity: line.handheldCheckedQuantity, amount },
+    });
+    let delta = amount - line.amount;
+    const existing = await tx.customerOrderLine.findUnique({ where: { orderId_partId: { orderId: order.id, partId: alt.id } } });
+    if (existing) {
+      const altAmount = money((existing.orderedQuantity + quantity) * existing.retailRate);
+      await tx.customerOrderLine.update({
+        where: { id: existing.id },
+        data: {
+          orderedQuantity: { increment: quantity },
+          pickedQuantity: { increment: quantity },
+          handheldCheckedQuantity: { increment: quantity },
+          amount: altAmount,
+        },
+      });
+      delta += altAmount - existing.amount;
+    } else {
+      const altAmount = money(quantity * alt.retailRate);
+      await tx.customerOrderLine.create({
+        data: {
+          orderId: order.id,
+          partId: alt.id,
+          orderedQuantity: quantity,
+          pickedQuantity: quantity,
+          handheldCheckedQuantity: quantity,
+          retailRate: alt.retailRate,
+          amount: altAmount,
+        },
+      });
+      delta += altAmount;
+    }
+    await tx.customerOrder.update({ where: { id: order.id }, data: { totalAmount: { increment: money(delta) } } });
+    return sent - quantity;
   }
 
   /** Give back everything picked on the order to free stock. */

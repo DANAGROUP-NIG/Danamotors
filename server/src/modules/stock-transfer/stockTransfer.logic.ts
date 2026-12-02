@@ -40,6 +40,15 @@ export function formatDocumentNumber(year: number, sequence: number): string {
   return `${year}${String(sequence).padStart(6, "0")}`;
 }
 
+/**
+ * Legacy number expansion: typing the short number (141) finds 2026000141, 2025000141 and so on,
+ * not every number that merely contains 141. Null when the search is not a short number.
+ */
+export function shortDocumentNumberSuffix(search: string | undefined | null): string | null {
+  const s = search?.trim() ?? "";
+  return /^\d{1,6}$/.test(s) ? s.padStart(6, "0") : null;
+}
+
 // ── Status transitions ───────────────────────────────────────────────────────
 
 export type IndentAction =

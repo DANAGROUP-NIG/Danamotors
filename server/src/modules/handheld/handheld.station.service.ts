@@ -110,7 +110,7 @@ export class HandheldStationService {
         where: { ...where, status: { in: ACTIVE_HANDHELD_STATUSES } },
         orderBy: { queuedAt: "asc" },
         take: 300,
-        select: { ...jobRefSelect, status: true, queuedAt: true, sentAt: true, receivedAt: true, lineCount: true, deliveredDevice: { select: { name: true } }, deliveredStation: { select: { name: true } } },
+        select: { ...jobRefSelect, status: true, queuedAt: true, sentAt: true, receivedAt: true, lineCount: true, deliveredDevice: { select: { name: true } }, deliveredStation: { select: { name: true } }, targetStation: { select: { id: true, name: true } } },
       }),
     ]);
     return {
@@ -145,6 +145,8 @@ export class HandheldStationService {
   async revoke(id: string) {
     const result = await prisma.handheldStation.updateMany({ where: { id, revokedAt: null }, data: { revokedAt: new Date(), dockedDeviceId: null } });
     if (!result.count) throw new NotFoundError("Station not found or already revoked");
+    // Jobs still waiting for this station go to any station of the branch, rather than wait for ever.
+    await prisma.handheldDocument.updateMany({ where: { targetStationId: id, status: QUEUED }, data: { targetStationId: null } });
     return this.getStation(id);
   }
 
@@ -205,9 +207,19 @@ export class HandheldStationService {
       },
     });
     if (!device) return { device: null, deliver: 0, files: [] };
-    const deliver = await prisma.handheldDocument.count({ where: this.claimableWhere(station.branchId, now) });
+    const deliver = await prisma.handheldDocument.count({ where: this.claimableWhere(station.branchId, station.id, now) });
     const files = await Promise.all((docked!.files ?? []).map(async (f) => ({ kind: f.kind, id: f.id, ...(await this.fileAction(station, f)) })));
-    return { device: { id: device.id, name: device.name }, deliver, files };
+    return { device: { id: device.id, name: device.name }, deliver, files, partsVersion: await partsVersion() };
+  }
+
+  /**
+   * Every part number in Part Master, for the handheld's "Part not found" check (legacy HHDC kept the part table on
+   * the device and refused an unknown code). The station writes it to the docked handheld when the heartbeat's
+   * partsVersion differs from the handheld's copy. Parts of every status are listed: a blocked part is still a part.
+   */
+  async parts() {
+    const [version, rows] = await Promise.all([partsVersion(true), prisma.sparePart.findMany({ select: { partNumber: true }, orderBy: { partNumber: "asc" } })]);
+    return { version, count: rows.length, parts: rows.map((r) => r.partNumber) };
   }
 
   /**
@@ -224,6 +236,7 @@ export class HandheldStationService {
       WHERE "id" IN (
         SELECT "id" FROM "HandheldDocument"
          WHERE "branchId" = ${station.branchId} AND "status" = 'QUEUED'
+           AND ("targetStationId" IS NULL OR "targetStationId" = ${station.id})
            AND ("claimExpiresAt" IS NULL OR "claimExpiresAt" < (NOW() AT TIME ZONE 'UTC'))
          ORDER BY "queuedAt"
          LIMIT 20
@@ -341,7 +354,9 @@ export class HandheldStationService {
     for (const station of gone) {
       const claimed = await prisma.handheldStation.updateMany({ where: { id: station.id, offlineNotifiedAt: null }, data: { offlineNotifiedAt: now, dockedDeviceId: null } });
       if (!claimed.count) continue;
-      const jobs = await prisma.handheldDocument.count({ where: { branchId: station.branchId, status: { in: [QUEUED, SENT] } } });
+      const jobs = await prisma.handheldDocument.count({
+        where: { branchId: station.branchId, status: { in: [QUEUED, SENT] }, OR: [{ targetStationId: null }, { targetStationId: station.id }] },
+      });
       if (jobs) await this.notifier.stationOffline(station, jobs);
     }
 
@@ -354,8 +369,13 @@ export class HandheldStationService {
 
   // ── helpers ──────────────────────────────────────────────────────────────
 
-  private claimableWhere(branchId: string, now: Date): Prisma.HandheldDocumentWhereInput {
-    return { branchId, status: QUEUED, OR: [{ claimExpiresAt: null }, { claimExpiresAt: { lt: now } }] };
+  /** Waiting jobs this station may take: the branch's, not sent to another station. */
+  private claimableWhere(branchId: string, stationId: string, now: Date): Prisma.HandheldDocumentWhereInput {
+    return {
+      branchId,
+      status: QUEUED,
+      AND: [{ OR: [{ claimExpiresAt: null }, { claimExpiresAt: { lt: now } }] }, { OR: [{ targetStationId: null }, { targetStationId: stationId }] }],
+    };
   }
 
   /**
@@ -499,6 +519,22 @@ export class HandheldStationService {
 }
 
 /** Starts the handheld sweep (every minute). */
+/**
+ * Part Master's version for the handheld part list: the part count and the latest change. A new, renamed or deleted
+ * part changes it. Kept for a minute, since every station asks every 20 seconds while a handheld is docked.
+ */
+let partsVersionCache: { value: string; at: number } | null = null;
+const PARTS_VERSION_TTL_MS = 60_000;
+
+export async function partsVersion(fresh = false): Promise<string> {
+  const now = Date.now();
+  if (!fresh && partsVersionCache && now - partsVersionCache.at < PARTS_VERSION_TTL_MS) return partsVersionCache.value;
+  const agg = await prisma.sparePart.aggregate({ _count: { _all: true }, _max: { updatedAt: true } });
+  const value = `${agg._count._all}/${agg._max.updatedAt?.toISOString() ?? "none"}`;
+  partsVersionCache = { value, at: now };
+  return value;
+}
+
 export function startHandheldSweep() {
   const service = new HandheldStationService();
   let running = false;

@@ -51,7 +51,7 @@ import {
 import { FinanceController } from "./finance.controller";
 import { validateRequest } from "../../middleware/requestValidator";
 import { authMiddleware } from "../../middleware/authMiddleware";
-import { requirePermission, requireRole } from "../../middleware/authorize";
+import { requireAnyPermission, requirePermission, requireRole } from "../../middleware/authorize";
 import { PERMISSIONS, ROLES } from "../../shared/constants/roles";
 import {
   updateInvoiceSchema,
@@ -555,8 +555,20 @@ router.put(
  *       - in: query
  *         name: category
  *         schema: { type: string, enum: [ALL, SERVICE_PARTS, SALES_ENQUIRY] }
+ *       - in: query
+ *         name: mode
+ *         description: "Legacy Cash/Bank Flow: CASH, BANK (every mode but cash) or one mode"
+ *         schema: { type: string, enum: [ALL, CASH, BANK, CHEQUE, POS, BANK_TRANSFER] }
+ *       - in: query
+ *         name: bankId
+ *         description: One receiving bank
+ *         schema: { type: string, format: uuid }
+ *       - in: query
+ *         name: summary
+ *         description: Receipts and amount per Lagos day or month (legacy date-wise / month-wise flow)
+ *         schema: { type: string, enum: [NONE, DAY, MONTH] }
  *     responses:
- *       200: { description: Receipt rows, totals by mode, and grand total }
+ *       200: { description: Receipt rows, totals by mode, grand total, and the day or month summary }
  * /finance/tally/documents:
  *   get:
  *     tags: [Tally]
@@ -698,7 +710,8 @@ router.get(
 );
 router.get(
   "/banks",
-  requirePermission(PERMISSIONS.RECEIPT_READ),
+  // Receiving banks: for receipts, and the Receipt Register's bank filter.
+  requireAnyPermission(PERMISSIONS.RECEIPT_READ, PERMISSIONS.RECEIPT_REGISTER_READ, PERMISSIONS.FINANCE_REPORT_READ),
   controller.listBanks,
 );
 router.get(
