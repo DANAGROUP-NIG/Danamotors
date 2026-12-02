@@ -32,7 +32,7 @@ export function validateBookingCustomer(details: BookingCustomerDetails): Bookin
   const email = details.email?.trim();
   const phone = normalizeBookingPhone(details.phoneNumber?.trim() ?? "");
 
-  if (!tin && !nin) errors.tin = "Provide TIN or NIN (at least one)";
+  // TIN and NIN are optional; when given, each must be in a valid format.
   if (tin && !isValidBookingTin(tin)) errors.tin = "Enter a valid TIN (up to 40 letters, digits, spaces, or separators)";
   if (nin && !isValidBookingNin(nin)) errors.nin = "Enter exactly 11 digits for NIN";
   if (!email) errors.email = "Enter an email address";
@@ -53,7 +53,5 @@ export function validateBookingCustomer(details: BookingCustomerDetails): Bookin
 
 export function bookingCustomerFieldsToComplete(details: BookingCustomerDetails): BookingCustomerField[] {
   const errors = validateBookingCustomer(details);
-  const fields = Object.keys(errors) as BookingCustomerField[];
-  if (!details.tin?.trim() && !details.nin?.trim()) fields.splice(1, 0, "nin");
-  return fields;
+  return Object.keys(errors) as BookingCustomerField[];
 }
