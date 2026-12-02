@@ -16,6 +16,7 @@ import {
   pauseLine,
   qualityCheckGate,
   secondsWorked,
+  workLinePartItems,
   workLinePartsState,
   outstandingParts,
   workLinePlans,
@@ -339,6 +340,8 @@ export class JobRepairService {
         returnedFromQc: !!line.reopenedAt && line.status !== "DONE",
         // Waiting for parts, part issued (collect at the store) or part collected; null without parts.
         parts: workLinePartsState(partsOf(line.estimateLine?.findingItem?.findingId), parts.rows),
+        // Each of those parts and where it is, so the screen names the part it is still waiting for.
+        partItems: workLinePartItems(partsOf(line.estimateLine?.findingItem?.findingId), parts.rows),
       })),
       qualityCheckProblems: job.stage === "REPAIR" ? await prisma.$transaction((tx) => loadRepairProblems(tx, jobId)) : [],
       findings,

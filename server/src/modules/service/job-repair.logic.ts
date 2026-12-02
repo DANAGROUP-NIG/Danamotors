@@ -380,6 +380,11 @@ export function partsWaitProblem(parts: WorkLinePartsState | null): string | nul
   return null;
 }
 
+/** The parts for one piece of work and where each one is, so the screen can name what it is still waiting for. */
+export function workLinePartItems(sparePartIds: readonly string[], rows: readonly PartRow[]): { description: string; status: PartRow["status"] }[] {
+  return rows.filter((row) => sparePartIds.includes(row.sparePartId)).map((row) => ({ description: row.description, status: row.status }));
+}
+
 export function workLinePartsState(sparePartIds: readonly string[], rows: readonly PartRow[]): WorkLinePartsState | null {
   const mine = rows.filter((row) => sparePartIds.includes(row.sparePartId));
   if (!mine.length) return null;

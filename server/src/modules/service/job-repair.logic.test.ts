@@ -10,6 +10,7 @@ import {
   qualityCheckGate,
   repairFindingBody,
   secondsWorked,
+  workLinePartItems,
   workLinePartsState,
   workLinePlans,
   type WorkLineState,
@@ -128,6 +129,15 @@ describe("parts card", () => {
     // Work without parts, or whose parts were declined (never requested), shows nothing.
     expect(workLinePartsState([], collected)).toBeNull();
     expect(workLinePartsState(["declined-part"], collected)).toBeNull();
+  });
+
+  it("lists each part for a piece of work with where it is", () => {
+    const rows = partRows([requested("filter", 1), requested("oil", 4), requested("other", 1)], [issue("i1", "filter", 1, "11:00")]);
+    expect(workLinePartItems(["filter", "oil"], rows)).toEqual([
+      { description: "filter", status: "COLLECTED" },
+      { description: "oil", status: "REQUESTED" },
+    ]);
+    expect(workLinePartItems([], rows)).toEqual([]);
   });
 
   it("counts parts ready to collect out of those not yet collected", () => {
