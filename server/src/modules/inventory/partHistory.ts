@@ -2,7 +2,7 @@
  * Part rate and bin history (legacy PartRateHistory and PartBinHistory), written wherever a
  * part's rates or bins change, for the Part Rate History and Part Bin Location History reports.
  */
-import { PartChangeAction, Prisma, SparePart } from "@prisma/client";
+import { BinChangeSource, PartChangeAction, Prisma, SparePart } from "@prisma/client";
 
 type Db = Prisma.TransactionClient;
 type TrackedPart = Pick<SparePart, "id" | "partNumber" | "name" | "partFlag" | "priceCategoryCode" | "unitPrice" | "retailRate">;
@@ -34,7 +34,10 @@ export async function recordPartChange(db: Db, before: TrackedPart | null, after
   }
 }
 
-/** Records a change of a branch's rack location for a part. */
+/**
+ * Records a change of a branch's rack location for a part. Changes are from Part Master unless a
+ * stock taking's bin update passes its batch (legacy ChangeFrom P / B).
+ */
 export async function recordBinChange(
   db: Db,
   partId: string,
@@ -42,7 +45,18 @@ export async function recordBinChange(
   oldBin: string | null | undefined,
   newBin: string | null | undefined,
   changedById?: string | null,
+  stockTakeId?: string,
 ) {
   if (bin(oldBin) === bin(newBin)) return;
-  await db.partBinHistory.create({ data: { partId, branchId, oldBin: bin(oldBin), newBin: bin(newBin), changedById: changedById ?? null } });
+  await db.partBinHistory.create({
+    data: {
+      partId,
+      branchId,
+      oldBin: bin(oldBin),
+      newBin: bin(newBin),
+      changedById: changedById ?? null,
+      source: stockTakeId ? BinChangeSource.STOCK_TAKE : BinChangeSource.PART_MASTER,
+      stockTakeId: stockTakeId ?? null,
+    },
+  });
 }

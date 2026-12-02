@@ -54,6 +54,12 @@ describe("InventoryService - Part Master", () => {
   });
 
   describe("createPart", () => {
+    beforeEach(() => {
+      // No look-alike part numbers: the similar-part check (partNumber.ts) is a raw query, covered by
+      // partNumber.integration.test.ts against a real database.
+      jest.spyOn(prisma, "$queryRaw").mockResolvedValue([] as never);
+    });
+
     it("should create a part with all required fields", async () => {
       const createPartSpy = jest
         .spyOn(InventoryRepository.prototype, "createPart")

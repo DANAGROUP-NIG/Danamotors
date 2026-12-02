@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { PageHeader } from "@/components/headers/page-header";
+import { useAuth } from "@/features/auth/hooks/use-auth";
+import { INVENTORY_PERMISSIONS } from "@/features/auth/roles";
 
-const SETTINGS_CARDS = [
+/** `permission`: the card shows only to users who hold it (the page refuses others anyway). */
+const SETTINGS_CARDS: { title: string; description: string; href: string; permission?: string }[] = [
   { title: "Party reports", description: "Set company defaults for ageing limits.", href: "/settings/party-reports" },
   {
     title: "Users & Roles",
@@ -75,9 +78,17 @@ const SETTINGS_CARDS = [
     description: "Review a history of system actions and changes.",
     href: "/settings/audit-log",
   },
+  {
+    title: "Mobis Catalogue",
+    description: "Every part Mobis supplies. Part Query falls back to it. Only Admin and Super Admin load the Mobis price list.",
+    href: "/settings/mobis-catalogue",
+    permission: INVENTORY_PERMISSIONS.SPAREPART_READ,
+  },
 ];
 
 export function SettingsPage() {
+  const { hasPermission } = useAuth();
+  const cards = SETTINGS_CARDS.filter((c) => !c.permission || hasPermission(c.permission));
   return (
     <div className="flex flex-col gap-5 p-4 lg:p-6">
       <PageHeader
@@ -85,7 +96,7 @@ export function SettingsPage() {
         description="Application settings, roles, and administration."
       />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {SETTINGS_CARDS.map(({ title, description, href }) => (
+        {cards.map(({ title, description, href }) => (
           <div
             key={title}
             className="rounded-xl border border-[#e8edf3] bg-white p-5 shadow-sm transition hover:shadow-md"

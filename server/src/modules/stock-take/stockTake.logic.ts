@@ -46,6 +46,47 @@ export function inRange(value: string | null | undefined, from?: string, to?: st
   return true;
 }
 
+/** The bins in a bin location: "1d3 / 1D2" is 1D3 and 1D2 (38% of CPD parts hold several). */
+export function splitBins(value: string | null | undefined): string[] {
+  return (value ?? "")
+    .split("/")
+    .map((b) => b.trim().toUpperCase())
+    .filter(Boolean);
+}
+
+/**
+ * Bin range check for a part's bin location: true when any one of its bins is in the range, so
+ * 1D3 to 1D3 takes a part kept in "1D3/1D2". The whole value still matches as before (legacy typed
+ * ranges such as "1D3/ZZZ" keep working), so this only ever adds parts.
+ */
+export function binInRange(value: string | null | undefined, from?: string, to?: string): boolean {
+  return inRange(value, from, to) || splitBins(value).some((bin) => inRange(bin, from, to));
+}
+
+export interface BinSummary {
+  bin: string;
+  parts: number;
+  /** Parts with stock (branch list) or parts still to count (a batch's list). */
+  open: number;
+  quantity: number;
+}
+
+/** One line per bin, multi-bin locations split; blanks and UNDEFINED left out. In bin order. */
+export function summariseBins(rows: { bin: string | null | undefined; open: boolean; quantity?: number }[]): BinSummary[] {
+  const bins = new Map<string, BinSummary>();
+  for (const row of rows) {
+    for (const bin of new Set(splitBins(row.bin))) {
+      if (bin === "UNDEFINED") continue;
+      const b = bins.get(bin) ?? { bin, parts: 0, open: 0, quantity: 0 };
+      b.parts++;
+      if (row.open) b.open++;
+      b.quantity += row.quantity ?? 0;
+      bins.set(bin, b);
+    }
+  }
+  return [...bins.values()].sort((a, b) => (a.bin < b.bin ? -1 : a.bin > b.bin ? 1 : 0));
+}
+
 /**
  * Longest bin location a branch can hold (legacy PARTBAL.bincard). Bins merged from a count can run
  * past it ("29B3/63A3/67B2/..."); the store must pick one before updating bins.

@@ -123,6 +123,7 @@ namespace Danamotors.Hhdc.Link
             doc.Type = Json.Str(d, "type");
             doc.Branch = Json.Str(d, "branch", "name");
             doc.Picker = Json.Str(d, "pickerName");
+            doc.Date = Json.Str(d, "documentDate");
             if (doc.Type == DocTypes.IndentPick)
             {
                 doc.Reference = Json.Str(d, "pickingList", "indent", "indentNumber");
@@ -153,6 +154,15 @@ namespace Danamotors.Hhdc.Link
                 line.Description = name.Length > 0 ? name : line.PartNumber;
                 line.Case = Json.Str(l, "caseNumber");
                 line.Expected = Json.Int(l, "expectedQuantity") ?? 0;
+                line.Flag = Json.Str(l, "partFlag");
+                line.Rate = Json.Str(l, "rate");
+                foreach (object p in Json.List(l, "flagParts"))
+                {
+                    FlagPart fp = new FlagPart();
+                    fp.Flag = Json.Str(p, "flag");
+                    fp.PartNumber = Json.Str(p, "partNumber");
+                    if (fp.Flag.Length > 0 && fp.PartNumber.Length > 0) line.FlagParts.Add(fp);
+                }
                 doc.Lines.Add(line);
             }
             f.Doc = doc;
@@ -286,7 +296,7 @@ namespace Danamotors.Hhdc.Link
             if (!Picking) b.AppendLine("Damaged:                " + Damaged);
             b.AppendLine((Picking ? "Short:                  " : "Short or not checked:   ") + Short.Count);
             foreach (string x in Short.GetRange(0, Math.Min(Short.Count, 8))) b.AppendLine("   " + x);
-            if (Substitutes.Count > 0) b.AppendLine("Found instead (for the store): " + string.Join(", ", Substitutes.ToArray()));
+            if (Substitutes.Count > 0) b.AppendLine("Picked in place of the ordered part: " + string.Join(", ", Substitutes.ToArray()));
             if (Extras.Count > 0) b.AppendLine("Not on the MIT (not posted):   " + string.Join(", ", Extras.ToArray()));
             return b.ToString().TrimEnd();
         }

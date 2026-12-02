@@ -1,3 +1,4 @@
+import { reportEnd, reportStart } from './party-report';
 import { invoiceStatus, lagosDay } from './credit-terms';
 import { createHash } from 'crypto';
 import { createReceiptSchema } from './finance.validation';
@@ -40,6 +41,26 @@ async function updateInvoiceBalance(
       status: invoiceStatus(balance, total, dueDate),
     },
   });
+}
+
+export type ReceiptRegisterMode = 'ALL' | 'CASH' | 'BANK' | 'CHEQUE' | 'POS' | 'BANK_TRANSFER';
+
+/**
+ * Legacy Cash/Bank Flow date-wise and month-wise: receipts and amount per Lagos calendar day or month,
+ * in date order, with the amount by mode. Money in only: payments and expenses are in Tally.
+ */
+export function summariseReceipts(receipts: { issuedAt: Date; amount: number; mode: string }[], by: 'DAY' | 'MONTH') {
+  const periods = new Map<string, { period: string; count: number; amount: number; byMode: Record<string, number> }>();
+  for (const receipt of receipts) {
+    const day = receipt.issuedAt.toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
+    const period = by === 'DAY' ? day : day.slice(0, 7);
+    const row = periods.get(period) ?? { period, count: 0, amount: 0, byMode: {} };
+    row.count += 1;
+    row.amount = money(row.amount + receipt.amount);
+    row.byMode[receipt.mode] = money((row.byMode[receipt.mode] ?? 0) + receipt.amount);
+    periods.set(period, row);
+  }
+  return [...periods.values()].sort((a, b) => (a.period < b.period ? -1 : 1));
 }
 
 export class ReceiptService {
@@ -196,24 +217,29 @@ export class ReceiptService {
     from?: string;
     to?: string;
     category?: 'ALL' | 'SERVICE_PARTS' | 'SALES_ENQUIRY';
+    mode?: ReceiptRegisterMode;
+    bankId?: string;
+    summary?: 'NONE' | 'DAY' | 'MONTH';
   }) {
     const where: Prisma.ReceiptWhereInput = { status: { not: 'CANCELLED' } };
     if (params.customerId) where.customerId = params.customerId;
     if (params.branchId) where.branchId = params.branchId;
+    // Lagos calendar days, as the day/month summary and the other finance reports use.
     if (params.from || params.to) {
       where.issuedAt = {};
-      if (params.from) where.issuedAt.gte = new Date(`${params.from}T00:00:00.000Z`);
-      if (params.to) {
-        const end = new Date(`${params.to}T00:00:00.000Z`);
-        end.setUTCDate(end.getUTCDate() + 1);
-        where.issuedAt.lt = end;
-      }
+      if (params.from) where.issuedAt.gte = reportStart(params.from);
+      if (params.to) where.issuedAt.lt = reportEnd(params.to);
     }
     if (params.category === 'SERVICE_PARTS') {
       where.category = 'SERVICE_PARTS';
     } else if (params.category === 'SALES_ENQUIRY') {
       where.category = 'SALES_ENQUIRY';
     }
+    // Legacy Cash/Bank Flow: Cash, Bank (every mode but cash), or one mode.
+    if (params.mode === 'CASH') where.mode = 'CASH';
+    else if (params.mode === 'BANK') where.mode = { not: 'CASH' };
+    else if (params.mode && params.mode !== 'ALL') where.mode = params.mode;
+    if (params.bankId) where.bankId = params.bankId;
 
     const receipts = await prisma.receipt.findMany({
       where,
@@ -233,6 +259,7 @@ export class ReceiptService {
       receipts,
       totalsByMode,
       grandTotal: money(receipts.reduce((sum, receipt) => sum + receipt.amount, 0)),
+      summary: params.summary === 'DAY' || params.summary === 'MONTH' ? summariseReceipts(receipts, params.summary) : null,
     };
   }
 

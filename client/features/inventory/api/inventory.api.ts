@@ -15,6 +15,7 @@ import type {
   PartSources,
   SourceRecordPayload,
   PriceCategory,
+  SimilarPart,
   StockLocationPayload,
   UpdatePartMasterPayload,
 } from "../types/inventory.types";
@@ -124,6 +125,14 @@ export function partQueryRequest(partNumber: string, branchId?: string) {
   return apiGet<PartQueryResponse>(`${API_ROUTES.inventory.parts.query}${qs({ partNumber, branchId })}`);
 }
 
+/** Parts whose number differs from `partNumber` only by spaces, hyphens, case or hidden characters. */
+export async function getSimilarPartsRequest(partNumber: string, excludeId?: string | null): Promise<SimilarPart[]> {
+  const data = await apiGet<{ similar: SimilarPart[] }>(
+    `${API_ROUTES.inventory.parts.similar}${qs({ partNumber, excludeId: excludeId ?? undefined })}`,
+  );
+  return data.similar;
+}
+
 // ── Mobis catalogue (legacy FullpartList) ───────────────────────────────────
 
 export function getCatalogueSummaryRequest() {
@@ -134,8 +143,11 @@ export function importPriceListRequest(rows: PriceListRow[]) {
   return apiPost<{ added: number; updated: number }, { rows: PriceListRow[] }>(API_ROUTES.inventory.catalogue.import, { rows });
 }
 
-export async function createPartFromCatalogueRequest(partNumber: string): Promise<PartMaster> {
-  const data = await apiPost<{ part: RawPart }>(API_ROUTES.inventory.catalogue.createPart(partNumber));
+export async function createPartFromCatalogueRequest(partNumber: string, confirmDifferentPart?: boolean): Promise<PartMaster> {
+  const data = await apiPost<{ part: RawPart }, { confirmDifferentPart?: boolean }>(
+    API_ROUTES.inventory.catalogue.createPart(partNumber),
+    { confirmDifferentPart },
+  );
   return normalizePart(data.part);
 }
 

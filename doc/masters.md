@@ -169,9 +169,12 @@ The name, flag, type, unit, tax status, part category, dealer rate and retail ra
 shows the new part with its (empty) stock grids. Parts are never created from an MIT, so this is how a new Mobis
 part gets into Part Master.
 
-**Inventory → Mobis Catalogue** shows how many parts the catalogue holds and when it was last loaded. A user with
-`sparepart:create` and `sparepart:update` loads the Mobis price list there (.xls, .xlsx, .csv or tab-separated
-text). Columns are found by header: part no., part name and dealer rate (`DR` / `FINALDR`) are required; flag,
+**Settings → Mobis Catalogue** (`/settings/mobis-catalogue`) shows how many parts the catalogue holds and when it
+was last loaded, and loads the Mobis price list (.xls, .xlsx, .csv or tab-separated text). Anyone with `sparepart:read`
+can open it; only Admin and Super Admin can load a price list (`partcatalogue:manage`, since 2026-11-27; before
+that the page was under Inventory and anyone with `sparepart:create` and `sparepart:update` could load one). Part Query still searches the catalogue for everyone who
+can use Part Query, and creating a part from it still needs only `sparepart:create`, as
+before. Columns are found by header: part no., part name and dealer rate (`DR` / `FINALDR`) are required; flag,
 part category and retail rate (`RR` / `NEW RR (NAIRA)`) are optional, matching the legacy price list layout.
 
 - New part numbers are added; known ones take the list's name, flag, category and rates. Part Master is not

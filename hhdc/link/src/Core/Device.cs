@@ -36,6 +36,8 @@ namespace Danamotors.Hhdc.Link
         /// <summary>Creates missing folders.</summary>
         void WriteFile(string path, byte[] data);
         void DeleteFile(string path);
+        /// <summary>Removes an empty folder; nothing if it is missing. A folder with files in it is refused.</summary>
+        void DeleteDirectory(string path);
     }
 
     public sealed class FolderDevice : IDeviceStorage
@@ -93,6 +95,12 @@ namespace Danamotors.Hhdc.Link
             if (File.Exists(f)) File.Delete(f);
         }
 
+        public void DeleteDirectory(string path)
+        {
+            string d = Map(path);
+            if (Directory.Exists(d)) Directory.Delete(d, false);
+        }
+
         public void Dispose() { }
     }
 
@@ -126,6 +134,7 @@ namespace Danamotors.Hhdc.Link
         [DllImport("rapi.dll")] static extern bool CeCloseHandle(IntPtr h);
         [DllImport("rapi.dll", CharSet = CharSet.Unicode)] static extern bool CeDeleteFile(string name);
         [DllImport("rapi.dll", CharSet = CharSet.Unicode)] static extern bool CeCreateDirectory(string name, IntPtr sec);
+        [DllImport("rapi.dll", CharSet = CharSet.Unicode)] static extern bool CeRemoveDirectory(string name);
         [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr h, uint ms);
 
         const uint GENERIC_READ = 0x80000000, GENERIC_WRITE = 0x40000000, OPEN_EXISTING = 3, CREATE_ALWAYS = 2;
@@ -266,6 +275,13 @@ namespace Danamotors.Hhdc.Link
             Need();
             if (!FileExists(path)) return;
             if (!CeDeleteFile(path)) throw new LinkException("Cannot delete " + path + " on the handheld (error " + CeGetLastError() + ")");
+        }
+
+        public void DeleteDirectory(string path)
+        {
+            Need();
+            if (!DirectoryExists(path)) return;
+            if (!CeRemoveDirectory(path)) throw new LinkException("Cannot remove the folder " + path + " on the handheld (error " + CeGetLastError() + ")");
         }
     }
 }

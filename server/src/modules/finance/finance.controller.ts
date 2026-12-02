@@ -6,7 +6,7 @@ import { FinanceService } from './finance.service';
 import prisma from '../../prisma/client';
 import { ROLES, PERMISSIONS } from '../../shared/constants/roles';
 import { JobBillingService } from './job-billing.service';
-import { ReceiptService } from './receipt.service';
+import { ReceiptService, type ReceiptRegisterMode } from './receipt.service';
 import { TallyService } from './tally.service';
 import { NotificationService } from '../notification/notification.service';
 import { ForbiddenError } from '../../shared/errors/appError';
@@ -183,6 +183,9 @@ export class FinanceController {
         from: req.query.from as string | undefined,
         to: req.query.to as string | undefined,
         category: req.query.category as 'ALL' | 'SERVICE_PARTS' | 'SALES_ENQUIRY' | undefined,
+        mode: req.query.mode as ReceiptRegisterMode | undefined,
+        bankId: req.query.bankId as string | undefined,
+        summary: req.query.summary as 'NONE' | 'DAY' | 'MONTH' | undefined,
       });
       res.status(200).json({ status: 'success', statusCode: 200, data: result });
     } catch (error) {

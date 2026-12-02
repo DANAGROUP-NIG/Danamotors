@@ -41,7 +41,9 @@ public static class UiDriver
         Directory.CreateDirectory(shots);
         bool scanRun = Array.IndexOf(args, "--scan") >= 0;
         bool docRun = Array.IndexOf(args, "--doc") >= 0;
+        bool walkRun = Array.IndexOf(args, "--walk") >= 0;
         if (docRun) WriteSampleDoc(data);
+        else if (walkRun) WriteWalkSample(data);
         else if (Array.IndexOf(args, "--sample") >= 0) WriteSample(data);
         Assembly asm = Assembly.LoadFrom(exe);
         mainType = asm.GetType("Danamotors.Hhdc.Device.MainForm");
@@ -55,7 +57,7 @@ public static class UiDriver
         main.Show();
         Check(main.ClientSize.Width == 318 && main.ClientSize.Height == 269, "client area is 318x269, was " + main.ClientSize.Width + "x" + main.ClientSize.Height);
 
-        foreach (string s in (docRun ? DocScenario : scanRun ? ScanScenario : Scenario).Split('\n')) { string t = s.Trim(); if (t.Length > 0 && !t.StartsWith("#")) Tokenise(t); }
+        foreach (string s in (docRun ? DocScenario : walkRun ? WalkScenario : scanRun ? ScanScenario : Scenario).Split('\n')) { string t = s.Trim(); if (t.Length > 0 && !t.StartsWith("#")) Tokenise(t); }
         Timer timer = new Timer { Interval = 60 };
         timer.Tick += delegate
         {
@@ -67,7 +69,7 @@ public static class UiDriver
         timer.Start();
         Application.Run();
 
-        if (docRun) VerifyDocRun(data); else if (scanRun) VerifyScanRun(data); else VerifySavedFile(data);
+        if (docRun) VerifyDocRun(data); else if (walkRun) VerifyWalkRun(data); else if (scanRun) VerifyScanRun(data); else VerifySavedFile(data);
         Console.WriteLine(failures.Count == 0 ? "UI test passed" : failures.Count + " UI check(s) failed");
         foreach (string f in failures) Console.WriteLine("  FAIL " + f);
         return failures.Count == 0 ? 0 : 1;
@@ -140,21 +142,54 @@ BELT-SERP-002{ENTER}{WAIT:100}{EXPECT:lblBig~BELT-SERP-002  -1  =  2 in AISLE 1 
 ";
 
     // An indent pick: two lines in bin order. Scans add 1 and move on when a line is done; a typed short asks a reason;
-    // an unknown part is recorded as found instead; Finish asks first. Labels on the document screen are DocForm's.
+    // a part that does not match, on a line already picked, can only be noted; Finish asks first. Labels on the document
+    // screen are DocForm's.
     const string DocScenario = @"
-{SHOT:29_home}{ENTER}{WAIT:400}{SHOT:30_doc_open}{EXPECT:lblBig~PICKED 0 of 2}{EXPECT:lblWhere~Bin AISLE 1 RACK 1}
-belt-serp-002{ENTER}{WAIT:100}{EXPECT:lblBig~PICKED 1 of 2}
-belt-serp-002{ENTER}{WAIT:150}{EXPECT:lblPart~AC-GAS-R134A}{EXPECT:lblStatus~Line done}{SHOT:31_next_line}
+{SHOT:29_home}{ENTER}{WAIT:400}{SHOT:30_doc_open}{EXPECT:lblBig~PICKED 0 of 2}{EXPECT:lblWhere~Bin AISLE 1 RACK 1   Flag O}
+{EXPECT:lblRate~Rate 1,155.06}
+# legacy Pick Part by Part No.: Menu > Order lines by part no. keeps the same line on screen; the list says the order
+{ESC}{WAIT:300}6{WAIT:300}{EXPECT:lblStatus~Lines by part number}{EXPECT:lblPart~BELT-SERP-002}
+{F1}{WAIT:200}{EXPECT:linesTitle~by part no.}{SHOT:30c_lines_by_part}{ESC}{WAIT:200}
+{ESC}{WAIT:300}6{WAIT:300}{EXPECT:lblStatus~Lines by bin}
+# a part that does not match, on a line with nothing picked: picked in its place (legacy), then scans of it count
+belt-serp-003{ENTER}{WAIT:400}{SHOT:30b_does_not_match}1{WAIT:300}{EXPECT:lblBig~PICKED 1 of 2}{EXPECT:lblPart~BELT-SERP-003}{EXPECT:lblNote~in place of BELT-SERP-002}
+belt-serp-003{ENTER}{WAIT:150}{EXPECT:lblPart~AC-GAS-R134A}{EXPECT:lblStatus~Line done}{SHOT:31_next_line}
 # one too many of the first part is refused
-belt-serp-002{ENTER}{WAIT:150}{EXPECT:lblStatus~All 2 already picked}
+belt-serp-003{ENTER}{WAIT:150}{EXPECT:lblStatus~All 2 already picked}
 ac-gas-r134a{ENTER}{WAIT:100}{EXPECT:lblBig~PICKED 1 of 3}
+# a label's other barcode is no part: legacy Part not found, no question, nothing recorded
+29169240000{ENTER}{WAIT:400}{SHOT:32a_part_not_found}{EXPECT:lblStatus~Part not found: 29169240000}{EXPECT:lblBig~PICKED 1 of 3}
 # type the quantity: 2 of 3 asks why
 {F2}{WAIT:150}2{ENTER}{WAIT:400}{SHOT:32_reason}3{WAIT:300}{EXPECT:lblNote~Short: Less in the bin}
 # a part that is not on the document
-zz-other{ENTER}{WAIT:400}{SHOT:33_not_on_doc}1{WAIT:300}{EXPECT:lblNote~Found instead: ZZ-OTHER}
+zz-other{ENTER}{WAIT:400}{SHOT:33_not_on_doc}1{WAIT:300}{EXPECT:lblNote~Found ZZ-OTHER}
 {F1}{WAIT:200}{EXPECT:linesTitle~2 of 2 lines done}{SHOT:34_lines}{ESC}{WAIT:200}
 {F4}{WAIT:400}{SHOT:35_finish}1{WAIT:400}{SHOT:36_finished}1{WAIT:400}
 {SHOT:37_list_after}
+";
+
+    // Walking the sheet (legacy Part wise / Bin Location wise). Menu (Esc) choice 5 is Walk the sheet.
+    const string WalkScenario = @"
+{ENTER}{WAIT:400}
+{ESC}{WAIT:300}5{WAIT:300}{SHOT:40_walk_menu}1{WAIT:300}
+{EXPECT:lblInfo~NEXT: HORN-A}{EXPECT:lblInfo~3 of 3 parts left}{EXPECT:txtBin~1D3}{EXPECT:lblStatus~Scan HORN-A}{SHOT:41_walk_next}
+# another part than the one asked for: asked first; Esc counts nothing
+SEAL-B{ENTER}{WAIT:400}{SHOT:42_not_asked_for}{ESC}{WAIT:300}{EXPECT:lblInfo~NEXT: HORN-A}
+# the part asked for: saved, then its other bin is offered (legacy other Bin Locations)
+HORN-A{ENTER}{WAIT:200}2{ENTER}{ENTER}{ENTER}{WAIT:400}{SHOT:43_other_bins}1{WAIT:300}
+{EXPECT:txtBin~1D2}{EXPECT:lblStatus~Count HORN-A in 1D2}
+HORN-A{ENTER}{WAIT:200}1{ENTER}{ENTER}{ENTER}{WAIT:400}
+{EXPECT:lblInfo~NEXT: SEAL-B}{EXPECT:txtBin~1D2}
+# F4 skips; the skipped part comes round again
+{F4}{WAIT:300}{EXPECT:lblInfo~NEXT: RING-C}{EXPECT:txtBin~40A3}
+RING-C{ENTER}{WAIT:200}5{ENTER}{ENTER}{ENTER}{WAIT:400}
+{EXPECT:lblInfo~NEXT: SEAL-B}
+# stop, then walk bin 1D2: SEAL-B is the one part left there
+{ESC}{WAIT:300}5{WAIT:300}2{WAIT:300}{EXPECT:lblStatus~Walking stopped}
+{ESC}{WAIT:300}5{WAIT:300}2{WAIT:400}{SHOT:44_choose_bin}1D2{WAIT:200}{ENTER}{WAIT:400}
+{EXPECT:lblInfo~NEXT: SEAL-B}{EXPECT:lblInfo~Bin 1D2: 1 of 2 parts left}{SHOT:45_bin_walk}
+SEAL-B{ENTER}{WAIT:200}0{ENTER}{ENTER}{ENTER}{WAIT:400}
+{EXPECT:lblStatus~Every bin is counted}{SHOT:46_all_bins}
 ";
 
     static void Tokenise(string line)
@@ -317,12 +352,34 @@ zz-other{ENTER}{WAIT:400}{SHOT:33_not_on_doc}1{WAIT:300}{EXPECT:lblNote~Found in
     static void WriteSample(string data)
     {
         CountSheet s = new CountSheet();
-        s.StockTakeId = "t"; s.SheetId = "s"; s.SheetNumber = "SAMPLE-1"; s.BatchNumber = "B1"; s.Branch = "Test"; s.ShowSystemStock = true; s.SentAtUtc = DateTime.UtcNow;
+        s.StockTakeId = "t"; s.SheetId = "s"; s.SheetNumber = "SAMPLE-1"; s.BatchNumber = "B1"; s.CountType = CountSheet.CountTypeLabel("ANNUAL"); s.Branch = "Test"; s.ShowSystemStock = true; s.SentAtUtc = DateTime.UtcNow;
         s.Lines.Add(new SheetLine { Bin = "Aisle 1 Rack 1", PartNumber = "BELT-SERP-002", Description = "Serpentine Belt (Heavy Duty)", SystemStock = 46 });
         s.Lines.Add(new SheetLine { Bin = "Aisle 1 Rack 1", PartNumber = "SUS-BALL-JNT", Description = "Ball Joint", SystemStock = 21 });
         s.Lines.Add(new SheetLine { Bin = "Aisle 1 Rack 12", PartNumber = "AC-GAS-R134A", Description = "Refrigerant R-134a (330g)", SystemStock = 56 });
         Directory.CreateDirectory(Path.Combine(data, "sheets"));
         File.WriteAllText(Path.Combine(data, "sheets", "SAMPLE-1.sheet"), s.Serialize());
+    }
+
+    static void WriteWalkSample(string data)
+    {
+        CountSheet s = new CountSheet();
+        s.StockTakeId = "t"; s.SheetId = "w"; s.SheetNumber = "WALK-1"; s.BatchNumber = "B1"; s.CountType = CountSheet.CountTypeLabel("PERPETUAL"); s.Branch = "Test"; s.SentAtUtc = DateTime.UtcNow;
+        s.Lines.Add(new SheetLine { Bin = "1D3/1D2", PartNumber = "HORN-A", Description = "Horn (two bins)" });
+        s.Lines.Add(new SheetLine { Bin = "1D2", PartNumber = "SEAL-B", Description = "Seal" });
+        s.Lines.Add(new SheetLine { Bin = "40A3", PartNumber = "RING-C", Description = "Ring" });
+        Directory.CreateDirectory(Path.Combine(data, "sheets"));
+        File.WriteAllText(Path.Combine(data, "sheets", "WALK-1.sheet"), s.Serialize());
+    }
+
+    static void VerifyWalkRun(string data)
+    {
+        CountState st = CountLog.Replay(File.ReadAllLines(Path.Combine(data, "sheets", "WALK-1.counts")));
+        Check(st.Entries.Count == 4, "4 entries, the refused part not among them (" + st.Entries.Count + ")");
+        CountEntry a = Find(st, "1D3", "HORN-A"), b = Find(st, "1D2", "HORN-A"), r = Find(st, "40A3", "RING-C"), sb = Find(st, "1D2", "SEAL-B");
+        Check(a != null && a.Quantity == 2, "HORN-A 2 in its first bin");
+        Check(b != null && b.Quantity == 1, "HORN-A 1 in its other bin");
+        Check(r != null && r.Quantity == 5, "RING-C 5 in 40A3");
+        Check(sb != null && sb.Quantity == 0, "SEAL-B 0 in 1D2, walked bin wise");
     }
 
     static void VerifyDocRun(string data)
@@ -332,9 +389,11 @@ zz-other{ENTER}{WAIT:400}{SHOT:33_not_on_doc}1{WAIT:300}{EXPECT:lblNote~Found in
         Check(s.Finished, "the document is finished and locked");
         Check(s.Skipped == 0, "no unreadable records");
         LineResult belt = s.Result("l1"), gas = s.Result("l2");
-        Check(belt != null && belt.Quantity == 2 && belt.Reason == "", "belt: 2 of 2 picked by scanning, the third scan refused");
+        Check(belt != null && belt.Quantity == 2 && belt.Reason == "" && belt.Scanned == "BELT-SERP-003", "belt: 2 of 2 of the substitute picked by scanning, the third scan refused");
         Check(gas != null && gas.Quantity == 2 && gas.Reason == "LESS_IN_BIN", "gas: 2 of 3 typed, short reason Less in the bin");
-        Check(gas != null && gas.Scanned == "ZZ-OTHER", "the unknown part is recorded as found instead");
+        Check(gas != null && gas.Scanned == "" && gas.Note == "Found ZZ-OTHER", "a part that does not match, on a line already picked, is only noted");
+        foreach (string line in File.ReadAllLines(path))
+            Check(line.IndexOf("29169240000", StringComparison.Ordinal) < 0, "a code that is no part is never recorded");
     }
 
     /// <summary>An indent pick with the parts of the sample sheet.</summary>
@@ -342,11 +401,14 @@ zz-other{ENTER}{WAIT:400}{SHOT:33_not_on_doc}1{WAIT:300}{EXPECT:lblNote~Found in
     {
         HandheldDoc d = new HandheldDoc();
         d.DocumentId = "doc-ui"; d.DocumentNumber = "2026000099"; d.Type = DocTypes.IndentPick; d.Reference = "2026000214";
-        d.Party = "Kia Plaza"; d.Branch = "CPD"; d.Picker = "Picker 00015"; d.SentAtUtc = DateTime.UtcNow;
-        d.Lines.Add(new DocLine { Id = "l1", Number = 1, Bin = "AISLE 1 RACK 1", PartNumber = "BELT-SERP-002", Description = "Serpentine Belt (Heavy Duty)", Expected = 2 });
-        d.Lines.Add(new DocLine { Id = "l2", Number = 2, Bin = "AISLE 1 RACK 12", PartNumber = "AC-GAS-R134A", Description = "Refrigerant R-134a (330g)", Expected = 3 });
+        d.Party = "Kia Plaza"; d.Branch = "CPD"; d.Picker = "Picker 00015"; d.SentAtUtc = DateTime.UtcNow; d.Date = "2026-01-09";
+        d.Lines.Add(new DocLine { Id = "l1", Number = 1, Bin = "AISLE 1 RACK 1", PartNumber = "BELT-SERP-002", Description = "Serpentine Belt (Heavy Duty)", Expected = 2, Flag = "O", Rate = "1155.06" });
+        d.Lines.Add(new DocLine { Id = "l2", Number = 2, Bin = "AISLE 1 RACK 12", PartNumber = "AC-GAS-R134A", Description = "Refrigerant R-134a (330g)", Expected = 3, Flag = "O", FlagPartsText = "L=AC-GAS-R134A-L" });
         Directory.CreateDirectory(Path.Combine(data, "sheets"));
         File.WriteAllText(Path.Combine(data, "sheets", d.FileStem + ".hdoc"), d.Serialize());
+        // Part Master as the station sends it; 29169240000 (a label's other barcode) is not in it.
+        PartList parts = new PartList("ui-1", new string[] { "BELT-SERP-002", "BELT-SERP-003", "AC-GAS-R134A", "AC-GAS-R134A-L", "ZZ-OTHER" });
+        File.WriteAllText(Path.Combine(data, PartList.FileName), parts.Serialize());
     }
 
     static CountEntry Find(CountState s, string bin, string part)

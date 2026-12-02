@@ -1,3 +1,6 @@
+"use client";
+// Client-only: reached from server pages via the features/inventory index (use-parts.ts).
+
 import { useEffect, useState } from "react";
 
 /** Returns `value` once it has stopped changing for `delay` ms. */

@@ -11,6 +11,7 @@ import {
   planPick,
   planReceipt,
   resolveDispatchQuantities,
+  shortDocumentNumberSuffix,
   TransitLine,
   checkStnLineEdit,
   resizeCaseLines,
@@ -26,6 +27,22 @@ describe("formatDocumentNumber", () => {
   it("rejects sequences outside the six-digit range", () => {
     expect(() => formatDocumentNumber(2026, 0)).toThrow();
     expect(() => formatDocumentNumber(2026, 1_000_000)).toThrow();
+  });
+});
+
+describe("shortDocumentNumberSuffix", () => {
+  it("expands a short number as the legacy screens did (141 finds 2026000141)", () => {
+    expect(shortDocumentNumberSuffix("141")).toBe("000141");
+    expect(shortDocumentNumberSuffix(" 000141 ")).toBe("000141");
+    expect("2026000141".endsWith(shortDocumentNumberSuffix("141")!)).toBe(true);
+    expect("2026001410".endsWith(shortDocumentNumberSuffix("141")!)).toBe(false);
+  });
+
+  it("leaves full numbers and other searches to the normal search", () => {
+    expect(shortDocumentNumberSuffix("2026000141")).toBeNull();
+    expect(shortDocumentNumberSuffix("96611P2700")).toBeNull();
+    expect(shortDocumentNumberSuffix("")).toBeNull();
+    expect(shortDocumentNumberSuffix(undefined)).toBeNull();
   });
 });
 

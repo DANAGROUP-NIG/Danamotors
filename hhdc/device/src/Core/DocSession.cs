@@ -27,8 +27,10 @@ namespace Danamotors.Hhdc.Device
     /// One picker working one handheld document: an indent or CPO pick, or an MIT check (legacy HHDC Branch Indent,
     /// Customer Purchase Order and Material In Transit). Every change is written to the results file first, then
     /// applied in memory. Rules kept from the legacy app: picked may not exceed the reserved quantity nor go below
-    /// zero; received plus damaged may not exceed the invoice; a different part is recorded as a substitute, not
-    /// picked. Added: a short pick needs a reason before the document can be finished. No UI in here.
+    /// zero; received plus damaged may not exceed the invoice; a different part (another part number or another flag
+    /// of the same part) may be picked in the ordered part's place after a question, and is what ships or is billed.
+    /// One line picks one part: a line switches part only while nothing is picked on it. Added: a short pick needs a
+    /// reason before the document can be finished. No UI in here.
     /// </summary>
     public sealed class DocSession
     {
@@ -55,6 +57,50 @@ namespace Danamotors.Hhdc.Device
         public IList<ExtraPart> Extras { get { return state.Extras; } }
 
         public DocLine Line(int i) { return doc.Lines[i]; }
+
+        /// <summary>Part Master as the station last sent it; null when the handheld has none yet.</summary>
+        public PartList Parts;
+
+        /// <summary>
+        /// Legacy "Part not found.": the scanned code is no part, so it can be neither picked nor noted (a label's other
+        /// barcode, 29169240000, must never become a substitute). Without a part list nothing is refused: the code's
+        /// shape proves nothing (Part Master has all-digit part numbers of 10, 11 and 12 digits, like the label's other
+        /// barcode), and the station writes the list before it delivers a job. A line's own part and flag records came
+        /// from the server and always count as parts.
+        /// </summary>
+        public bool NotAPart(string scanned)
+        {
+            string p = Norm.Code(Norm.PartFromScan(scanned));
+            if (p.Length == 0) return true;
+            foreach (DocLine l in doc.Lines)
+            {
+                if (Norm.Key(l.PartNumber) == Norm.Key(p)) return false;
+                foreach (FlagPart f in l.FlagParts) if (Norm.Key(f.PartNumber) == Norm.Key(p)) return false;
+            }
+            return Parts != null && !Parts.Has(p);
+        }
+
+        /// <summary>True when the lines are in part-number order, false in bin order (as sent).</summary>
+        public bool ByPartNumber { get { return byPartNumber; } }
+        bool byPartNumber;
+
+        /// <summary>
+        /// Legacy "Pick Part by BIN" / "Pick Part by Part No.": the order the lines are worked and listed in. Bin order is
+        /// the order the server sent (its line numbers). Results are kept by line id, so changing the order changes nothing
+        /// saved. Returns the new index of line `keep`, so the screen stays on the same line.
+        /// </summary>
+        public int SortLines(bool partNumber, int keep)
+        {
+            string id = keep >= 0 && keep < doc.Lines.Count ? doc.Lines[keep].Id : "";
+            byPartNumber = partNumber;
+            doc.Lines.Sort(delegate(DocLine a, DocLine b)
+            {
+                int c = partNumber ? string.Compare(Norm.Key(a.PartNumber), Norm.Key(b.PartNumber), StringComparison.Ordinal) : 0;
+                return c != 0 ? c : a.Number.CompareTo(b.Number);
+            });
+            for (int i = 0; i < doc.Lines.Count; i++) if (doc.Lines[i].Id == id) return i;
+            return 0;
+        }
 
         public LineResult Result(int i) { return state.Result(doc.Lines[i].Id); }
 
@@ -86,6 +132,20 @@ namespace Danamotors.Hhdc.Device
         }
 
         public bool Touched(int i) { return Result(i) != null; }
+
+        /// <summary>A different part picked (or noted) for the line; empty when it is the ordered part.</summary>
+        public string Substitute(int i)
+        {
+            LineResult r = Result(i);
+            return r == null ? "" : r.Scanned;
+        }
+
+        /// <summary>The part the line is picking: the substitute if there is one, else the ordered part.</summary>
+        public string PickedPart(int i)
+        {
+            string s = Substitute(i);
+            return s.Length > 0 ? s : doc.Lines[i].PartNumber;
+        }
 
         public int DoneLines
         {
@@ -144,7 +204,9 @@ namespace Danamotors.Hhdc.Device
             for (int i = 0; i < doc.Lines.Count; i++)
             {
                 string k = Norm.Key(doc.Lines[i].PartNumber);
-                if (k == key || k == raw) m.Lines.Add(i);
+                // A line picking a substitute also matches the substitute.
+                string s = Picking ? Norm.Key(Substitute(i)) : "";
+                if (k == key || k == raw || (s.Length > 0 && (s == key || s == raw))) m.Lines.Add(i);
             }
             if (m.Lines.Count > 0) { m.Kind = ScanKind.Part; PutFirst(m.Lines, current); return m; }
             for (int i = 0; i < doc.Lines.Count; i++)
@@ -207,15 +269,40 @@ namespace Danamotors.Hhdc.Device
             return Save(r);
         }
 
-        /// <summary>A different part was found for this line (legacy "picked part does not match"). Kept for the store; nothing is picked.</summary>
+        /// <summary>
+        /// The line picks `part` in place of the ordered part from now on (legacy "picked part does not match the required
+        /// part, continue?"; or the picker chose another flag). The ordered part number puts the line back on the ordered
+        /// part. Allowed only while nothing is picked on the line: one line ships one part.
+        /// </summary>
         public LineResult SetSubstitute(int i, string part)
         {
-            if (!Picking) throw new CountException("A substitute is recorded only when picking");
-            string p = Norm.Code(part);
-            if (p.Length == 0 || p.Length > CountSession.MaxCodeLength) throw new CountException("Scan the part found instead");
+            if (!Picking) throw new CountException("A substitute is picked only on an indent or a CPO");
+            DocLine l = doc.Lines[i];
+            string p = Norm.Code(Norm.PartFromScan(part));
+            if (p.Length == 0 || p.Length > CountSession.MaxCodeLength) throw new CountException("Scan the part picked instead");
+            if (Norm.Key(p) == Norm.Key(l.PartNumber)) p = "";
+            if (Norm.Key(p) == Norm.Key(Substitute(i))) return Current(i);
+            if (p.Length > 0 && NotAPart(p)) throw new CountException("Part not found: " + p + ". Scan again.");
+            if (Quantity(i) > 0)
+                throw new CountException(Quantity(i) + " of " + PickedPart(i) + " already picked on this line. One line ships one part: remove them first (Esc), or finish the line short.");
             LineResult r = Current(i);
             r.Scanned = p;
             return Save(r);
+        }
+
+        /// <summary>
+        /// A part scan on line i: +1 (or -1). Scanning the ordered part on a line set to a substitute puts the line back
+        /// on the ordered part when nothing is picked yet, and is refused otherwise.
+        /// </summary>
+        public LineResult ScanPart(int i, string part, int delta, bool damaged)
+        {
+            if (Picking && Substitute(i).Length > 0 && Norm.Key(Norm.Code(Norm.PartFromScan(part))) == Norm.Key(doc.Lines[i].PartNumber))
+            {
+                if (Quantity(i) > 0)
+                    throw new CountException("This line is picking " + Substitute(i) + " in place of " + doc.Lines[i].PartNumber + ". Scan " + Substitute(i) + ", or remove those first (Esc).");
+                SetSubstitute(i, doc.Lines[i].PartNumber);
+            }
+            return Scan(i, delta, damaged);
         }
 
         public LineResult SetNote(int i, string note)

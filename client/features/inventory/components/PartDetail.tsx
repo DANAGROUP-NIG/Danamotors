@@ -36,6 +36,7 @@ import { useCreateAlternate, useDeletePart, useSetPartStatus } from "../hooks/us
 import { alternatePartSchema, type AlternatePartFormValues } from "../schemas/inventory.schema";
 import { PartForm } from "./PartForm";
 import { PartSources } from "./PartSources";
+import { SimilarPartsWarning, useSimilarPartsBlocking } from "./SimilarPartsWarning";
 import { StockLocationForm } from "./StockLocationForm";
 import { useBranchStore } from "@/store/branch.store";
 import type { PartStockItem } from "../types/inventory.types";
@@ -85,15 +86,20 @@ function AlternateForm({ mainPartId, onDone }: { mainPartId: string; onDone: () 
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors },
   } = useForm<AlternatePartFormValues>({ resolver: zodResolver(alternatePartSchema) });
+  const typedNumber = (watch("partNumber") ?? "").trim();
+  const [confirmedFor, setConfirmedFor] = useState<string | null>(null);
+  const confirmedDifferent = !!typedNumber && confirmedFor === typedNumber;
+  const similarBlocking = useSimilarPartsBlocking(typedNumber, null, true, confirmedDifferent);
 
   return (
     <form
       className="grid gap-4"
       noValidate
       onSubmit={handleSubmit((values) =>
-        create.mutate(values, { onSuccess: onDone }),
+        create.mutate({ ...values, confirmDifferentPart: confirmedDifferent || undefined }, { onSuccess: onDone }),
       )}
     >
       <p className="text-sm text-slate-600">
@@ -108,7 +114,12 @@ function AlternateForm({ mainPartId, onDone }: { mainPartId: string; onDone: () 
           <input className={inputCls} {...register("name")} />
         </Field>
       </div>
-      <Button type="submit" disabled={create.isPending}>
+      <SimilarPartsWarning
+        partNumber={typedNumber}
+        confirmed={confirmedDifferent}
+        onConfirmedChange={(yes) => setConfirmedFor(yes ? typedNumber : null)}
+      />
+      <Button type="submit" disabled={create.isPending || similarBlocking}>
         {create.isPending ? "Adding…" : "Add alternate"}
       </Button>
     </form>
@@ -388,7 +399,18 @@ export function PartDetail({ id }: { id: string }) {
                   <tbody>
                     {stock.map((s) => (
                       <tr key={s.id} className="border-t border-slate-100">
-                        <td className="whitespace-nowrap px-3 py-2 text-slate-700">{s.branch.name}</td>
+                        <td className="whitespace-nowrap px-3 py-2 text-slate-700">
+                          {s.branch.name}
+                          {(crossBranch || s.branch.id === user?.branchId) && (
+                            <Link
+                              href={`/parts-reports/stock-ledger?partId=${part.id}&branchId=${s.branch.id}&partLabel=${encodeURIComponent(part.partNumber)}`}
+                              className="ml-2 text-xs font-medium text-primary hover:underline print:hidden"
+                              title="Receipts and issues of this part at this branch, opening with the stock on 1 January"
+                            >
+                              Stock ledger
+                            </Link>
+                          )}
+                        </td>
                         <td className="px-3 py-2 text-right font-medium">{s.quantity}</td>
                         <td className="px-3 py-2 text-right text-slate-500">{s.reservedQuantity}</td>
                         <td

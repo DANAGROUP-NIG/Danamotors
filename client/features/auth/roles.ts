@@ -33,6 +33,8 @@ export function canChooseBranch(role: string | null | undefined): boolean {
 
 // Inventory permissions mirror server/src/shared/constants/roles.ts.
 export const INVENTORY_PERMISSIONS = {
+  /** Settings → Mobis Catalogue: bulk upload of the Mobis price list (Admin and SuperAdmin). */
+  PART_CATALOGUE_MANAGE: "partcatalogue:manage",
   REQUISITION_READ: "requisition:read",
   REQUISITION_CREATE: "requisition:create",
   REQUISITION_CANCEL: "requisition:cancel",

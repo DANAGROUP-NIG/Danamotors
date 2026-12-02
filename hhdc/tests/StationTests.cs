@@ -31,6 +31,7 @@ public sealed class FakeStationApi : IStationApi
         r.DeviceId = DeviceId;
         r.DeviceName = DeviceName;
         r.Deliver = Deliver;
+        r.PartsVersion = PartsVersion;
         foreach (Dictionary<string, object> f in (List<Dictionary<string, object>>)((Dictionary<string, object>)body["docked"])["files"])
         {
             string id = (string)f["id"];
@@ -53,6 +54,11 @@ public sealed class FakeStationApi : IStationApi
     }
 
     public void Cleared(string deviceId, List<string> removed, List<string> kept) { ClearedIds.AddRange(removed); }
+
+    public string PartsVersion = "";
+    public List<string> PartNumbers = new List<string>();
+    public int PartsFetched;
+    public PartList Parts() { PartsFetched++; return new PartList(PartsVersion, PartNumbers); }
 }
 
 public static class StationTests
@@ -117,6 +123,33 @@ public static class StationTests
         Check.Equal("MC3190-1", id[1], "name written to device.txt");
         r.Run();
         Check.Equal("dev-1", (string)Docked(r.Api, 1)["deviceId"], "the id is sent next time");
+    }
+
+    static string PartsFile() { return PartList.DevicePath(Root); }
+
+    public static void TestSendsThePartListWhenTheHandheldHasAnother()
+    {
+        Rig r = new Rig();
+        r.Api.PartsVersion = "v1";
+        r.Api.PartNumbers.AddRange(new string[] { "96611P2700", "8659028000" });
+        StationReport rep = r.Run();
+        Check.Equal(2, rep.PartsSent, "list written");
+        PartList onDevice = PartList.Parse(new UTF8Encoding(false).GetString(r.Device.ReadFile(PartsFile())));
+        Check.Equal("v1", onDevice.Version, "with the server's version");
+        Check.True(onDevice.Has("96611p2700"), "parts on it");
+        r.Run();
+        Check.Equal(1, r.Api.PartsFetched, "same version on the handheld: not fetched again");
+        r.Api.PartsVersion = "v2";
+        r.Api.PartNumbers.Add("96611P2710");
+        Check.Equal(3, r.Run().PartsSent, "a new version is sent");
+    }
+
+    public static void TestNoPartListFromAnOlderServer()
+    {
+        Rig r = new Rig();
+        Check.Equal(0, r.Run().PartsSent, "nothing sent");
+        Check.True(!r.Has(PartsFile()), "no file");
+        Check.Equal(0, r.Api.PartsFetched, "not asked for");
     }
 
     public static void TestDeliversAQueuedDocumentAndConfirmsIt()
@@ -304,5 +337,6 @@ public static class StationTests
         public void Release(string jobId, string reason) { throw new NotSupportedException(); }
         public ResultReply SubmitResult(string kind, string id, string deviceId, Dictionary<string, object> result) { throw new NotSupportedException(); }
         public void Cleared(string deviceId, List<string> removed, List<string> kept) { throw new NotSupportedException(); }
+        public PartList Parts() { throw new NotSupportedException(); }
     }
 }

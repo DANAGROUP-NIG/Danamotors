@@ -17,8 +17,12 @@ import {
   useCorrectLine,
   useCreateSheet,
   useRecordCounts,
+  useRemoveLines,
+  useTakeBins,
+  useUpdateRemarks,
   useUpdateBins,
 } from "../hooks/use-stock-taking";
+import { BinRangeInputs, CheckerSelect, PartRangeInputs } from "./StockTakePickers";
 import { BIN_LIMIT, KINDS, fmtCurrency, kindOf, toCount } from "../lib/stock-taking-format";
 import type { Basis, StockTake, StockTakeLine } from "../types/stock-taking.types";
 import { NumberInput } from "@/components/forms/NumberInput";
@@ -63,6 +67,47 @@ export function RemarkDialog({
   );
 }
 
+/** Legacy batch Edit → Remove: take uncounted parts out of an open count. */
+export function RemoveLinesDialog({ take, lineIds, onClose, onRemoved }: Close & { take: StockTake; lineIds: string[]; onRemoved: () => void }) {
+  const remove = useRemoveLines(take.id);
+  const k = KINDS[kindOf(take.type)];
+  return (
+    <ModalFame isOpen onClose={onClose} title={`Remove ${lineIds.length} part(s) from ${take.batchNumber}`}>
+      <div className="grid gap-4">
+        <p className="text-sm text-slate-600">
+          The parts leave this {k.noun} and are not counted.{take.type === "ANNUAL" && " Their stock is free to move again."} To count them later, put them in
+          another {k.noun}.
+        </p>
+        <Actions onClose={onClose}>
+          <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate(lineIds, { onSuccess: onRemoved })}>
+            {remove.isPending ? "Removing…" : "Remove parts"}
+          </Button>
+        </Actions>
+      </div>
+    </ModalFame>
+  );
+}
+
+/** Legacy upload-screen Remarks: the count's remark, editable until it is cancelled. */
+export function RemarksDialog({ take, onClose }: Close & { take: StockTake }) {
+  const save = useUpdateRemarks(take.id);
+  const [remarks, setRemarks] = useState(take.remarks ?? "");
+  return (
+    <ModalFame isOpen onClose={onClose} title={`Remarks · ${take.batchNumber}`}>
+      <div className="grid gap-4">
+        <Field label="Remarks">
+          <textarea className={cn(inputCls, "min-h-24")} maxLength={500} value={remarks} onChange={(e) => setRemarks(e.target.value)} />
+        </Field>
+        <Actions onClose={onClose}>
+          <Button disabled={save.isPending || remarks.trim() === (take.remarks ?? "")} onClick={() => save.mutate(remarks.trim(), { onSuccess: onClose })}>
+            {save.isPending ? "Saving…" : "Save remarks"}
+          </Button>
+        </Actions>
+      </div>
+    </ModalFame>
+  );
+}
+
 /** Legacy HHDC download: give a checker a range of parts to count. */
 export function NewSheetDialog({ take, onClose, onIssued }: Close & { take: StockTake; onIssued: (sheetId: string) => void }) {
   const create = useCreateSheet(take.id);
@@ -74,6 +119,7 @@ export function NewSheetDialog({ take, onClose, onIssued }: Close & { take: Stoc
   const [uncountedOnly, setUncountedOnly] = useState(true);
   const [showSystemStock, setShowSystemStock] = useState(false);
   const audit = take.type === "AUDIT";
+  const { data: takeBins } = useTakeBins(take.id, basis === "BIN");
   return (
     <ModalFame isOpen onClose={onClose} title="Issue a count sheet">
       <div className="grid gap-4">
@@ -82,14 +128,7 @@ export function NewSheetDialog({ take, onClose, onIssued }: Close & { take: Stoc
           {audit && " Audit sheets never show system stock."}
         </p>
         <Field label="Checker">
-          <select className={inputCls} value={checkerId} onChange={(e) => setCheckerId(e.target.value)}>
-            <option value="">Select checker</option>
-            {checkers.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.firstName} {c.lastName}
-              </option>
-            ))}
-          </select>
+          <CheckerSelect checkers={checkers} value={checkerId} onChange={setCheckerId} placeholder="Select checker" />
         </Field>
         <div className="flex gap-4 text-sm text-slate-700">
           {(["BIN", "PART"] as const).map((b) => (
@@ -99,14 +138,40 @@ export function NewSheetDialog({ take, onClose, onIssued }: Close & { take: Stoc
             </label>
           ))}
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={basis === "BIN" ? "Bin from" : "Part from"}>
-            <input className={inputCls} maxLength={40} value={from} onChange={(e) => setFrom(e.target.value)} placeholder="Blank for the first" />
-          </Field>
-          <Field label="To">
-            <input className={inputCls} maxLength={40} value={to} onChange={(e) => setTo(e.target.value)} placeholder="Blank for the last" />
-          </Field>
-        </div>
+        {basis === "BIN" ? (
+          <BinRangeInputs
+            bins={takeBins}
+            scope="batch"
+            from={from}
+            to={to}
+            onFrom={setFrom}
+            onTo={setTo}
+            placeholders={["Blank for the first", "Blank for the last"]}
+          >
+            {(fromInput, toInput) => (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Bin from">{fromInput}</Field>
+                <Field label="To">{toInput}</Field>
+              </div>
+            )}
+          </BinRangeInputs>
+        ) : (
+          <PartRangeInputs
+            branchId={take.branchId}
+            from={from}
+            to={to}
+            onFrom={setFrom}
+            onTo={setTo}
+            placeholders={["Blank for the first", "Blank for the last"]}
+          >
+            {(fromInput, toInput) => (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Part from">{fromInput}</Field>
+                <Field label="To">{toInput}</Field>
+              </div>
+            )}
+          </PartRangeInputs>
+        )}
         <label className="flex items-center gap-2 text-sm text-slate-700">
           <input type="checkbox" className="size-4" checked={uncountedOnly} onChange={(e) => setUncountedOnly(e.target.checked)} />
           Only parts not counted yet

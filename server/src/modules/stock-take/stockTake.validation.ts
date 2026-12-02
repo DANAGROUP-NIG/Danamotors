@@ -86,6 +86,16 @@ export const listLinesSchema = z.object({
   }),
 });
 
+export const removeLinesSchema = z.object({
+  params: z.object({ id: uuid("stock taking ID") }),
+  body: z.object({ lineIds: z.array(uuid("line ID")).min(1, "Select the parts to remove").max(50_000) }),
+});
+
+export const remarksSchema = z.object({
+  params: z.object({ id: uuid("stock taking ID") }),
+  body: z.object({ remarks: optionalText(500) }),
+});
+
 export const remarkSchema = z.object({
   params: z.object({ id: uuid("stock taking ID") }),
   body: z.object({ remark: z.string().trim().min(1, "A cancellation remark is required").max(500) }),

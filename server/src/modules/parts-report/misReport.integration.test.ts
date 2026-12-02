@@ -207,10 +207,12 @@ describeDb("MIS reports (database)", () => {
 
   it("keeps every bin change at the branch", async () => {
     const r = await report("part-bin-history", { partId: joint.id });
-    expect(pick(r.rows, "location", "oldBin", "newBin", "by")).toEqual([
-      [cpd.name, null, "N-4A2", "Emeka Store"],
-      [cpd.name, "N-4A2", "54A1", "Emeka Store"],
+    expect(pick(r.rows, "location", "oldBin", "newBin", "source", "batchNumber", "by")).toEqual([
+      [cpd.name, null, "N-4A2", "Part Master", null, "Emeka Store"],
+      [cpd.name, "N-4A2", "54A1", "Part Master", null, "Emeka Store"],
     ]);
+    expect((await report("part-bin-history", { partId: joint.id, option: "PART_MASTER" })).rows).toHaveLength(2);
+    expect((await report("part-bin-history", { partId: joint.id, option: "STOCK_TAKE" })).rows).toHaveLength(0);
     expect((await report("part-bin-history", { partId: joint.id, branchId: plaza.id })).rows).toHaveLength(0);
   });
 

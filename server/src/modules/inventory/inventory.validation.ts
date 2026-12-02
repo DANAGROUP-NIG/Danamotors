@@ -47,6 +47,7 @@ export const createSparePartSchema = z.object({
 export const createAlternatePartSchema = z.object({
   body: z.object({
     ...createSparePartSchema.shape.body.shape,
+    confirmDifferentPart: z.boolean().optional(),
   }),
   params: z.object({
     id: z.string().uuid("Invalid main part ID"),
@@ -117,6 +118,8 @@ const basePartMasterFields = {
   // Legacy partmast.WTYAPPLICABLE / warrrate.
   warrantyApplicable: z.boolean().optional(),
   warrantyRate: z.number().nonnegative('Warranty rate must be 0 or more').nullable().optional(),
+  // The user confirmed a number that differs from an existing part only by spacing or case is a different part.
+  confirmDifferentPart: z.boolean().optional(),
   ...legacyPartFields,
 };
 
@@ -161,6 +164,7 @@ export const updatePartMasterSchema = z.object({
       warrantyApplicable: basePartMasterFields.warrantyApplicable,
       warrantyRate: basePartMasterFields.warrantyRate,
       partStatus: partStatusEnum.optional(),
+      confirmDifferentPart: basePartMasterFields.confirmDifferentPart,
       ...legacyPartFields,
     })
     .refine(
@@ -204,6 +208,7 @@ export const createSourceRecordSchema = z.object({
       dealerRate: z.number().finite().positive("Dealer rate must be greater than zero"),
       // Omitted: L (local consumable, 1.5x) for local, used and repaired records, else the main part's category.
       priceCategoryCode: z.string().trim().toUpperCase().max(2, "Part category must be 1 or 2 characters").nullable().optional(),
+      confirmDifferentPart: z.boolean().optional(),
     })
     .strict(),
 });
@@ -374,6 +379,14 @@ export const importPriceListSchema = z.object({
 
 export const createPartFromCatalogueSchema = z.object({
   params: z.object({ partNumber: z.string().trim().min(1).max(40) }),
+  body: z.object({ confirmDifferentPart: z.boolean().optional() }).optional(),
+});
+
+export const similarPartsQuerySchema = z.object({
+  query: z.object({
+    partNumber: z.string().min(1, "Enter a part number").max(40),
+    excludeId: z.string().uuid("Invalid part ID").optional(),
+  }),
 });
 
 const optionalLocationText = (max: number) =>

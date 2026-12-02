@@ -34,6 +34,8 @@ namespace Danamotors.Hhdc.Link
         public string DeviceName = "";
         public int Deliver;
         public List<FileOrder> Files = new List<FileOrder>();
+        /// <summary>The server's Part Master list version; empty from an older server (no list is sent then).</summary>
+        public string PartsVersion = "";
     }
 
     /// <summary>A job the station took for the docked handheld: a document or a count sheet to write.</summary>
@@ -63,6 +65,8 @@ namespace Danamotors.Hhdc.Link
         void Release(string jobId, string reason);
         ResultReply SubmitResult(string kind, string id, string deviceId, Dictionary<string, object> result);
         void Cleared(string deviceId, List<string> removed, List<string> kept);
+        /// <summary>Every part number in Part Master, for the handheld's "Part not found" check.</summary>
+        PartList Parts();
     }
 
     public sealed partial class ApiClient : IStationApi
@@ -74,6 +78,7 @@ namespace Danamotors.Hhdc.Link
             r.DeviceId = Json.Str(d, "device", "id");
             r.DeviceName = Json.Str(d, "device", "name");
             r.Deliver = Json.Int(d, "deliver") ?? 0;
+            r.PartsVersion = Json.Str(d, "partsVersion");
             foreach (object f in Json.List(d, "files"))
             {
                 FileOrder o = new FileOrder();
@@ -139,6 +144,14 @@ namespace Danamotors.Hhdc.Link
             body["removed"] = removed;
             body["kept"] = kept;
             Send("POST", "/handheld/station/devices/" + deviceId + "/cleared", body, 30000, true);
+        }
+
+        public PartList Parts()
+        {
+            object d = Json.At(Send("GET", "/handheld/station/parts", null, 120000, true), "data");
+            List<string> parts = new List<string>();
+            foreach (object p in Json.List(d, "parts")) { string s = p as string; if (s != null) parts.Add(s); }
+            return new PartList(Json.Str(d, "version"), parts);
         }
     }
 
@@ -221,6 +234,8 @@ namespace Danamotors.Hhdc.Link
     {
         public string DeviceName = "";
         public int Delivered, Collected, Removed, Kept;
+        /// <summary>Parts in the Part Master list written to the handheld this cycle (0 = none sent).</summary>
+        public int PartsSent;
         public string AppStatus = "";
         public List<string> Problems = new List<string>();
 
@@ -258,6 +273,12 @@ namespace Danamotors.Hhdc.Link
 
         /// <summary>The bundled device app to install when the handheld's copy differs; null = do not check.</summary>
         public byte[] BundledApp;
+
+        /// <summary>
+        /// The part list version known to be on the docked handheld (the runner keeps it between heartbeats, so the 0.5 MB
+        /// file is not read over USB every 20 s); updated by Run.
+        /// </summary>
+        public string PartsOnDevice = "";
 
         /// <summary>Send the label printer in the heartbeat (Printer null = none attached).</summary>
         public bool ReportsPrinter;
@@ -326,8 +347,48 @@ namespace Danamotors.Hhdc.Link
             }
             if (removed.Count > 0) api.Cleared(reply.DeviceId, removed, new List<string>());
 
+            SyncParts(reply.PartsVersion, report);
             if (reply.Deliver > 0) Deliver(reply.DeviceId, report);
             return report;
+        }
+
+        /// <summary>
+        /// Puts the server's Part Master list on the handheld when its copy is missing or of another version, so picking
+        /// can refuse a code that is no part. A failure is reported and tried again at the next heartbeat; the handheld
+        /// keeps its older list meanwhile.
+        /// </summary>
+        void SyncParts(string version, StationReport report)
+        {
+            if (version.Length == 0 || version == PartsOnDevice) return;
+            string path = PartList.DevicePath(root);
+            try
+            {
+                if (dev.FileExists(path))
+                {
+                    try
+                    {
+                        using (StreamReader r = new StreamReader(new MemoryStream(dev.ReadFile(path)), Encoding.UTF8))
+                            if (PartList.ReadVersion(r) == version) { PartsOnDevice = version; return; }
+                    }
+                    catch (SheetFormatException) { }
+                }
+                PartList list = api.Parts();
+                if (list.Version != version) log.Write("Part list: the server's version changed while it was fetched; sent anyway");
+                dev.WriteFile(path, new UTF8Encoding(false).GetBytes(list.Serialize()));
+                report.PartsSent = list.Count;
+                PartsOnDevice = list.Version;
+                log.Write("Part list sent to " + report.DeviceName + " (" + list.Count + " parts)");
+            }
+            catch (LinkException e)
+            {
+                report.Problems.Add("Part list: " + e.Message);
+                log.Write("Part list not sent: " + e.Message);
+            }
+            catch (IOException e)
+            {
+                report.Problems.Add("Part list: " + e.Message);
+                log.Write("Part list not sent: " + e.Message);
+            }
         }
 
         /// <summary>The job files on the handheld (documents and count sheets) and how far each has got.</summary>
@@ -514,6 +575,7 @@ namespace Danamotors.Hhdc.Link
         readonly ManualResetEvent stop = new ManualResetEvent(false);
         bool wasDocked;
         bool installTried;
+        string partsOnDevice = "";
         DateTime lastBeat = DateTime.MinValue;
         string status = "Starting";
         string lastProblem = "";
@@ -601,11 +663,15 @@ namespace Danamotors.Hhdc.Link
                         installTried = true;
                         cycle.ReportsPrinter = Labels != null;
                         cycle.Printer = Labels != null ? Labels.Last : null;
-                        StationReport r = cycle.Run(linkVersion);
+                        cycle.PartsOnDevice = partsOnDevice;
+                        StationReport r;
+                        try { r = cycle.Run(linkVersion); }
+                        finally { partsOnDevice = cycle.PartsOnDevice; }
                         Set(r.Describe(), r.Problems.Count > 0 ? r.Problems[0] : null);
                         return;
                     }
                     installTried = false;
+                    partsOnDevice = "";
                     Dictionary<string, object> body = new Dictionary<string, object>();
                     body["linkVersion"] = linkVersion;
                     body["docked"] = null;

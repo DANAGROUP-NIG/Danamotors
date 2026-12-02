@@ -54,7 +54,21 @@ function partLineWhere(f: ReportFilters): Prisma.StockTakeLineWhereInput {
       ? { part: partWhere(f) }
       : { OR: [{ partId: { not: null } }, ...(f.includeNotRequired ? [{ notRequired: true }] : [])] }),
     ...(f.onlyRemarks && { remarks: { gt: "" } }),
+    ...(f.bin && { AND: [{ OR: [...inBin("binLocation", f.bin), ...inBin("countedBins", f.bin)] }] }),
   };
+}
+
+/**
+ * Legacy Bin Location filter: the bin is one of the field's bins, so 1D3 matches "1D3/1D2" but not
+ * "11D3" or "1D30" (any case; bins are joined with "/").
+ */
+function inBin(field: "binLocation" | "countedBins", bin: string): Prisma.StockTakeLineWhereInput[] {
+  return [
+    { [field]: { equals: bin, mode: "insensitive" } },
+    { [field]: { startsWith: `${bin}/`, mode: "insensitive" } },
+    { [field]: { endsWith: `/${bin}`, mode: "insensitive" } },
+    { [field]: { contains: `/${bin}/`, mode: "insensitive" } },
+  ];
 }
 
 const lineInclude = {

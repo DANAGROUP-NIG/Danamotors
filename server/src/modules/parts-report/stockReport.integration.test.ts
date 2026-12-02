@@ -154,6 +154,12 @@ describeDb("Stock reports (database)", () => {
   it("lists zero-balance and slow-moving parts", async () => {
     const zero = await report("zero-balance");
     expect(zero.rows.map((row) => row.partNumber)).toEqual([`STK-F-${run}`]);
+    // Legacy From Part / To Part: an inclusive part-number range, either end open.
+    expect((await report("zero-balance", { partFrom: `STK-F-${run}`, partTo: `STK-F-${run}` })).rows).toHaveLength(1);
+    expect((await report("zero-balance", { partFrom: `STK-G` })).rows).toHaveLength(0);
+    const bolts = await report("current-stock", { partFrom: `STK-B-${run}`, partTo: `STK-B-${run}` });
+    expect(bolts.rows.length).toBeGreaterThan(0);
+    expect(bolts.rows.every((row) => row.partNumber === `STK-B-${run}`)).toBe(true);
 
     // The bolts were never issued; the ball joint was issued today.
     const slow = await report("slow-moving", { days: 1 });

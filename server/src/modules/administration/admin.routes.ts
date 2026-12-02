@@ -400,7 +400,7 @@ router.post('/users/:id/reset-password', requireRole(ROLES.SUPER_ADMIN, ROLES.AD
  *
  *       **System role protection:**
  *       The 10 default system roles (SuperAdmin, Admin, GeneralStoreManager,
- *       BranchStoreManager, WorkshopManager, Accountant, ServiceAdviser,
+ *       StoreOfficer, WorkshopManager, Accountant, ServiceAdviser,
  *       Technician, Receptionist, ReceptionManager) **cannot be renamed**.
  *       Attempting to rename them returns `403 Forbidden`.
  *
