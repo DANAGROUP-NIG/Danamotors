@@ -33,18 +33,20 @@ export type DurableWorkshopEvent = typeof DURABLE_WORKSHOP_EVENTS[number];
 const repairDetail = z.object({ findingText: z.string().optional() });
 
 /**
- * Who in the branch receives a parts request: the branch store officers, or the branch's general store
- * manager when the branch has no store officer. TODO(confirm) the fallback with the store lead.
+ * Who in the branch receives store work (a parts request, a parts check, a parts query): every active store
+ * officer and general store manager based at the branch. Both handle the branch's parts, so either can act.
  */
 export async function branchStoreRecipients(tx: Prisma.TransactionClient, branchId: string, excludeId?: string) {
-  const find = (role: string) =>
-    tx.user.findMany({
-      where: { branchId, isActive: true, role: { name: role }, ...(excludeId ? { id: { not: excludeId } } : {}) },
-      select: { id: true, firstName: true, lastName: true },
-      orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
-    });
-  const officers = await find(ROLES.BRANCH_STORE_MANAGER);
-  return officers.length ? officers : find(ROLES.GENERAL_STORE_MANAGER);
+  return tx.user.findMany({
+    where: {
+      branchId,
+      isActive: true,
+      role: { name: { in: [ROLES.BRANCH_STORE_MANAGER, ROLES.GENERAL_STORE_MANAGER] } },
+      ...(excludeId ? { id: { not: excludeId } } : {}),
+    },
+    select: { id: true, firstName: true, lastName: true },
+    orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+  });
 }
 
 export function workshopRecipients(event: WorkshopEvent, card: { branchId: string; serviceAdvisorId: string | null; technicianId: string | null; qualityInspectorId: string | null }, signerId?: string | null) {

@@ -16,20 +16,20 @@ it('enqueues stable occurrence IDs without delivering inside the business transa
   expect(mocks.jobcardNotificationEvent.upsert).toHaveBeenCalledWith({ where: { id: 'workshop:job:PART_REQUESTED:button:request' }, create: expect.objectContaining({ actorId: 'actor', after: expect.objectContaining({ workshopEvent: 'PART_REQUESTED', branchStoreOnly: true }) }), update: {} });
   expect(mocks.notification.createMany).not.toHaveBeenCalled();
 });
-it('delivers button requests only to active branch store managers, excluding the actor and preserving dedupe keys', async () => {
+it('delivers button requests to the active branch store staff (store officers and general store managers), preserving dedupe keys', async () => {
   const { tx, mocks } = database();
   const row = { id: 'event', jobCardId: 'job', actorId: 'actor', after: job, before: null, createdAt: new Date(), processedAt: null };
   await deliverWorkshopNotification(tx, row, 'PART_REQUESTED', job, 'button:request', true, new Date());
-  expect(mocks.user.findMany).toHaveBeenCalledWith({ where: { branchId: 'branch', isActive: true, role: { name: ROLES.BRANCH_STORE_MANAGER } }, select: { id: true, firstName: true, lastName: true }, orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }] });
+  expect(mocks.user.findMany).toHaveBeenCalledWith({ where: { branchId: 'branch', isActive: true, role: { name: { in: [ROLES.BRANCH_STORE_MANAGER, ROLES.GENERAL_STORE_MANAGER] } } }, select: { id: true, firstName: true, lastName: true }, orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }] });
   expect(mocks.notification.createMany).toHaveBeenCalledWith({ data: [expect.objectContaining({ userId: 'manager', dedupeKey: 'PART_REQUESTED:job:button:request', message: 'Parts requested: J1, Test Customer, SYNTHETIC' })], skipDuplicates: true });
 });
-it('falls back to the branch general store manager when the branch has no store officer', async () => {
+it('reaches a branch general store manager as well as the store officers', async () => {
   const { tx, mocks } = database();
-  mocks.user.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'general-store' }]);
+  mocks.user.findMany.mockResolvedValueOnce([{ id: 'store-officer' }, { id: 'general-store' }]);
   const row = { id: 'event', jobCardId: 'job', actorId: 'actor', after: job, before: null, createdAt: new Date(), processedAt: null };
   await deliverWorkshopNotification(tx, row, 'PART_REQUESTED', job, 'estimate:1', true, new Date());
-  expect(mocks.user.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { branchId: 'branch', isActive: true, role: { name: ROLES.GENERAL_STORE_MANAGER } } }));
-  expect(mocks.notification.createMany).toHaveBeenCalledWith({ data: [expect.objectContaining({ userId: 'general-store' })], skipDuplicates: true });
+  expect(mocks.user.findMany).toHaveBeenCalledTimes(1);
+  expect(mocks.notification.createMany).toHaveBeenCalledWith({ data: [expect.objectContaining({ userId: 'store-officer' }), expect.objectContaining({ userId: 'general-store' })], skipDuplicates: true });
 });
 it('suppresses obsolete requests after job completion and refuses silent loss when no recipient exists', async () => {
   const { tx, mocks } = database();
