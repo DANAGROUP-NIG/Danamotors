@@ -229,10 +229,10 @@ export const STAFF_GUIDES: StaffGuide[] = [
         steps: [
           "Start when the workshop supervisor tells you to. Until then the job says \"Wait for the workshop supervisor to tell you to start this job\".",
           "**Your work** lists each approved job. Press **Start**, then **Done** when it is finished. Done records your time and labour.",
-          "Work that needs parts shows where they are: **Waiting for parts**, **Part issued, collect at store**, then **Part collected**. **Done** stays grey until you have collected its parts. Work without parts never waits for parts.",
+          "Work that needs parts shows where they are: **Waiting for parts**, **Part issued, collect at store**, then **Part collected**. It updates by itself as the store issues each part and you collect it. With more than one part it counts them, for example \"Waiting for parts, 1 of 2 collected\", and the note under **Done** names the part still to come. **Done** stays grey until you have collected all its parts. The **Parts** card lists every part, including the ones you have collected. Work without parts never waits for parts.",
           "When the store has issued your parts, press **Collect and sign**, tick the parts you took, sign and press **Sign and collect**.",
           "Need another part? Press **Need a part**, say why, choose the part and press **Send to service advisor**. Do not start that work until the customer approves it.",
-          "Waiting for a part the store has not issued yet? Press **Waiting parts** on that work (or **Pause for parts** for the whole job), then **Continue** or **Resume repair** when it comes.",
+          "Waiting for a part the store has not issued yet? Press **Pause job**, then **Resume repair** when it comes.",
           "When everything is done, press **Send for quality check**.",
         ],
       },

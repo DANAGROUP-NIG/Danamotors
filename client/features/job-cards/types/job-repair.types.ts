@@ -24,6 +24,8 @@ export interface WorkLine {
   returnedFromQc: boolean;
   /** The parts on the same finding: waiting for the store, issued (collect at the store) or collected. Null without parts. */
   parts: WorkLinePartsState | null;
+  /** Each part on the same finding and where it is, so the screen names the part the work is still waiting for. */
+  partItems: { description: string; status: PartRowStatus }[];
 }
 
 export type WorkLinePartsState = "WAITING" | "ISSUED" | "COLLECTED";
