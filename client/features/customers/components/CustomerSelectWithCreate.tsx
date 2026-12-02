@@ -392,7 +392,7 @@ export function CustomerSelectWithCreate({
                 <input className={inputCls} aria-required="true" aria-invalid={!!customerErrors.postalCode} {...registerCustomer("postalCode")} />
               </Field>
               <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2">
-                <legend className="mb-2 text-sm text-muted-foreground">Provide TIN or NIN (at least one)</legend>
+                <legend className="mb-2 text-sm text-muted-foreground">TIN and NIN (optional)</legend>
                 <Field label="TIN" error={customerErrors.tin?.message}>
                   <input className={inputCls} aria-invalid={!!customerErrors.tin} {...registerCustomer("tin")} />
                 </Field>
