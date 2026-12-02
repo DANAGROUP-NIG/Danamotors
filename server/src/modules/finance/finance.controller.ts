@@ -252,7 +252,7 @@ export class FinanceController {
       const branchId = canChooseBillingBranch(req) ? req.query.branchId as string | undefined : req.user?.branchId ?? undefined;
       if (!canChooseBillingBranch(req) && !branchId) throw new ForbiddenError('Your account must be assigned to a branch');
       const advisors = await prisma.user.findMany({
-        where: { isActive: true, role: { name: ROLES.SERVICE_ADVISOR }, ...(branchId ? { branchId } : {}) },
+        where: { isActive: true, role: { name: { in: [ROLES.SERVICE_ADVISOR, ROLES.SERVICE_MANAGER] } }, ...(branchId ? { branchId } : {}) },
         select: { id: true, firstName: true, lastName: true, email: true, branchId: true },
         orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
       });

@@ -274,17 +274,30 @@ export async function sendJobcardReminders(now = new Date()) {
     cursor = cards[cards.length - 1].id;
   }
 }
+/** How often queued notices left behind by a failed or skipped drain are delivered (reminders keep pollMs). */
+export const DRAIN_SWEEP_MS = 10_000;
+
 export function startJobcardNotifications() {
   let running = false;
+  let lastReminders = 0;
+  const pollMs = notificationPolicy().pollMs;
   const tick = async () => {
     if (running) return;
     running = true;
-    try { await drainJobcardNotifications(); await sendJobcardReminders(); await drainJobcardNotifications(); }
+    try {
+      // Every action drains its own notices at once; this sweep catches any left queued within seconds.
+      await drainJobcardNotifications();
+      if (Date.now() - lastReminders >= pollMs) {
+        lastReminders = Date.now();
+        await sendJobcardReminders();
+        await drainJobcardNotifications();
+      }
+    }
     catch { warning('Jobcard notification sweep failed; will retry'); }
     finally { running = false; }
   };
   void tick();
-  const timer = setInterval(() => { void tick(); }, notificationPolicy().pollMs);
+  const timer = setInterval(() => { void tick(); }, Math.min(DRAIN_SWEEP_MS, pollMs));
   timer.unref();
   return () => clearInterval(timer);
 }

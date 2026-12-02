@@ -6,8 +6,8 @@ import type { StepView } from "../../lib/job-frame.logic";
 import type { JobStep } from "../../lib/job-stage.logic";
 
 /**
- * The 8 steps. Finished steps are buttons that open their read-only summary. On phones the
- * list folds into "Step N of 8: Label" with a progress bar and opens on tap.
+ * The 9 steps. Finished steps are buttons that open their read-only summary. On phones the
+ * list folds into "Step N of 9: Label" with a progress bar and opens on tap.
  */
 export function JobStepper({
   steps,

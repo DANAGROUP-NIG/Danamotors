@@ -189,6 +189,7 @@ test("combined and legacy bills print explicit job explanations without internal
       default: ({ children }) => React.createElement("a", null, children),
     },
     "next/navigation": { useParams: () => ({ id: "bill" }) },
+    "@/hooks/use-print-on-load": { usePrintOnLoad: () => undefined },
     "../hooks/use-invoice": { useInvoice: () => ({ data: invoice }) },
     "@/features/auth/hooks/use-auth": {
       useAuth: () => ({ hasPermission: () => false }),

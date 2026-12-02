@@ -73,20 +73,22 @@ test("stepper shows each step's state, who finished it and when, and skipped ste
     [
       [1, "Check-in", "completed", "Chidi Eze, 25 Nov 2026, 09:40", true],
       [2, "Diagnosis", "completed", "Not provided", true],
+      // No summary for the parts check (a job diagnosed before the step existed): shown as upcoming.
+      [3, "Parts check", "upcoming", null, false],
       // A skipped warranty check still opens its read-only view (phase 4).
-      [3, "Warranty", "skipped", "Skipped", true],
-      [4, "Estimate", "completed", "Chidi Eze, 25 Nov 2026, 12:05", true],
-      [5, "Repair", "current", null, false],
-      [6, "Quality check", "upcoming", null, false],
-      [7, "Billing", "upcoming", null, false],
-      [8, "Delivery", "upcoming", null, false],
+      [4, "Warranty", "skipped", "Skipped", true],
+      [5, "Estimate", "completed", "Chidi Eze, 25 Nov 2026, 12:05", true],
+      [6, "Repair", "current", null, false],
+      [7, "Quality check", "upcoming", null, false],
+      [8, "Billing", "upcoming", null, false],
+      [9, "Delivery", "upcoming", null, false],
     ],
   );
-  assert.equal(frame.stepProgress({ stage: "REPAIR", summaries }), 50);
+  assert.equal(frame.stepProgress({ stage: "REPAIR", summaries }), 44);
   assert.equal(frame.stepProgress({ stage: "CHECK_IN", summaries: [] }), 0);
   assert.equal(frame.stepProgress({ stage: "CLOSED", summaries }), 100);
   const cancelled = frame.stepperView({ stage: "CANCELLED", summaries: summaries.slice(0, 1) });
-  assert.deepEqual(plain(cancelled.map((step) => step.state)), ["completed", ...Array(7).fill("upcoming")]);
+  assert.deepEqual(plain(cancelled.map((step) => step.state)), ["completed", ...Array(8).fill("upcoming")]);
 });
 
 const legacyJob = {

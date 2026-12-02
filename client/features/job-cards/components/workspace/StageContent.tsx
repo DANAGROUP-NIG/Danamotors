@@ -6,6 +6,7 @@ import { CheckInStep, type StageBarProps } from "../check-in/CheckInStep";
 import { ConsentCatchUp } from "../check-in/ConsentCatchUp";
 import { DiagnosisStep } from "../diagnosis/DiagnosisStep";
 import { WarrantyStep } from "../warranty/WarrantyStep";
+import { PartsCheckStep } from "../parts-check/PartsCheckStep";
 import { EstimateStep } from "../estimate/EstimateStep";
 import { RepairStep } from "../repair/RepairStep";
 import { QualityCheckStep } from "../quality-check/QualityCheckStep";
@@ -13,7 +14,7 @@ import { BillingStep } from "../billing/BillingStep";
 import { DeliveryStep } from "../delivery/DeliveryStep";
 
 /**
- * What the current step shows: each of the 8 steps has its own staged screen (phases 2 to 9), and a closed
+ * What the current step shows: each of the 9 steps has its own staged screen (phases 2 to 9), and a closed
  * job shows the delivered summary. PDI jobs keep their own screens.
  */
 export function StageContent({
@@ -42,6 +43,9 @@ export function StageContent({
     case "DIAGNOSIS":
       // PDI jobs keep their own screens; everything else uses the staged diagnosis.
       return workspace.jobType === "PDI" ? null : <DiagnosisStep job={job} bar={bar} />;
+    case "PARTS_CHECK":
+      // The store checks the parts the technician asked for; the workshop supervisor confirms.
+      return workspace.jobType === "PDI" ? null : <PartsCheckStep job={job} bar={bar} />;
     case "WARRANTY":
       // PDI jobs keep their own screens; everything else uses the staged warranty check.
       return workspace.jobType === "PDI" ? null : <WarrantyStep job={job} bar={bar} />;

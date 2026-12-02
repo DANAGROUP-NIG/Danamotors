@@ -1,4 +1,5 @@
 "use client";
+import { PartStockNote } from "../parts-check/PartStockNote";
 import { useId, useState } from "react";
 import { CalendarDays, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -188,6 +189,7 @@ function LineRow({
         <span className="block max-w-[22rem] truncate" title={line.description}>
           {line.description}
         </span>
+        <PartStockNote line={line} />
       </td>
       <td className="px-3 py-2">
         <StatusBadge status={KIND_LABEL[line.kind]} tone={line.kind === "LABOUR" ? "blue" : line.kind === "SERVICE" ? "gray" : "purple"} className="text-xs normal-case" />

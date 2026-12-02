@@ -1,7 +1,8 @@
 import { JobCardType, Prisma, WarrantyCoverageStatus } from "@prisma/client";
 import prisma from "../../prisma/client";
-import { ROLES } from "../../shared/constants/roles";
+import { PERMISSIONS, ROLES } from "../../shared/constants/roles";
 import { drainJobcardNotifications } from "../notification/jobcard-notification-router";
+import { enqueueWorkshopNotification } from "../notification/workshop-notification-outbox";
 import {
   AppError,
   BadRequestError,
@@ -17,8 +18,9 @@ import { loadCheckInGates } from "./job-check-in.service";
 import { canWorkDiagnosis, diagnosisRoute, diagnosisSubStep } from "./job-diagnosis.logic";
 import { applyDiagnosisAction, diagnosisEventNote, loadDiagnosisFacts } from "./job-diagnosis.service";
 import { applyWarrantyHandoff, loadWarrantyFacts } from "./job-warranty.service";
+import { applyPartsCheckAction, loadPartsCheckFacts, partsCheckEventNote, partsQueryOpen } from "./job-parts-check.service";
 import { loadEstimateStageFacts, vehicleDeclinedItems } from "./job-estimate.service";
-import { createWorkLines, loadRepairProblems, pauseWorkLines } from "./job-repair.service";
+import { createWorkLines, loadPartsOutstanding, loadRepairProblems, pauseWorkLines } from "./job-repair.service";
 import { moveStage, returnFromBilling } from "./job-stage.writer";
 import { loadDeliveryPaymentProblem } from "./job-billing-gate";
 import { QC_STATE_SELECT, qcStateFrom } from "./job-qc-state";
@@ -34,6 +36,7 @@ import {
   stageAlerts,
   isWarrantyJob,
   stageSummaries,
+  STORE_ROLES,
   type StageAction,
   type StageActor,
   type StageFacts,
@@ -91,10 +94,14 @@ const GATED_STAGES = new Set(["ESTIMATE", "REPAIR", "QUALITY_CHECK", "BILLING"])
 async function stageFacts(tx: Prisma.TransactionClient, job: WorkspaceJob, now: Date = new Date()): Promise<StageFacts> {
   const gated = GATED_STAGES.has(job.stage);
   const checkInGates = job.stage === "CHECK_IN" ? await loadCheckInGates(tx, job.id, now) : null;
-  const diagnosis = job.stage === "DIAGNOSIS" ? await loadDiagnosisFacts(tx, job.id) : null;
+  // The parts check confirms the diagnosis too, so its routing facts are needed there as well.
+  const diagnosis = ["DIAGNOSIS", "PARTS_CHECK"].includes(job.stage) ? await loadDiagnosisFacts(tx, job.id) : null;
+  const partsCheck = ["DIAGNOSIS", "PARTS_CHECK"].includes(job.stage) && job.jobType !== JobCardType.PDI ? await loadPartsCheckFacts(tx, job.id) : null;
+  const queryOpen = job.stage === "ESTIMATE" && job.jobType !== JobCardType.PDI ? await partsQueryOpen(tx, job.id) : false;
   const warrantyProblems = job.stage === "WARRANTY" && job.jobType !== JobCardType.PDI ? await loadWarrantyFacts(tx, job.id) : [];
   const estimate = job.stage === "ESTIMATE" && job.jobType !== JobCardType.PDI ? await loadEstimateStageFacts(tx, job.id) : null;
   const repairProblems = job.stage === "REPAIR" && job.jobType !== JobCardType.PDI ? await loadRepairProblems(tx, job.id) : [];
+  const partsOutstanding = job.stage === "REPAIR" && job.jobType !== JobCardType.PDI ? await loadPartsOutstanding(tx, job.id) : false;
   // Billing (phase 8) and Delivery (phase 9): payment before delivery, once the vehicle is marked ready.
   const paymentProblem =
     ["BILLING", "DELIVERY"].includes(job.stage) && job.jobType !== JobCardType.PDI && normaliseJobStatus(job.status) !== "QC"
@@ -126,6 +133,10 @@ async function stageFacts(tx: Prisma.TransactionClient, job: WorkspaceJob, now: 
       }) === "WARRANTY",
     diagnosisSubmitted: diagnosis?.submitted ?? false,
     findingProblems: diagnosis?.findingProblems ?? [],
+    partsNeeded: partsCheck?.partsNeeded ?? false,
+    partsCheckAnswered: partsCheck?.answered ?? false,
+    partsCheckProblems: job.stage === "PARTS_CHECK" ? (partsCheck?.problems ?? []) : [],
+    partsQueryOpen: queryOpen,
     warrantyProblems,
     billed:
       !!job.billedAt ||
@@ -136,7 +147,8 @@ async function stageFacts(tx: Prisma.TransactionClient, job: WorkspaceJob, now: 
     unansweredCampaigns: job.campaigns.filter((campaign) => campaign.attended === null).length,
     estimate,
     repairProblems,
-    advanceHeldByBilling: job.stage === "ESTIMATE" && job.stageOwnerRole === ROLES.BILLING_OFFICER,
+    partsOutstanding,
+    advanceHeldByBilling: job.stage === "ESTIMATE" && job.stageOwnerRole === ROLES.BILLING_OFFICER && !queryOpen,
   };
 }
 
@@ -152,12 +164,23 @@ const NOTE_REQUIRED: Partial<Record<StageAction, string>> = {
   CANCEL: "Give the reason for cancelling the job.",
   RETURN_TO_TECHNICIAN: "Write a note for the technician saying what to check again.",
   RETURN_FROM_BILLING: "Write a note for the service advisor, for example when the customer will pay the rest of the advance.",
+  RETURN_TO_STORE: "Write a note for the store saying what to check again, for example that the alternate part does not fit.",
 };
 
 /** Inside Diagnosis, only the person on the current part (supervisor, technician, engineer) works it. */
 function canWorkCurrentPart(job: Pick<WorkspaceJob, "stage" | "technicianId" | "diagnosis">, actor: StageActor) {
   if (job.stage !== "DIAGNOSIS") return true;
   return canWorkDiagnosis(diagnosisSubStep(job.technicianId, job.diagnosis), actor, job.technicianId);
+}
+
+/** Store staff (no jobcard:update) work the parts check: that step is not read only for them. */
+function storeHolds(
+  job: Pick<WorkspaceJob, "stage">,
+  actor: StageActor,
+  permissions: { role: string; permissions: readonly string[] } | undefined,
+) {
+  if (!STORE_ROLES.includes(actor.role) || !permissions?.permissions.includes(PERMISSIONS.PARTISSUANCE_CREATE)) return false;
+  return job.stage === "PARTS_CHECK";
 }
 
 export class JobStageService {
@@ -207,7 +230,7 @@ export class JobStageService {
             ? { id: job.stageOwner?.id ?? null, name: fullName(job.stageOwner), role: job.stageOwnerRole }
             : null,
           enteredAt: job.stageEnteredAt,
-          readOnly: pdi || !canUpdate || !canWorkStage(job.stage, actor, job.technicianId) || !canWorkCurrentPart(job, actor),
+          readOnly: pdi || (!canUpdate && !storeHolds(job, actor, options.permissions)) || !canWorkStage(job.stage, actor, job.technicianId) || !canWorkCurrentPart(job, actor),
           actions,
           alerts: stageAlerts({ ...facts, promisedAt: job.promisedAt }, now),
           summaries: stageSummaries(job.stage, eventFacts),
@@ -286,10 +309,11 @@ export class JobStageService {
       });
     }
 
-    const ctx = { action: input.action, requestId: input.requestId, note: diagnosisEventNote(input.action, note) };
+    const ctx = { action: input.action, requestId: input.requestId, note: await partsCheckEventNote(tx, id, input.action, diagnosisEventNote(input.action, note)) };
     if (!check.toStatus) {
       // Diagnosis records who sent, returned or confirmed before the owner moves.
       await applyDiagnosisAction(tx, id, input.action, actor, note);
+      await applyPartsCheckAction(tx, id, input.action, actor, note);
       // The warranty check opens the warranty case for warranty items and records the decision.
       if (input.action === "WARRANTY_TO_ADVISOR") {
         const decided = await applyWarrantyHandoff(tx, id, actor);
@@ -304,7 +328,14 @@ export class JobStageService {
       await moveStage(tx, id, check.to, actor.id, ctx);
       // Released to the workshop supervisor: the approved work becomes the technician's list now, so the
       // supervisor sees it before telling the technician to start.
-      if (input.action === "RELEASE_TO_REPAIR") await createWorkLines(tx, id, { supplementary: false });
+      if (input.action === "RELEASE_TO_REPAIR") {
+        await createWorkLines(tx, id, { supplementary: false });
+        // The advance is settled and the work is approved: the store issues the parts now.
+        if (await loadPartsOutstanding(tx, id)) {
+          const card = await tx.jobCard.findUniqueOrThrow({ where: { id } });
+          await enqueueWorkshopNotification(tx, "PARTS_TO_ISSUE", card, input.requestId, actor.id, true);
+        }
+      }
       // Check-in is finished: record who completed it and when.
       if (input.action === "SEND_TO_SUPERVISOR")
         await tx.jobCheckIn.upsert({

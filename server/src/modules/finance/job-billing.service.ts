@@ -261,9 +261,12 @@ export class JobBillingService {
         },
       ];
     }
+    // A company-paid service type (free service) makes the service itself free. Work and parts the customer
+    // approved on top of it carry their own payer on the charge line (from the approved estimate) and are
+    // billed by it. Only lines with no charge line (older jobs) follow the service type.
     const companyPaid = jobCard.serviceType?.chargedTo === "COMPANY";
     const customerPays = (chargeLine: { chargeType: string } | null) =>
-      !companyPaid && (chargeLine?.chargeType ?? "CUSTOMER") === "CUSTOMER";
+      chargeLine ? chargeLine.chargeType === "CUSTOMER" : !companyPaid;
     const partLines = jobCard.partIssuances.flatMap((issuance) => {
       if (issuance.requisitionLine) return [];
       const quantity =
@@ -641,7 +644,7 @@ export class JobBillingService {
               where: { id: input.serviceAdvisorId },
               include: { role: true },
             });
-            if (!advisor || advisor.role.name !== ROLES.SERVICE_ADVISOR) {
+            if (!advisor || (advisor.role.name !== ROLES.SERVICE_ADVISOR && advisor.role.name !== ROLES.SERVICE_MANAGER)) {
               throw new BadRequestError("Select an active service advisor");
             }
             if (!advisor.isActive)

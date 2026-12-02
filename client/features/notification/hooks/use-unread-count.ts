@@ -6,7 +6,8 @@ export function useUnreadCount(branchId?: string) {
   return useQuery({
     queryKey: notificationKeys.unreadCount(branchId),
     queryFn: () => getUnreadCountRequest({ branchId }),
-    refetchInterval: 30_000,
+    // New notices show on the bell within seconds (the server delivers them as each action finishes).
+    refetchInterval: 10_000,
     refetchOnWindowFocus: true,
   });
 }

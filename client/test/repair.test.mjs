@@ -49,6 +49,11 @@ test("work line buttons: Start, Continue after waiting, Done, and the reason whe
   assert.equal(logic.lineButton({ status: "NOT_STARTED" }, { paused: true, canWork: true }).disabledReason, "The job is paused for parts. Resume the job first.");
   assert.equal(logic.lineButton({ status: "IN_PROGRESS" }, { paused: false, canWork: false }).disabledReason, "Only the assigned technician can update this work.");
   assert.equal(logic.lineButton({ status: "DONE" }, { paused: false, canWork: true }), null);
+  // Work that needs parts is done only once they are collected.
+  assert.match(logic.lineButton({ status: "IN_PROGRESS", parts: "WAITING" }, { paused: false, canWork: true }).disabledReason, /not been issued yet/);
+  assert.match(logic.lineButton({ status: "IN_PROGRESS", parts: "ISSUED" }, { paused: false, canWork: true }).disabledReason, /Collect and sign/);
+  assert.equal(logic.lineButton({ status: "IN_PROGRESS", parts: "COLLECTED" }, { paused: false, canWork: true }).disabledReason, null);
+  assert.equal(logic.lineButton({ status: "IN_PROGRESS", parts: null }, { paused: false, canWork: true }).disabledReason, null);
 });
 
 test("time worked and parts wording", () => {
@@ -176,11 +181,13 @@ test("a piece of work shows its parts: waiting, issued by the store, then collec
   // Paused for parts: the parts state takes the place of "Waiting parts".
   assert.equal(logic.workLineStatusBadge({ status: "WAITING_PARTS", parts: "ISSUED" }).label, "Part issued, collect at store");
   assert.equal(logic.workLineStatusBadge({ status: "WAITING_PARTS", parts: "COLLECTED" }).label, "Part collected");
-  assert.equal(logic.workLineStatusBadge({ status: "WAITING_PARTS", parts: null }).label, "Waiting parts");
+  // Work without parts stopped by a job pause is "Paused", never "Waiting parts".
+  assert.equal(logic.workLineStatusBadge({ status: "WAITING_PARTS", parts: null }).label, "Paused");
   assert.equal(logic.workLineStatusBadge({ status: "IN_PROGRESS", parts: "ISSUED" }).label, "In progress");
   // "Waiting parts" (pause this work) only while a part is still to come from the store.
   assert.equal(logic.canPauseForParts({ status: "IN_PROGRESS", parts: "WAITING" }), true);
-  assert.equal(logic.canPauseForParts({ status: "NOT_STARTED", parts: null }), true);
+  assert.equal(logic.canPauseForParts({ status: "NOT_STARTED", parts: null }), false);
+  assert.equal(logic.canPauseForParts({ status: "IN_PROGRESS", parts: null }), false);
   assert.equal(logic.canPauseForParts({ status: "IN_PROGRESS", parts: "ISSUED" }), false);
   assert.equal(logic.canPauseForParts({ status: "IN_PROGRESS", parts: "COLLECTED" }), false);
   assert.equal(logic.canPauseForParts({ status: "DONE", parts: null }), false);

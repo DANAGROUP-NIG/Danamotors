@@ -13,6 +13,8 @@ export type PickerRecord = {
   description?: string;
   firstName?: string;
   lastName?: string;
+  /** Staff lists: the person's role, for example "ServiceManager". */
+  roleName?: string | null;
   companyName?: string | null;
   phoneNumber?: string;
   registrationNumber?: string | null;
