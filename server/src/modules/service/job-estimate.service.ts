@@ -34,6 +34,8 @@ import { serviceChargeReference } from "./job-service-charge";
 import { branchStoreManagers, notifyStoreOfParts } from "./jobcard-parts-request.service";
 import { ServiceService } from "./service.service";
 import { createWorkLines } from "./job-repair.service";
+import { partsQueryOpen } from "./job-parts-check.service";
+import { lagosDay } from "./job-parts-check.logic";
 import { enqueueWorkshopNotification } from "../notification/workshop-notification-outbox";
 import { drainJobcardNotifications } from "../notification/jobcard-notification-router";
 
@@ -81,7 +83,7 @@ const jobSelect = {
 type EstimateJob = Prisma.JobCardGetPayload<{ select: typeof jobSelect }>;
 
 const estimateInclude = {
-  lines: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }], include: { findingItem: { select: { kind: true } } } },
+  lines: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }], include: { findingItem: { select: { kind: true, stockAnswer: true, expectedAt: true, changeReason: true, requestedDescription: true } } } },
   approvals: {
     include: {
       signature: { select: { estimateVersion: true, totalSigned: true, contentHash: true, hashVersion: true, signerName: true, relationship: true, signerPhone: true, signedAt: true } },
@@ -229,6 +231,14 @@ function partsToRequest(estimate: LoadedEstimate) {
   return [...parts.values()];
 }
 
+/** The customer answers the estimate only once the store has answered the advisor's parts query (or it is withdrawn). */
+async function assertNoOpenPartsQuery(jobId: string) {
+  if (await partsQueryOpen(prisma, jobId))
+    throw new ConflictError("The store has not answered your parts query yet. Wait for the answer or withdraw the query before the customer answers.").withCode(
+      "PARTS_QUERY_OPEN",
+    );
+}
+
 export class JobEstimateService {
   private readonly service = new ServiceService();
 
@@ -313,6 +323,13 @@ export class JobEstimateService {
           findingItemId: line.findingItemId,
           complaintId: line.complaintId,
           carriedOver: line.carriedOver,
+          // The store's parts check: what the advisor can tell the customer about the part.
+          stock: line.findingItem?.stockAnswer
+            ? { answer: line.findingItem.stockAnswer, expectedOn: line.findingItem.expectedAt ? lagosDay(line.findingItem.expectedAt) : null }
+            : null,
+          partChange: line.findingItem?.changeReason
+            ? { reason: line.findingItem.changeReason, requestedDescription: line.findingItem.requestedDescription }
+            : null,
         })),
         totals: totals ?? estimateTotals(estimate.lines, estimate.vatRate),
         approval: approval && {
@@ -475,6 +492,7 @@ export class JobEstimateService {
     if (!estimate || estimate.id !== body.estimateId) throw new ConflictError("This estimate has a newer revision. Reload the estimate.");
     const replay = await prisma.customerApproval.findUnique({ where: { requestId: body.requestId }, select: { id: true } });
     if (!estimate.presentedAt && !replay) throw new BadRequestError("Present the estimate to the customer before they approve it.");
+    if (!replay) await assertNoOpenPartsQuery(jobId);
     await this.service.addApproval(
       estimate.id,
       {
@@ -503,6 +521,7 @@ export class JobEstimateService {
     assertAccess(access(job, actor, await supplementaryOpen(prisma, jobId)).canSign, "Only the service advisor can record a phone approval.");
     const estimate = await latestEstimate(prisma, jobId);
     if (!estimate || estimate.id !== body.estimateId) throw new ConflictError("This estimate has a newer revision. Reload the estimate.");
+    if (!(await prisma.customerApproval.findUnique({ where: { requestId: body.requestId }, select: { id: true } }))) await assertNoOpenPartsQuery(jobId);
     const approvedAt = new Date(body.approvedAt);
     if (approvedAt.getTime() > Date.now() + 5 * 60 * 1000)
       throw new BadRequestError("The date and time of the call cannot be in the future").withCode("FIELD_VALIDATION", { field: "approvedAt" });

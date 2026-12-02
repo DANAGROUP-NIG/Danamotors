@@ -6,7 +6,7 @@ import { NOT_PROVIDED, formatDateTime } from "@/lib/format";
 import type { LoadProblem } from "../../lib/job-frame.logic";
 import type { JobWorkspace } from "../../types/job-workspace.types";
 
-/** Placeholder shaped like the job frame: header, 8 steps, two cards. No spinner. */
+/** Placeholder shaped like the job frame: header, 9 steps, two cards. No spinner. */
 export function JobFrameSkeleton() {
   return (
     <LoadingRegion label="Loading job card" className="space-y-4 px-4 py-4 lg:px-5">
@@ -21,7 +21,7 @@ export function JobFrameSkeleton() {
       <div className="rounded-xl border border-border bg-card p-4">
         <Skeleton className="h-4 w-40 md:hidden" />
         <div className="hidden grid-cols-8 gap-2 md:grid">
-          {Array.from({ length: 8 }, (_, index) => (
+          {Array.from({ length: 9 }, (_, index) => (
             <div key={index} className="flex flex-col items-center gap-2">
               <Skeleton className="size-8 rounded-full" />
               <Skeleton className="h-3 w-16" />

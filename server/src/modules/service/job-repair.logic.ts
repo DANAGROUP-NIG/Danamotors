@@ -34,10 +34,18 @@ export type WorkLineMove =
  * check reopens lines in phase 7). Repeating the move a line is already in changes nothing.
  * While the whole job is paused for parts, nothing starts.
  */
-export function moveWorkLine(line: WorkLineState, action: WorkLineAction, now: Date, jobPaused: boolean): WorkLineMove {
+export function moveWorkLine(
+  line: WorkLineState,
+  action: WorkLineAction,
+  now: Date,
+  jobPaused: boolean,
+  parts: WorkLinePartsState | null = null,
+): WorkLineMove {
   const target: WorkLineStatus = action === "START" ? "IN_PROGRESS" : action === "DONE" ? "DONE" : "WAITING_PARTS";
   if (line.status === target) return { ok: true, changed: false, next: line };
   if (line.status === "DONE") return { ok: false, reason: "This work is already done." };
+  const partsProblem = action === "DONE" ? partsDoneProblem(parts) : action === "WAIT_PARTS" ? partsWaitProblem(parts) : null;
+  if (partsProblem) return { ok: false, reason: partsProblem };
   const worked = secondsWorked(line, now);
   switch (action) {
     case "START":
@@ -354,6 +362,24 @@ export type WorkLinePartsState = "WAITING" | "ISSUED" | "COLLECTED";
  * was issued (declined parts are never requested). A part ready at the store comes first, because the
  * technician can act on it; null when the work has no parts.
  */
+/**
+ * Work that needs parts is done only once the technician has collected (signed for) every part for it.
+ * Work without parts is never held back by parts.
+ */
+export function partsDoneProblem(parts: WorkLinePartsState | null): string | null {
+  if (parts === "WAITING") return "The parts for this work have not been issued yet. Mark it done after you collect them from the store.";
+  if (parts === "ISSUED") return "The store has issued the parts for this work. Collect and sign for them before you mark it done.";
+  return null;
+}
+
+/** "Waiting parts" is only for work whose parts the store has not issued yet. */
+export function partsWaitProblem(parts: WorkLinePartsState | null): string | null {
+  if (parts === null) return "This work does not need parts from the store.";
+  if (parts === "ISSUED") return "The parts for this work are ready at the store. Collect them instead.";
+  if (parts === "COLLECTED") return "The parts for this work are already collected.";
+  return null;
+}
+
 export function workLinePartsState(sparePartIds: readonly string[], rows: readonly PartRow[]): WorkLinePartsState | null {
   const mine = rows.filter((row) => sparePartIds.includes(row.sparePartId));
   if (!mine.length) return null;

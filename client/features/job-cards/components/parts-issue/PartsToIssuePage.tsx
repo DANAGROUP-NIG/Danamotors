@@ -91,7 +91,8 @@ export function PartsToIssuePage() {
   );
 }
 
-function JobCardParts({ job, branchId, highlighted }: { job: JobPartsToIssue; branchId: string; highlighted: boolean }) {
+/** One job's parts to issue. On the job card itself (onJobCard) it drops the job heading link. */
+export function JobCardParts({ job, branchId, highlighted, onJobCard = false }: { job: JobPartsToIssue; branchId: string; highlighted: boolean; onJobCard?: boolean }) {
   const { user } = useAuth();
   const issue = useIssueParts();
   const headingId = useId();
@@ -126,7 +127,7 @@ function JobCardParts({ job, branchId, highlighted }: { job: JobPartsToIssue; br
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <h2 id={headingId} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base font-semibold">
-            <span className="tabular-nums">Job {job.jobNumber}</span>
+            <span className="tabular-nums">{onJobCard ? "Parts to issue" : `Job ${job.jobNumber}`}</span>
             <span>{job.plate ?? NOT_PROVIDED}</span>
             <StatusBadge status={STAGE_LABELS[job.stage]} tone="blue" className="text-xs normal-case" />
           </h2>
@@ -134,9 +135,11 @@ function JobCardParts({ job, branchId, highlighted }: { job: JobPartsToIssue; br
             {job.vehicle ?? NOT_PROVIDED}. Technician: {job.technician ?? "Not assigned"}. Requested {job.requestedAt ? formatDateTime(job.requestedAt) : NOT_PROVIDED}.
           </p>
         </div>
-        <Link href={`/job-cards/${job.id}`} className="rounded text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          Open job card
-        </Link>
+        {!onJobCard && (
+          <Link href={`/job-cards/${job.id}`} className="rounded text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            Open job card
+          </Link>
+        )}
       </div>
 
       <div className="relative overflow-x-auto">

@@ -106,6 +106,14 @@ export function advanceReceiveState(advance: { paidInFull: boolean; suggestedAmo
   return { open: true, note: null };
 }
 
+/**
+ * The amount the advance receipt opens with: what is left of the suggested advance, so the full
+ * suggestion on the first receipt and the remainder after a part payment. Empty when nothing is left.
+ */
+export function advancePrefillAmount(advance: { paidInFull: boolean; stillToPay: string }): string {
+  return !advance.paidInFull && toKobo(advance.stillToPay) > 0 ? advance.stillToPay : "";
+}
+
 export function advanceAmountText(amount: string): string {
   return amount.replace(/,/g, "").trim();
 }
@@ -257,6 +265,8 @@ export interface DraftLine {
   complaintId: string | null;
   /** The service charge line follows the service type; it cannot be removed here. */
   locked: boolean;
+  stock?: EstimateLine["stock"];
+  partChange?: EstimateLine["partChange"];
 }
 
 export function draftFromLines(lines: EstimateLine[]): DraftLine[] {
@@ -274,6 +284,8 @@ export function draftFromLines(lines: EstimateLine[]): DraftLine[] {
       findingItemId: line.findingItemId,
       complaintId: line.complaintId,
       locked: line.type === "SERVICE",
+      stock: line.stock ?? null,
+      partChange: line.partChange ?? null,
     }));
 }
 

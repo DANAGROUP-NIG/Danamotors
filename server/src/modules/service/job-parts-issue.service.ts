@@ -32,9 +32,16 @@ export interface JobPartsToIssue {
   parts: PartToIssue[];
 }
 
-export async function partsToIssue(branchId: string): Promise<{ jobs: JobPartsToIssue[] }> {
+/** The same queue for one job, for the store's issue panel on the job card. Null when nothing is left to issue. */
+export async function jobPartsToIssue(jobCardId: string): Promise<{ job: JobPartsToIssue | null }> {
+  const job = await prisma.jobCard.findUniqueOrThrow({ where: { id: jobCardId }, select: { branchId: true } });
+  const { jobs } = await partsToIssue(job.branchId, jobCardId);
+  return { job: jobs[0] ?? null };
+}
+
+export async function partsToIssue(branchId: string, jobCardId?: string): Promise<{ jobs: JobPartsToIssue[] }> {
   const jobs = await prisma.jobCard.findMany({
-    where: { branchId, stage: { notIn: ["CLOSED", "CANCELLED"] }, partsRequests: { some: { status: "SENT" } } },
+    where: { branchId, ...(jobCardId ? { id: jobCardId } : {}), stage: { notIn: ["CLOSED", "CANCELLED"] }, partsRequests: { some: { status: "SENT" } } },
     orderBy: { createdAt: "asc" },
     take: QUEUE_LIMIT,
     select: {

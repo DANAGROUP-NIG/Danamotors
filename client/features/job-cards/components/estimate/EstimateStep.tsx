@@ -1,4 +1,5 @@
 "use client";
+import { PartsQueryCard } from "../parts-check/PartsQueryCard";
 import { useEffect, useMemo, useState } from "react";
 import { Bell, ClipboardList, FileText, Landmark, Loader2, Phone, Printer, RefreshCw, ShieldOff, UserRound } from "lucide-react";
 import Link from "next/link";
@@ -93,6 +94,8 @@ export function EstimateStep({ job, bar, readOnly }: { job: JobCard; bar: StageB
   if (statusOf(query.error) === 403)
     return (
       <>
+        {/* The store sees no prices on the estimate, but answers the advisor's parts query here. */}
+        <PartsQueryCard jobCardId={job.id} />
         <EstimateAccessDenied />
         <StageActionBar {...bar} />
       </>
@@ -108,6 +111,8 @@ export function EstimateStep({ job, bar, readOnly }: { job: JobCard; bar: StageB
   if (readOnly || !step.access.canEdit)
     return (
       <>
+        {/* The store answers the advisor's parts query from here (it sees the estimate read only). */}
+        {step.estimate && !step.estimate.approval && !step.estimate.supplementary && <PartsQueryCard jobCardId={job.id} estimate={step.estimate} />}
         <EstimateReadOnly step={step} />
         {/* A manager decides the waiver, or records that no advance is needed, from the read-only step. */}
         {step.estimate?.outcome === "ALL_DECLINED" && step.estimationCharge && <DeclinedAll step={step} onCloseJob={() => bar.onDangerAction("CANCEL")} />}
@@ -179,6 +184,9 @@ function EstimateWork({ job, step, bar, supplementary = false }: { job: JobCard;
           })}
         </nav>
       )}
+
+      {/* Before the customer answers: ask the store for cheaper parts and use what it offers. */}
+      {estimate && !estimate.approval && !declined && !supplementary && <PartsQueryCard jobCardId={job.id} estimate={estimate} />}
 
       {!estimate ? (
         <PrepareFirst job={job} step={step} bar={bar} />

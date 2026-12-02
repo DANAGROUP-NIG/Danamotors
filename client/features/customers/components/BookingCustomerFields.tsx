@@ -90,9 +90,6 @@ function BookingCustomerFields({
   return (
     <fieldset className="grid min-w-0 gap-3 rounded-md border border-border p-3 sm:grid-cols-2">
       <legend className="px-1 text-sm font-semibold">Complete customer details</legend>
-      {fields.includes("tin") && fields.includes("nin") && (
-        <p className="text-sm text-muted-foreground sm:col-span-2">Provide TIN or NIN (at least one)</p>
-      )}
       {fields.map((field) => (
         <Field key={field} label={bookingCustomerFields[field]} error={errors[field]}
           required={field !== "tin" && field !== "nin"}>

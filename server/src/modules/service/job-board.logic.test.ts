@@ -45,6 +45,7 @@ describe("foldBoardCounts", () => {
     expect(totals).toEqual({
       CHECK_IN: 2,
       DIAGNOSIS: 3,
+      PARTS_CHECK: 0,
       WARRANTY: 0,
       AWAITING_APPROVAL: 4,
       IN_REPAIR: 4,
@@ -106,6 +107,7 @@ describe("columnTargets", () => {
     ).toEqual({
       CHECK_IN: 30,
       DIAGNOSIS: 120,
+      PARTS_CHECK: null,
       WARRANTY: 90,
       AWAITING_APPROVAL: 100,
       IN_REPAIR: null,

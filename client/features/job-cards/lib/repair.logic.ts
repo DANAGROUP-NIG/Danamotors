@@ -23,15 +23,25 @@ export const WORK_PARTS_BADGE: Record<WorkLinePartsState, { label: string; tone:
   COLLECTED: { label: "Part collected", tone: "emerald" },
 };
 
-/** The work's status badge: once the work has parts, their state takes the place of "Waiting parts". */
+/**
+ * The work's status badge: once the work has parts, their state takes the place of "Waiting parts". Work
+ * without parts that stopped because the whole job was paused shows "Paused", never "Waiting parts".
+ */
 export function workLineStatusBadge(line: Pick<WorkLine, "status" | "parts">): { label: string; tone: StatusTone } {
-  if (line.status === "WAITING_PARTS" && line.parts) return WORK_PARTS_BADGE[line.parts];
+  if (line.status === "WAITING_PARTS") return line.parts ? WORK_PARTS_BADGE[line.parts] : { label: "Paused", tone: "gray" };
   return WORK_STATUS_BADGE[line.status];
 }
 
-/** "Waiting parts" (pause this work) is offered while the work still waits for a part, not once it is issued or collected. */
+/** "Waiting parts" (pause this work) is offered only while the store has not issued the parts for this work. */
 export function canPauseForParts(line: Pick<WorkLine, "status" | "parts">): boolean {
-  return line.status !== "DONE" && line.status !== "WAITING_PARTS" && (line.parts === null || line.parts === "WAITING");
+  return line.status !== "DONE" && line.status !== "WAITING_PARTS" && line.parts === "WAITING";
+}
+
+/** Why work that needs parts cannot be marked done yet (the same rule the server applies), or null. */
+export function partsDoneReason(parts: WorkLine["parts"]): string | null {
+  if (parts === "WAITING") return "The parts for this work have not been issued yet. Mark it done after you collect them from the store.";
+  if (parts === "ISSUED") return "Collect and sign for the parts at the store before you mark this work done.";
+  return null;
 }
 
 export const PART_STATUS_BADGE: Record<PartRowStatus, { label: string; tone: StatusTone }> = {
@@ -69,12 +79,16 @@ export function hoursText(hours: string): string {
  * The big button on a work line: Start (also to carry on after waiting for parts) or Done.
  * Disabled with the reason while the job is paused or the person cannot work the job.
  */
-export function lineButton(line: Pick<WorkLine, "status">, options: { paused: boolean; canWork: boolean }): { action: WorkLineAction; label: string; disabledReason: string | null } | null {
+export function lineButton(line: Pick<WorkLine, "status"> & Partial<Pick<WorkLine, "parts">>, options: { paused: boolean; canWork: boolean }): { action: WorkLineAction; label: string; disabledReason: string | null } | null {
   if (line.status === "DONE") return null;
   const action: WorkLineAction = line.status === "IN_PROGRESS" ? "DONE" : "START";
   const label = action === "DONE" ? "Done" : line.status === "WAITING_PARTS" ? "Continue" : "Start";
   if (!options.canWork) return { action, label, disabledReason: "Only the assigned technician can update this work." };
   if (options.paused && action === "START") return { action, label, disabledReason: "The job is paused for parts. Resume the job first." };
+  if (action === "DONE") {
+    const partsReason = partsDoneReason(line.parts ?? null);
+    if (partsReason) return { action, label, disabledReason: partsReason };
+  }
   return { action, label, disabledReason: null };
 }
 

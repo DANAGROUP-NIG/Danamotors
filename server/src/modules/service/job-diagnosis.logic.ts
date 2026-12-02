@@ -21,7 +21,7 @@ export const BUSY_FROM_JOBS = 3;
 export const ITEM_QUANTITY_MAX = 9999;
 
 /** Steps where the vehicle is in the workshop: its technician has it in hand and it takes up its bay. */
-export const IN_WORKSHOP_STAGES = ["DIAGNOSIS", "WARRANTY", "ESTIMATE", "REPAIR", "QUALITY_CHECK"] as const satisfies readonly JobStage[];
+export const IN_WORKSHOP_STAGES = ["DIAGNOSIS", "PARTS_CHECK", "WARRANTY", "ESTIMATE", "REPAIR", "QUALITY_CHECK"] as const satisfies readonly JobStage[];
 
 const ADMINS = [ROLES.SUPER_ADMIN, ROLES.ADMIN];
 /** The workshop supervisor role and the managers who can stand in for it (same as the stage rules). */

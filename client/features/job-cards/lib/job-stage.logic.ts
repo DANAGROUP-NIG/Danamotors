@@ -16,6 +16,7 @@ import type {
 export const JOB_STEPS = [
   "CHECK_IN",
   "DIAGNOSIS",
+  "PARTS_CHECK",
   "WARRANTY",
   "ESTIMATE",
   "REPAIR",
@@ -29,6 +30,7 @@ export type JobStep = (typeof JOB_STEPS)[number];
 export const STAGE_LABELS: Record<JobStage, string> = {
   CHECK_IN: "Check-in",
   DIAGNOSIS: "Diagnosis",
+  PARTS_CHECK: "Parts check",
   WARRANTY: "Warranty",
   ESTIMATE: "Estimate",
   REPAIR: "Repair",
@@ -48,6 +50,8 @@ export function jobStageBadge(stage: JobStage, status: string): { label: string;
       return { label: "Check-in", tone: "amber" };
     case "DIAGNOSIS":
       return { label: "Diagnosis", tone: "blue" };
+    case "PARTS_CHECK":
+      return { label: "Parts check", tone: "purple" };
     case "WARRANTY":
       return { label: "Warranty check", tone: "purple" };
     case "ESTIMATE":
@@ -78,7 +82,7 @@ export function stepNumber(stage: JobStage): number | null {
   return index < 0 ? null : index + 1;
 }
 
-/** Phone stepper: "Step 5 of 8: Repair". Closed and cancelled jobs show their end state. */
+/** Phone stepper: "Step 6 of 9: Repair". Closed and cancelled jobs show their end state. */
 export function phoneStepLabel(stage: JobStage): string {
   const number = stepNumber(stage);
   return number ? `Step ${number} of ${JOB_STEPS.length}: ${STAGE_LABELS[stage]}` : STAGE_LABELS[stage];
@@ -86,7 +90,7 @@ export function phoneStepLabel(stage: JobStage): string {
 
 export type StepState = "completed" | "current" | "upcoming" | "skipped";
 
-/** The state of each of the 8 steps. A cancelled job keeps its completed steps; the rest are upcoming. */
+/** The state of each of the 9 steps. A cancelled job keeps its completed steps; the rest are upcoming. */
 export function stepStates(workspace: Pick<JobWorkspace, "stage" | "summaries">): { stage: JobStep; state: StepState }[] {
   const done = new Map(workspace.summaries.map((summary) => [summary.stage, summary.state]));
   return JOB_STEPS.map((stage) => {
@@ -109,10 +113,14 @@ export function summaryLine(summary: StageSummary): string {
 export const ACTION_LABELS: Record<StageAction, string> = {
   SEND_TO_SUPERVISOR: "Send to workshop supervisor",
   SEND_TO_ENGINEER: "Send to workshop supervisor",
+  // The findings ask for parts: the store checks them before the warranty check and the estimate.
+  SEND_TO_STORE: "Confirm and send to store",
+  STORE_TO_SUPERVISOR: "Send to workshop supervisor",
   // Diagnosis: the workshop manager confirms the findings; routing decides which of these two is offered.
   SEND_TO_WARRANTY: "Confirm and send to warranty officer",
   SEND_TO_ADVISOR: "Confirm and send to service advisor",
   RETURN_TO_TECHNICIAN: "Return to technician",
+  RETURN_TO_STORE: "Return to store",
   WARRANTY_TO_ADVISOR: "Return to service advisor",
   RELEASE_TO_REPAIR: "Release to workshop",
   RETURN_FROM_BILLING: "Return to service advisor",
@@ -137,6 +145,9 @@ const OWNER_ROLE_LABELS: Record<string, string> = {
   Engineer: "Service engineer",
   WarrantyOfficer: "Warranty officer",
   BillingOfficer: "Billing officer",
+  StoreOfficer: "Store",
+  GeneralStoreManager: "Store",
+  ServiceManager: "Service manager",
 };
 
 export function ownerRoleLabel(role: string | null | undefined): string {
@@ -168,10 +179,13 @@ export const SUB_STEP_LABELS: Record<SubStep, string> = {
   ASSIGN_TECHNICIAN: "Waiting for a technician to be assigned",
   FINDINGS: "Technician is inspecting the vehicle",
   ENGINEER_REVIEW: "Workshop supervisor is reviewing the findings",
+  STORE_CHECK: "Store is checking the parts",
+  PARTS_REVIEW: "Workshop supervisor is confirming the store's answers",
   WARRANTY_REVIEW: "Warranty officer is checking cover",
   ESTIMATE_PREPARE: "Prepare the estimate",
   ESTIMATE_DECLINED: "The customer declined all work",
   ESTIMATE_APPROVAL: "Waiting for the customer to approve the estimate",
+  PARTS_QUERY: "Store is looking for other parts for the estimate",
   ADVANCE_PAYMENT: "Waiting for the advance payment",
   RELEASE: "Ready to release to the workshop",
   START_INSTRUCTION: "Waiting for the workshop supervisor to tell the technician to start",

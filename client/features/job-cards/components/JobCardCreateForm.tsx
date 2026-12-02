@@ -1,4 +1,5 @@
 "use client";
+import { defaultReceiverId, receiverLabel } from "@/lib/advisors";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Controller, FormProvider, useForm } from "react-hook-form";
@@ -68,7 +69,7 @@ export function JobCardCreateForm({
   const activeBranch = useBranchStore((s) => s.activeBranch);
   const branches = useBranchStore((s) => s.branches);
   const [openedAt] = useState(() => new Date());
-  const initial = useRef(defaults(activeBranch?.name ?? "", defaultValues));
+  const initial = useRef(defaults(activeBranch?.name ?? "", { serviceAdvisorId: defaultReceiverId(user), ...defaultValues }));
 
   const form = useForm<CreateJobCardFormValues>({
     resolver: zodResolver(createJobCardSchema),
@@ -539,6 +540,7 @@ export function JobCardCreateForm({
                       required
                       endpoint={`/service/staff?role=ServiceAdviser&branchId=${branchId ?? ""}`}
                       collection="users"
+                      formatLabel={receiverLabel}
                       disabled={!branchId}
                       value={field.value ?? ""}
                       onChange={field.onChange}
