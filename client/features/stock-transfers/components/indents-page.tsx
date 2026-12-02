@@ -84,11 +84,12 @@ function exportRows(items: IndentListItem[]) {
   }));
 }
 
-export function IndentsPage() {
+/** `initialDirection="SUPPLY"` is the legacy Part Sale screen "Branch Indent From Other Branch" (/transfers/supply). */
+export function IndentsPage({ initialDirection = "" }: { initialDirection?: "" | "SUPPLY" | "REQUESTED" } = {}) {
   const router = useRouter();
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<string>("");
-  const [direction, setDirection] = useState<string>("");
+  const [direction, setDirection] = useState<string>(initialDirection);
   const [search, setSearch] = useState("");
   const [committedSearch, setCommittedSearch] = useState("");
   const { canCreate, abilities, myBranchId, crossBranch } = useIndentAbilities();

@@ -160,7 +160,11 @@ export type BinProposal = {
   countedBins: string;
 };
 
-export type Checker = { id: string; firstName: string; lastName: string };
+/** `storeStaff`: store officer or store manager, listed first (legacy checkers were Stores Staff). */
+export type Checker = { id: string; firstName: string; lastName: string; role?: string; storeStaff?: boolean };
+
+/** A bin, split from multi-bin locations ("1D3/1D2"). `open`: parts with stock (branch) or left to issue (batch). */
+export type BinSummary = { bin: string; parts: number; open: number; quantity: number };
 
 // ── Payloads ────────────────────────────────────────────────────────────────
 

@@ -18,10 +18,12 @@ import {
 //icons
 import {
   LayoutDashboard,
+  Wrench,
   Users,
   Bell,
   Car,
   LogOut,
+  CircleHelp,
   Package,
   FileText,
   BarChart2,
@@ -144,10 +146,24 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
     items: [
       {
+        // The technician's home on a phone: assigned jobs by Today, Waiting parts and Done.
+        label: "My jobs",
+        href: "/my-jobs",
+        icon: Wrench,
+        roles: ["technician"],
+      },
+      {
         label: "Job Cards",
         href: "/job-cards",
         icon: ClipboardList,
         permissions: ["jobcard:read"],
+      },
+      {
+        // The store's queue of approved parts to issue to job cards.
+        label: "Parts to issue",
+        href: "/parts-to-issue",
+        icon: PackageSearch,
+        permissions: ["partissuance:create"],
       },
       {
         label: "PDI",
@@ -271,6 +287,19 @@ export const NAV_GROUPS: NavGroup[] = [
         ],
       },
       {
+        // Restored: merge 2e0065e (DevPastey ← main, PR #198) dropped this group, added in 70ece80.
+        label: "Post-service Follow-up",
+        icon: SmilePlus,
+        permissions: ["psf:read", "psf:letter"],
+        children: [
+          { label: "Follow-up Entry", href: "/psf", icon: PhoneCall, permissions: ["psf:read"] },
+          { label: "Follow-up List", href: "/reports/psf-followup-list", icon: ListChecks, permissions: ["psf:read"] },
+          { label: "Dissatisfied Customers", href: "/reports/psf-dissatisfied", icon: Frown, permissions: ["report:psf-dissatisfied"] },
+          { label: "Follow-up Letters", href: "/reports/psf-letter", icon: Mail, permissions: ["psf:letter"] },
+          { label: "Mailing List", href: "/reports/psf-mailing-list", icon: Tags, permissions: ["psf:letter"] },
+        ],
+      },
+      {
         label: "Services",
         href: "/services",
         icon: ListChecks,
@@ -286,7 +315,7 @@ export const NAV_GROUPS: NavGroup[] = [
         label: "Campaigns",
         href: "/campaigns",
         icon: Megaphone,
-        permissions: [CAMPAIGN_PERMISSIONS.READ],
+        permissions: [CAMPAIGN_PERMISSIONS.READ, CAMPAIGN_PERMISSIONS.MANUAL_READ],
       },
       {
         label: "Reports",
@@ -380,13 +409,14 @@ export const NAV_GROUPS: NavGroup[] = [
           // Legacy Part Sale menu, supplier side of transfers. Pick List for STN is merged into indent Approve;
           // Case Creation and Packing List cum Gate Pass for STN are made by Dispatch.
           {
+            // Own path, not /transfers: a duplicate href made the Transfers link also expand this group.
             label: "Branch Indent From Other Branch",
-            href: "/transfers",
+            href: "/transfers/supply",
             icon: ClipboardList,
             permissions: [INVENTORY_PERMISSIONS.TRANSFER_READ],
           },
           {
-            label: "Stock Transfer Note (STN)",
+            label: "STN",
             href: "/transfers/stn/direct",
             icon: ArrowLeftRight,
             permissions: [INVENTORY_PERMISSIONS.TRANSFER_DISPATCH],
@@ -418,13 +448,13 @@ export const NAV_GROUPS: NavGroup[] = [
             permissions: [INVENTORY_PERMISSIONS.STOCK_READ],
           },
           {
-            label: "Material In Transit (MIT)",
+            label: "MIT",
             href: "/inventory/mit",
             icon: Ship,
             permissions: [INVENTORY_PERMISSIONS.STOCK_READ],
           },
           {
-            label: "Material Receipt Note (MRN)",
+            label: "MRN",
             href: "/inventory/mrn",
             icon: Truck,
             permissions: [INVENTORY_PERMISSIONS.STOCK_READ],
@@ -615,12 +645,22 @@ export const NAV_GROUPS: NavGroup[] = [
         permissions: ["tally:post", "tally:import"],
       },
       {
-        label: "Credit Applications",
+        label: "Apply advance",
         href: "/credit-applications",
         icon: Wallet,
         permissions: ["credit:application:create"],
       },
     ],
+  },
+  {
+    label: "Credit Control",
+    permissions: ["creditcontrol:view", "creditcontrol:request:approve"],
+    items: [{
+      label: "Credit Control",
+      href: "/credit-control",
+      icon: Wallet,
+      permissions: ["creditcontrol:view", "creditcontrol:request:approve"],
+    }],
   },
   {
     label: "Admin",
@@ -671,9 +711,15 @@ export const NAV_GROUPS: NavGroup[] = [
       },
     ],
   },
-  // No heading: log out sits on its own at the bottom.
+  // No heading: help and log out sit on their own at the bottom, for everyone.
   {
     items: [
+      {
+        // The staff quick guides, one per role.
+        label: "Help",
+        href: "/help",
+        icon: CircleHelp,
+      },
       {
         label: "Log out",
         href: "/logout",
@@ -684,6 +730,12 @@ export const NAV_GROUPS: NavGroup[] = [
 ];
 
 export const BOTTOM_NAV: NavItem[] = [
+  {
+    label: "My jobs",
+    href: "/my-jobs",
+    icon: Wrench,
+    roles: ["technician"],
+  },
   {
     label: "Home",
     href: "/dashboard",
@@ -714,36 +766,6 @@ export const BOTTOM_NAV: NavItem[] = [
     icon: Settings,
     permissions: ["role:read"],
   },
-];
-
-// ─── Dashboard Mock & Static Data ─────────────────────────────────────────────
-
-export const REVENUE_DATA = [
-  { day: "Mon", value: 1_800_000 },
-  { day: "Tue", value: 2_200_000 },
-  { day: "Wed", value: 1_950_000 },
-  { day: "Thu", value: 3_100_000 },
-  { day: "Fri", value: 2_750_000 },
-  { day: "Sat", value: 3_456_789 },
-  { day: "Sun", value: 2_400_000 },
-];
-
-export const JOBS_BY_STATUS = [
-  { name: "Checked In", value: 18, color: "#2563eb" },
-  { name: "Inspection", value: 14, color: "#7c3aed" },
-  { name: "Diagnosis", value: 16, color: "#0ea5e9" },
-  { name: "Quotation", value: 20, color: "#f59e0b" },
-  { name: "Repair", value: 24, color: "#f97316" },
-  { name: "QC", value: 10, color: "#10b981" },
-  { name: "Ready", value: 10, color: "#22c55e" },
-];
-
-export const TOP_TECHNICIANS = [
-  { rank: 1, name: "James Kim", jobs: 34, rate: 92, avatar: "JK" },
-  { rank: 2, name: "Michael Brown", jobs: 18, rate: 88, avatar: "MB" },
-  { rank: 3, name: "David Wilson", jobs: 16, rate: 85, avatar: "DW" },
-  { rank: 4, name: "Robert Fox", jobs: 14, rate: 82, avatar: "RF" },
-  { rank: 5, name: "John Carter", jobs: 12, rate: 76, avatar: "JC" },
 ];
 
 export const SPARKLINES: Record<string, { v: number }[]> = {

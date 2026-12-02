@@ -16,6 +16,26 @@ public static class SharedTests
         return s;
     }
 
+    public static void TestCountTypeLabelOnTheSheet()
+    {
+        Check.Equal("Annual count", CountSheet.CountTypeLabel("ANNUAL"), "annual");
+        Check.Equal("Perpetual count", CountSheet.CountTypeLabel("perpetual"), "perpetual, any case");
+        Check.Equal("Stock audit", CountSheet.CountTypeLabel("AUDIT"), "audit");
+        Check.Equal("", CountSheet.CountTypeLabel(null), "unknown is blank");
+
+        CountSheet s = Sample(true);
+        s.CountType = CountSheet.CountTypeLabel("ANNUAL");
+        string text = s.Serialize();
+        Check.Equal("Annual count", CountSheet.Parse(text).CountType, "round trip");
+        Check.Equal("Annual count", CountSheet.ParseHeader(new System.IO.StringReader(text)).CountType, "header only");
+
+        // A sheet written before the label existed still reads, with no label.
+        CountSheet old = Sample(true);
+        string oldText = old.Serialize();
+        Check.True(oldText.IndexOf("countType") < 0, "no label line when blank");
+        Check.Equal("", CountSheet.Parse(oldText).CountType, "old sheet: blank label");
+    }
+
     public static void TestEscapeRoundTrip()
     {
         string raw = "a\tb\r\nc\\d\\n";
@@ -140,5 +160,19 @@ public static class SharedTests
         Check.Equal(DeviceLayout.FallbackRoot, DeviceLayout.ResolveRoot(delegate(string p) { return false; }), "no persistent folder");
         string exe = "\\Application\\Danamotors\\KMHH.exe";
         Check.Equal((exe.Length + 2) + "#\"" + exe + "\"", DeviceLayout.ShortcutText(exe), "shortcut text");
+    }
+
+    public static void TestPartListRoundTripsAndRefusesACutFile()
+    {
+        PartList l = new PartList("2026-12-01T10:00:00Z/3", new string[] { "96611P2700", "0K081 33211", "96611p2700", "1140306166" });
+        Check.Equal(3, l.Count, "keys kept once");
+        string text = l.Serialize();
+        PartList back = PartList.Parse(text);
+        Check.Equal(l.Version, back.Version, "version");
+        Check.True(back.Has("0K08133211") && back.Has("1140306166") && !back.Has("1140306167"), "lookups");
+        Check.Equal(l.Version, PartList.ReadVersion(new System.IO.StringReader(text)), "version read alone");
+        bool refused = false;
+        try { PartList.Parse(text.Substring(0, text.IndexOf("END"))); } catch (SheetFormatException) { refused = true; }
+        Check.True(refused, "a file cut short is not used");
     }
 }

@@ -11,6 +11,7 @@ import { RouteGuard } from "@/components/ui/RouteGuard";
 
 //constants
 import { NAV_GROUPS } from "@/constant";
+import { useAuth } from "@/features/auth/hooks/use-auth";
 import {
   CAMPAIGN_PERMISSIONS,
   INVENTORY_PERMISSIONS,
@@ -38,6 +39,7 @@ const ROUTE_PERMISSIONS: Record<string, string[]> = {
   "/branches": ["branch:read"],
   "/job-cards/new": ["jobcard:create"],
   "/job-cards": ["jobcard:read"],
+  "/parts-to-issue": ["partissuance:create"],
   "/repeat-jobs": ["repeatjob:read"],
   "/late-deliveries": ["jobcard:late-reason:update"],
   "/psf": ["psf:read"],
@@ -54,10 +56,8 @@ const ROUTE_PERMISSIONS: Record<string, string[]> = {
   "/invoices": ["invoice:read"],
   "/labour-catalogue": ["labour-item:read"],
   "/inspections": ["inspection:read"],
-  "/repairs": ["jobcard:update", "workshop:read"],
   "/technicians": ["workshop:read"],
   "/inventory/part-query": [INVENTORY_PERMISSIONS.STOCK_READ],
-  "/inventory/part-catalogue": [INVENTORY_PERMISSIONS.SPAREPART_READ],
   "/inventory/barcode-labels": [LABEL_PERMISSIONS.PRINT],
   "/inventory/mit/new": [INVENTORY_PERMISSIONS.STOCK_UPDATE],
   "/inventory/mit": [INVENTORY_PERMISSIONS.STOCK_READ],
@@ -92,7 +92,13 @@ const ROUTE_PERMISSIONS: Record<string, string[]> = {
   "/finance/receipts/credit-notes": ["creditnote:read", "creditnote:create"],
   "/finance/receipts/advance-adjustment": ["receipt:adjust"],
   "/finance/tally": ["tally:post", "tally:import"],
+  "/finance/mobis-pricing": ["mobispricing:manage", "audit:read"],
+  // The Finance overview opens for anyone who can use one of its cards.
   "/finance": [
+    "mobispricing:manage",
+    "audit:read",
+    "tally:post",
+    "tally:import",
     "invoice:read",
     "payment:read",
     "receipt:create",
@@ -104,6 +110,7 @@ const ROUTE_PERMISSIONS: Record<string, string[]> = {
     "debitnote:create",
     "creditnote:create",
   ],
+  "/credit-control": ["creditcontrol:view", "creditcontrol:request:approve", "creditcontrol:request:raise"],
   "/credit-applications": ["credit:application:create"],
   "/reports/billing-settings": ["role:permission:update"],
   "/reports/corporate-groups": ["corporate:manage"],
@@ -139,8 +146,9 @@ const ROUTE_PERMISSIONS: Record<string, string[]> = {
   "/warranty/settings": [WARRANTY_PERMISSIONS.SETTINGS],
   "/warranty": [WARRANTY_PERMISSIONS.READ],
   "/campaigns/new": [CAMPAIGN_PERMISSIONS.CREATE],
-  "/campaigns": [CAMPAIGN_PERMISSIONS.READ],
+  "/campaigns": [CAMPAIGN_PERMISSIONS.READ, CAMPAIGN_PERMISSIONS.MANUAL_READ],
   "/settings/party-reports": ["role:read", "report:party-outstanding-age"],
+  "/settings/mobis-catalogue": [INVENTORY_PERMISSIONS.SPAREPART_READ],
   "/settings": ["role:read"],
 };
 
@@ -154,6 +162,15 @@ export default function DashboardLayout({
   // // Mobile drawer state
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
+  const { user, hasPermission } = useAuth();
+  const role = user?.role?.toLowerCase();
+  const navGroups = NAV_GROUPS.flatMap(group => {
+    if (!group.items.some(item => item.href === "/credit-control")) return [group];
+    if (role === "coo") return [{
+      ...group, label: undefined, items: group.items.map(item => ({ ...item, label: "Credit approvals" })),
+    }];
+    return hasPermission("creditcontrol:view") ? [group] : [];
+  });
   const csiDeniedMessage = pathname.startsWith('/csi') || pathname.startsWith('/reports/csi')
     ? 'You do not have permission to open this CSI screen. Ask your service manager to review your CSI access.'
     : undefined;
@@ -175,7 +192,7 @@ export default function DashboardLayout({
         <SideNav
           sidebarOpen={sidebarOpen}
           setSidebarOpen={setSidebarOpen}
-          navGroups={NAV_GROUPS}
+          navGroups={navGroups}
         />
       </div>
 
@@ -187,8 +204,10 @@ export default function DashboardLayout({
         </div>
 
         {/* ── Page content ────────────────────────────────────────── */}
+        {/* "relative": absolutely placed children (screen reader labels, for example) stay inside this
+            scrolling box. Without it they are placed against the whole page and give it a second scrollbar. */}
         <main
-          className="flex-1 overflow-y-auto print:overflow-visible"
+          className="relative flex-1 overflow-y-auto print:overflow-visible"
           id="main-content"
         >
           <RouteGuard routePermissions={ROUTE_PERMISSIONS} deniedMessage={csiDeniedMessage}>

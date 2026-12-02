@@ -66,7 +66,8 @@ export function useCreatePart() {
 export function useCreatePartFromCatalogue() {
   const refresh = useInvalidateParts();
   return useMutation({
-    mutationFn: (partNumber: string) => createPartFromCatalogueRequest(partNumber),
+    mutationFn: ({ partNumber, confirmDifferentPart }: { partNumber: string; confirmDifferentPart?: boolean }) =>
+      createPartFromCatalogueRequest(partNumber, confirmDifferentPart),
     onSuccess: (part) => {
       refresh(part);
       toast.success(`Part ${part.partNumber} created in Part Master`);

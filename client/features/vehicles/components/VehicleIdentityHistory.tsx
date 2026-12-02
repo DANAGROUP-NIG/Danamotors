@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Fingerprint } from "lucide-react";
 import { apiGet } from "@/lib/api/apiClient";
 import { SectionCard, tdCls, thCls } from "@/features/warranty/components/ui";
+import { NOT_PROVIDED, formatDate } from "@/lib/format";
 
 /** Mirrors identityHistory() in server/src/modules/vehicle/vehicle-identity.ts. */
 type IdentityEntry = {
@@ -21,7 +22,7 @@ const LABELS: Record<string, string> = {
   engineNumber: "Engine number",
   saleDate: "Sale date",
   year: "Year",
-  catalogueId: "Catalogue variant",
+  catalogueId: "Variant",
   modelId: "Catalogue model",
   generationId: "Generation",
   engineId: "Engine",
@@ -36,8 +37,8 @@ const LABELS: Record<string, string> = {
 const ID_FIELDS = new Set(["catalogueId", "modelId", "generationId", "engineId", "vehicleModelId"]);
 
 function show(field: string, value: unknown): string {
-  if (value === null || value === undefined || value === "") return "—";
-  if (field === "saleDate") return new Date(String(value)).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+  if (value === null || value === undefined || value === "") return NOT_PROVIDED;
+  if (field === "saleDate") return formatDate(String(value));
   if (ID_FIELDS.has(field)) return "changed";
   return String(value);
 }
@@ -81,7 +82,7 @@ export function VehicleIdentityHistory({ vehicleId }: { vehicleId: string }) {
                     {e.action === "INSERT" ? (
                       <span>
                         Created:{" "}
-                        {e.changes.filter((c) => !ID_FIELDS.has(c.field)).map((c) => `${LABELS[c.field] ?? c.field} ${show(c.field, c.new)}`).join(" · ")}
+                        {e.changes.filter((c) => !ID_FIELDS.has(c.field)).map((c) => `${LABELS[c.field] ?? c.field} ${show(c.field, c.new)}`).join(", ")}
                       </span>
                     ) : (
                       <ul className="grid gap-0.5">

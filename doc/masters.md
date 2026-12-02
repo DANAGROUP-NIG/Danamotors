@@ -16,8 +16,8 @@ Each record also has a **short description** (legacy `shortdesc`). Extra legacy 
 | Legacy screen | Kind | Parent | Extra fields |
 | --- | --- | --- | --- |
 | Product | PRODUCT | Make (fixed) | include in reports |
-| Model | MODEL | Product (fixed) | model ID, basic model, product line, fuel, AC, warranty days / km |
-| Variant | VARIANT | Model (fixed) | fuel, gearbox, AC, features |
+| Model | MODEL | Product (fixed) | model ID, basic model, product line, fuel, AC, warranty days / km, Kia catalogue model, warranty policy |
+| Variant | VARIANT | Model (fixed) | fuel, gearbox, AC, features, catalogue generation and engine |
 | Miscellaneous → Colour type | COLOUR_TYPE | — | — |
 | (model colours) | COLOUR | Model (fixed) | colour type code |
 | Miscellaneous → Tyre / Battery make | TYRE_MAKE, BATTERY_MAKE | — | — |
@@ -38,6 +38,12 @@ Each record also has a **short description** (legacy `shortdesc`). Extra legacy 
 | Tax Form | TAX_FORM | — | applicable against local sale, form required |
 
 Catalogue parents (product, model, variant, colour) are fixed once saved because vehicles and rates point at them.
+
+**One vehicle master.** Make, product, model, variant and colour are the only vehicle master. A vehicle is a variant
+and a colour. A model links to its Kia catalogue model and its warranty policy (`VehicleModel`); a variant links to a
+generation and engine of that catalogue model. Vehicles take their catalogue model, generation, engine and warranty
+policy from these links, and saving a changed link updates every vehicle of the model or variant (the save toast
+says how many). See [vehicle-catalog.md](vehicle-catalog.md#one-vehicle-master).
 Other parents (for example a state's zone) can be changed.
 
 Legacy fields that are empty in all three databases (AutoEnhancer, CPDAutoEnhancer, ABJAutoEnhancer) are not
@@ -163,9 +169,12 @@ The name, flag, type, unit, tax status, part category, dealer rate and retail ra
 shows the new part with its (empty) stock grids. Parts are never created from an MIT, so this is how a new Mobis
 part gets into Part Master.
 
-**Inventory → Mobis Catalogue** shows how many parts the catalogue holds and when it was last loaded. A user with
-`sparepart:create` and `sparepart:update` loads the Mobis price list there (.xls, .xlsx, .csv or tab-separated
-text). Columns are found by header: part no., part name and dealer rate (`DR` / `FINALDR`) are required; flag,
+**Settings → Mobis Catalogue** (`/settings/mobis-catalogue`) shows how many parts the catalogue holds and when it
+was last loaded, and loads the Mobis price list (.xls, .xlsx, .csv or tab-separated text). Anyone with `sparepart:read`
+can open it; only Admin and Super Admin can load a price list (`partcatalogue:manage`, since 2026-11-27; before
+that the page was under Inventory and anyone with `sparepart:create` and `sparepart:update` could load one). Part Query still searches the catalogue for everyone who
+can use Part Query, and creating a part from it still needs only `sparepart:create`, as
+before. Columns are found by header: part no., part name and dealer rate (`DR` / `FINALDR`) are required; flag,
 part category and retail rate (`RR` / `NEW RR (NAIRA)`) are optional, matching the legacy price list layout.
 
 - New part numbers are added; known ones take the list's name, flag, category and rates. Part Master is not

@@ -15,6 +15,7 @@ import {
 import type { WarrantyCheck } from "../types/warranty.types";
 import { AlertBanner, DetailField, Meter, Pill, SectionCard } from "./ui";
 import { VehicleWarrantyDialog } from "./VehicleWarrantyDialog";
+import { NOT_PROVIDED } from "@/lib/format";
 
 function Summary({ check }: { check: WarrantyCheck }) {
   const c = check.coverage;
@@ -37,7 +38,7 @@ function Summary({ check }: { check: WarrantyCheck }) {
     return <AlertBanner tone="gray" icon={<XCircle />} title="Not covered by manufacturer warranty">{check.reasonText.join(". ")}.</AlertBanner>;
   }
   return (
-    <AlertBanner tone="red" icon={<AlertTriangle />} title={c.status === "EXPIRED_MILEAGE" ? "Warranty expired — km limit reached" : "Warranty expired"}>
+    <AlertBanner tone="red" icon={<AlertTriangle />} title={c.status === "EXPIRED_MILEAGE" ? "Warranty expired: km limit reached" : "Warranty expired"}>
       {check.reasonText.join(". ")}.
     </AlertBanner>
   );
@@ -60,7 +61,7 @@ export function WarrantyCoverageCard({ check, isLoading }: { check?: WarrantyChe
   const c = check.coverage;
   const policy = check.policy;
   const policyText = policy
-    ? `${policy.name ?? "Model"} — ${policy.warrantyDays ? `${Math.round(policy.warrantyDays / 365)} yrs` : "no date limit"} / ${policy.warrantyKm ? fmtKm(policy.warrantyKm) : "no km limit"}`
+    ? `${policy.name ?? "Model"}: ${policy.warrantyDays ? `${Math.round(policy.warrantyDays / 365)} yrs` : "no date limit"} / ${policy.warrantyKm ? fmtKm(policy.warrantyKm) : "no km limit"}`
     : "No model policy";
 
   return (
@@ -90,7 +91,7 @@ export function WarrantyCoverageCard({ check, isLoading }: { check?: WarrantyChe
                 <p className="mt-2 text-sm text-slate-500">{c.remainingDays?.toLocaleString("en-NG")} days left</p>
               </>
             ) : (
-              <p className="mt-3 text-sm text-slate-400">—</p>
+              <p className="mt-3 text-sm text-slate-400">{NOT_PROVIDED}</p>
             )}
           </div>
           <div className="rounded-lg border border-slate-200 p-4">
@@ -111,7 +112,7 @@ export function WarrantyCoverageCard({ check, isLoading }: { check?: WarrantyChe
                 <p className="mt-2 text-sm text-slate-500">{fmtKm(c.remainingKm)} left</p>
               </>
             ) : (
-              <p className="mt-3 text-sm text-slate-400">—</p>
+              <p className="mt-3 text-sm text-slate-400">{NOT_PROVIDED}</p>
             )}
           </div>
         </div>
@@ -134,7 +135,7 @@ export function WarrantyCoverageCard({ check, isLoading }: { check?: WarrantyChe
             label="Source"
             value={
               <>
-                {c.source ? COVERAGE_SOURCE_LABELS[c.source] : "—"}
+                {c.source ? COVERAGE_SOURCE_LABELS[c.source] : NOT_PROVIDED}
                 {check.override?.reason && <span className="block text-xs text-slate-400">{check.override.reason}</span>}
               </>
             }

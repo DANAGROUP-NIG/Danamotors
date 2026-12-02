@@ -16,7 +16,7 @@ export const catalogSourceSchema = z.object({ group: z.literal('kia'), makes: z.
     generations: z.array(z.object({ name, yearStart: z.number().int(), yearEnd: z.number().int().nullable(), bodyType: text, engines: z.array(engine) }).strict()).min(1),
   }).strict()).min(1),
 }).strict()).min(1) }).strict();
-export type CatalogSource = z.infer<typeof catalogSourceSchema>;
+
 export const KIA_COUNTS = { makes: 1, models: 47, generations: 141, engines: 629 };
 export function parseCatalog(input: unknown) {
   const data = catalogSourceSchema.parse(input);

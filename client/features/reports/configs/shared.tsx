@@ -1,10 +1,7 @@
 import Link from "next/link";
 import { StatusBadge, type StatusTone } from "@/components/ui/table-components/StatusBadge";
 import { fmtDate } from "../lib/report-format";
-import type { FilterKey, OptionDef, PeriodDef, ReportColumn, ReportRow } from "../types";
-
-export const STD_FILTERS: FilterKey[] = ["model", "variant", "serviceType", "team", "receivedBy"];
-export const STD_WITH_DELIVERED: FilterKey[] = [...STD_FILTERS, "deliveredBy"];
+import type { OptionDef, PeriodDef, ReportColumn, ReportRow } from "../types";
 
 export const RANGE_PRESETS: PeriodDef["presets"] = ["today", "yesterday", "thisWeek", "thisMonth", "lastMonth"];
 

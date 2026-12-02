@@ -150,6 +150,51 @@ namespace Danamotors.Hhdc.Link
                    (locked.Length > 0 ? " " + locked + " is still open on the handheld; it is removed next time." : "");
         }
 
+        /// <summary>
+        /// IT: takes Kia Motors Handheld off the handheld (user request 2026-11-30): the app, its shortcuts on the desktop
+        /// and in Start > Programs, the copy kept for a cold boot and the cold-boot script, and the old Danamotors Count
+        /// names. Sheets and jobs on the device are never deleted (they may hold counts or picks, and the web still shows
+        /// them on this handheld): while any is there, the data folder and the handheld's name stay, and the message says
+        /// so. With none, the data folder goes too. The legacy HHDC app is not touched. The app is locked while it is
+        /// open on the handheld (error 32): then nothing is removed.
+        /// </summary>
+        public string RemoveApp()
+        {
+            string exe = root + "\\" + DeviceLayout.AppFileName;
+            bool had = dev.FileExists(exe);
+            try { dev.DeleteFile(exe); }
+            catch (LinkException e)
+            {
+                throw new LinkException("Kia Motors Handheld is open on the handheld: close it there (Esc until it ends) and try again. Nothing was removed. (" + e.Message + ")");
+            }
+            string[] files = {
+                DeviceLayout.DesktopFolder + "\\" + DeviceLayout.ShortcutName,
+                DeviceLayout.ProgramsFolder + "\\" + DeviceLayout.ShortcutName,
+                root + "\\" + DeviceLayout.ShortcutName,
+                DeviceLayout.OnResetScript };
+            int removed = had ? 1 : 0;
+            foreach (string f in files)
+            {
+                if (!dev.FileExists(f)) continue;
+                dev.DeleteFile(f);
+                removed++;
+            }
+            string old = RemoveOldNames();
+
+            string sheets = DeviceLayout.SheetsDir(root);
+            List<string> work = dev.ListFiles(sheets);
+            string msg = removed == 0 && old.Length == 0
+                ? "Kia Motors Handheld was not on this handheld."
+                : "Removed Kia Motors Handheld from the handheld (" + removed + " file(s): the app, its shortcuts and its cold-boot script).";
+            if (old.Length > 0) msg += " " + old;
+            if (work.Count > 0)
+                return msg + " Kept " + root + " with " + work.Count + " sheet or job file(s) and the handheld's name: receive or cancel those jobs on the web, then remove the app again to clear it.";
+            foreach (string f in dev.ListFiles(root)) dev.DeleteFile(root + "\\" + f);
+            dev.DeleteDirectory(sheets);
+            dev.DeleteDirectory(root);
+            return msg + " Its data folder " + root + " was empty of sheets and jobs and was removed too.";
+        }
+
         static string Utf8(byte[] b)
         {
             return new UTF8Encoding(false).GetString(b);

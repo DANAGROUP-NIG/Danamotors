@@ -8,25 +8,6 @@ import {
   Wrench,
 } from "lucide-react";
 
-export const revenueData = [
-  { day: "Mon", revenue: 32 },
-  { day: "Tue", revenue: 48 },
-  { day: "Wed", revenue: 41 },
-  { day: "Thu", revenue: 68 },
-  { day: "Fri", revenue: 54 },
-  { day: "Sat", revenue: 72 },
-  { day: "Sun", revenue: 39 },
-];
-
-export const statusData = [
-  { name: "Booked", value: 18, color: "#2563eb" },
-  { name: "Checked In", value: 14, color: "#60a5fa" },
-  { name: "Inspection", value: 16, color: "#22c55e" },
-  { name: "Repair", value: 24, color: "#f59e0b" },
-  { name: "Ready", value: 10, color: "#34d399" },
-  { name: "Follow-up", value: 8, color: "#ef4444" },
-];
-
 export const features = [
   {
     title: "Easy Service Booking",

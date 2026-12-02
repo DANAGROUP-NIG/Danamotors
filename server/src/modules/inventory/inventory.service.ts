@@ -1,5 +1,7 @@
 import { notifyWorkshopEvent } from '../notification/workshop-notifications';
+import { resetQualityCheck } from '../service/job-stage.writer';
 import { setNotificationActor } from '../notification/jobcard-notification-router';
+import { enqueueWorkshopNotification } from '../notification/workshop-notification-outbox';
 import { assertPartsRequested } from '../service/jobcard-parts-request.logic';
 import { assertApprovedOperation } from '../service/estimate-approval';
 import { defaultSourceCategory, sourceLabel, sourceRecordProblem } from './partSource';
@@ -16,7 +18,9 @@ import { SparePart, PartStatus, PartRole, Prisma } from "@prisma/client";
 import { buildPartQuery } from "./partQuery";
 import { preparePriceList, type PriceListRow } from "./partCatalogue";
 import { recordBinChange, recordPartChange } from "./partHistory";
+import { assertNotSimilarPart, cleanPartNumber, findSimilarParts } from "./partNumber";
 import type { LegacyPartFields, StockAdjustType } from "./inventory.validation";
+import { JobCardLineService } from "../job-card-line/jobCardLine.service";
 
 const INHERITABLE_FIELDS = [
   "uom",
@@ -60,6 +64,8 @@ interface CreateAlternatePartInput {
   mainPartId: string;
   partNumber: string;
   name: string;
+  /** The user confirmed a number that differs from an existing part only by spacing or case is a different part. */
+  confirmDifferentPart?: boolean;
   // Any of these, if provided, OVERRIDE the inherited value from main.
   overrides?: Partial<InheritedDefaults>;
 }
@@ -313,12 +319,9 @@ export class InventoryService {
       {} as InheritedDefaults,
     );
 
-    const {
-      mainPartId,
-      partNumber,
-      name,
-      overrides,
-    } = data;
+    const { mainPartId, name, overrides } = data;
+    const partNumber = cleanPartNumber(data.partNumber);
+    await assertNotSimilarPart(prisma, partNumber, data.confirmDifferentPart);
 
     return prisma.$transaction(async (tx) => {
       const part = await tx.sparePart.create({
@@ -458,7 +461,11 @@ export class InventoryService {
     partStatus?: PartStatus;
     warrantyApplicable?: boolean;
     warrantyRate?: number | null;
+    confirmDifferentPart?: boolean;
   } & LegacyPartFields, changedById?: string) {
+    const { confirmDifferentPart, ...fields } = data;
+    data = { ...fields, partNumber: cleanPartNumber(fields.partNumber) };
+    await assertNotSimilarPart(prisma, data.partNumber, confirmDifferentPart);
     if (data.retailRate === undefined && data.priceCategoryCode) {
       data = {
         ...data,
@@ -551,12 +558,19 @@ export class InventoryService {
       partStatus?: PartStatus;
       warrantyApplicable?: boolean;
       warrantyRate?: number | null;
+      confirmDifferentPart?: boolean;
     } & LegacyPartFields,
     changedById?: string,
   ) {
     const part = await this.inventoryRepository.findPartById(id);
     if (!part) {
       throw new NotFoundError("Part not found");
+    }
+    const { confirmDifferentPart, ...fields } = data;
+    data = fields;
+    if (data.partNumber !== undefined) {
+      data.partNumber = cleanPartNumber(data.partNumber);
+      if (data.partNumber !== part.partNumber) await assertNotSimilarPart(prisma, data.partNumber, confirmDifferentPart, id);
     }
 
     if (data.partFlag && data.partFlag !== part.partFlag) {
@@ -653,7 +667,7 @@ export class InventoryService {
    */
   async createSourceRecord(
     mainPartId: string,
-    data: { source: string; partNumber: string; dealerRate: number; priceCategoryCode?: string | null },
+    data: { source: string; partNumber: string; dealerRate: number; priceCategoryCode?: string | null; confirmDifferentPart?: boolean },
     changedById?: string,
   ) {
     const main = await prisma.sparePart.findUnique({
@@ -664,12 +678,13 @@ export class InventoryService {
     const problem = sourceRecordProblem(main, data.source, main.sourceRecords.map((r) => r.partFlag));
     if (problem) throw new BadRequestError(problem);
 
-    const partNumber = data.partNumber.trim();
+    const partNumber = cleanPartNumber(data.partNumber);
     const taken = await prisma.sparePart.findFirst({
       where: { OR: [{ partNumber: { equals: partNumber, mode: "insensitive" } }, { partCode: partNumber }] },
       select: { partNumber: true },
     });
     if (taken) throw new ConflictError(`Part number ${taken.partNumber} is already in Part Master`);
+    await assertNotSimilarPart(prisma, partNumber, data.confirmDifferentPart);
 
     const priceCategoryCode =
       data.priceCategoryCode !== undefined ? data.priceCategoryCode : defaultSourceCategory(data.source, main.priceCategoryCode);
@@ -907,12 +922,15 @@ export class InventoryService {
       where: { partNumber: { equals: partNumber, mode: "insensitive" } },
     });
     if (!part) {
+      // Part Master may hold the number in another form ("0K566 12121" for "0K56612121"): offer those first.
+      const similar = await findSimilarParts(prisma, partNumber);
       const catalogue = await prisma.partCatalogueItem.findUnique({
         where: { partNumber: partNumber.trim().toUpperCase() },
       });
-      if (!catalogue)
+      if (!catalogue && !similar.length)
         throw new NotFoundError(`Part ${partNumber} not found in Part Master or the Mobis catalogue`);
-      return { source: "CATALOGUE" as const, catalogue };
+      if (!catalogue) return { source: "SIMILAR" as const, similar };
+      return { source: "CATALOGUE" as const, catalogue, similar };
     }
 
     const rootId = part.mainPartId ?? part.id;
@@ -989,7 +1007,7 @@ export class InventoryService {
   }
 
   /** Legacy Part Enquiry > Create Part: the catalogue row becomes a Part Master part. */
-  async createPartFromCatalogue(partNumber: string, changedById?: string) {
+  async createPartFromCatalogue(partNumber: string, changedById?: string, confirmDifferentPart?: boolean) {
     const item = await prisma.partCatalogueItem.findUnique({
       where: { partNumber: partNumber.trim().toUpperCase() },
     });
@@ -999,6 +1017,7 @@ export class InventoryService {
       select: { id: true },
     });
     if (existing) throw new ConflictError(`Part ${item.partNumber} is already in Part Master`);
+    await assertNotSimilarPart(prisma, item.partNumber, confirmDifferentPart);
     const priceCategory = item.priceCategoryCode
       ? await prisma.partCategory.findUnique({ where: { code: item.priceCategoryCode } })
       : null;
@@ -1175,9 +1194,15 @@ export class InventoryService {
         throw new BadRequestError("Insufficient stock at this branch");
       }
 
-      if (data.jobCardId) await tx.jobCard.update({ where: { id: data.jobCardId }, data: { qcStatus: 'PENDING' } });
+      if (data.jobCardId) await resetQualityCheck(tx, data.jobCardId, data.issuedById);
       // partSource is a snapshot of the issued record's source, kept for reporting.
       const issuance = await tx.partIssuance.create({ data: { ...data, partSource: sparePart.partFlag } });
+      if (data.jobCardId) {
+        // "Parts ready to collect" for the technician and advisor, delivered from the outbox after commit.
+        // One notice per issued part (the occurrence is the issuance).
+        const job = await tx.jobCard.findUniqueOrThrow({ where: { id: data.jobCardId } });
+        await enqueueWorkshopNotification(tx, 'PARTS_ISSUED', job, issuance.id, data.issuedById);
+      }
       await tx.stockTransaction.create({
         data: {
           branchId: data.branchId,
@@ -1210,7 +1235,12 @@ export class InventoryService {
     ).catch(() =>
       console.error("Low-stock notification could not be recorded"),
     );
-    if (data.jobCardId) await notifyWorkshopEvent('PARTS_ISSUED', data.jobCardId, result.issuance.id);
+    if (data.jobCardId) {
+      // The part's charge line (who pays) is created now, so the bill and the warranty claim see it.
+      const jobCardId = data.jobCardId;
+      await prisma.$transaction((tx) => new JobCardLineService().syncLines(tx, jobCardId));
+      await notifyWorkshopEvent('PARTS_ISSUED', jobCardId, result.issuance.id);
+    }
     return result.issuance;
   }
 

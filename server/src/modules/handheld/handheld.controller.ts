@@ -118,6 +118,14 @@ export class HandheldController {
     ok(res, { document }, `Handheld job ${document.documentNumber} cancelled`);
   });
 
+  reassignStation = handle(async (req, res) => {
+    const existing = await this.service.getDocument(req.params.id);
+    assertCan(req, existing.type, "write", isAudit(existing));
+    assertInventoryBranchAccess(req, [existing.branchId]);
+    const document = await this.service.reassignStation(req.params.id, req.body.stationId);
+    ok(res, { document }, `Job ${document.documentNumber} now waits for ${document.targetStation ? `station ${document.targetStation.name}` : `any station of ${document.branch.name}`}`);
+  });
+
   // ── Stations (web) ──
 
   stationState = handle(async (req, res) => {
@@ -181,6 +189,7 @@ export class HandheldStationController {
   release = handle(async (req, res) => ok(res, await this.stations.release(this.station(res), req.params.id, req.body.reason)));
   result = handle(async (req, res) => ok(res, await this.stations.submitResult(this.station(res), req.body)));
   cleared = handle(async (req, res) => ok(res, await this.stations.cleared(this.station(res), req.params.deviceId, req.body)));
+  parts = handle(async (_req, res) => ok(res, await this.stations.parts()));
   claimPrints = handle(async (req, res) => ok(res, await this.labels.claim(this.station(res), req.body.printer)));
   printDone = handle(async (req, res) => ok(res, await this.labels.done(this.station(res), req.params.id, req.body)));
 }

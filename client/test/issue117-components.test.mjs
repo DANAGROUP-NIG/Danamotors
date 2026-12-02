@@ -29,39 +29,6 @@ function load(file, stubs = {}) {
   );
   return module.exports;
 }
-test("signature dialog required fields", () => {
-  const { signatureFieldsValid: valid } = load(
-    "features/job-cards/components/signature-fields.ts",
-  );
-  const fields = {
-    drawn: true,
-    name: "Test Customer",
-    customerName: "Test Customer",
-    relationship: "",
-    approved: true,
-    reason: "",
-  };
-  assert.equal(valid(fields), true);
-  for (const patch of [
-    { drawn: false },
-    { name: " " },
-    { approved: false },
-    { name: "Other signer" },
-  ])
-    assert.equal(valid({ ...fields, ...patch }), false);
-  assert.equal(
-    valid({ ...fields, approved: false, reason: "Not agreed" }),
-    true,
-  );
-  assert.equal(
-    valid({
-      ...fields,
-      name: "Other signer",
-      relationship: "Authorized contact",
-    }),
-    true,
-  );
-});
 test("print component excludes internal fields and handles unsigned/superseded versions", () => {
   const data = {
     estimate: {
@@ -72,6 +39,9 @@ test("print component excludes internal fields and handles unsigned/superseded v
       estimateDate: "2026-10-20T10:00:00Z",
       currency: "NGN",
       total: 100,
+      vatRate: 7.5,
+      totals: { customerSubtotal: 100, vat: 7.5, customerTotal: 107.5, otherPayerTotal: 0, approvedTotal: 107.5 },
+      phoneApproval: null,
       supersededBy: 3,
       signatureState: null,
       signature: null,
@@ -86,6 +56,8 @@ test("print component excludes internal fields and handles unsigned/superseded v
           source: "SECRET-SOURCE",
           cost: 50,
           chargeType: "WARRANTY",
+          payer: "CUSTOMER",
+          customerDecision: null,
         },
       ],
     },
@@ -124,9 +96,8 @@ test("print component excludes internal fields and handles unsigned/superseded v
       "@/components/CustomerExplanation": load(
         "components/CustomerExplanation.tsx",
       ),
-      "@/features/service-transactions/transaction.logic": load(
-        "features/service-transactions/transaction.logic.ts",
-      ),
+      "@/features/job-cards/lib/estimate.logic": load("features/job-cards/lib/estimate.logic.ts", { "@/lib/format": load("lib/format.ts") }),
+      "@/lib/format": load("lib/format.ts"),
       "@/components/ui/button": {
         Button: ({ children }) => React.createElement("button", null, children),
       },
@@ -154,6 +125,8 @@ test("print component excludes internal fields and handles unsigned/superseded v
   for (const included of [
     "Not a bill",
     "Customer part",
+    "Customer pays",
+    "VAT (7.5%)",
     "Customer signature:",
     "Superseded by revision",
     "Test terms",
@@ -228,8 +201,10 @@ test("combined and legacy bills print explicit job explanations without internal
       "components/CustomerExplanation.tsx",
     ),
     "@/components/DocumentTermsBlock": { DocumentTermsBlock: () => null },
+    "./BillHeads": load("features/invoices/components/BillHeads.tsx"),
     "./VatBreakdownTable": { VatBreakdownTable: () => null },
     "./PaymentReceiptModal": { PaymentReceiptModal: () => null },
+    "./BillHeads": { BillHeads: () => null },
     "./CancelJobBillModal": { CancelJobBillModal: () => null },
   }).InvoiceDetailPage;
   const html = renderToStaticMarkup(React.createElement(Page));

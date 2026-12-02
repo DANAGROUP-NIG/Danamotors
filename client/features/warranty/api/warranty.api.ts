@@ -3,10 +3,12 @@ import type {
   CaseLinePayload,
   CaseListParams,
   CodeType,
+  ReimbursementPayload,
   TransitionPayload,
   UpdateVehicleWarrantyPayload,
   VehicleModel,
   VehicleModelPayload,
+  ServiceRuleSettings,
   WarrantyCase,
   WarrantyCaseList,
   WarrantyCheck,
@@ -46,6 +48,14 @@ export async function createVehicleModelRequest(body: VehicleModelPayload) {
 
 export async function updateVehicleModelRequest(id: string, body: Partial<VehicleModelPayload>) {
   return (await apiPut<{ model: VehicleModel }>(`/vehicle-models/${id}`, body)).model;
+}
+
+export async function getServiceRuleRequest() {
+  return apiGet<ServiceRuleSettings>("/warranty/service-rule");
+}
+
+export async function updateServiceRuleRequest(body: Omit<ServiceRuleSettings, "updatedAt">) {
+  return apiPut<ServiceRuleSettings>("/warranty/service-rule", body);
 }
 
 // ── Codes & parts ────────────────────────────────────────────────────────────
@@ -88,6 +98,10 @@ export async function updateWarrantyCaseRequest(
 
 export async function transitionWarrantyCaseRequest(id: string, body: TransitionPayload) {
   return (await apiPatch<{ case: WarrantyCase }>(`/warranty/cases/${id}/status`, body)).case;
+}
+
+export async function recordReimbursementRequest(id: string, body: ReimbursementPayload) {
+  return (await apiPost<{ case: WarrantyCase }>(`/warranty/cases/${id}/reimbursement`, body)).case;
 }
 
 export async function addCaseLineRequest(id: string, body: CaseLinePayload) {

@@ -28,7 +28,6 @@ export const rateFilterSchema = z.object({
   pricing: pricing.optional(),
   active: z.boolean().optional(),
 }).strict();
-export type RateFilter = z.infer<typeof rateFilterSchema>;
 
 export const rateScopeSchema = z.union([
   z.object({ ids: z.array(uuid).min(1).max(20000) }).strict(),

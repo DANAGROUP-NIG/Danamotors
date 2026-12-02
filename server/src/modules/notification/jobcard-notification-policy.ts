@@ -37,7 +37,9 @@ export interface NotificationJob {
   technicianId: string | null; qualityInspectorId: string | null;
   serviceAdvisorId: string | null; deliveryAdvisorId: string | null;
   createdById: string | null; customerId: string | null;
-  qcStatus: string | null; qcNotes: string | null; promisedAt: string | null;
+  promisedAt: string | null;
+  /** The job's step; at QC status, BILLING means the check passed and the advisor marks it ready. */
+  stage?: string | null;
 }
 export type JobNotificationEvent = 'CREATED' | 'ASSIGNED' | 'STATUS' | 'QC_PASSED' | 'QC_FAILED' | 'QC_REVIEW_REQUIRED' | 'REMINDER' | 'ESCALATION' | 'PROMISED_24H' | 'PROMISED_12H';
 export interface RecipientTarget {
@@ -52,17 +54,20 @@ const qcTechnician = (card: NotificationJob, intent: string): RecipientTarget[] 
 
 export function actionTargets(card: NotificationJob): RecipientTarget[] {
   const tech = (intent: string) => userTarget(card.technicianId, ROLES.TECHNICIAN, intent);
-  const advisor = (intent: string) => userTarget(card.serviceAdvisorId, ROLES.SERVICE_ADVISOR, intent);
+  const advisor = (intent: string, fyi = false) => userTarget(card.serviceAdvisorId, ROLES.SERVICE_ADVISOR, intent, fyi);
   switch (canonicalNotificationStatus(card.status)) {
-    case 'OPEN': return card.technicianId ? [tech('Start assigned work')] : [roleTarget(ROLES.WORKSHOP_MANAGER, 'Review and assign jobcard'), roleTarget(ROLES.SERVICE_ADVISOR, 'Review and assign jobcard')];
+    // Released to the workshop: the supervisor tells the technician to start.
+    case 'OPEN': if (card.stage === 'REPAIR') return [roleTarget(ROLES.WORKSHOP_MANAGER, 'Tell the technician to start work')];
+      return card.technicianId ? [tech('Start assigned work')] : [roleTarget(ROLES.WORKSHOP_MANAGER, 'Review and assign jobcard'), roleTarget(ROLES.SERVICE_ADVISOR, 'Review and assign jobcard')];
     case 'IN_PROGRESS': return [tech('Continue work and submit for inspection')];
     case 'WAITING_PARTS': return [roleTarget(ROLES.BRANCH_STORE_MANAGER, 'Resolve parts availability')];
     case 'QC':
-      if (card.qcStatus?.toUpperCase() === 'PASSED') return [advisor('Review passed QC and mark Ready')];
-      if (card.qcStatus?.toUpperCase() === 'FAILED') return [...qcTechnician(card, 'QC failed. Review the job card for rework'), advisor('Coordinate rework'), roleTarget(ROLES.WORKSHOP_MANAGER, 'Supervise rework')];
+      if (card.stage === 'BILLING') return [advisor('Review passed QC and mark Ready')];
       return card.qualityInspectorId ? [{ userId: card.qualityInspectorId, intent: 'Inspect completed work' }] : [{ permission: PERMISSIONS.QCSTATUS_UPDATE, intent: 'Inspect completed work' }];
     case 'READY': return [roleTarget(ROLES.BILLING_OFFICER, 'Prepare job bill')];
-    case 'BILLED': return [userTarget(card.deliveryAdvisorId ?? card.serviceAdvisorId, ROLES.SERVICE_ADVISOR, 'Arrange vehicle delivery')];
+    // The billing officer holds an invoiced job until the balance is collected (the hand-back tells the advisor
+    // when it is paid). Reminders also copy the advisor, who is the customer's contact for the payment.
+    case 'BILLED': return [roleTarget(ROLES.BILLING_OFFICER, 'Collect the balance on the bill'), advisor('The customer has not paid the balance yet', true)];
     default: return [];
   }
 }
@@ -75,7 +80,9 @@ export function routeJobNotification(event: JobNotificationEvent, before: Notifi
   if (event === 'REMINDER' || event.startsWith('PROMISED_')) return actionTargets(card).map(target => ({ ...target, intent: `${event === 'REMINDER' ? 'Reminder' : 'Promised delivery approaching'}: ${target.intent}` }));
   if (event === 'CREATED') return actionTargets({ ...card, status: 'OPEN' });
   if (event === 'ASSIGNED') return card.technicianId ? [{ userId: card.technicianId, intent: 'Start assigned work by the due date' }] : actionTargets({ ...card, status: 'OPEN' });
-  if (event === 'QC_PASSED') return [advisor('Review passed QC and mark Ready'), ...qcTechnician(card, 'QC passed')];
+  // The step handoff (STAGE_HANDOFF) already tells the service advisor; the technician hears the result.
+  // TODO(confirm): the advisor no longer gets a second "Review passed QC" notice for the same pass.
+  if (event === 'QC_PASSED') return qcTechnician(card, 'QC passed');
   if (event === 'QC_REVIEW_REQUIRED') return actionTargets(card);
   if (event === 'QC_FAILED') return [...qcTechnician(card, 'QC failed. Review the job card for rework'), advisor('Coordinate rework'), roleTarget(ROLES.WORKSHOP_MANAGER, 'Supervise rework')];
   if (event === 'STATUS' && from === 'QC' && to === 'IN_PROGRESS') return [];
@@ -89,8 +96,12 @@ export function routeJobNotification(event: JobNotificationEvent, before: Notifi
     if (from === 'BILLED') return [...targets, advisor('Bill cancelled; rebilling may be needed')];
     return [...targets, roleTarget(ROLES.CCU_OFFICER, 'Vehicle ready', true), ...(card.customerId ? [{ customerId: card.customerId, intent: 'Vehicle ready', fyi: true }] : [])];
   }
+  // The billing officer who created the invoice already has it; the hand-back tells the advisor when it is paid.
+  if (to === 'BILLED') return [];
+  // The workshop supervisor's go-ahead (Tell technician to start).
+  if (from === 'OPEN' && to === 'IN_PROGRESS') return [userTarget(card.technicianId, ROLES.TECHNICIAN, 'Start the work. The workshop supervisor has given the go-ahead'), advisor('Work started', true)];
   const targets = actionTargets(card);
-  if ((from === 'OPEN' && to === 'IN_PROGRESS') || to === 'WAITING_PARTS') targets.push(advisor(to === 'WAITING_PARTS' ? 'Awaiting store action on parts' : 'Work started', true));
+  if (to === 'WAITING_PARTS') targets.push(advisor('Awaiting store action on parts', true));
   return targets;
 }
 
@@ -99,10 +110,9 @@ export function notificationEvents(before: NotificationJob | null, card: Notific
   const events: JobNotificationEvent[] = [];
   if (canonicalNotificationStatus(before.status) !== canonicalNotificationStatus(card.status)) events.push('STATUS');
   if (before.technicianId !== card.technicianId) events.push('ASSIGNED');
-  if (before.qcStatus?.toUpperCase() !== card.qcStatus?.toUpperCase() && ['PASSED', 'FAILED'].includes(card.qcStatus?.toUpperCase() ?? '')) events.push(card.qcStatus?.toUpperCase() === 'PASSED' ? 'QC_PASSED' : 'QC_FAILED');
+  // QC_PASSED and QC_FAILED are queued with the inspection (queueQcReviewNotification), not read from the job row.
   if (canonicalNotificationStatus(before.status) === 'QC' && canonicalNotificationStatus(card.status) === 'QC'
-    && !['PASSED', 'FAILED'].includes(card.qcStatus?.toUpperCase() ?? '')
-    && (before.qualityInspectorId !== card.qualityInspectorId || before.qcStatus?.toUpperCase() !== card.qcStatus?.toUpperCase())) events.push('QC_REVIEW_REQUIRED');
+    && card.stage !== 'BILLING' && before.qualityInspectorId !== card.qualityInspectorId) events.push('QC_REVIEW_REQUIRED');
   return events;
 }
 

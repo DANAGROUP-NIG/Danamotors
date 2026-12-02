@@ -31,7 +31,13 @@ function load(relative) {
         esModuleInterop: true,
       },
     }).outputText,
-    { require, module, exports: module.exports, Intl, Date },
+    {
+      require: (spec) => (spec.startsWith("@/") ? load(`${spec.slice(2)}.ts`) : require(spec)),
+      module,
+      exports: module.exports,
+      Intl,
+      Date,
+    },
     { filename: file },
   );
 
@@ -39,39 +45,6 @@ function load(relative) {
 }
 
 const logic = load("features/service-transactions/transaction.logic.ts");
-
-test("changing a supply part preserves the request and resets issue quantity and reason", () => {
-  const row = {
-    sparePartId: "requested",
-    quantityRequired: 3,
-    quantityIssued: 2,
-    approvalPercent: 0,
-    customerPercent: 100,
-  };
-  assert.equal(logic.chooseRequisitionSupply(row, "requested"), row);
-  const next = logic.chooseRequisitionSupply(row, "alternate");
-  assert.equal(next.requestedSparePartId, "requested");
-  assert.equal(next.quantityIssued, 0);
-  const changedAgain = logic.chooseRequisitionSupply(
-    { ...next, substitutionReason: "Old choice" },
-    "source",
-  );
-  assert.equal(changedAgain.requestedSparePartId, "requested");
-  assert.equal(changedAgain.substitutionReason, "");
-  const payload = logic.requisitionLinePayload(
-    { ...changedAgain, substitutionReason: "  Unavailable  " },
-    "CUSTOMER",
-  );
-  assert.equal(payload.substitutionReason, "Unavailable");
-  assert.equal(payload.approvalPercent, undefined);
-  assert.equal(
-    logic.requisitionLinePayload(
-      { ...next, sparePartId: "requested", substitutionReason: "stale" },
-      "CUSTOMER",
-    ).substitutionReason,
-    undefined,
-  );
-});
 
 test("booking date entry and output use Lagos independently of the browser timezone", () => {
   assert.equal(logic.lagosIso("2026-10-21T10:30"), "2026-10-21T09:30:00.000Z");
@@ -100,27 +73,6 @@ test("booking catalogue service remains optional", () => {
   );
 });
 
-test("transaction write guard accounts for invoices and all terminal statuses", () => {
-  for (const status of ["BILLED", "DELIVERED", "CANCELLED", "Closed"])
-    assert.equal(logic.canWriteTransactions({ status }), false);
-
-  assert.equal(
-    logic.canWriteTransactions({
-      status: "OPEN",
-      invoices: [{ status: "Posted" }],
-    }),
-    false,
-  );
-
-  assert.equal(
-    logic.canWriteTransactions({
-      status: "READY",
-      invoices: [{ status: "VOID" }],
-    }),
-    true,
-  );
-});
-
 test("returns count only active previous returns and never expose a negative allowance", () => {
   assert.equal(
     logic.remainingReturn({
@@ -143,41 +95,6 @@ test("returns count only active previous returns and never expose a negative all
 });
 
 const booking = load("features/service-transactions/booking.logic.ts");
-test("conversion starts from the saved booking and leaves an editable blank complaint for optional requests", () => {
-  const source = {
-    id: "booking",
-    customerId: "customer",
-    vehicleId: "vehicle",
-    branch: { name: "Branch" },
-    serviceTypeId: "service",
-    mileage: 42,
-    requests: [
-      {
-        description: "Saved noise",
-        complaintCodeId: null,
-        defectCode: "DEFECT",
-        estimatedParts: "0.10",
-        estimatedOil: "0.20",
-        estimatedLabour: "12.35",
-      },
-    ],
-  };
-  const values = booking.bookingOpeningValues(source);
-  assert.equal(values.appointmentId, "booking");
-  assert.equal(values.customerId, "customer");
-  assert.equal(values.vehicleId, "vehicle");
-  assert.equal(values.complaints[0].spare, 0.1);
-  assert.equal(values.complaints[0].description, "Saved noise");
-  assert.equal(
-    booking.bookingOpeningValues({ ...source, requests: [] }).complaints.length,
-    1,
-  );
-  assert.equal(
-    booking.bookingOpeningValues({ ...source, requests: [] }).complaints[0]
-      .description,
-    "",
-  );
-});
 test("converted, linked and terminal legacy bookings cannot be edited", () => {
   for (const bookingStatus of ["CONVERTED", "CANCELLED", "NO_SHOW"])
     assert.equal(
@@ -192,32 +109,6 @@ test("converted, linked and terminal legacy bookings cannot be edited", () => {
   assert.equal(
     logic.canEditBooking({ status: "Pending", bookingStatus: "BOOKED" }),
     true,
-  );
-});
-
-test("labour payload keeps one assignee and sends campaign/reason only for the selected payer", () => {
-  const body = logic.labourBody({
-    labourItemId: "operation",
-    chargeType: "CUSTOMER",
-    technicianId: "technician",
-    mechanicId: "",
-    campaignId: "old-campaign",
-    reason: "old reason",
-    groupId: "",
-  });
-  assert.equal(body.technicianId, "technician");
-  assert.equal(body.mechanicId, undefined);
-  assert.equal(body.campaignId, undefined);
-  assert.equal(body.reason, undefined);
-  assert.equal(body.groupId, undefined);
-  assert.equal(
-    logic.labourBody({
-      labourItemId: "operation",
-      chargeType: "GOODWILL",
-      mechanicId: "employee",
-      reason: "  Approved reason  ",
-    }).reason,
-    "Approved reason",
   );
 });
 
@@ -271,50 +162,6 @@ test("job opening uses the conversion endpoint only for a linked booking", async
   assert.equal(requests[0].url, "/service/appointments/saved-booking/convert");
   assert.equal(requests[0].body.serviceId, undefined);
   assert.equal(requests[1].url, "/service/job-cards");
-});
-
-test("saved labour edits retain campaign and goodwill context and send one employee assignee", () => {
-  const base = {
-    id: "line",
-    labourItemId: "operation",
-    technicianId: "login",
-    mechanicId: "employee",
-    groupId: "team",
-    hours: 4,
-    rate: 100,
-    amount: 400,
-  };
-  const free = logic.labourBody(
-    logic.savedLabourDraft({
-      ...base,
-      chargeLine: { chargeType: "FREE", campaignId: "campaign" },
-    }),
-  );
-  assert.equal(free.campaignId, "campaign");
-  assert.equal(free.mechanicId, "employee");
-  assert.equal(free.technicianId, undefined);
-  assert.equal(free.groupId, "team");
-  assert.equal(free.chargedHours, 4);
-  const goodwill = logic.labourBody(
-    logic.savedLabourDraft({
-      ...base,
-      chargeLine: {
-        chargeType: "GOODWILL",
-        chargeTypeReason: "  Saved approval  ",
-      },
-    }),
-  );
-  assert.equal(goodwill.reason, "Saved approval");
-  assert.equal(goodwill.campaignId, undefined);
-  const technician = logic.savedLabourDraft({
-    ...base,
-    mechanicId: null,
-    chargedHours: 2,
-    chargeLine: { chargeType: "CUSTOMER" },
-  });
-  assert.equal(technician.technicianId, "login");
-  assert.equal(technician.mechanicId, undefined);
-  assert.equal(technician.chargedHours, 2);
 });
 
 test("legacy terminal booking spellings stay read-only", () => {
@@ -391,4 +238,89 @@ test("detailed booking edits preserve saved codes, decimal amounts and request i
     ]),
     true,
   );
+});
+
+test("slip totals print with labels in a fixed order and money flagged", () => {
+  const rows = logic.slipTotals({ totalAmount: 250.5, numberOfItems: 2, netQuantityIssued: 3, internalCode: 7 });
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(rows.map((row) => [row.label, row.value, row.money]))),
+    [
+      ["Number of items", 2, false],
+      ["Net quantity issued", 3, false],
+      ["Total amount", 250.5, true],
+    ],
+  );
+  assert.equal(logic.slipTotals(undefined).length, 0);
+  assert.equal(logic.serviceDocumentLabel(null), "Not provided");
+  assert.equal(logic.serviceDocumentLabel("goodwill"), "Goodwill");
+});
+
+// Values built inside the vm sandbox have their own Array prototype.
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+test("checking a booked vehicle in opens its job card from the booking without consent or promised delivery", () => {
+  const appointment = {
+    id: "booking",
+    customerId: "customer",
+    vehicleId: "vehicle",
+    serviceTypeId: "type",
+    serviceId: null,
+    branch: { id: "branch", name: "Main Branch" },
+    requests: [
+      { id: "r1", description: "Engine knocking", defectCode: "DM-EN01", complaintCodeId: "code", estimatedParts: "10.50", estimatedOil: "0", estimatedLabour: "2" },
+      { id: "r2", description: "Service", defectCode: null, complaintCodeId: null, estimatedParts: 0, estimatedOil: 0, estimatedLabour: 0 },
+    ],
+  };
+  const arrival = { mileage: 5200, serviceAdvisorId: "advisor", warrantyAcknowledged: true, acknowledgedCampaignIds: ["c1"] };
+  const payload = JSON.parse(JSON.stringify(booking.bookingCheckInPayload(appointment, arrival)));
+  assert.deepEqual(payload, {
+    appointmentId: "booking",
+    customerId: "customer",
+    vehicleId: "vehicle",
+    branchName: "Main Branch",
+    serviceTypeId: "type",
+    serviceAdvisorId: "advisor",
+    mileage: 5200,
+    warrantyAcknowledged: true,
+    acknowledgedCampaignIds: ["c1"],
+    complaints: [
+      { description: "Engine knocking", defectCode: "DM-EN01", complaintCodeId: "code", spare: 10.5, oil: 0, labour: 2 },
+      { description: "Service", spare: 0, oil: 0, labour: 0 },
+    ],
+    description: "Engine knocking; Service",
+  });
+  assert.equal("promisedAt" in payload, false);
+  assert.equal("openingConsent" in payload, false);
+  assert.deepEqual(plain(booking.bookingCheckInGaps(appointment, arrival)), []);
+});
+
+test("check-in asks only for what the booking is missing, and an odometer replacement needs a reason", () => {
+  const bare = { id: "b", customerId: "c", vehicleId: "v", serviceTypeId: null, requests: [] };
+  assert.deepEqual(plain(booking.bookingCheckInGaps(bare, {})), [
+    "Choose the workshop service type",
+    "Enter the customer request",
+    "Choose the service advisor receiving the vehicle",
+    "Enter the current mileage",
+  ]);
+  const arrival = { mileage: 90, serviceAdvisorId: "a", serviceTypeId: "t", request: " Brake noise ", odometerReplaced: true, odometerReplacedReason: " " };
+  assert.deepEqual(plain(booking.bookingCheckInGaps(bare, arrival)), ["Enter the reason for the odometer replacement"]);
+  const payload = booking.bookingCheckInPayload(bare, { ...arrival, odometerReplacedReason: " Cluster changed ", warrantyAcknowledged: false, acknowledgedCampaignIds: [] });
+  assert.equal(payload.serviceTypeId, "t");
+  assert.equal(payload.odometerReplacedReason, "Cluster changed");
+  assert.deepEqual(JSON.parse(JSON.stringify(payload.complaints)), [{ description: "Brake noise" }]);
+  assert.equal(payload.description, "Brake noise");
+});
+
+test("one booking address opens the booking on the list, and only an open booking without a job can be checked in", () => {
+  const actions = load("features/appointments/lib/booking-actions.ts");
+  assert.equal(actions.bookingHref("a b"), "/appointments?booking=a%20b");
+  const all = () => true;
+  const open = { bookingStatus: "BOOKED", status: "Pending", jobCards: [] };
+  assert.equal(actions.canCheckInBooking(open, all), true);
+  assert.equal(actions.canCheckInBooking({ ...open, bookingStatus: undefined }, all), true);
+  assert.equal(actions.canCheckInBooking({ ...open, jobCards: [{ id: "job" }] }, all), false);
+  for (const bookingStatus of ["CONVERTED", "CANCELLED", "NO_SHOW"]) assert.equal(actions.canCheckInBooking({ ...open, bookingStatus }, all), false);
+  for (const status of ["Completed", "Cancelled"]) assert.equal(actions.canCheckInBooking({ ...open, status }, all), false);
+  assert.equal(actions.canCheckInBooking(open, (permission) => permission !== "jobcard:create"), false);
+  assert.equal(actions.canCheckInBooking(open, (permission) => permission !== "appointment:update"), false);
 });

@@ -5,9 +5,12 @@ jest.mock('../../prisma/client', () => ({ __esModule: true, default: {
   customer: { findUnique: jest.fn() }, branch: { findFirst: jest.fn() },
   invoice: { findMany: jest.fn(), update: jest.fn() }, documentSequence: { upsert: jest.fn() },
 } }));
+// The step owner follow-up runs after the receipt commits; these tests are about the receipt itself.
+jest.mock('../service/job-stage.writer', () => ({ followJobOwners: jest.fn() }));
 import { Prisma } from '@prisma/client';
 import prisma from '../../prisma/client';
 import { ReceiptService } from './receipt.service';
+import { followJobOwners } from '../service/job-stage.writer';
 const customerId = '11111111-1111-4111-8111-111111111111';
 const branchId = '22222222-2222-4222-8222-222222222222';
 const invoiceId = '33333333-3333-4333-8333-333333333333';
@@ -28,6 +31,8 @@ it('uses a Prisma-compatible advisory lock and settles the bill atomically', asy
   expect(prisma.invoice.update).toHaveBeenCalledWith({ where: { id: invoiceId }, data: { outstandingAmount: 0, status: 'Paid' } });
   expect(result.allocations[0].invoice).toMatchObject({ outstandingAmount: 0, status: 'Paid' });
   expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: 'Serializable', maxWait: 5000, timeout: 15000 });
+  // After the payment commits, the paid job's step owner is brought up to date (the bill paid hands it back).
+  expect(followJobOwners).toHaveBeenCalledWith([undefined, 'job'], 'issuer');
 });
 it('preserves a partial balance and returns the updated status', async () => {
   const result = await new ReceiptService().createReceipt({ ...input, amount: 40, allocations: [{ invoiceId, amount: 40 }] });
@@ -62,7 +67,7 @@ it('retries a confirmed serialization rollback', async () => {
 it('creates and reserves a below-target advance with a stable receipt snapshot and idempotent retry', async () => {
   const jobId = '55555555-5555-4555-8555-555555555555';
   (prisma.jobCard.findUnique as jest.Mock).mockResolvedValue({ id: jobId, jobNumber: 'J1', customerId, branchId, status: 'OPEN', branch: { name: 'Test branch' }, customer: { firstName: 'Test', lastName: 'Customer' } });
-  (prisma.estimate.findFirst as jest.Mock).mockResolvedValue({ id: 'estimate', estimateNumber: 'E1', version: 1, amount: 500, upfrontPaymentPercent: new Prisma.Decimal(60) });
+  (prisma.estimate.findFirst as jest.Mock).mockResolvedValue({ id: 'estimate', estimateNumber: 'E1', version: 1, amount: 500, vatRate: new Prisma.Decimal(0), lines: [{ payer: 'CUSTOMER', amount: new Prisma.Decimal(500), customerDecision: null }], upfrontPaymentPercent: new Prisma.Decimal(60) });
   (prisma.receipt.findMany as jest.Mock).mockResolvedValue([]);
   (prisma.invoice.findMany as jest.Mock).mockResolvedValue([]);
   const service = new ReceiptService();

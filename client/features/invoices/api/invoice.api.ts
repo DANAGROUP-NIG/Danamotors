@@ -36,7 +36,20 @@ export type BillableJobCard = {
   branch: { id: string; name: string };
 };
 
+/** Terms clause 3: storage after the free period, proposed at billing for the advisor to accept or remove. */
+export type StorageProposal = {
+  notifiedAt: string;
+  freeUntil: string;
+  freeHours: number;
+  dailyRate: string;
+  days: number;
+  proposedAmount: string;
+};
+export type StorageDecision = { decision: "ACCEPT" } | { decision: "REMOVE"; reason: string };
+
 export type JobBillPreview = {
+  /** Null when no storage charge is due. */
+  storage?: StorageProposal | null;
   jobCards?: { id: string; jobNumber: string }[];
   vatBreakdown?: {category:string;rate:number;saleAmount:number;discount:number;taxableAmount:number;vat:number}[];
   review: { estimateId: string | null; status: string; canBill: boolean; issues: string[]; approvedSubtotal: number; actualSubtotal: number; rows: { type: string; referenceId?: string | null; description: string; approvedQuantity: number; actualQuantity: number; approvedAmount: number; actualAmount: number; difference: number; included: boolean; reason: string | null }[] };
@@ -88,10 +101,15 @@ export type ReceiptRegisterRow = {
   bank?: { id: string; name: string } | null;
   allocations: Array<{ invoice: { invoiceNumber: string } | null; debitNote?: { number: string } | null }>;
 };
+/** One Lagos day (YYYY-MM-DD) or month (YYYY-MM) of the register's summary. */
+export type ReceiptRegisterPeriod = { period: string; count: number; amount: number; byMode: Record<string, number> };
+export type ReceiptRegisterMode = "ALL" | "CASH" | "BANK" | "CHEQUE" | "POS" | "BANK_TRANSFER";
+export type ReceiptRegisterSummary = "NONE" | "DAY" | "MONTH";
 export type ReceiptRegisterResponse = {
   receipts: ReceiptRegisterRow[];
   totalsByMode: Record<string, number>;
   grandTotal: number;
+  summary: ReceiptRegisterPeriod[] | null;
 };
 export type CreateJobBillPayload = {
   jobCardId: string;
@@ -100,6 +118,10 @@ export type CreateJobBillPayload = {
   labourDiscountPercent: number;
   serviceAdvisorId: string;
   notes?: string;
+  /** A repeated request returns the bill it already created. */
+  requestId?: string;
+  /** Required when the preview proposes a storage charge. */
+  storageCharge?: StorageDecision;
 };
 
 export async function getBillableJobCardsRequest(branchId?: string): Promise<{ jobCards: BillableJobCard[] }> {
@@ -142,12 +164,18 @@ export async function getReceiptRegisterRequest(params: {
   from?: string;
   to?: string;
   category: "ALL" | "SERVICE_PARTS" | "SALES_ENQUIRY";
+  mode?: ReceiptRegisterMode;
+  bankId?: string;
+  summary?: ReceiptRegisterSummary;
 }): Promise<ReceiptRegisterResponse> {
   const query = new URLSearchParams();
   if (params.from) query.set("from", params.from);
   if (params.to) query.set("to", params.to);
   query.set("category", params.category);
   if (params.branchId) query.set("branchId", params.branchId);
+  if (params.mode && params.mode !== "ALL") query.set("mode", params.mode);
+  if (params.bankId) query.set("bankId", params.bankId);
+  if (params.summary && params.summary !== "NONE") query.set("summary", params.summary);
   return apiGet(`${API_ROUTES.finance.receiptRegister}?${query.toString()}`);
 }
 

@@ -30,6 +30,7 @@ import { DateInput } from '@/components/forms/DateInput';
 import { useBranchStore } from '@/store/branch.store';
 import { useEnquiries } from '../hooks/use-enquires';
 import type { Enquiry, EnquiryStatus } from '../types/enquiry.types';
+import { NOT_PROVIDED } from '@/lib/format';
 
 const PAGE_SIZE = 10;
 
@@ -198,7 +199,7 @@ export function EnquiriesTable() {
         const label = vehicleLabel(e);
         return (
           <span className='text-muted-foreground'>
-            {label || '—'}
+            {label || NOT_PROVIDED}
           </span>
         );
       },
@@ -211,7 +212,7 @@ export function EnquiriesTable() {
       header: 'Preferred Date',
       render: (e) => (
         <span className='text-muted-foreground'>
-          {formatDate(e.preferredDate) || '—'}
+          {formatDate(e.preferredDate) || NOT_PROVIDED}
         </span>
       ),
     },
@@ -314,7 +315,7 @@ export function EnquiriesTable() {
       isFetching={isFetching}
       emptyMessage={
         statusFilter === 'Pending'
-          ? 'No pending enquiries. All caught up! 🎉'
+          ? 'No enquiries are waiting for review. New online enquiries appear here.'
           : `No ${statusFilter.toLowerCase()} enquiries found.`
       }
       rowKey={(e) => e.id}

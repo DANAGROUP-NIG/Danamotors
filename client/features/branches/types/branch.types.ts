@@ -6,6 +6,8 @@ export type Branch = {
   state?: string;
   country?: string;
   phoneNumber?: string;
+  phone2?: string;
+  fax?: string;
   email?: string;
   isActive: boolean;
   usersCount: number;
@@ -35,14 +37,19 @@ export type CreateBranchPayload = {
   state?: string;
   country?: string;
   phoneNumber?: string;
+  phone2?: string;
+  fax?: string;
   email?: string;
   code?: string;
   shortName?: string;
   parentBranchId?: string;
 };
 
+/** Contact fields an edit can clear by sending null. */
+type ClearableContact = "address" | "city" | "state" | "country" | "phoneNumber" | "phone2" | "fax" | "email";
+
 export type UpdateBranchPayload = Partial<
-  Omit<CreateBranchPayload, "code" | "shortName" | "parentBranchId"> & {
+  Omit<CreateBranchPayload, "code" | "shortName" | "parentBranchId" | ClearableContact> & { [K in ClearableContact]: string | null } & {
     /** null clears the short name. */
     shortName: string | null;
     isActive?: boolean;

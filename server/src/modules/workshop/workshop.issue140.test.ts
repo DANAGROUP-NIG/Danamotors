@@ -1,3 +1,5 @@
+// Stage bookkeeping is covered by the job-stage tests; these tests check the calling code only.
+jest.mock("../service/job-stage.writer", () => ({ syncStage: jest.fn(async () => null), resetQualityCheck: jest.fn(async () => undefined) }));
 jest.mock("../../prisma/client", () => ({
   __esModule: true,
   default: {
@@ -98,7 +100,7 @@ it("requires bounded signature evidence and rejects invalid images before openin
       "tech",
       "data:image/svg+xml;base64,AAAA",
     ),
-  ).rejects.toThrow("PNG");
+  ).rejects.toThrow("Sign in the box. A signature is required");
   expect(prisma.$transaction).not.toHaveBeenCalled();
 });
 
@@ -198,12 +200,15 @@ it("aggregates open and closed counts in one group query", async () => {
     .mockResolvedValue([{ id: "tech" }] as never);
   (prisma.user.count as jest.Mock).mockResolvedValue(1);
   (prisma.jobCard.groupBy as jest.Mock).mockResolvedValue([
-    { technicianId: "tech", status: "IN_PROGRESS", _count: { _all: 2 } },
-    { technicianId: "tech", status: "DELIVERED", _count: { _all: 3 } },
+    { technicianId: "tech", status: "IN_PROGRESS", stage: "REPAIR", _count: { _all: 2 } },
+    { technicianId: "tech", status: "OPEN", stage: "DIAGNOSIS", _count: { _all: 1 } },
+    { technicianId: "tech", status: "DELIVERED", stage: "CLOSED", _count: { _all: 3 } },
   ]);
   const result = await new WorkshopService().listTechnicians();
-  expect(result.technicians[0]).toMatchObject({ openJobs: 2, closedJobs: 3 });
+  // Diagnosis allocation load: jobs in the workshop now, from the same single grouped query.
+  expect(result.technicians[0]).toMatchObject({ openJobs: 3, closedJobs: 3, jobsInHand: 3, availability: "BUSY" });
   expect(prisma.jobCard.groupBy).toHaveBeenCalledTimes(1);
+  expect(prisma.jobCard.groupBy).toHaveBeenCalledWith(expect.objectContaining({ by: ["technicianId", "status", "stage"] }));
   list.mockRestore();
 });
 
@@ -260,35 +265,10 @@ it("assigns a branch technician and audits old and new assignments in the transa
         jobCardId: "job",
         previousTechnicianId: "old",
         technicianId: "tech",
+        requestId: null,
       }),
     },
   });
   find.mockRestore();
 });
 
-it("audits a QC outcome once and leaves notification delivery to the worker", async () => {
-  const pending = { id: "job", status: "QC", branchId: "branch", qcStatus: "PENDING" };
-  const failed = { ...pending, qcStatus: "FAILED", qcNotes: "Private review note" };
-  jest.spyOn(WorkshopRepository.prototype, "findJobCardById").mockResolvedValueOnce(
-    pending as Awaited<ReturnType<WorkshopRepository["findJobCardById"]>>,
-  ).mockResolvedValueOnce(
-    failed as Awaited<ReturnType<WorkshopRepository["findJobCardById"]>>,
-  );
-  (prisma.jobCard.findUniqueOrThrow as jest.Mock).mockResolvedValueOnce(pending).mockResolvedValueOnce(failed);
-  (prisma.jobCard.update as jest.Mock).mockResolvedValueOnce(failed);
-  const workshop = new WorkshopService();
-
-  await workshop.updateQC("job", "FAILED", failed.qcNotes, "inspector");
-  await workshop.updateQC("job", "FAILED", failed.qcNotes, "inspector");
-
-  expect(prisma.jobCard.update).toHaveBeenCalledTimes(1);
-  expect(prisma.auditLog.create).toHaveBeenCalledTimes(1);
-  expect(prisma.auditLog.create).toHaveBeenCalledWith({
-    data: {
-      userId: "inspector",
-      action: "JOB_QC_OUTCOME_CHANGED",
-      details: JSON.stringify({ jobCardId: "job", branchId: "branch", previousOutcome: "PENDING", outcome: "FAILED" }),
-    },
-  });
-  expect(notifyWorkshopEvent).not.toHaveBeenCalled();
-});

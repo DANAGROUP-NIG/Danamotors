@@ -8,7 +8,13 @@ import { PageHeader } from "@/components/headers/page-header";
 import { Button } from "@/components/ui/button";
 import { Field, inputCls } from "@/components/forms/FormField";
 import { downloadExcel } from "@/lib/table-actions";
-import { getReceiptRegisterRequest } from "@/features/invoices/api/invoice.api";
+import Link from "next/link";
+import {
+  getBanksRequest,
+  getReceiptRegisterRequest,
+  type ReceiptRegisterMode,
+  type ReceiptRegisterSummary,
+} from "@/features/invoices/api/invoice.api";
 import { ReceiptManageModal } from "@/features/invoices/components/ReceiptManageModal";
 import type { ReceiptRegisterRow } from "@/features/invoices/api/invoice.api";
 import { useBranchStore } from "@/store/branch.store";
@@ -30,6 +36,13 @@ const currency = new Intl.NumberFormat("en-NG", {
   currency: "NGN",
 });
 
+/** A summary period: 2026-03-01 → 01/03/2026, 2026-03 → Mar 2026. */
+function formatPeriod(period: string) {
+  const [year, month, day] = period.split("-");
+  if (day) return `${day}/${month}/${year}`;
+  return new Date(Number(year), Number(month) - 1, 1).toLocaleDateString("en-NG", { month: "short", year: "numeric" });
+}
+
 export function ReportsPage() {
   const branchId = useBranchStore((state) => state.activeBranch?.id);
   const [from, setFrom] = useState("");
@@ -37,6 +50,11 @@ export function ReportsPage() {
   const [category, setCategory] = useState<
     "ALL" | "SERVICE_PARTS" | "SALES_ENQUIRY"
   >("ALL");
+  // Legacy Cash/Bank Flow (date-wise / month-wise): mode, receiving bank, and day or month totals.
+  const [mode, setMode] = useState<ReceiptRegisterMode>("ALL");
+  const [bankId, setBankId] = useState("");
+  const [summary, setSummary] = useState<ReceiptRegisterSummary>("NONE");
+  const banks = useQuery({ queryKey: ["finance", "banks"], queryFn: () => getBanksRequest() });
   const [managedReceipt, setManagedReceipt] =
     useState<ReceiptRegisterRow | null>(null);
   const { hasPermission } = useAuth();
@@ -49,13 +67,16 @@ export function ReportsPage() {
   const canCancelReceipts = hasPermission("receipt:cancel");
   const report = useQuery({
     enabled: canReadReceipts,
-    queryKey: ["receipt-register", branchId, from, to, category],
+    queryKey: ["receipt-register", branchId, from, to, category, mode, bankId, summary],
     queryFn: () =>
       getReceiptRegisterRequest({
         branchId,
         from: from || undefined,
         to: to || undefined,
         category,
+        mode,
+        bankId: bankId || undefined,
+        summary,
       }),
   });
   const receipts = report.data?.receipts ?? [];
@@ -151,6 +172,33 @@ export function ReportsPage() {
             <option value="SALES_ENQUIRY">Sales and enquiry</option>
           </select>
         </Field>
+        <Field label="Mode">
+          <select className={inputCls} value={mode} onChange={(event) => setMode(event.target.value as ReceiptRegisterMode)}>
+            <option value="ALL">All</option>
+            <option value="CASH">Cash</option>
+            <option value="BANK">Bank (all except cash)</option>
+            <option value="CHEQUE">Cheque</option>
+            <option value="POS">POS</option>
+            <option value="BANK_TRANSFER">Bank transfer</option>
+          </select>
+        </Field>
+        <Field label="Receiving bank">
+          <select className={inputCls} value={bankId} onChange={(event) => setBankId(event.target.value)}>
+            <option value="">All banks</option>
+            {banks.data?.banks.map((bank) => (
+              <option key={bank.id} value={bank.id}>
+                {bank.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Totals by">
+          <select className={inputCls} value={summary} onChange={(event) => setSummary(event.target.value as ReceiptRegisterSummary)}>
+            <option value="NONE">No summary</option>
+            <option value="DAY">Day</option>
+            <option value="MONTH">Month</option>
+          </select>
+        </Field>
       </section>
 
       <div
@@ -171,6 +219,36 @@ export function ReportsPage() {
           Grand total {currency.format(report.data?.grandTotal ?? 0)}
         </span>
       </div>
+
+      {report.data?.summary && report.data.summary.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[480px] text-sm" aria-label={summary === "DAY" ? "Receipts by day" : "Receipts by month"}>
+            <thead className="border-b text-left text-muted-foreground">
+              <tr>
+                <th className="px-3 py-3 font-medium">{summary === "DAY" ? "Date" : "Month"}</th>
+                <th className="px-3 py-3 text-right font-medium">Receipts</th>
+                <th className="px-3 py-3 text-right font-medium">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.data.summary.map((row) => (
+                <tr key={row.period} className="border-b last:border-0">
+                  <td className="px-3 py-2">{formatPeriod(row.period)}</td>
+                  <td className="px-3 py-2 text-right">{row.count}</td>
+                  <td className="px-3 py-2 text-right">{currency.format(row.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot className="border-t font-semibold">
+              <tr>
+                <td className="px-3 py-2">Total</td>
+                <td className="px-3 py-2 text-right">{receipts.length}</td>
+                <td className="px-3 py-2 text-right">{currency.format(report.data.grandTotal)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
 
       {report.isLoading ? (
         <div
@@ -219,7 +297,9 @@ export function ReportsPage() {
                   className="border-b last:border-0 hover:bg-muted/30"
                 >
                   <td className="px-3 py-3 font-medium">
-                    {receipt.receiptNumber}
+                    <Link href={`/finance/receipts/${receipt.id}/print`} className="text-primary hover:underline">
+                      {receipt.receiptNumber}
+                    </Link>
                   </td>
                   <td className="px-3 py-3">
                     {new Date(receipt.issuedAt).toLocaleDateString("en-NG")}

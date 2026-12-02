@@ -7,7 +7,7 @@
  * stockReport.service.ts, so they agree with the stock ledger. Rate and bin changes are the
  * history Part Master keeps (inventory/partHistory.ts).
  */
-import { CustomerOrderStatus, IndentStatus, PartChangeAction } from "@prisma/client";
+import { BinChangeSource, CustomerOrderStatus, IndentStatus, PartChangeAction } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { reportEnd } from "../finance/party-report";
 import { money } from "../finance/money";
@@ -417,8 +417,21 @@ export class MisReportService {
   /** Changes of a part's bin (rack location) at a branch. */
   private async binHistory(f: ReportFilters): Promise<Row[]> {
     const entries = await prisma.partBinHistory.findMany({
-      where: { ...(f.branchId && { branchId: f.branchId }), changedAt: dateRange(f), part: partWhere(f) },
-      include: { part: partSelect, branch: { select: { name: true } }, changedBy: userSelect },
+      where: {
+        ...(f.branchId && { branchId: f.branchId }),
+        // A batch number picks that count's changes whatever their date, as on the count reports.
+        ...(!f.search && { changedAt: dateRange(f) }),
+        part: partWhere(f),
+        ...((f.option === BinChangeSource.PART_MASTER || f.option === BinChangeSource.STOCK_TAKE) && { source: f.option }),
+        // Legacy Bin Location Updation Print: the bins one count changed.
+        ...(f.search && { stockTake: { batchNumber: f.search } }),
+      },
+      include: {
+        part: partSelect,
+        branch: { select: { name: true } },
+        changedBy: userSelect,
+        stockTake: { select: { batchNumber: true } },
+      },
       orderBy: { changedAt: "asc" },
     });
     return entries.map((e) => ({
@@ -427,6 +440,8 @@ export class MisReportService {
       location: e.branch.name,
       oldBin: e.oldBin,
       newBin: e.newBin,
+      source: e.source === BinChangeSource.STOCK_TAKE ? "Stock taking" : "Part Master",
+      batchNumber: e.stockTake?.batchNumber ?? null,
       by: userName(e.changedBy),
     }));
   }

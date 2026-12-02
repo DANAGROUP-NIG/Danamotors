@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { useDashboardStats } from "../hooks/useDashboardStats";
 import { Button } from "@/components/ui/button";
+import { bookingHref } from "@/features/appointments/lib/booking-actions";
 
 const APT_FILTERS = ["Today", "Tomorrow", "This Week"] as const;
 type AptFilter = (typeof APT_FILTERS)[number];
@@ -36,7 +37,7 @@ function fmtDate(iso: string) {
 
 export default function ReceptionistDashboard() {
   const { user } = useAuth();
-  const { data, isLoading, isFetching, isError } = useDashboardStats();
+  const { data, isFetching, isError } = useDashboardStats();
   const [aptFilter, setAptFilter] = useState<AptFilter>("Today");
   const router = useRouter();
 
@@ -80,7 +81,7 @@ export default function ReceptionistDashboard() {
       {/* Header */}
       <div>
         <h1 className="text-xl font-bold text-foreground">
-          Welcome back, {user?.firstName} 👋
+          Welcome back, {user?.firstName}
         </h1>
         <p className="mt-0.5 text-sm text-muted-foreground">
           Here&apos;s your booking overview
@@ -227,7 +228,7 @@ export default function ReceptionistDashboard() {
                       branch: string;
                       status: string;
                     }) => (
-                      <tr key={apt.id} className="cursor-pointer hover:bg-slate-50" onClick={() => router.push(`/appointments/${apt.id}`)}>
+                      <tr key={apt.id} className="cursor-pointer hover:bg-slate-50" onClick={() => router.push(bookingHref(apt.id))}>
                         <td className="py-2.5">
                           <div className="flex flex-col">
                             <span className="font-medium text-foreground">

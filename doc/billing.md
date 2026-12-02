@@ -12,6 +12,13 @@ Receipt capture supports `CASH`, `POS`, `CHEQUE`, and `BANK_TRANSFER`. Cheque re
 
 The receipt register filters by date and the explicit `SERVICE_PARTS` / `SALES_ENQUIRY` category, returns totals by mode and a grand total, and exports to Excel. Branch users are constrained to their assigned branch.
 
+Since 2026-11-27 it also replaces legacy WINFA **Cash/Bank Flow: Date Wise / Month Wise** for money coming in:
+**Mode** (Cash, Bank = every mode except cash, or one of Cheque / POS / Bank transfer), **Receiving bank**, and
+**Totals by** day or month (receipts and amount per Lagos calendar day or month, with the grand total). The outflow
+and balance columns of the legacy report came from FA vouchers, unused since 2009; payments and expenses are in
+Tally. Each receipt number opens its printable receipt (`/finance/receipts/:id/print`), and recording a payment
+now offers **View and print receipt** for every receipt, not only job advances.
+
 ## Tally file exchange
 
 Import ledger rows as tab- or comma-separated `code, name` values. Imported ledger codes are unique; customer mappings and account mappings must reference active imported ledgers. The batch screen selects unexported job bills or receipts for a date, reports unmapped customers/missing account mappings, and downloads Tally voucher XML. Export creates an `EXPORTED` log but does not claim the voucher was posted. After importing the file in Tally, enter the voucher references to confirm; the log and document then become `POSTED` and cannot be exported twice.
@@ -48,9 +55,9 @@ Selecting a catalogue service pre-fills its price as the job-card service charge
 
 Existing issued bills are unchanged. Existing unbilled jobs must obtain an approved estimate before additional work or billing. This change uses the existing estimate tables and requires no schema migration. Included package components are stored as INCLUDED_PART / INCLUDED_LABOUR estimate line types. Drafts are local until submitted; every saved submission is a new immutable revision.
 
-## Credit application approval (issue #77, phases 1–2)
+## Advance request approval (issue #77, phases 1–2)
 
-Credit application requests validate against `Invoice.outstandingAmount`, including receipt allocations, rather than recomputing outstanding from `Payment` rows. Amounts use the existing Decimal-backed money helpers. Requests that round below 0.01 and applications against cancelled invoices are rejected.
+Advance requests validate against `Invoice.outstandingAmount`, including receipt allocations, rather than recomputing outstanding from `Payment` rows. Amounts use the existing Decimal-backed money helpers. Requests that round below 0.01 and applications against cancelled invoices are rejected.
 
 Approval through `POST /api/portal/credit/applications/:id/decision` locks and rechecks the application, customer, and invoice in a serializable transaction. It checks the current available credit and invoice outstanding before writing a dated adjustment batch, canonical ReceiptAllocation pairs, the consumed receipt/note balances, a compatibility USED credit transaction, the reduced invoice outstanding, the invoice status, and a `CREDIT_APPLICATION_APPROVED` audit record. Phase 2 does not insert a duplicate Credit Payment or hand-edit a separate wallet. Zero outstanding means Paid; a remaining balance means Partially Paid, matching receipt settlement. Confirmed P2034 serialization rollbacks retry at most twice with backoff, with 5-second acquisition and 15-second execution limits. Timeouts are not replayed. A repeated decision returns a conflict without another financial write. Declining uses a conditional Pending update so it cannot overwrite an approval. Notifications run after commit.
 
@@ -66,7 +73,7 @@ Open **Finance → Advance Adjustment** (also in the sidebar), or **Customer →
 
 FIFO previews the oldest 200 open documents per side in date/number order, matching the smaller total. It fills amounts for review and editing; it does not save automatically. Save and repeat for larger parties. Recent history shows 20 batches. Admin/SuperAdmin can reverse a batch with a remark; the API supports any batch ID. Reversal restores both document balances and retains each allocation with its reversal timestamp. Any involved invoice, receipt, note or batch exported/posted to Tally prevents reversal. No adjustment journal is produced.
 
-All adjustments use ReceiptAllocation, including receipt advances applied after receipt capture and approved credit applications. PartyAdjustmentBatch groups the dated pairs and stores source, actor, amount, retry key and reversal metadata. Invoice status follows Paid/Partially Paid/Unpaid from its remaining balance; overdue calculation follows in phase 5. Financial writes lock the party and selected documents inside a bounded serializable transaction with at most two confirmed P2034 retries. Timeouts are not replayed. Retry with the same key **and identical date/details** after an uncertain response. A changed request with an already committed key returns 409. Refresh balances clears the current selection and starts a new request.
+All adjustments use ReceiptAllocation, including receipt advances applied after receipt capture and approved advance requests. PartyAdjustmentBatch groups the dated pairs and stores source, actor, amount, retry key and reversal metadata. Invoice status follows Paid/Partially Paid/Unpaid from its remaining balance; overdue calculation follows in phase 5. Financial writes lock the party and selected documents inside a bounded serializable transaction with at most two confirmed P2034 retries. Timeouts are not replayed. Retry with the same key **and identical date/details** after an uncertain response. A changed request with an already committed key returns 409. Refresh balances clears the current selection and starts a new request.
 
 Receipt amount edits/cancellation are blocked while any later adjustment batch is active. Reverse those batches first. Narration-only receipt edits preserve allocations. Receipt editing and cancellation retain old rows with reversedAt instead of deleting allocation history; new entry adjustments use their edit date. Customer merges move canonical notes and batches along with receipts and invoices, retaining document branch snapshots and using the same serializable retry wrapper. Admin reversal follows the stored document IDs across the merged party, preserving receipt/note branch snapshots. New adjustments still require all selected documents in one branch. Standalone invoices continue to derive their branch from the customer, as in existing billing.
 
@@ -76,22 +83,22 @@ Admin/SuperAdmin, with party:opening:create, can use **Customer → Account → 
 
 ### Permissions and endpoints
 
-| Endpoint under /api/finance | Permission / restriction |
-| --- | --- |
-| GET /parties | receipt:adjust; bounded debtor lookup |
-| GET /parties/:customerId/account | customer:read |
-| GET /parties/:customerId/documents | receipt:adjust; pageSize ≤ 100 |
-| GET /parties/:customerId/adjustments | receipt:adjust; latest 20 |
-| POST /adjustments/fifo-preview | receipt:adjust |
-| POST /adjustments | receipt:adjust |
-| POST /adjustments/:id/reverse | Admin/SuperAdmin + receipt:adjust:reverse |
-| POST /opening-balances | Admin/SuperAdmin + party:opening:create |
+| Endpoint under /api/finance          | Permission / restriction                  |
+| ------------------------------------ | ----------------------------------------- |
+| GET /parties                         | receipt:adjust; bounded debtor lookup     |
+| GET /parties/:customerId/account     | customer:read                             |
+| GET /parties/:customerId/documents   | receipt:adjust; pageSize ≤ 100            |
+| GET /parties/:customerId/adjustments | receipt:adjust; latest 20                 |
+| POST /adjustments/fifo-preview       | receipt:adjust                            |
+| POST /adjustments                    | receipt:adjust                            |
+| POST /adjustments/:id/reverse        | Admin/SuperAdmin + receipt:adjust:reverse |
+| POST /opening-balances               | Admin/SuperAdmin + party:opening:create   |
 
 Branch users can only access their own branch and parties registered there. Admin/SuperAdmin can read all branches or select one; saves always name a branch and every selected document must belong to it. Default adjustment grants go to Admin, Accountant and BillingOfficer; reversal/opening grants go only to Admin (SuperAdmin bypass applies). Accountant also receives customer:read to use the Account tab. Refresh staff sessions after migration so new permission grants are reflected.
 
 ### Phase 2 deployment and reconciliation
 
-1. Pause financial writes and take a database backup/snapshot. Run server/prisma/party-adjustment-preflight.sql on that snapshot. Review invalid currency, active advances, wallet credits/debits, approved credit applications and their matching legacy Payments. Invalid wallet/application currency aborts migration instead of silently losing value.
+1. Pause financial writes and take a database backup/snapshot. Run server/prisma/party-adjustment-preflight.sql on that snapshot. Review invalid currency, active advances, wallet credits/debits, approved advance requests and their matching legacy Payments. Invalid wallet/application currency aborts migration instead of silently losing value.
 2. Apply 20261008120000_party_adjustments with prisma migrate deploy and generate the client, then deploy this application version before resuming writes. Do not use schema push: SQL check constraints, triggers, the partial receipt-entry index and backfill marker are required.
 3. Positive legacy wallet balances become opening credits; negative balances become opening debits. Existing receipt advances remain their own independent credits. The expected available credit after cutover is the old positive wallet plus existing active receipt advances. Negative wallet obligations remain visible as debits. No net obligation is discarded.
 4. Already approved legacy applications become fully consumed opening credits plus dated batches/allocations, linked to their matching Credit Payment when identifiable. Current invoice outstanding is **not repaired** by this migration. Legacy approvals created before the phase 1 fix must be reconciled in phase 5 before reversal; balance bounds deliberately reject an inconsistent restoration. If a legacy batch is reversed, its linked compatibility Credit Payment is removed atomically to avoid leaving a false payment.
@@ -116,7 +123,6 @@ JSON rows are paginated (max 100); totals cover the entire filter. Ledger and bi
 
 Historical limits: deleted legacy allocations and unknown old cancellation provenance cannot be reconstructed; cutover values are explicit. Later-dated matches, reversals, edits and cancellations preserve earlier balances. Backdated new documents are intentional book restatements, so those dates can change a previous report. Adjustment creation now rejects a date before the latest retained balance change on any selected document, preventing restored credits being spent before their reversal. Old outstanding cache inconsistencies remain for the phase 5 repair tool; reports derive amounts from canonical document/allocation history. Party identity/status is current master data, including merges; transactions are not separately duplicated under obsolete identities.
 
-
 ## Debit and credit notes (#77, phase 4)
 
 PartyNote is the canonical debit/credit header. Receipt references and account lines are saved in PartyNoteReceiptLine and PartyNoteAccountLine, with receipt/account/party display snapshots. Creating a note is immutable and idempotent, using the existing party lock, serializable retries, Decimal validation and document sequence. Numbers are YYYY###### in independent debit/credit series (shared with the existing opening-note direction series).
@@ -126,6 +132,7 @@ A RECEIPT debit selects active receipts belonging to the party and branch, inclu
 Note dates are Africa/Lagos calendar dates; future dates are rejected. Notes can be backdated deliberately. Cancellation requires the direction cancel permission, a remark, full remaining balance, no active adjustments and no confirmed Tally posting. After an eligible adjustment is reversed, an unposted restored note can be cancelled. Cancellation sets remaining to zero and records cancelledAt plus an audit; unconfirmed exported XML is invalidated. Opening balances remain excluded from these note APIs and Tally.
 
 Endpoints under /finance:
+
 - POST /party-notes — direction-specific create permission.
 - GET /party-notes — direction-specific read permission; direction, from, to, optional branch/customer, page/pageSize.
 - GET /party-notes/:id and /:id/print — direction-specific read permission.
@@ -169,7 +176,7 @@ Permissions: letter:outstanding goes to Accountant, BillingOfficer, Admin and Su
 
 The preview/generate filters include asOn, inclusive party range/order, CUSTOMER/DEALER or both, nonnegative net threshold, branch and includePrinted. Net must be strictly greater than the threshold. FA/Vendor parties and credit/zero-net parties are excluded. As-on balances reuse the Phase 3 SQL query, including receipt edits, dated allocations, reversals and cancellations. Invalid negative document balances are rejected. Printed-party exclusion checks saved printed timestamps within the selected branch, or all branches when unscoped.
 
-Each run is bounded to 100 parties and 10000 open document rows. Generate requires the reviewed previewHash and UUID idempotencyKey. Serializable retries and a request-key advisory lock return previously saved letters for an identical retry; conflicting details return 409. DocumentSequence keys OUTSTANDING_LETTER_<prefix> allocate <prefix><six digits>, default DML. A prefix owns its continuing sequence. Exhausted six-digit sequences require a new prefix.
+Each run is bounded to 100 parties and 10000 open document rows. Generate requires the reviewed previewHash and UUID idempotencyKey. Serializable retries and a request-key advisory lock return previously saved letters for an identical retry; conflicting details return 409. DocumentSequence keys OUTSTANDING*LETTER*<prefix> allocate <prefix><six digits>, default DML. A prefix owns its continuing sequence. Exhausted six-digit sequences require a new prefix.
 
 OutstandingLetter stores the party ID, branch, asOn, generation timestamp, net Decimal(18,2), request hash, escaped rendered content, and immutable JSON snapshots of party identity/address, branch letterhead, original template and bill rows. Credit rows are labelled available credit so the recipient can reconcile the net. Snapshot JSON provides saved letter lines without separate mutable references. Customer merges reassign ownership while retaining saved content/identity/branch snapshots.
 
@@ -183,10 +190,11 @@ Frontend entries: Finance → Receipts → Update Outstanding and Outstanding Le
 
 Migration 20261008220000_outstanding_maintenance_letters is additive, transactional and rerunnable. It adds creditDays, saved letters, indexes, company defaults, overdue trigger and permissions. Apply with the existing server npm run db:prepare workflow before startup; checkDatabaseSchema rejects a stale database. No production migration or deployment was performed during this implementation.
 
-Automated validation and frontend acceptance steps are recorded in issue-77-progress.md and issue-77-frontend-testing.md. The Word-compatible walkthrough is Dana-Motors-Frontend-Testing-Guide.rtf. It covers startup, fixture preparation, advances/FIFO/reversal, credit applications, notes, reports, Tally, credit days/overdue, repair preview/apply, letter generation/reprints and access checks. Manual browser/Excel/printing/external-Tally results remain for the tester to record separately.
+Automated validation and frontend acceptance steps are recorded in issue-77-progress.md and issue-77-frontend-testing.md. The walkthrough covers startup, fixture preparation, advances/FIFO/reversal, credit applications, notes, reports, Tally, credit days/overdue, repair preview/apply, letter generation/reprints and access checks. Manual browser/Excel/printing/external-Tally results remain for the tester to record separately.
+
 # Parts VAT (issue #79)
 
-Parts VAT defaults OFF. `JOB_BILL_PARTS_VAT_ENABLED=true` in the environment or an explicitly true finance setting enables it for new bills; the environment true value overrides the stored switch. Admin/SuperAdmin can edit rates and the stored flag at Reports → Parts VAT settings. Do not enable it in production before business confirmation.
+Parts VAT defaults off. Admin and SuperAdmin can enable it at Reports ? Parts VAT settings after the preflight list is clear. The default rate is 7.5% for spares, oil and accessories. An environment opt-in also requires a clear preflight and a recorded setting takes precedence. A new customer estimate saves its tax settings and rounded total. Bills use that saved policy, including the government parts exemption. Existing estimate revisions without a snapshot retain the previous parts VAT treatment, and historical invoices keep their stored amounts.
 
 ### Issue 142 rollout and accounting decisions
 

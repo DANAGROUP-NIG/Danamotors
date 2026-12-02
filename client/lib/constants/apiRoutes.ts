@@ -41,13 +41,13 @@ export const API_ROUTES = {
     },
     estimateApproval: (estimateId: string) => `/portal/estimates/${estimateId}/approval`,
     credit: "/portal/credit",
-    creditApplications: "/portal/credit/applications",
-    creditDecision: (id: string) => `/portal/credit/applications/${id}/decision`,
+    creditApplications: "/portal/credit/advance-requests",
+    creditDecision: (id: string) => `/portal/credit/advance-requests/${id}/decision`,
   },
   credit: {
     applications: {
-      base: "/credit/applications",
-      detail: (id: string) => `/credit/applications/${id}`,
+      base: "/credit/advance-requests",
+      detail: (id: string) => `/credit/advance-requests/${id}`,
     },
     customerCredit: (customerId: string) =>
       `/credit/customers/${customerId}/credit`,
@@ -74,11 +74,8 @@ export const API_ROUTES = {
       base: "/service/job-cards",
       multiJobVehicles: "/service/job-cards/multi-job-vehicles",
       detail: (id: string) => `/service/job-cards/${id}`,
-      requestParts: (id: string) => `/service/job-cards/${id}/request-parts`,
     },
     labourItems: "/service/labour-items",
-    jobCardLabour: (jobCardId: string) => `/service/job-cards/${jobCardId}/labour`,
-    jobCardLabourLine: (lineId: string) => `/service/job-card-labour/${lineId}`,
   },
   services: {
     base: "/services",
@@ -99,6 +96,7 @@ export const API_ROUTES = {
       alternates: (id: string) => `/inventory/parts/${id}/alternates`,
       sources: (id: string) => `/inventory/parts/${id}/sources`,
       query: "/inventory/parts/query",
+      similar: "/inventory/parts/similar",
       categories: "/inventory/part-categories",
     },
     catalogue: {

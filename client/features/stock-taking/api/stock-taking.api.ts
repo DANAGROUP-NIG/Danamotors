@@ -3,6 +3,7 @@ import type { PartSearchResult } from "@/features/stock-transfers/types/indent.t
 import type {
   BinProposal,
   CandidatePart,
+  BinSummary,
   Checker,
   CountEntry,
   CountSheet,
@@ -31,6 +32,8 @@ export const stockTakeKeys = {
   bins: (id: string) => [...stockTakeKeys.all, "bins", id] as const,
   sheet: (id: string, sheetId: string) => [...stockTakeKeys.all, "sheet", id, sheetId] as const,
   checkers: (branchId: string) => [...stockTakeKeys.all, "checkers", branchId] as const,
+  branchBins: (branchId: string) => [...stockTakeKeys.all, "branch-bins", branchId] as const,
+  takeBins: (id: string) => [...stockTakeKeys.all, "take-bins", id] as const,
   parts: (search: string, branchId: string) => [...stockTakeKeys.all, "parts", search, branchId] as const,
 };
 
@@ -49,6 +52,14 @@ export async function searchStockTakePartsRequest(search: string, branchId: stri
 
 export async function getCheckersRequest(branchId: string) {
   return (await apiGet<{ checkers: Checker[] }>(`${BASE}/checkers${qs({ branchId })}`)).checkers;
+}
+
+export async function getBranchBinsRequest(branchId: string) {
+  return (await apiGet<{ bins: BinSummary[] }>(`${BASE}/bins${qs({ branchId })}`)).bins;
+}
+
+export async function getTakeBinsRequest(id: string) {
+  return (await apiGet<{ bins: BinSummary[] }>(`${BASE}/${id}/sheet-bins`)).bins;
 }
 
 export async function previewPartsRequest(branchId: string, selection: PartSelection, kind: Kind) {
@@ -105,6 +116,14 @@ export async function recordCountsRequest(id: string, entries: CountEntry[]) {
 
 export async function correctLineRequest(id: string, lineId: string, payload: { countedQuantity: number; damagedQuantity: number; remarks?: string }) {
   return (await apiPatch<{ stockTake: StockTake }>(`${BASE}/${id}/lines/${lineId}`, payload)).stockTake;
+}
+
+export async function removeLinesRequest(id: string, lineIds: string[]) {
+  return (await apiPost<{ stockTake: StockTake }>(`${BASE}/${id}/lines/remove`, { lineIds })).stockTake;
+}
+
+export async function updateRemarksRequest(id: string, remarks: string) {
+  return (await apiPatch<{ stockTake: StockTake }>(`${BASE}/${id}/remarks`, { remarks })).stockTake;
 }
 
 export async function setNotRequiredRequest(id: string, lineId: string, notRequired: boolean) {

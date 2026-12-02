@@ -46,12 +46,71 @@ namespace Danamotors.Hhdc
         public string Case = "";
         /// <summary>Reserved quantity (picking) or invoice quantity (MIT).</summary>
         public int Expected;
+        /// <summary>The ordered part's flag (source: O A L F U R), legacy PartFlagOrdered; empty if unknown.</summary>
+        public string Flag = "";
+        /// <summary>Other sources of the same part the picker may pick in its place (legacy flag picked), in flag order.</summary>
+        public List<FlagPart> FlagParts = new List<FlagPart>();
+        /// <summary>The line's selling rate as the server sent it ("1155.06", invariant); empty if none (MIT, older files).
+        /// Legacy showed it on the Branch Indent and CPO pick screens.</summary>
+        public string Rate = "";
+
+        /// <summary>The rate for the screen, "1,155.06"; empty when there is none.</summary>
+        public string RateText
+        {
+            get
+            {
+                if (Rate.Length == 0) return "";
+                try { return double.Parse(Rate, System.Globalization.CultureInfo.InvariantCulture).ToString("#,##0.00", System.Globalization.CultureInfo.InvariantCulture); }
+                catch (FormatException) { return ""; }
+                catch (OverflowException) { return ""; }
+            }
+        }
+
+        /// <summary>"O=123;L=123-L", the file form of FlagParts.</summary>
+        public string FlagPartsText
+        {
+            get
+            {
+                StringBuilder b = new StringBuilder();
+                foreach (FlagPart p in FlagParts) b.Append(b.Length > 0 ? ";" : "").Append(p.Flag).Append('=').Append(p.PartNumber);
+                return b.ToString();
+            }
+            set
+            {
+                FlagParts = new List<FlagPart>();
+                foreach (string pair in (value ?? "").Split(';'))
+                {
+                    int eq = pair.IndexOf('=');
+                    if (eq <= 0 || eq == pair.Length - 1) continue;
+                    FlagPart p = new FlagPart();
+                    p.Flag = pair.Substring(0, eq);
+                    p.PartNumber = pair.Substring(eq + 1);
+                    FlagParts.Add(p);
+                }
+            }
+        }
+
+        /// <summary>The flag of a part number if it is this line's part or one of its other sources; empty if unknown.</summary>
+        public string FlagOf(string partNumber)
+        {
+            if (string.Equals(partNumber, PartNumber, StringComparison.OrdinalIgnoreCase)) return Flag;
+            foreach (FlagPart p in FlagParts) if (string.Equals(p.PartNumber, partNumber, StringComparison.OrdinalIgnoreCase)) return p.Flag;
+            return "";
+        }
+    }
+
+    /// <summary>Another source record of a line's part: its flag and its own part number.</summary>
+    public sealed class FlagPart
+    {
+        public string Flag = "";
+        public string PartNumber = "";
     }
 
     /// <summary>
     /// A picking list, CPO or MIT as the PC sends it to the device (one .hdoc file). Same layout as a count sheet:
     /// "key TAB value" header lines, one "L" line per document line, and an "END" line with the line count, so a
-    /// file cut short by a dropped USB link is recognised. No rates: the picker does not need them.
+    /// file cut short by a dropped USB link is recognised. The line's flag, its other sources and its rate (legacy showed
+    /// the rate to the picker) are trailing fields, so an older app reads a newer file and the other way round.
     /// </summary>
     public sealed class HandheldDoc
     {
@@ -62,6 +121,18 @@ namespace Danamotors.Hhdc
         public string Type = "";
         /// <summary>Indent, CPO or MIT number, as the store knows the job.</summary>
         public string Reference = "";
+        /// <summary>Indent, CPO or MIT date as yyyy-MM-dd (legacy BI date on the pick screen); empty if not sent.</summary>
+        public string Date = "";
+
+        /// <summary>The date as the store writes it (09/01/2026), or empty.</summary>
+        public string DateText
+        {
+            get
+            {
+                if (Date.Length != 10) return Date;
+                return Date.Substring(8, 2) + "/" + Date.Substring(5, 2) + "/" + Date.Substring(0, 4);
+            }
+        }
         /// <summary>Requesting branch (indent), customer (CPO) or vendor and invoice (MIT).</summary>
         public string Party = "";
         public string Branch = "";
@@ -92,6 +163,7 @@ namespace Danamotors.Hhdc
             Pair(b, "documentNumber", DocumentNumber);
             Pair(b, "type", Type);
             Pair(b, "reference", Reference);
+            if (Date.Length > 0) Pair(b, "date", Date);
             Pair(b, "party", Party);
             Pair(b, "branch", Branch);
             Pair(b, "picker", Picker);
@@ -101,7 +173,8 @@ namespace Danamotors.Hhdc
             {
                 b.Append("L\t").Append(Esc.Escape(l.Id)).Append('\t').Append(l.Number).Append('\t').Append(Esc.Escape(l.Bin)).Append('\t')
                  .Append(Esc.Escape(l.PartNumber)).Append('\t').Append(Esc.Escape(l.Description)).Append('\t').Append(Esc.Escape(l.Case))
-                 .Append('\t').Append(l.Expected).Append('\n');
+                 .Append('\t').Append(l.Expected).Append('\t').Append(Esc.Escape(l.Flag)).Append('\t').Append(Esc.Escape(l.FlagPartsText))
+                 .Append('\t').Append(Esc.Escape(l.Rate)).Append('\n');
             }
             b.Append("END\t").Append(Lines.Count).Append('\n');
             return b.ToString();
@@ -153,6 +226,12 @@ namespace Danamotors.Hhdc
                     l.Description = Esc.Unescape(f[5]);
                     l.Case = Esc.Unescape(f[6]);
                     if (!Num.TryInt(f[7], out l.Expected) || l.Expected < 0 || l.Id.Length == 0) throw new SheetFormatException("Bad document line " + i);
+                    if (f.Length >= 10)
+                    {
+                        l.Flag = Esc.Unescape(f[8]);
+                        l.FlagPartsText = Esc.Unescape(f[9]);
+                    }
+                    if (f.Length >= 11) l.Rate = Esc.Unescape(f[10]);
                     d.Lines.Add(l);
                     continue;
                 }
@@ -169,6 +248,7 @@ namespace Danamotors.Hhdc
                         case "documentNumber": d.DocumentNumber = v; break;
                         case "type": d.Type = v; break;
                         case "reference": d.Reference = v; break;
+                        case "date": d.Date = v; break;
                         case "party": d.Party = v; break;
                         case "branch": d.Branch = v; break;
                         case "picker": d.Picker = v; break;
@@ -202,7 +282,10 @@ namespace Danamotors.Hhdc
         public int Damaged;
         /// <summary>One of ShortReasons.Codes, or empty.</summary>
         public string Reason = "";
-        /// <summary>A different part scanned for this line (substitute), kept for the store; not counted.</summary>
+        /// <summary>
+        /// A different part picked for this line (legacy "picked part does not match, continue?"): Quantity counts it, and
+        /// posting ships or bills it in place of the ordered part. With Quantity 0 it is only a note for the store.
+        /// </summary>
         public string Scanned = "";
         public string Note = "";
         public DateTime AtUtc;

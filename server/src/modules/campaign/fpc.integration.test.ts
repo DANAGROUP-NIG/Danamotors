@@ -144,8 +144,14 @@ describeDb("FPC bulletins (database)", () => {
 
     await campaigns.activate(created.id);
     const { VehicleService } = require("../vehicle/vehicle.service");
-    const later = await new VehicleService().createVehicle({ customerId: customer.id, vin: vin(103).toLowerCase(), customMake: "Kia", customModel: "Sorento" });
-    const outside = await new VehicleService().createVehicle({ customerId: customer.id, vin: vin(104), customMake: "Kia", customModel: "Sorento" });
+    // One vehicle master: a vehicle is a workshop variant and colour (Make > Product > Model > Variant, Colour).
+    const node = (kind: string, description: string, parentId?: string) => prisma.workshopMaster.create({ data: { kind, code: `FPCV-${kind}-${run}`, description, parentId } });
+    const make = await node("MAKE", "Kia");
+    const product = await node("PRODUCT", "Passenger", make.id);
+    const variantModel = await node("MODEL", "Sorento", product.id);
+    const identity = { catalogueId: (await node("VARIANT", "Sorento automatic", variantModel.id)).id, colourId: (await node("COLOUR", "White", variantModel.id)).id };
+    const later = await new VehicleService().createVehicle({ customerId: customer.id, vin: vin(103).toLowerCase(), registrationNumber: `FPC-L-${run}`, ...identity });
+    const outside = await new VehicleService().createVehicle({ customerId: customer.id, vin: vin(104), registrationNumber: `FPC-O-${run}`, ...identity });
     const rows = await prisma.campaignVehicle.findMany({ where: { campaignId: created.id }, orderBy: { vin: "asc" } });
     expect(rows.map((r) => [r.vin, r.vehicleId])).toEqual([
       [vin(101), first.id],

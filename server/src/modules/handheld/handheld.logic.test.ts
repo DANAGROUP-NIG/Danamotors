@@ -3,6 +3,7 @@ import {
   canonicalJson,
   describeOutcome,
   isStationOnline,
+  isStorePicker,
   newStationSecret,
   nextDeviceName,
   parseStationKey,
@@ -175,5 +176,15 @@ describe("finished notice", () => {
       "was checked on the handheld: 1 line(s) differ from the invoice, 2 line(s) not checked, 1 part(s) not on the MIT",
     );
     expect(describeOutcome(COUNT_SHEET, { lines: 40, counted: 38 })).toBe("was counted on the handheld: 38 of 40 part(s) counted");
+  });
+});
+
+describe("pickers from the store side", () => {
+  const roles = ["GeneralStoreManager", "StoreOfficer"];
+  it("takes the legacy store designations and store logins, not the rest of the branch", () => {
+    for (const d of ["STORES STAFF", "Store Keeper", "SPARES MANAGER", "storekeeper"]) expect(isStorePicker({ designation: d }, roles)).toBe(true);
+    for (const d of ["SUPERVISOR", "AUDITOR", "MANAGER-ACCOUNTS", "RESTORER", null]) expect(isStorePicker({ designation: d }, roles)).toBe(false);
+    expect(isStorePicker({ designation: "SUPERVISOR", role: "StoreOfficer" }, roles)).toBe(true);
+    expect(isStorePicker({ role: "ServiceAdvisor" }, roles)).toBe(false);
   });
 });

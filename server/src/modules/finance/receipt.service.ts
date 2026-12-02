@@ -1,3 +1,4 @@
+import { reportEnd, reportStart } from './party-report';
 import { invoiceStatus, lagosDay } from './credit-terms';
 import { createHash } from 'crypto';
 import { createReceiptSchema } from './finance.validation';
@@ -9,6 +10,7 @@ import { nextDocumentNumber } from './document-number';
 import { recalculateReceiptAllocations } from './receipt-allocation';
 import { lockParty, withPartyTransaction } from './party-account.service';
 import { advanceReceiptDateLimit, lockAdvanceJob, prepareJobAdvance } from './job-advance';
+import { followJobOwners } from '../service/job-stage.writer';
 
 type ReceiptAllocationInput = { invoiceId: string; amount: number };
 type ReceiptMode = 'POS' | 'BANK_TRANSFER' | 'CHEQUE' | 'CASH';
@@ -41,6 +43,26 @@ async function updateInvoiceBalance(
   });
 }
 
+export type ReceiptRegisterMode = 'ALL' | 'CASH' | 'BANK' | 'CHEQUE' | 'POS' | 'BANK_TRANSFER';
+
+/**
+ * Legacy Cash/Bank Flow date-wise and month-wise: receipts and amount per Lagos calendar day or month,
+ * in date order, with the amount by mode. Money in only: payments and expenses are in Tally.
+ */
+export function summariseReceipts(receipts: { issuedAt: Date; amount: number; mode: string }[], by: 'DAY' | 'MONTH') {
+  const periods = new Map<string, { period: string; count: number; amount: number; byMode: Record<string, number> }>();
+  for (const receipt of receipts) {
+    const day = receipt.issuedAt.toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
+    const period = by === 'DAY' ? day : day.slice(0, 7);
+    const row = periods.get(period) ?? { period, count: 0, amount: 0, byMode: {} };
+    row.count += 1;
+    row.amount = money(row.amount + receipt.amount);
+    row.byMode[receipt.mode] = money((row.byMode[receipt.mode] ?? 0) + receipt.amount);
+    periods.set(period, row);
+  }
+  return [...periods.values()].sort((a, b) => (a.period < b.period ? -1 : 1));
+}
+
 export class ReceiptService {
   async listBanks() {
     return prisma.bank.findMany({ where: { active: true }, orderBy: { name: 'asc' } });
@@ -71,7 +93,7 @@ export class ReceiptService {
 
     for (let attempt = 0; ; attempt += 1) {
       try {
-      return await prisma.$transaction(async (transaction) => {
+      const saved = await prisma.$transaction(async (transaction) => {
         if (input.idempotencyKey) {
           // Serialize retries before checking or changing any invoice balance.
           await transaction.$queryRaw(Prisma.sql`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${input.idempotencyKey}, 0))`);
@@ -157,6 +179,9 @@ export class ReceiptService {
           return { ...allocation, invoice: { ...allocation.invoice, outstandingAmount: balance, status: invoiceStatus(balance, original.total, original.dueDate) } };
         }) };
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 5_000, timeout: 15_000 });
+      // An advance paid in full, or a job bill paid, hands the job back to the service advisor.
+      await followJobOwners([saved.advanceJobCardId, ...saved.allocations.map((allocation) => allocation.invoice?.jobCardId)], input.issuedById ?? null);
+      return saved;
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034' && attempt < 2) {
           await new Promise((resolve) => setTimeout(resolve, 100 * 2 ** attempt + Math.floor(Math.random() * 100)));
@@ -192,24 +217,29 @@ export class ReceiptService {
     from?: string;
     to?: string;
     category?: 'ALL' | 'SERVICE_PARTS' | 'SALES_ENQUIRY';
+    mode?: ReceiptRegisterMode;
+    bankId?: string;
+    summary?: 'NONE' | 'DAY' | 'MONTH';
   }) {
     const where: Prisma.ReceiptWhereInput = { status: { not: 'CANCELLED' } };
     if (params.customerId) where.customerId = params.customerId;
     if (params.branchId) where.branchId = params.branchId;
+    // Lagos calendar days, as the day/month summary and the other finance reports use.
     if (params.from || params.to) {
       where.issuedAt = {};
-      if (params.from) where.issuedAt.gte = new Date(`${params.from}T00:00:00.000Z`);
-      if (params.to) {
-        const end = new Date(`${params.to}T00:00:00.000Z`);
-        end.setUTCDate(end.getUTCDate() + 1);
-        where.issuedAt.lt = end;
-      }
+      if (params.from) where.issuedAt.gte = reportStart(params.from);
+      if (params.to) where.issuedAt.lt = reportEnd(params.to);
     }
     if (params.category === 'SERVICE_PARTS') {
       where.category = 'SERVICE_PARTS';
     } else if (params.category === 'SALES_ENQUIRY') {
       where.category = 'SALES_ENQUIRY';
     }
+    // Legacy Cash/Bank Flow: Cash, Bank (every mode but cash), or one mode.
+    if (params.mode === 'CASH') where.mode = 'CASH';
+    else if (params.mode === 'BANK') where.mode = { not: 'CASH' };
+    else if (params.mode && params.mode !== 'ALL') where.mode = params.mode;
+    if (params.bankId) where.bankId = params.bankId;
 
     const receipts = await prisma.receipt.findMany({
       where,
@@ -229,6 +259,7 @@ export class ReceiptService {
       receipts,
       totalsByMode,
       grandTotal: money(receipts.reduce((sum, receipt) => sum + receipt.amount, 0)),
+      summary: params.summary === 'DAY' || params.summary === 'MONTH' ? summariseReceipts(receipts, params.summary) : null,
     };
   }
 
@@ -300,7 +331,8 @@ export class ReceiptService {
 
   async cancelReceipt(id: string, remark: string, actorId?: string) {
     if (!remark.trim()) throw new BadRequestError('A cancellation remark is required');
-    return withPartyTransaction(async (transaction) => {
+    const affectedJobs: Array<string | null> = [];
+    const cancelled = await withPartyTransaction(async (transaction) => {
       let owner = await transaction.receipt.findUnique({ where: { id }, select: { customerId: true, advanceJobCardId: true } });
       if (!owner) throw new NotFoundError('Receipt not found');
       await lockParty(transaction, owner.customerId);
@@ -337,9 +369,13 @@ export class ReceiptService {
         if (!invoice) throw new ConflictError('An allocated invoice no longer exists');
         await updateInvoiceBalance(transaction, invoice.id, invoice.outstandingAmount + allocation.amount, invoice.total, invoice.dueDate);
       }
+      affectedJobs.push(receipt.advanceJobCardId, ...invoices.map((invoice) => invoice.jobCardId));
       await transaction.auditLog.create({ data: { userId: actorId, action: 'RECEIPT_CANCELLED', createdAt: changedAt, details: JSON.stringify({ receiptId: id, remark, amount: receipt.amount }) } });
       await transaction.receiptAllocation.updateMany({ where: { receiptId: id, reversedAt: null }, data: { reversedAt: changedAt } });
       return transaction.receipt.update({ where: { id }, data: { status: 'CANCELLED', cancelRemark: remark, cancelledAt: changedAt, advanceAmount: 0 } });
     });
+    // A bill with money owed again goes back to the billing officer.
+    await followJobOwners(affectedJobs, actorId ?? null);
+    return cancelled;
   }
 }

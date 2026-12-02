@@ -136,7 +136,7 @@ export default function PortalInvoiceDetailPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Credit applications</CardTitle>
+          <CardTitle>Advance requests</CardTitle>
         </CardHeader>
         <CardContent>
           <p className="mb-3 text-sm text-muted-foreground">
@@ -183,12 +183,12 @@ export default function PortalInvoiceDetailPage() {
               </table>
             </div>
           ) : (
-            <EmptyState message="No credit applications for this invoice yet" />
+            <EmptyState message="No advance requests for this invoice yet" />
           )}
           {pendingApplications.length === 0 &&
             invoice.creditApplications.length > 0 && (
               <p className="mt-3 text-sm text-muted-foreground">
-                You have no pending credit applications for this invoice.
+                You have no pending advance requests for this invoice.
               </p>
             )}
         </CardContent>

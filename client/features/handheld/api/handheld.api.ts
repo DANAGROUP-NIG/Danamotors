@@ -33,13 +33,19 @@ export async function getHandheldDocumentsRequest(filter: HandheldSourceFilter) 
   return data.documents;
 }
 
-export async function createHandheldDocumentRequest(body: { type: HandheldDocumentType; sourceId: string; pickerId?: string; checkerId?: string }) {
+export async function createHandheldDocumentRequest(body: { type: HandheldDocumentType; sourceId: string; pickerId?: string; checkerId?: string; stationId?: string }) {
   const data = await apiPost<{ document: HandheldDocument }>(BASE, body);
   return data.document;
 }
 
 export async function postHandheldDocumentRequest(id: string, body: { unreportedReason?: HandheldShortReason; uncounted?: "ZERO" | "RELEASE" }) {
   const data = await apiPost<{ document: HandheldDocument }>(`${BASE}/${id}/post`, body);
+  return data.document;
+}
+
+/** Sends a waiting job to another station of its branch; null = any station. */
+export async function reassignHandheldStationRequest(id: string, stationId: string | null) {
+  const data = await apiPatch<{ document: HandheldDocument }>(`${BASE}/${id}/station`, { stationId });
   return data.document;
 }
 

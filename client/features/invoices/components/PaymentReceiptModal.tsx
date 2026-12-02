@@ -28,6 +28,7 @@ function ReceiptSession({ onClose, invoiceId, job }: { onClose: () => void; invo
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const [customerId, setCustomerId] = useState(job?.customerId ?? "");
   const [savedReceiptId, setSavedReceiptId] = useState<string>();
+  const [savedReceiptNumber, setSavedReceiptNumber] = useState<string>();
   const [mode, setMode] = useState<CreateReceiptPayload["mode"]>("BANK_TRANSFER");
   const [category, setCategory] = useState<CreateReceiptPayload["category"]>("SERVICE_PARTS");
   const [bankId, setBankId] = useState("");
@@ -79,11 +80,11 @@ function ReceiptSession({ onClose, invoiceId, job }: { onClose: () => void; invo
       reference: reference.trim() || undefined,
       narration: narration.trim() || undefined,
       allocations: Object.entries(allocations).map(([invoiceId, value]) => ({ invoiceId, amount: Number(value) || 0 })).filter((allocation) => allocation.amount > 0),
-    }, { onSuccess: (result) => { if (job) setSavedReceiptId(result.receipt.id); else onClose(); } });
+    }, { onSuccess: (result) => { setSavedReceiptId(result.receipt.id); setSavedReceiptNumber(result.receipt.receiptNumber); } });
   }
 
-  return <ModalFame isOpen onClose={() => { if (!create.isPending) onClose(); }} title={job ? "Advance payment receipt" : "Payment receipt"}>
-    {savedReceiptId ? <div className="space-y-4"><p>Advance received and reserved for job {job?.jobNumber}.</p><Button asChild><Link href={`/finance/receipts/${savedReceiptId}/print`}>View and print receipt</Link></Button><Button type="button" variant="outline" onClick={onClose}>Done</Button></div> : <form className="grid gap-4" onSubmit={submit} inert={create.isPending}>
+  return <ModalFame isOpen onClose={() => { if (!create.isPending) onClose(); }} title={job ? "Advance payment receipt" : "Payment receipt"} preventAccidentalClose>
+    {savedReceiptId ? <div className="space-y-4"><p>{job ? `Advance received and reserved for job ${job.jobNumber}.` : `Receipt ${savedReceiptNumber ?? ""} recorded.`}</p><Button asChild><Link href={`/finance/receipts/${savedReceiptId}/print`}>View and print receipt</Link></Button><Button type="button" variant="outline" onClick={onClose}>Done</Button></div> : <form className="grid gap-4" onSubmit={submit} inert={create.isPending}>
       {job ? <p className="text-sm font-medium">Advance for job {job.jobNumber}. Confirm payment has been received before saving.</p> : invoiceId ? <div><p className="text-sm font-medium">Customer</p><p>{linkedInvoice.data?.customer.companyName || [linkedInvoice.data?.customer.firstName, linkedInvoice.data?.customer.lastName].filter(Boolean).join(" ")}</p>{linkedInvoice.isPending && <p role="status">Loading bill...</p>}{linkedInvoice.isError && <p role="alert">Could not load bill. <button type="button" onClick={() => linkedInvoice.refetch()}>Retry</button></p>}</div> : <WorkshopPicker label="Customer" required endpoint="/customers" collection="customers" formatLabel={customerLabel} renderOption={customerOption} value={customerId} onChange={(id) => { setCustomerId(id); setAllocations({}); }} />}
       {!job && customerId && hasPermission("receipt:adjust") && <Link className="text-sm font-medium text-primary hover:underline" href={"/finance/receipts/advance-adjustment?customerId="+customerId}>Use existing advances or credits</Link>}
       {!branchId && <p role="alert" className="text-sm text-destructive">Select a receiving branch from the app header.</p>}
@@ -105,7 +106,7 @@ function ReceiptSession({ onClose, invoiceId, job }: { onClose: () => void; invo
       <Field label="Narration"><textarea className={inputCls} maxLength={1000} value={narration} onChange={(event) => setNarration(event.target.value)} /></Field>
       <div className="flex justify-between border-t pt-3 text-sm"><span>Advance</span><span>{currency.format(Math.max((Number.isFinite(receivedAmount) ? receivedAmount : 0) - allocatedCents / 100, 0))}</span></div>
       {(overAllocated || invalidAllocation) && <p role="alert" className="text-sm text-destructive">Review allocations: they must not exceed the receipt amount or current bill balances.</p>}
-      <Button type="submit" disabled={create.isPending || blocked}>{create.isPending ? "Saving receipt..." : "Save receipt"}</Button>
+      <Button type="submit" disabled={create.isPending || blocked}>{create.isPending ? "Saving receipt" : "Save receipt"}</Button>
     </form>}
   </ModalFame>;
 }

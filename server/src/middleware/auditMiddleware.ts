@@ -49,7 +49,6 @@ const ACTION_MAP: Record<string, string> = {
   // ── Service — Job Cards ──────────────────────────────────────────────────
   'POST /api/service/job-cards': 'JOB_CARD_CREATE',
   'PUT /api/service/job-cards': 'JOB_CARD_UPDATE',
-  'POST /api/service/job-cards/inspections': 'JOB_CARD_INSPECTION_CREATE',
   'POST /api/service/job-cards/estimates': 'JOB_CARD_ESTIMATE_CREATE',
 
   // ── Service — Estimates ──────────────────────────────────────────────────
@@ -62,7 +61,6 @@ const ACTION_MAP: Record<string, string> = {
 
   // ── Workshop ─────────────────────────────────────────────────────────────
   'POST /api/workshop/assign': 'TECHNICIAN_ASSIGN',
-  'PATCH /api/workshop/progress': 'JOB_PROGRESS_UPDATE',
   'PATCH /api/workshop/qc': 'QC_STATUS_UPDATE',
 
   // ── Inventory — Parts ────────────────────────────────────────────────────
@@ -120,6 +118,7 @@ const ACTION_MAP: Record<string, string> = {
   'DELETE /api/branches': 'BRANCH_DELETE',
 
   // ── Credit ───────────────────────────────────────────────────────────────
+  'POST /api/credit/advance-requests': 'CREDIT_APPLICATION_CREATE',
   'POST /api/credit/applications': 'CREDIT_APPLICATION_CREATE',
   'POST /api/credit/customers/credit': 'CREDIT_ADJUST',
 
@@ -138,6 +137,7 @@ const ACTION_MAP: Record<string, string> = {
   'POST /api/portal/vehicles': 'PORTAL_VEHICLE_REGISTER',
   'POST /api/portal/appointments': 'PORTAL_APPOINTMENT_BOOK',
   'POST /api/portal/estimates/approval': 'PORTAL_ESTIMATE_APPROVAL',
+  'POST /api/portal/credit/advance-requests/decision': 'PORTAL_CREDIT_DECISION',
   'POST /api/portal/credit/applications/decision': 'PORTAL_CREDIT_DECISION',
 };
 
@@ -186,29 +186,30 @@ function deriveAction(method: string, originalUrl: string): string {
 }
 
 /**
- * Return a shallow copy of the request body with sensitive fields
+ * Serialize the request body with sensitive fields
  * replaced by `[REDACTED]`.  Returns `undefined` when the body is
  * empty or not an object.
  */
-function sanitizeDetails(body: any): string | undefined {
+const MAX_AUDIT_VALUE_LENGTH = 10_000;
+
+function sanitizeDetails(body: unknown): string | undefined {
   if (!body || typeof body !== 'object' || Object.keys(body).length === 0) {
     return undefined;
   }
 
-  const SENSITIVE_FIELDS = [
+  const sensitiveFields = new Set([
     'password', 'passwordHash', 'token', 'refreshToken',
-    'resetTokenHash', 'accessToken', 'newPassword', 'currentPassword',
-  ];
-
-  const sanitized = { ...body };
-  for (const field of SENSITIVE_FIELDS) {
-    if (field in sanitized) {
-      sanitized[field] = '[REDACTED]';
-    }
-  }
+    'resetTokenHash', 'accessToken', 'newPassword', 'currentPassword', 'tin', 'nin', 'pdf',
+  ]);
 
   try {
-    return JSON.stringify(sanitized);
+    return JSON.stringify(body, (key, value: unknown) => {
+      if (sensitiveFields.has(key)) return '[REDACTED]';
+      if (typeof value === 'string' && value.length > MAX_AUDIT_VALUE_LENGTH) {
+        return `[Omitted: ${value.length} characters]`;
+      }
+      return value;
+    });
   } catch {
     return '[Unserializable body]';
   }

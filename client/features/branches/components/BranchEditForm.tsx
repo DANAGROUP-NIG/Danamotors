@@ -36,6 +36,8 @@ export function BranchEditForm({ branch, onSuccess }: BranchEditFormProps) {
       state: branch.state ?? "",
       country: branch.country ?? "",
       phoneNumber: branch.phoneNumber ?? "",
+      phone2: branch.phone2 ?? "",
+      fax: branch.fax ?? "",
       email: branch.email ?? "",
       code: branch.code ?? "",
       shortName: branch.shortName ?? "",
@@ -54,6 +56,8 @@ export function BranchEditForm({ branch, onSuccess }: BranchEditFormProps) {
       state: branch.state ?? "",
       country: branch.country ?? "",
       phoneNumber: branch.phoneNumber ?? "",
+      phone2: branch.phone2 ?? "",
+      fax: branch.fax ?? "",
       email: branch.email ?? "",
       code: branch.code ?? "",
       shortName: branch.shortName ?? "",
@@ -63,12 +67,19 @@ export function BranchEditForm({ branch, onSuccess }: BranchEditFormProps) {
   }, [branch, reset]);
 
   function onSubmit(values: UpdateBranchFormValues) {
-    const { code, shortName, parentBranchId, roundMrnTotal, ...rest } = values;
+    const { code, shortName, parentBranchId, roundMrnTotal, name, address, city, state, country, phoneNumber, phone2, fax, email } = values;
+    const clear = (v?: string) => v?.trim() || null;
     const payload = {
-      ...(Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== "" && v !== undefined)) as Omit<
-        UpdateBranchFormValues,
-        "code" | "shortName" | "parentBranchId" | "roundMrnTotal"
-      >),
+      ...(name?.trim() && { name: name.trim() }),
+      // Contact fields are always sent: an emptied field is cleared.
+      address: clear(address),
+      city: clear(city),
+      state: clear(state),
+      country: clear(country),
+      phoneNumber: clear(phoneNumber),
+      phone2: clear(phone2),
+      fax: clear(fax),
+      email: clear(email),
       roundMrnTotal: !!roundMrnTotal,
       // Empty clears these, so they are always sent.
       code: code?.trim() ? code.trim().toUpperCase() : null,
@@ -106,6 +117,12 @@ export function BranchEditForm({ branch, onSuccess }: BranchEditFormProps) {
         </Field>
         <Field label="Email" error={errors.email?.message}>
           <input type="email" className={inputCls} {...register("email")} />
+        </Field>
+        <Field label="Phone 2" error={errors.phone2?.message}>
+          <input className={inputCls} {...register("phone2")} />
+        </Field>
+        <Field label="Fax" error={errors.fax?.message}>
+          <input className={inputCls} {...register("fax")} />
         </Field>
       </div>
 

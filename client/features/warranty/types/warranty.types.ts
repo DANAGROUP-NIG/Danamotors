@@ -58,6 +58,8 @@ export type WarrantyCheck = {
     warrantyKm: number | null;
     warrantyCovered: boolean;
   } | null;
+  /** The policy comes from the vehicle's variant (its workshop model) and is changed there. */
+  policyFromVariant: boolean;
   override: { type: "EXTENDED" | "GOODWILL"; until: string | null; km: number | null; reason: string | null } | null;
   coverage: Coverage;
   reasonText: string[];
@@ -76,6 +78,17 @@ export type VehicleModel = {
   warrantyCovered: boolean;
   isActive: boolean;
   vehiclesLinked?: number;
+  /** Workshop models whose vehicles take this policy. */
+  workshopModels?: { id: string; code: string; description: string }[];
+} & ModelServiceRule;
+
+/** The model's own service history rule; null uses the warranty settings value. */
+export type ModelServiceRule = {
+  serviceIntervalMonths?: number | null;
+  serviceIntervalKm?: number | null;
+  servicesPerYear?: number | null;
+  serviceGraceKm?: number | null;
+  serviceGraceDays?: number | null;
 };
 
 export type VehicleModelPayload = {
@@ -86,6 +99,16 @@ export type VehicleModelPayload = {
   warrantyKm?: number | null;
   warrantyCovered?: boolean;
   isActive?: boolean;
+} & ModelServiceRule;
+
+/** Warranty settings: the service history rule (job card revamp phase 4). */
+export type ServiceRuleSettings = {
+  serviceIntervalMonths: number;
+  serviceIntervalKm: number;
+  servicesPerYear: number;
+  serviceGraceKm: number;
+  serviceGraceDays: number;
+  updatedAt?: string;
 };
 
 export type UpdateVehicleWarrantyPayload = {
@@ -125,6 +148,31 @@ export type CaseAction =
   | "RESUME"
   | "SETTLE"
   | "CLOSE";
+
+export type ReimbursementStatus = "PENDING" | "RECEIVED";
+
+/** How a part issued from our store compares with what the manufacturer approved. */
+export type IssuedPartOutcome = "NOT_CLAIMED" | "NOT_ISSUED" | "AWAITING_DECISION" | "RECOVERED" | "SHORTFALL";
+
+export type IssuedPartRow = {
+  jobCardLineId: string | null;
+  claimLineId: string | null;
+  partNumber: string | null;
+  description: string;
+  issuedQuantity: number;
+  issuedAmount: number;
+  claimedAmount: number | null;
+  approvedAmount: number | null;
+  /** Approved minus issued; null until the manufacturer has decided. */
+  variance: number | null;
+  outcome: IssuedPartOutcome;
+};
+
+export type IssuedPartsReconciliation = {
+  decided: boolean;
+  rows: IssuedPartRow[];
+  totals: { issuedAmount: number; claimedAmount: number; approvedAmount: number | null; variance: number | null };
+};
 
 export type LineKind = "PART" | "LABOUR";
 export type LineRole = "CAUSAL" | "CONSEQUENTIAL";
@@ -192,9 +240,14 @@ export type WarrantyCase = {
   settledAt: string | null;
   settlementRef: string | null;
   settledAmount: number | null;
+  reimbursementStatus: ReimbursementStatus | null;
+  reimbursedAmount: number | null;
+  reimbursedAt: string | null;
   closedAt: string | null;
   createdAt: string;
   billDate: string | null;
+  canRecordReimbursement: boolean;
+  issuedParts: IssuedPartsReconciliation;
   jobCard: {
     id: string;
     jobNumber: string;
@@ -251,6 +304,8 @@ export type WarrantySummary = {
   approvedLast30Days: number;
   approvedLast30DaysAmount: number;
   rejectedOrReturned: number;
+  awaitingReimbursement: number;
+  awaitingReimbursementAmount: number;
 };
 
 export type CaseListParams = {
@@ -261,6 +316,7 @@ export type CaseListParams = {
   basedOn?: "CASE_DATE" | "BILL_DATE";
   claimNo?: "GENERATED" | "NOT_GENERATED";
   billing?: "BILLED" | "UNBILLED";
+  reimbursement?: ReimbursementStatus;
   search?: string;
   page?: number;
   limit?: number;
@@ -286,10 +342,22 @@ export type TransitionPayload = {
   settlementRef?: string | null;
   settledAmount?: number | null;
   settledAt?: string | null;
+  /** Settlement only: the credit note or payment is already in hand. */
+  reimbursementReceived?: boolean;
+  reimbursedAmount?: number | null;
+  reimbursedAt?: string | null;
   decisionAt?: string | null;
   manufacturerClaimNo?: string | null;
   manufacturerClaimDate?: string | null;
-  lineApprovals?: { lineId: string; approvalPercent: number }[];
+  /** Per line: the approved amount from the Kia portal, or an approval percentage. */
+  lineApprovals?: { lineId: string; approvedAmount?: number; approvalPercent?: number }[];
+};
+
+export type ReimbursementPayload = {
+  settlementRef: string;
+  reimbursedAmount: number;
+  reimbursedAt?: string | null;
+  remarks?: string | null;
 };
 
 export type WarrantyPart = {
@@ -302,5 +370,3 @@ export type WarrantyPart = {
   unitPrice: number;
 };
 
-/** 409 body returned when a covered vehicle or open campaign was not acknowledged. */
-export type AckRequiredError = { code: "WARRANTY_ACK_REQUIRED"; message: string; details: WarrantyCheck };

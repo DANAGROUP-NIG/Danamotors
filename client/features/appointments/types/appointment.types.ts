@@ -1,5 +1,10 @@
+import type { BookingCustomerDetails } from "../../../../server/src/shared/booking-customer-details";
+import type { JobStage } from "@/features/job-cards/types/job-workspace.types";
 import type { CreateJobCardFormValues } from '@/features/job-cards/schemas/job-card.schema';
 export type BookingRequest = CreateJobCardFormValues['complaints'][number];
+/** The job card opened from a booking, as the appointment API returns it. */
+export type LinkedJobCard = { id: string; jobNumber?: string | null; stage?: JobStage | null; status?: string | null };
+
 export type BookingExtra = { mileage?: number; acFitted?: boolean; followUpJobId?: string | null; requests?: string | BookingRequest[] };
 export type AppointmentStatus =
   | "Pending"
@@ -62,10 +67,11 @@ export type Appointment = {
     lastName: string;
     email: string;
   } | null;
-  jobCards?: unknown[];
+  jobCards?: LinkedJobCard[];
 };
 
 export type CreateAppointmentPayload = BookingExtra & {
+  customerDetails?: BookingCustomerDetails;
   customerId: string;
   vehicleId: string;
   branchName: string;

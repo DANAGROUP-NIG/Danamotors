@@ -16,7 +16,8 @@ import { usePartQuery } from "../hooks/use-parts";
 import { useCreatePartFromCatalogue } from "../hooks/use-part-mutations";
 import { PART_TYPE_LABELS } from "../lib/part-codes";
 import { PartStatusBadge, fmtNaira } from "./PartStatusBadge";
-import type { PartCatalogueItem, PartQueryAlternateRow, PartQueryRow } from "../types/inventory.types";
+import type { PartCatalogueItem, PartQueryAlternateRow, PartQueryRow, SimilarPart } from "../types/inventory.types";
+import { SimilarPartsList } from "./SimilarPartsWarning";
 
 const thCls = "px-3 py-2 text-left text-sm font-medium uppercase tracking-wider text-slate-400 whitespace-nowrap";
 const tdCls = "px-3 py-2 whitespace-nowrap";
@@ -134,8 +135,11 @@ function AlternateRows({ rows }: { rows: PartQueryAlternateRow[] }) {
  * Legacy Part Enquiry: the part is in the Mobis catalogue but not in Part Master, so it has no stock
  * yet. Create part copies the catalogue row into Part Master; the query then shows the usual grids.
  */
-function CatalogueResult({ item, canCreate }: { item: PartCatalogueItem; canCreate: boolean }) {
+function CatalogueResult({ item, similar, canCreate }: { item: PartCatalogueItem; similar: SimilarPart[]; canCreate: boolean }) {
   const createPart = useCreatePartFromCatalogue();
+  // Part Master may already hold this number in another form ("0K566 12121"): creating it would split the stock.
+  const [confirmedDifferent, setConfirmedDifferent] = useState(false);
+  const held = similar.length > 0 && !confirmedDifferent;
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-6">
@@ -164,14 +168,30 @@ function CatalogueResult({ item, canCreate }: { item: PartCatalogueItem; canCrea
         ))}
       </div>
       <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-        <p className="font-medium">This part is not in Part Master, so no branch holds stock of it.</p>
+        <p className="font-medium">
+          {similar.length
+            ? "This exact number is not in Part Master, but the same part may be there in another form (below)."
+            : "This part is not in Part Master, so no branch holds stock of it."}
+        </p>
+        {similar.length > 0 && (
+          <div className="mt-3">
+            <SimilarPartsList
+              similar={similar}
+              partNumber={item.partNumber}
+              confirmed={confirmedDifferent}
+              onConfirmedChange={canCreate ? setConfirmedDifferent : undefined}
+            />
+          </div>
+        )}
         {canCreate ? (
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <Button
               type="button"
               className="gap-1.5"
-              disabled={createPart.isPending}
-              onClick={() => createPart.mutate(item.partNumber)}
+              disabled={createPart.isPending || held}
+              onClick={() =>
+                createPart.mutate({ partNumber: item.partNumber, confirmDifferentPart: confirmedDifferent || undefined })
+              }
             >
               {createPart.isPending ? <Loader2 className="size-4 animate-spin" /> : <PackagePlus className="size-4" />}
               Create part
@@ -189,6 +209,35 @@ function CatalogueResult({ item, canCreate }: { item: PartCatalogueItem; canCrea
   );
 }
 
+/** Not in Part Master as typed, but held there in another form: offer those parts to query instead. */
+function SimilarResult({ typed, similar }: { typed: string; similar: SimilarPart[] }) {
+  return (
+    <div className="grid gap-3 rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
+      <p className="font-medium">
+        <span className="font-mono">{typed}</span> is not in Part Master as typed, but Part Master has the same letters
+        and digits with different spaces, hyphens or case:
+      </p>
+      <ul className="grid gap-1">
+        {similar.map((p) => (
+          <li key={p.id}>
+            <Link
+              href={`/inventory/part-query?part=${encodeURIComponent(p.partNumber)}`}
+              className="font-mono font-medium text-primary underline-offset-2 hover:underline"
+            >
+              {p.partNumber}
+            </Link>{" "}
+            <span className="text-amber-800">
+              {p.name}
+              {p.partFlag ? ` · flag ${p.partFlag}` : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="text-amber-800">Choose one to see its stock. It is not in the Mobis catalogue either.</p>
+    </div>
+  );
+}
+
 export function PartQueryPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -201,6 +250,11 @@ export function PartQueryPage() {
 
   const [input, setInput] = useState(initialPart);
   const [submitted, setSubmitted] = useState(initialPart);
+  // Follow ?part= when a link on this page (a similar part) changes it.
+  useEffect(() => {
+    setInput(initialPart);
+    setSubmitted(initialPart);
+  }, [initialPart]);
   const [homeBranchId, setHomeBranchId] = useState<string>("");
 
   // Cross-branch users default to their own branch, else the branch selected elsewhere in the app.
@@ -284,8 +338,15 @@ export function PartQueryPage() {
         <div className="flex justify-center py-12">
           <Loader2 className="size-6 animate-spin text-slate-400" />
         </div>
+      ) : data.source === "SIMILAR" ? (
+        <SimilarResult typed={submitted} similar={data.similar} />
       ) : data.source === "CATALOGUE" ? (
-        <CatalogueResult item={data.catalogue} canCreate={hasPermission(INVENTORY_PERMISSIONS.SPAREPART_CREATE)} />
+        <CatalogueResult
+          key={data.catalogue.partNumber}
+          item={data.catalogue}
+          similar={data.similar ?? []}
+          canCreate={hasPermission(INVENTORY_PERMISSIONS.SPAREPART_CREATE)}
+        />
       ) : (
         <>
           {/* ── Part details ── */}

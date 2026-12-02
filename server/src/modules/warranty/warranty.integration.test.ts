@@ -7,6 +7,7 @@
  *   TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/danamotors_test npx jest warranty.integration
  */
 import type { PrismaClient } from "@prisma/client";
+import { estimateContentHash } from "../service/estimate-signature";
 import type { ServiceService as ServiceServiceType } from "../service/service.service";
 import type { WarrantyCaseService as CaseServiceType } from "./warrantyCase.service";
 import type { CampaignService as CampaignServiceType } from "../campaign/campaign.service";
@@ -60,7 +61,14 @@ describeDb("Warranty, charge types and campaigns (database)", () => {
       },
     });
 
-  const jobCard = (vehicleId: string, extra: Record<string, unknown> = {}) =>
+  // These jobs test warranty and campaign charging, not check-in, so they skip the signed opening
+  // consent gate (as job-stage.integration does) by marking the signature not required.
+  const jobCard = async (vehicleId: string, extra: Record<string, unknown> = {}) => {
+    const card = await openJobCard(vehicleId, extra);
+    await prisma.jobCard.update({ where: { id: card.id }, data: { openingSignatureRequired: false } });
+    return card;
+  };
+  const openJobCard = (vehicleId: string, extra: Record<string, unknown> = {}) =>
     service.createJobCard({
       vehicleId,
       customerId: customer.id,
@@ -84,7 +92,14 @@ describeDb("Warranty, charge types and campaigns (database)", () => {
       description: "Approved scope",
       lines: [{ type: "SERVICE", referenceId: serviceType.id, quantity: 1 }, ...scope],
     });
-    await service.addApproval(estimate.id, { customerId: customer.id, approved: true });
+    // Approvals name the version and content hash the customer saw (versioned estimates, issue #117).
+    const signed = await prisma.estimate.findUniqueOrThrow({ where: { id: estimate.id }, include: { lines: true } });
+    await service.addApproval(
+      estimate.id,
+      { customerId: customer.id, approved: true, expectedVersion: signed.version, expectedHash: estimateContentHash(signed), overrideReason: "Paper approval on file" },
+      adviser.id,
+      { deviceOrIp: "test", allowOverride: true },
+    );
   };
 
   /** OPEN → IN_PROGRESS → QC (passed) → READY. */
@@ -239,7 +254,13 @@ describeDb("Warranty, charge types and campaigns (database)", () => {
 
     // A vehicle registered later links to its campaign row by VIN.
     const { VehicleService } = require("../vehicle/vehicle.service");
-    const registered = await new VehicleService().createVehicle({ registrationNumber: `WARRANTY-${later}`, customerId: customer.id, vin: later.toLowerCase(), customMake: "Kia", customModel: "Sportage" });
+    // One vehicle master: a vehicle is a workshop variant and colour (Make > Product > Model > Variant, Colour).
+    const node = (kind: string, description: string, parentId?: string) => prisma.workshopMaster.create({ data: { kind, code: `WRV-${kind}-${run}`, description, parentId } });
+    const make = await node("MAKE", "Kia");
+    const product = await node("PRODUCT", "Passenger", make.id);
+    const variantModel = await node("MODEL", "Sportage", product.id);
+    const identity = { catalogueId: (await node("VARIANT", "Sportage automatic", variantModel.id)).id, colourId: (await node("COLOUR", "White", variantModel.id)).id };
+    const registered = await new VehicleService().createVehicle({ registrationNumber: `WARRANTY-${later}`, customerId: customer.id, vin: later.toLowerCase(), ...identity });
     const linked = await prisma.campaignVehicle.findUniqueOrThrow({ where: { campaignId_vin: { campaignId: created.id, vin: later } } });
     expect(linked.vehicleId).toBe(registered.id);
 
@@ -324,12 +345,20 @@ describeDb("Warranty, charge types and campaigns (database)", () => {
     expect(approved).toMatchObject({ status: "APPROVED", approvedAmount: 71_000, manufacturerClaimNo: "KNG-WC-558213" });
     await expect(cases.addLine(caseId, { kind: "LABOUR", description: "x", quantity: 1, rate: 1 })).rejects.toThrow(/cannot be changed/);
 
-    await expect(cases.transition(caseId, "SETTLE", {}, officer.id)).rejects.toThrow(/settlement reference/);
-    await cases.transition(caseId, "SETTLE", { settlementRef: "CN-2026-0091" }, officer.id);
+    // Settled with the reimbursement still pending, then closed before it arrives.
+    const pending = await cases.transition(caseId, "SETTLE", {}, officer.id);
+    expect(pending).toMatchObject({ status: "SETTLED", settledAmount: 71_000, reimbursementStatus: "PENDING", settlementRef: null });
     const settled = await cases.transition(caseId, "CLOSE", {}, officer.id);
     expect(settled.status).toBe("CLOSED");
+    expect(settled.canRecordReimbursement).toBe(true);
     expect(settled.statusHistory.map((h) => h.toStatus)).toEqual(["CLOSED", "SETTLED", "APPROVED", "SUBMITTED", "IN_REVIEW", "OPEN"]);
     expect(settled.statusHistory.every((h) => h.actorId === officer.id || h.toStatus === "OPEN")).toBe(true);
+
+    await expect(cases.recordReimbursement(caseId, { reimbursedAmount: 71_000 }, officer.id)).rejects.toThrow(/credit note or payment reference/);
+    const reimbursed = await cases.recordReimbursement(caseId, { settlementRef: "CN-2026-0091", reimbursedAmount: 71_000 }, officer.id);
+    expect(reimbursed).toMatchObject({ status: "CLOSED", reimbursementStatus: "RECEIVED", settlementRef: "CN-2026-0091", reimbursedAmount: 71_000 });
+    expect(reimbursed.canRecordReimbursement).toBe(false);
+    await expect(cases.recordReimbursement(caseId, { settlementRef: "CN-2", reimbursedAmount: 1 }, officer.id)).rejects.toThrow(/already recorded/);
 
     const statusNotes = await prisma.notification.findMany({ where: { userId: adviser.id, type: "WARRANTY_CASE_STATUS" } });
     expect(statusNotes.length).toBeGreaterThanOrEqual(5);

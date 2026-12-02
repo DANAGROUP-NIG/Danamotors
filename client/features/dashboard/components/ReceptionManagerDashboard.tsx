@@ -16,6 +16,7 @@ import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { useDashboardStats } from "../hooks/useDashboardStats";
+import { bookingHref } from "@/features/appointments/lib/booking-actions";
 
 const TABS = ["Day", "7 Days", "Week", "Month"] as const;
 type Tab = (typeof TABS)[number];
@@ -372,7 +373,7 @@ export default function ReceptionManagerDashboard() {
                     <tr
                       key={apt.id}
                       className="cursor-pointer hover:bg-slate-50"
-                      onClick={() => router.push(`/appointments/${apt.id}`)}
+                      onClick={() => router.push(bookingHref(apt.id))}
                     >
                       <td className="py-2.5">
                         <div className="flex flex-col">

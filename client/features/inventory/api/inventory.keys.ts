@@ -13,4 +13,6 @@ export const inventoryKeys = {
     [...inventoryKeys.all, "partQuery", partNumber, branchId ?? ""] as const,
   branchStock: (branchId: string) => [...inventoryKeys.all, "branchStock", branchId] as const,
   catalogueSummary: () => [...inventoryKeys.all, "catalogueSummary"] as const,
+  similar: (partNumber: string, excludeId?: string | null) =>
+    [...inventoryKeys.all, "similar", partNumber, excludeId ?? ""] as const,
 };

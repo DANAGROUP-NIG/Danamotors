@@ -57,6 +57,17 @@ export class StockTakeController {
     ok(res, { checkers: await this.service.listCheckers(branchId) });
   });
 
+  listBranchBins = handle(async (req, res) => {
+    const branchId = String(req.query.branchId);
+    assertInventoryBranchAccess(req, [branchId]);
+    ok(res, { bins: await this.service.listBranchBins(branchId) });
+  });
+
+  listTakeBins = handle(async (req, res) => {
+    await this.access(req, "read");
+    ok(res, { bins: await this.service.listTakeBins(req.params.id) });
+  });
+
   previewParts = handle(async (req, res) => {
     const kind: Kind = req.body.kind ?? "COUNT";
     allow(req, kind, "manage");
@@ -135,6 +146,16 @@ export class StockTakeController {
   correctLine = handle(async (req, res) => {
     await this.access(req);
     ok(res, { stockTake: await this.service.correctLine(req.params.id, req.params.lineId, req.body, req.user!.userId) }, "Count corrected");
+  });
+
+  removeLines = handle(async (req, res) => {
+    await this.access(req);
+    ok(res, { stockTake: await this.service.removeLines(req.params.id, req.body.lineIds) }, "Parts removed from the count");
+  });
+
+  updateRemarks = handle(async (req, res) => {
+    await this.access(req);
+    ok(res, { stockTake: await this.service.updateRemarks(req.params.id, req.body.remarks) }, "Remarks saved");
   });
 
   setNotRequired = handle(async (req, res) => {

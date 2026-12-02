@@ -1,9 +1,12 @@
 import { Router } from "express";
+import { z } from "zod";
 import { authMiddleware } from "../../middleware/authMiddleware";
 import { requirePermission } from "../../middleware/authorize";
 import { validateRequest } from "../../middleware/requestValidator";
 import { PERMISSIONS } from "../../shared/constants/roles";
 import { WarrantyController } from "./warranty.controller";
+import { getServiceRuleSettings, updateServiceRuleSettings } from "../service/job-warranty.service";
+import { serviceRuleBody } from "../service/job-warranty.logic";
 import {
   addCaseLineSchema,
   caseIdSchema,
@@ -16,6 +19,7 @@ import {
   openCaseSchema,
   searchPartsSchema,
   transitionCaseSchema,
+  recordReimbursementSchema,
   updateCaseLineSchema,
   updateCaseSchema,
   updateCodeSchema,
@@ -256,6 +260,37 @@ router.use(authMiddleware);
  *     responses:
  *       200: { description: Updated }
  */
+/**
+ * @openapi
+ * /api/warranty/service-rule:
+ *   get:
+ *     tags: [Warranty]
+ *     summary: The service history rule (warranty settings)
+ *     description: 'Requires warranty:read. Service at least every serviceIntervalMonths or serviceIntervalKm, whichever comes first, in every warranty year; servicesPerYear periods on the grid; grace km and days. A vehicle model can override each value.'
+ *     responses:
+ *       200: { description: The rule }
+ *   put:
+ *     tags: [Warranty]
+ *     summary: Change the service history rule
+ *     description: 'Requires warranty:settings. Audited as WARRANTY_SERVICE_RULE_UPDATED with the values before and after.'
+ *     responses:
+ *       200: { description: The rule after saving }
+ *       400: { description: Invalid fields }
+ */
+router.get("/service-rule", requirePermission(P.WARRANTY_READ), async (_req, res, next) => {
+  try {
+    res.json({ status: "success", statusCode: 200, data: await getServiceRuleSettings() });
+  } catch (error) {
+    next(error);
+  }
+});
+router.put("/service-rule", requirePermission(P.WARRANTY_SETTINGS), validateRequest(z.object({ body: serviceRuleBody })), async (req, res, next) => {
+  try {
+    res.json({ status: "success", statusCode: 200, message: "Service history rule saved", data: await updateServiceRuleSettings(req.body, req.user!.userId) });
+  } catch (error) {
+    next(error);
+  }
+});
 router.get("/codes", requirePermission(P.WARRANTY_READ), validateRequest(listCodesSchema), controller.listCodes);
 router.post("/codes/:type", requirePermission(P.WARRANTY_SETTINGS), validateRequest(createCodeSchema), controller.createCode);
 router.put("/codes/:type/:id", requirePermission(P.WARRANTY_SETTINGS), validateRequest(updateCodeSchema), controller.updateCode);
@@ -376,9 +411,13 @@ router.patch("/cases/:id", requirePermission(P.WARRANTY_UPDATE), validateRequest
  *     description: |
  *       Validated server-side with a row lock, so concurrent updates cannot double-apply (409 on conflict).
  *       - `SUBMIT` needs at least one line, a causal part, a defect code on every part line and a complaint.
- *       - `PARTIALLY_APPROVE` takes `lineApprovals` (percent per line); at least one below 100%.
- *       - `REJECT` needs `rejectReasonId`. `RETURN` needs `remarks`. `SETTLE` needs `settlementRef`.
- *       - `CLOSE` on an unsubmitted case withdraws it and needs `remarks`.
+ *       - `PARTIALLY_APPROVE` takes `lineApprovals`: per line, the `approvedAmount` shown on the Kia portal
+ *         (kept exactly, percent derived) or an `approvalPercent`. At least one line must be below its claimed amount.
+ *       - `REJECT` needs `rejectReasonId`. `RETURN` needs `remarks`.
+ *       - `SETTLE` records the agreed `settledAmount` (defaults to the approved amount). The reimbursement can be
+ *         pending: send `reimbursementReceived: true` with `settlementRef` only when the credit note or payment is in hand.
+ *       - `CLOSE` is allowed from `SETTLED` whether or not the reimbursement has been received.
+ *         On an unsubmitted case it withdraws the case and needs `remarks`.
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
  *     requestBody:
@@ -386,7 +425,9 @@ router.patch("/cases/:id", requirePermission(P.WARRANTY_UPDATE), validateRequest
  *         application/json:
  *           examples:
  *             partial:
- *               value: { action: PARTIALLY_APPROVE, decisionAt: "2026-10-09", remarks: "Catalytic sensor approved at 60% — pre-existing wear.", lineApprovals: [{ lineId: "…", approvalPercent: 60 }] }
+ *               value: { action: PARTIALLY_APPROVE, decisionAt: "2026-10-09", remarks: "Catalytic sensor approved below claim, pre-existing wear.", lineApprovals: [{ lineId: "…", approvedAmount: 69480 }] }
+ *             settlePending:
+ *               value: { action: SETTLE, settledAmount: 186800, settledAt: "2026-10-20", reimbursementReceived: false }
  *             reject:
  *               value: { action: REJECT, rejectReasonId: "…", remarks: "Outside warranty period" }
  *             submit:
@@ -397,6 +438,28 @@ router.patch("/cases/:id", requirePermission(P.WARRANTY_UPDATE), validateRequest
  *       409: { description: The case was changed by someone else }
  */
 router.patch("/cases/:id/status", requirePermission(P.WARRANTY_CLAIM), validateRequest(transitionCaseSchema), controller.transition);
+
+/**
+ * @openapi
+ * /warranty/cases/{id}/reimbursement:
+ *   post:
+ *     tags: [Warranty]
+ *     summary: Record the manufacturer's reimbursement for a settled or closed case (warranty:claim)
+ *     description: |
+ *       For cases settled with the reimbursement pending. Needs the credit note or payment reference and the
+ *       amount received. The case status does not change; a history entry is added. Recorded once.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           example: { settlementRef: CN-2026-0091, reimbursedAmount: 186800, reimbursedAt: "2026-11-02" }
+ *     responses:
+ *       200: { description: Updated case }
+ *       400: { description: Case not settled, already reimbursed, or a field is missing }
+ *       409: { description: The case was changed by someone else }
+ */
+router.post("/cases/:id/reimbursement", requirePermission(P.WARRANTY_CLAIM), validateRequest(recordReimbursementSchema), controller.recordReimbursement);
 
 /**
  * @openapi

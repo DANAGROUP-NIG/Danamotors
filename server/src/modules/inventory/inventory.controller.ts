@@ -4,6 +4,7 @@ import { assertInventoryBranchAccess } from "../../middleware/authorize";
 import prisma from "../../prisma/client";
 import { PERMISSIONS, ROLES } from "../../shared/constants/roles";
 import { PartStatus } from "@prisma/client";
+import { findSimilarParts } from "./partNumber";
 
 export class InventoryController {
   private inventoryService: InventoryService;
@@ -407,6 +408,17 @@ export class InventoryController {
 
   // ── Part Query (legacy Master > Part Query) ────────────────────────────
 
+  /** Parts whose number differs from the one typed only by spaces, hyphens, case or hidden characters. */
+  similarParts = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { partNumber, excludeId } = req.query as { partNumber: string; excludeId?: string };
+      const similar = await findSimilarParts(prisma, partNumber, excludeId);
+      res.status(200).json({ status: "success", statusCode: 200, data: { similar } });
+    } catch (error) {
+      next(error);
+    }
+  };
+
   partQuery = async (
     req: Request,
     res: Response,
@@ -470,6 +482,7 @@ export class InventoryController {
       const result = await this.inventoryService.createPartFromCatalogue(
         req.params.partNumber,
         req.user?.userId,
+        req.body?.confirmDifferentPart === true,
       );
       res.status(201).json({
         status: "success",

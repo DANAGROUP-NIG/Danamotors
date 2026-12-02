@@ -43,6 +43,9 @@ jobs:
       JWT_ACCESS_EXPIRATION: 15m
       JWT_REFRESH_EXPIRATION: 7d
       NODE_ENV: test
+      # tsc needs about 2.8 GB for the server; Node 20's default heap on the runner is smaller,
+      # so typecheck and build died with "JavaScript heap out of memory" (exit 134).
+      NODE_OPTIONS: --max-old-space-size=4096
 
     steps:
       - name: ⬇️  Checkout repository
@@ -69,6 +72,9 @@ jobs:
 
       - name: 🧪  Run tests
         run: npm test -- --runInBand
+        env:
+          # Headroom for the whole suite in one process.
+          NODE_OPTIONS: --max-old-space-size=4096
         continue-on-error: false
 
 # ─────────────────────────────────────────────────────────────

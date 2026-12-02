@@ -157,6 +157,7 @@ namespace Danamotors.Hhdc.Link
             c.SheetId = Json.Str(s, "id");
             c.SheetNumber = Json.Str(s, "sheetNumber");
             c.BatchNumber = Json.Str(s, "stockTake", "batchNumber");
+            c.CountType = CountSheet.CountTypeLabel(Json.Str(s, "stockTake", "type"));
             c.Branch = Json.Str(s, "stockTake", "branch", "name");
             c.Checker = (Json.Str(s, "checker", "firstName") + " " + Json.Str(s, "checker", "lastName")).Trim();
             c.Criteria = Json.Str(s, "criteria");

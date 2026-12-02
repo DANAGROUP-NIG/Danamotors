@@ -2,7 +2,7 @@ import { getPdiSettings } from '../pdi/pdi.settings.service';
 import { z } from 'zod';
 import { vehicleBody, updateVehicleBody } from './vehicle.validation';
 import { assertCanChangeIdentity, identityChanges, identityHistory, recordIdentityChange } from './vehicle-identity';
-import { resolveVehicleIdentity } from '../vehicle-catalog/vehicle-identity';
+import { assertNoDirectIdentity, assertWarrantyModelFollowsVariant } from '../vehicle-catalog/vehicle-master.logic';
 import { WorkshopVehicleCatalog } from '../vehicle-catalog/workshop-vehicle-catalog';
 import { Prisma } from '@prisma/client';
 import prisma from '../../prisma/client';
@@ -142,11 +142,6 @@ export class VehicleService {
 
   private workshopCatalog = new WorkshopVehicleCatalog();
 
-  private assertSingleCatalogue(data: z.infer<typeof vehicleBody>) {
-    if (data.catalogueId && (data.modelId || data.generationId || data.engineId || data.customModel?.trim() || data.customMake?.trim()))
-      throw new BadRequestError('Choose one vehicle catalogue identity');
-  }
-
   async createVehicle(
     input: z.infer<typeof vehicleBody> & {
       createdById?: string;
@@ -175,14 +170,17 @@ export class VehicleService {
       if (data.pdiDone && !data.pdiDate)
         throw new BadRequestError('PDI date is required');
 
-      if (!data.modelId && (data.generationId || data.engineId))
-        throw new BadRequestError('Catalog generation and engine selections require a model');
-
-      await this.assertWarrantyModel(tx, data.vehicleModelId);
-      this.assertSingleCatalogue(data);
-      const identity = data.catalogueId
-        ? await this.workshopCatalog.identity(tx, data.catalogueId, data.colourId)
-        : await resolveVehicleIdentity(tx, data);
+      // One vehicle master: every vehicle is a workshop variant and colour; the rest follows from them.
+      assertNoDirectIdentity(data);
+      if (!data.catalogueId)
+        throw new BadRequestError('Choose the vehicle variant').withCode('FIELD_VALIDATION', { field: 'catalogueId' });
+      const { vehicleModelId: warrantyModelId, ...identityFields } = await this.workshopCatalog.identity(tx, data.catalogueId, data.colourId);
+      // On create, null means none chosen.
+      assertWarrantyModelFollowsVariant(warrantyModelId, data.vehicleModelId ?? undefined);
+      // A model not yet linked to a warranty policy accepts one chosen on the vehicle.
+      const vehicleModelId = warrantyModelId ?? data.vehicleModelId ?? null;
+      await this.assertWarrantyModel(tx, vehicleModelId);
+      const identity = { ...identityFields, vehicleModelId };
 
       const { tyres, batteryMakeId, ...rest } = data;
       const vehicle = await tx.vehicle.create({
@@ -240,32 +238,24 @@ export class VehicleService {
           await recordIdentityChange(tx, { actorId: actor.userId, vehicle, changes, reason: identityReason! });
       }
 
-      const identityChanged = ['modelId', 'customModel', 'customMake', 'generationId', 'engineId'].some(key => Object.prototype.hasOwnProperty.call(data, key));
+      // Older vehicles may still carry a catalogue-only or free-text model; they keep it until a variant is chosen.
+      assertNoDirectIdentity(data);
       let identity: Prisma.VehicleUncheckedUpdateInput = {};
+      let warrantyModelId: string | null = null;
       if (data.catalogueId || data.colourId) {
         const catalogueId = data.catalogueId ?? vehicle.catalogueId;
         const colourId = data.colourId ?? vehicle.colourId;
-        if (!catalogueId || !colourId) throw new BadRequestError('Select catalogue variant and colour');
-        this.assertSingleCatalogue({ ...data, catalogueId, vin: vehicle.vin });
-        identity = await this.workshopCatalog.identity(tx, catalogueId, colourId);
-      } else if (identityChanged) {
-        if (data.modelId && data.customModel) throw new BadRequestError('Choose either a catalog model or a custom model');
-        if (data.customModel && (data.generationId || data.engineId)) throw new BadRequestError('Custom vehicles cannot have catalog generation or engine selections');
-        const modelChanged = data.modelId !== undefined && data.modelId !== vehicle.modelId;
-        const customSelected = !!data.customModel;
-        const generationChanged = data.generationId !== undefined && data.generationId !== vehicle.generationId;
-        identity = await resolveVehicleIdentity(tx, {
-          modelId: customSelected ? null : data.modelId === undefined ? vehicle.modelId : data.modelId,
-          customModel: data.modelId ? null : data.customModel === undefined ? vehicle.customModel : data.customModel,
-          customMake: data.customMake === undefined ? vehicle.customMake : data.customMake,
-          generationId: customSelected ? null : data.generationId === undefined ? modelChanged ? null : vehicle.generationId : data.generationId,
-          engineId: customSelected ? null : data.engineId === undefined ? modelChanged || generationChanged ? null : vehicle.engineId : data.engineId,
-        });
-      }
+        if (!catalogueId || !colourId) throw new BadRequestError('Select the variant and colour');
+        const { vehicleModelId: derived, ...identityFields } = await this.workshopCatalog.identity(tx, catalogueId, colourId);
+        warrantyModelId = derived;
+        identity = { ...identityFields, ...(derived && { vehicleModelId: derived }) };
+      } else if (vehicle.catalogueId && data.vehicleModelId !== undefined)
+        warrantyModelId = await this.workshopCatalog.warrantyModelOf(tx, vehicle.catalogueId);
 
       if ((data.pdiDone ?? vehicle.pdiDone) && !(data.pdiDate ?? vehicle.pdiDate))
         throw new BadRequestError('PDI date is required');
 
+      assertWarrantyModelFollowsVariant(warrantyModelId, data.vehicleModelId);
       if (data.vehicleModelId !== undefined && data.vehicleModelId !== vehicle.vehicleModelId)
         await this.assertWarrantyModel(tx, data.vehicleModelId);
 

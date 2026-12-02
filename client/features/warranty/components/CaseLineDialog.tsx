@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { useAddCaseLine, useUpdateCaseLine, useWarrantyCodes, useWarrantyParts } from "../hooks/use-warranty";
 import { fmtNaira } from "../lib/warranty-format";
 import type { CaseLine, LineRole, WarrantyPart } from "../types/warranty.types";
+import { NOT_PROVIDED } from "@/lib/format";
 
 type Mode = { kind: "PART"; role: LineRole } | { kind: "LABOUR" };
 
@@ -142,7 +143,7 @@ export function CaseLineDialog({ caseId, mode, line, onClose }: { caseId: string
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={isPart ? "Defect code" : "Defect code (optional)"}>
             <select className={inputCls} value={defectCodeId} onChange={(e) => setDefectCodeId(e.target.value)}>
-              <option value="">—</option>
+              <option value="">Not set</option>
               {codes?.defect.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.code} · {c.description}
@@ -152,7 +153,7 @@ export function CaseLineDialog({ caseId, mode, line, onClose }: { caseId: string
           </Field>
           <Field label="Position (optional)">
             <select className={inputCls} value={positionCodeId} onChange={(e) => setPositionCodeId(e.target.value)}>
-              <option value="">—</option>
+              <option value="">Not set</option>
               {codes?.position.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.code} · {c.description}
@@ -185,7 +186,7 @@ export function CaseLineDialog({ caseId, mode, line, onClose }: { caseId: string
 
         <div className="flex items-center justify-between border-t border-slate-100 pt-4">
           <span className="text-sm text-slate-600">
-            Claimed: <span className="font-semibold">{valid ? fmtNaira(Math.round(qty * effectiveRate * 100) / 100) : "—"}</span>
+            Claimed: <span className="font-semibold">{valid ? fmtNaira(Math.round(qty * effectiveRate * 100) / 100) : NOT_PROVIDED}</span>
           </span>
           <div className="flex gap-2">
             <Button variant="outline" onClick={onClose}>

@@ -61,6 +61,7 @@ import {
   planReceipt,
   resolveDispatchQuantities,
   roundMoney,
+  shortDocumentNumberSuffix,
   CaseInput,
   DispatchOverride,
 } from "./stockTransfer.logic";
@@ -94,7 +95,7 @@ export const TRANSFER_NOTIFICATION_TYPES = {
 const userSelect = { select: { id: true, firstName: true, lastName: true } } as const;
 const branchSelect = { select: { id: true, name: true } } as const;
 /** Branch with its address and phone, for the printed pick list, STN and packing list cum gate pass. */
-const branchPrintSelect = { select: { id: true, name: true, address: true, city: true, state: true, phoneNumber: true } } as const;
+const branchPrintSelect = { select: { id: true, name: true, address: true, city: true, state: true, phoneNumber: true, phone2: true, fax: true } } as const;
 const partSelect = {
   select: {
     id: true,
@@ -486,7 +487,9 @@ export class StockTransferService {
       }),
       ...(filters.search && {
         AND: [
-          {
+          shortDocumentNumberSuffix(filters.search)
+            ? { indentNumber: { endsWith: shortDocumentNumberSuffix(filters.search)! } }
+            : {
             OR: [
               { indentNumber: { contains: filters.search } },
               { stns: { some: { stnNumber: { contains: filters.search } } } },
@@ -1083,10 +1086,10 @@ export class StockTransferService {
   async applyHandheldPickInTx(
     tx: Tx,
     pickingListId: string,
-    picked: { pickingLineId: string; quantity: number }[],
+    picked: { pickingLineId: string; quantity: number; supplyPartNumber?: string | null }[],
     pickerName: string,
     actorId: string,
-  ): Promise<{ short: number; cancelled: boolean }> {
+  ): Promise<{ short: number; cancelled: boolean; substituted: number }> {
     const head = await tx.pickingList.findUnique({ where: { id: pickingListId }, select: { indentId: true } });
     if (!head) throw new NotFoundError("Picking list not found");
     const from = await lockIndent(tx, head.indentId);
@@ -1099,11 +1102,49 @@ export class StockTransferService {
     }
 
     let short = 0;
+    const substitutions: string[] = [];
     for (const line of [...picking.lines].sort((a, b) => a.partId.localeCompare(b.partId))) {
       const entry = picked.find((p) => p.pickingLineId === line.id);
       if (!entry) continue;
       if (entry.quantity > line.pickedQuantity) {
         throw new ConflictError(`${line.part.partNumber}: ${entry.quantity} picked but only ${line.pickedQuantity} reserved now`);
+      }
+      const supplyNumber = entry.supplyPartNumber?.trim();
+      if (entry.quantity > 0 && supplyNumber && supplyNumber.toUpperCase() !== line.part.partNumber.toUpperCase()) {
+        // Legacy HHDC: a different part picked after the "does not match, continue?" prompt is what ships
+        // (TICKETDETAIL.part, with the ordered part kept in partordered). Its reservation moves to it.
+        const alt = await tx.sparePart.findFirst({ where: { partNumber: { equals: supplyNumber, mode: "insensitive" } } });
+        const label = `${line.part.partNumber}: the picker picked ${supplyNumber} in its place`;
+        if (!alt) throw new BadRequestError(`${label}, which is not in Part Master. Add it first, or cancel this job and pick again.`);
+        if (alt.partStatus !== PartStatus.ACTIVE) throw new BadRequestError(`${label}, which is blocked in Part Master`);
+        const problem = indentProblem(alt);
+        if (problem) throw new BadRequestError(`${label}: ${problem}`);
+        const oldStock = await lockStock(tx, picking.branchId, line.partId);
+        if (!oldStock || oldStock.reservedQuantity < line.pickedQuantity) {
+          throw new ConflictError("Reserved stock does not match the picking list; contact an administrator");
+        }
+        await tx.inventoryStock.update({ where: { id: oldStock.id }, data: { reservedQuantity: { decrement: line.pickedQuantity } } });
+        const altStock = await lockStock(tx, picking.branchId, alt.id);
+        const free = altStock ? altStock.quantity - altStock.reservedQuantity : 0;
+        if (!altStock || free < entry.quantity) {
+          throw new ConflictError(`${label}, but only ${Math.max(0, free)} of ${alt.partNumber} are free in stock`);
+        }
+        await tx.inventoryStock.update({ where: { id: altStock.id }, data: { reservedQuantity: { increment: entry.quantity } } });
+        await tx.pickingListLine.update({
+          where: { id: line.id },
+          data: {
+            partId: alt.id,
+            isAlternate: alt.id !== line.requestedPartId,
+            pickedQuantity: entry.quantity,
+            availableQuantity: Math.max(0, free),
+            binLocation: altStock.rackLocation,
+          },
+        });
+        const left = line.pickedQuantity - entry.quantity;
+        if (left > 0) await tx.branchIndentLine.update({ where: { id: line.indentLineId }, data: { backOrderQuantity: { increment: left } } });
+        short += left;
+        substitutions.push(`${alt.partNumber} for ${line.part.partNumber}`);
+        continue;
       }
       const released = line.pickedQuantity - entry.quantity;
       if (released === 0) continue;
@@ -1123,10 +1164,12 @@ export class StockTransferService {
       where: { id: pickingListId },
       data: { pickerName: picking.pickerName ?? pickerName, ...(cancelled && { status: PickingListStatus.CANCELLED }) },
     });
-    const remarks = `Handheld pick by ${pickerName}${short ? `: ${short} unit(s) short, back to back order` : ": picked in full"}`;
+    const remarks =
+      `Handheld pick by ${pickerName}${short ? `: ${short} unit(s) short, back to back order` : ": picked in full"}` +
+      (substitutions.length ? `; picked ${substitutions.join(", ")}` : "");
     if (cancelled) await refreshIndentStatus(tx, head.indentId, actorId, [{ to: from, remarks }]);
     else await recordHistory(tx, head.indentId, [{ from, to: from, remarks }], actorId);
-    return { short, cancelled };
+    return { short, cancelled, substituted: substitutions.length };
   }
 
   /**
@@ -1177,7 +1220,7 @@ export class StockTransferService {
         ...(inward ? { sourceBranchId: f.branchId } : { requestingBranchId: f.branchId }),
         ...(f.otherBranchId && (inward ? { requestingBranchId: f.otherBranchId } : { sourceBranchId: f.otherBranchId })),
         ...((f.from || f.to) && { orderDate: { ...(f.from && { gte: reportStart(f.from) }), ...(f.to && { lt: reportEnd(f.to) }) } }),
-        ...(f.search && { indentNumber: { contains: f.search } }),
+        ...(f.search && { indentNumber: shortDocumentNumberSuffix(f.search) ? { endsWith: shortDocumentNumberSuffix(f.search)! } : { contains: f.search } }),
       },
       orderBy: [{ orderDate: "asc" }, { indentNumber: "asc" }],
       take: 500,

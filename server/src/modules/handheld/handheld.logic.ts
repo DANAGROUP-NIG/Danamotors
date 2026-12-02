@@ -230,3 +230,14 @@ export function planUpload(
   );
   return { lines, extras: extras.map((e) => ({ ...e, partNumber: e.partNumber.trim(), note: blank(e.note) ?? undefined })), totals };
 }
+
+/**
+ * A picker from the store side, listed first on Send to handheld (user decision 2026-11-30). Legacy CPD pickers
+ * (HHDCDownloadHead.Picker, 2007 to 2026) were Stores Staff on nearly every job, now and then a Store Keeper, the
+ * Spares Manager or a supervisor, an auditor or accounts, so the rest of the branch stays listed behind "Show all
+ * staff". Store side = a designation naming the store or spares, or a login with a store role.
+ */
+export function isStorePicker(e: { designation?: string | null; role?: string | null }, storeRoles: string[]): boolean {
+  if (e.role && storeRoles.includes(e.role)) return true;
+  return /\bSTORES?\b|\bSPARES?\b|STOREKEEPER/i.test(e.designation ?? "");
+}

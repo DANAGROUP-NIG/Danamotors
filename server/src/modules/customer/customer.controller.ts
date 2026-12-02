@@ -1,3 +1,5 @@
+import { customerCreditSummary } from "../credit-control/credit-exposure";
+import prisma from "../../prisma/client";
 import { Request, Response, NextFunction } from "express";
 import { CustomerService } from "./customer.service";
 import { ROLES } from "../../shared/constants/roles";
@@ -89,12 +91,18 @@ export class CustomerController {
     try {
       const { id } = req.params;
       const result = await this.customerService.getCustomer(id);
+      if (req.user?.role === ROLES.CREDIT_CONTROL && req.user.branchId !== result.branchId) {
+        throw new ForbiddenError("You can only view customers in your own branch.");
+      }
+      const creditControl = canAccessAllBranches(req.user) || req.user?.branchId === result.branchId
+        ? await customerCreditSummary(prisma, id)
+        : null;
 
       res.status(200).json({
         status: "success",
         statusCode: 200,
         data: {
-          customer: result,
+          customer: { ...result, creditControl },
         },
       });
     } catch (error) {

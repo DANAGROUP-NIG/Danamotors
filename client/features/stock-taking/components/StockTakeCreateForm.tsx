@@ -20,7 +20,8 @@ import { PART_TYPE_LABELS, codeLabel } from "@/features/inventory/lib/part-codes
 import { usePriceCategories } from "@/features/inventory/hooks/use-parts";
 import { apiErrorMessage } from "@/features/stock-transfers/hooks/use-indent-mutations";
 import { previewPartsRequest } from "../api/stock-taking.api";
-import { useCreateStockTake } from "../hooks/use-stock-taking";
+import { useBranchBins, useCreateStockTake } from "../hooks/use-stock-taking";
+import { BinRangeInputs, PartRangeInputs } from "./StockTakePickers";
 import { AUDIT_LEVEL_LABELS, KINDS, PART_FLAG_LABELS, fmtCurrency } from "../lib/stock-taking-format";
 import type { Basis, CandidatePart, Kind, PartSelection, StockAuditLevel, StockTakeType } from "../types/stock-taking.types";
 import { NumberInput } from "@/components/forms/NumberInput";
@@ -58,6 +59,7 @@ export function StockTakeCreateForm({ kind = "COUNT" }: { kind?: Kind }) {
   const [rateTo, setRateTo] = useState("");
   const [onlyWithStock, setOnlyWithStock] = useState(false);
   const [topCount, setTopCount] = useState("");
+  const { data: branchBins } = useBranchBins(branchId, basis === "BIN");
   const [topMonths, setTopMonths] = useState("");
   const [includeStn, setIncludeStn] = useState(false);
 
@@ -283,12 +285,25 @@ export function StockTakeCreateForm({ kind = "COUNT" }: { kind?: Kind }) {
               ))}
             </div>
           </Field>
-          <Field label={basis === "PART" ? "Part from" : "Bin from"}>
-            <input className={inputCls} maxLength={40} value={from} onChange={(e) => setFrom(e.target.value)} />
-          </Field>
-          <Field label="To">
-            <input className={inputCls} maxLength={40} value={to} onChange={(e) => setTo(e.target.value)} />
-          </Field>
+          {basis === "BIN" ? (
+            <BinRangeInputs bins={branchBins} scope="branch" from={from} to={to} onFrom={setFrom} onTo={setTo}>
+              {(fromInput, toInput) => (
+                <>
+                  <Field label="Bin from">{fromInput}</Field>
+                  <Field label="To">{toInput}</Field>
+                </>
+              )}
+            </BinRangeInputs>
+          ) : (
+            <PartRangeInputs branchId={branchId} from={from} to={to} onFrom={setFrom} onTo={setTo}>
+              {(fromInput, toInput) => (
+                <>
+                  <Field label="Part from">{fromInput}</Field>
+                  <Field label="To">{toInput}</Field>
+                </>
+              )}
+            </PartRangeInputs>
+          )}
           <Field label="Source of purchase">
             <select className={inputCls} value={partFlag} onChange={(e) => setPartFlag(e.target.value)}>
               <option value="">All</option>

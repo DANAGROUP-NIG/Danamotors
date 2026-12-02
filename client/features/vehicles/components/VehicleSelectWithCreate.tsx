@@ -1,6 +1,6 @@
 "use client";
 import { VehicleCustomerField } from "./VehicleCustomerField";
-import { VehicleIdentityFields } from "./VehicleIdentityFields";
+import { VehicleCatalogueFields } from "./VehicleCatalogueFields";
 
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
@@ -73,7 +73,7 @@ export function VehicleSelectWithCreate({
 
   const createVehicleMutation = useCreateVehicle();
 
-  // Selected vehicle object — falls back to locally-stored just-created vehicle
+  // Selected vehicle object; falls back to locally-stored just-created vehicle
   const selectedVehicle = useMemo(() => {
     return (
       vehicles.find((v) => v.id === value) ??
@@ -167,21 +167,14 @@ export function VehicleSelectWithCreate({
       colourId: null,
       year: initialVehicle?.year,
       trim: "",
-      color: "",
-      vehicleModelId: "",
       ownershipStatus: "",
     });
   }, [customerId, initialVehicle?.vin, initialVehicle?.make, initialVehicle?.model, initialVehicle?.registrationNumber, initialVehicle?.year, resetVehicleForm, searchQuery, showInlineCreate]);
 
   function handleCreateInlineVehicle(values: CreateVehicleFormValues) {
     if (!customerId || values.customerId !== customerId) return;
-    // The inline form has no warranty policy field; never send an empty ID.
-    const { vehicleModelId, ...rest } = values;
-    const payload = {
-      ...rest,
-      customerId,
-      ...(vehicleModelId && { vehicleModelId }),
-    };
+    // The warranty policy comes from the variant's model on the server.
+    const payload = { ...values, customerId };
     createVehicleMutation.mutate(payload, {
       onSuccess: (res) => {
         const createdVehicle = res.vehicle;
@@ -278,8 +271,8 @@ export function VehicleSelectWithCreate({
             className={`${inputCls} pl-9 pr-8`}
             placeholder={
               loadingVehicles
-                ? "Loading vehicles…"
-                : "Type vehicle registration number…"
+                ? "Loading vehicles..."
+                : "Type vehicle registration number..."
             }
             value={searchQuery}
             disabled={isDisabled || loadingVehicles}
@@ -323,7 +316,7 @@ export function VehicleSelectWithCreate({
             {loadingVehicles ? (
               <div className="flex items-center justify-center p-4 text-sm text-muted-foreground">
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Loading customer vehicles…
+                Loading customer vehicles...
               </div>
             ) : filteredVehicles.length > 0 ? (
               <div className="py-1">
@@ -425,6 +418,7 @@ export function VehicleSelectWithCreate({
                 </h4>
                 <button
                   type="button"
+                  aria-label="Close add vehicle form"
                   onClick={() => setShowInlineCreate(false)}
                   className="rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
@@ -445,10 +439,13 @@ export function VehicleSelectWithCreate({
                   />
                 </Field>
 
-                <VehicleIdentityFields value={{ catalogueId: watchVehicle('catalogueId'), colourId: watchVehicle('colourId'), modelId: watchVehicle('modelId'), generationId: watchVehicle('generationId'), engineId: watchVehicle('engineId'), customModel: watchVehicle('customModel'), customMake: watchVehicle('customMake') }}
-                  disabled={createVehicleMutation.isPending} modelError={vehicleErrors.modelId?.message || vehicleErrors.customModel?.message}
-                  catalogueError={vehicleErrors.catalogueId?.message} colourError={vehicleErrors.colourId?.message}
-                  onChange={next => { for (const key of ['catalogueId', 'colourId', 'modelId', 'generationId', 'engineId', 'customModel', 'customMake'] as const) setValue(key, next[key], { shouldDirty: true, shouldValidate: true }); }} />
+                <VehicleCatalogueFields catalogueId={watchVehicle("catalogueId")} colourId={watchVehicle("colourId")}
+                  disabled={createVehicleMutation.isPending}
+                  variantError={vehicleErrors.catalogueId?.message} colourError={vehicleErrors.colourId?.message}
+                  onChange={(catalogueId, colourId) => {
+                    setValue("catalogueId", catalogueId, { shouldDirty: true, shouldValidate: true });
+                    setValue("colourId", colourId, { shouldDirty: true, shouldValidate: !!catalogueId });
+                  }} />
                 <Field label="VIN" error={vehicleErrors.vin?.message}>
                   <input className={inputCls} placeholder="Vehicle identification number" {...registerVehicle("vin")} />
                 </Field>
@@ -474,7 +471,7 @@ export function VehicleSelectWithCreate({
                     {createVehicleMutation.isPending ? (
                       <>
                         <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                        Saving…
+                        Saving...
                       </>
                     ) : (
                       "Save & Select Vehicle"

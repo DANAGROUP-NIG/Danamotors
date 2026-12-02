@@ -11,6 +11,7 @@ import {
   getStationStateRequest,
   handheldKeys,
   postHandheldDocumentRequest,
+  reassignHandheldStationRequest,
   renameDeviceRequest,
   revokeStationRequest,
   rotateStationKeyRequest,
@@ -64,9 +65,12 @@ export function useHandheldPickers(branchId: string | null, enabled = true) {
 export function useSendToHandheld() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { type: HandheldDocumentType; sourceId: string; pickerId?: string; checkerId?: string }) => createHandheldDocumentRequest(body),
+    mutationFn: (body: { type: HandheldDocumentType; sourceId: string; pickerId?: string; checkerId?: string; stationId?: string }) =>
+      createHandheldDocumentRequest(body),
     onSuccess: (doc) => {
-      toast.success(`Sent: job ${doc.documentNumber} goes to the next handheld docked at ${doc.branch.name}`);
+      toast.success(
+        `Sent: job ${doc.documentNumber} goes to the next handheld docked at ${doc.targetStation ? `station ${doc.targetStation.name}` : doc.branch.name}`,
+      );
       queryClient.invalidateQueries({ queryKey: handheldKeys.all });
     },
     onError: (error) => toast.error(errorMessage(error, "Could not send it to the handheld")),
@@ -83,6 +87,18 @@ export function usePostHandheldResult() {
       queryClient.invalidateQueries();
     },
     onError: (error) => toast.error(errorMessage(error, "Could not post the handheld result")),
+  });
+}
+
+export function useReassignHandheldStation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, stationId }: { id: string; stationId: string | null }) => reassignHandheldStationRequest(id, stationId),
+    onSuccess: (doc) => {
+      toast.success(`Job ${doc.documentNumber} now waits for ${doc.targetStation ? `station ${doc.targetStation.name}` : `any station of ${doc.branch.name}`}`);
+      queryClient.invalidateQueries({ queryKey: handheldKeys.all });
+    },
+    onError: (error) => toast.error(errorMessage(error, "Could not change the station")),
   });
 }
 
