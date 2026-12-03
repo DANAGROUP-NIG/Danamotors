@@ -16,6 +16,8 @@ export function useJobCardPrint(id: string, enabled = true) {
     enabled: enabled && !!id,
     retry,
     staleTime: 0,
+    // A print preview stays as loaded; it does not follow the job.
+    refetchInterval: false,
   });
 }
 
@@ -27,6 +29,7 @@ export function useGatePassPrint(id: string, enabled = true) {
     enabled: enabled && !!id,
     retry,
     staleTime: 0,
+    refetchInterval: false,
   });
 }
 
