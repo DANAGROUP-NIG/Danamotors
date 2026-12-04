@@ -318,6 +318,12 @@ model User {
   diagnosesConfirmed          JobDiagnosis[]          @relation("DiagnosisConfirmedBy")
   jobFindingsCreated          JobFinding[]            @relation("JobFindingCreatedBy")
   findingItemsDecided         JobFindingItem[]        @relation("FindingItemDecidedBy")
+  findingItemsStoreChecked    JobFindingItem[]        @relation("FindingItemStoreCheckedBy")
+  partsChecksSent             JobPartsCheck[]         @relation("PartsCheckSentBy")
+  partsChecksAnswered         JobPartsCheck[]         @relation("PartsCheckAnsweredBy")
+  partsChecksReturned         JobPartsCheck[]         @relation("PartsCheckReturnedBy")
+  partsQueriesAsked           JobPartsQuery[]         @relation("PartsQueryAskedBy")
+  partsQueriesAnswered        JobPartsQuery[]         @relation("PartsQueryAnsweredBy")
   advanceExemptionsGranted    JobCard[]               @relation("JobAdvanceExemptedBy")
   phoneApprovalsRecorded      CustomerApproval[]      @relation("ApprovalRecordedBy")
   estimationChargesCreated    EstimationCharge[]      @relation("EstimationChargeCreatedBy")
@@ -539,7 +545,6 @@ model Customer {
   address                String?
   city                   String?
   state                  String?
-  postalCode             String?
   country                String?
   residencePhone         String?
   fax                    String?
@@ -763,6 +768,9 @@ model JobCard {
   /// Diagnosis: allocation note, technician findings and the service engineer's review (job card revamp phase 3).
   diagnosis                JobDiagnosis?
   findings                 JobFinding[]
+  /// The store's parts check after the diagnosis, and the advisor's price queries to the store at the estimate.
+  partsCheck               JobPartsCheck?
+  partsQueries             JobPartsQuery[]
   /// Warranty check (job card revamp phase 4): why warranty or goodwill was approved although the
   /// service history is irregular. Required in that case before the job returns to the advisor.
   warrantyDecisionReason   String?
@@ -1026,8 +1034,26 @@ model InspectionSignature {
 // ESTIMATE / APPROVAL
 // ============================================================
 
+enum EstimateReviewStatus {
+  LEGACY
+  DRAFT
+  ESTIMATE_PENDING_APPROVAL
+  ESTIMATE_APPROVED
+  ESTIMATE_REJECTED
+}
+
+enum EstimateDiscountType {
+  PERCENTAGE
+  VALUE
+}
+
 model Estimate {
-  partsVatSnapshot Json?
+  reviewStatus EstimateReviewStatus @default(DRAFT)
+  reviewRevision Int @default(0)
+  reviewedById String?
+  reviewedAt DateTime?
+  rejectionRemark String?
+  partsVatSnapshot      Json?
   customerRemarks       String?
   /// The suggested advance as a share of the customer total. The advisor types an amount; it is kept to
   /// 12 decimal places so the amount converts back exactly.
@@ -1062,6 +1088,7 @@ model Estimate {
   /// When the advisor presented this revision to the customer. Editing the draft clears it.
   presentedAt      DateTime?
   partsRequest     JobPartsRequest?
+  partsQueries     JobPartsQuery[]
   estimationCharge EstimationCharge?
   /// Repair (phase 6): a revision prepared during repair for new findings. Earlier lines are copied
   /// unchanged with their decisions (carriedOver); only the new lines are priced and decided.
@@ -1071,9 +1098,9 @@ model Estimate {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  lines     EstimateLine[]
-  approvals CustomerApproval[]
-  creditCheck CreditCheck?
+  lines          EstimateLine[]
+  approvals      CustomerApproval[]
+  creditCheck    CreditCheck?
   creditRequests CreditControlRequest[]
 
   @@index([jobCardId, version])
@@ -2616,6 +2643,9 @@ model JobComplaint {
 enum JobStage {
   CHECK_IN
   DIAGNOSIS
+  /// The store checks the parts the technician asked for (stock, alternates, part numbers); the workshop
+  /// supervisor then confirms them. Skipped when the diagnosis needs no parts.
+  PARTS_CHECK
   WARRANTY
   ESTIMATE
   REPAIR
@@ -2769,6 +2799,14 @@ model LabourRate {
 }
 
 model EstimateLine {
+  discountType EstimateDiscountType?
+  discountValue Decimal? @db.Decimal(18, 2)
+  grossAmount Decimal? @db.Decimal(18, 2)
+  discountAmount Decimal? @db.Decimal(18, 2)
+  netAmount Decimal? @db.Decimal(18, 2)
+  vatRate Decimal? @db.Decimal(5, 2)
+  vatAmount Decimal? @db.Decimal(18, 2)
+  lineTotal Decimal? @db.Decimal(18, 2)
   id               String          @id @default(uuid())
   estimateId       String
   estimate         Estimate        @relation(fields: [estimateId], references: [id], onDelete: Cascade)
@@ -5933,26 +5971,147 @@ model JobFinding {
 
 /// Work or a part the technician says is needed. No prices: the estimate prices them later.
 model JobFindingItem {
-  id            String             @id @default(uuid())
-  findingId     String
-  finding       JobFinding         @relation(fields: [findingId], references: [id], onDelete: Cascade)
-  kind          JobFindingItemKind
+  id                   String              @id @default(uuid())
+  findingId            String
+  finding              JobFinding          @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  kind                 JobFindingItemKind
   /// LabourItem id for LABOUR, SparePart id for PART and OIL.
-  referenceId   String
-  description   String
-  quantity      Decimal            @db.Decimal(12, 2)
-  sortOrder     Int
+  referenceId          String
+  description          String
+  quantity             Decimal             @db.Decimal(12, 2)
+  sortOrder            Int
   /// Who pays, decided by the warranty officer at the warranty check. Null until decided.
-  payer         FindingPayer?
-  decidedById   String?
-  decidedBy     User?              @relation("FindingItemDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
-  decidedAt     DateTime?
+  payer                FindingPayer?
+  decidedById          String?
+  decidedBy            User?               @relation("FindingItemDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt            DateTime?
   /// CAMPAIGN only: the linked campaign that pays.
-  campaignId    String?
-  campaign      Campaign?          @relation(fields: [campaignId], references: [id], onDelete: SetNull)
-  estimateLines EstimateLine[]
+  campaignId           String?
+  campaign             Campaign?           @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  estimateLines        EstimateLine[]
+  /// Parts check (PART and OIL items): what the store found. Null until the store answers.
+  stockAnswer          PartStockAnswer?
+  /// Available at the branch (on hand less reserved) when the store answered.
+  stockAvailable       Decimal?            @db.Decimal(12, 2)
+  /// ORDER_REQUIRED: when the store expects the part. Optional: not always known.
+  expectedAt           DateTime?
+  storeNote            String?
+  storeCheckedById     String?
+  storeCheckedBy       User?               @relation("FindingItemStoreCheckedBy", fields: [storeCheckedById], references: [id], onDelete: SetNull)
+  storeCheckedAt       DateTime?
+  /// When the store (or a price query) changed the part: what the technician asked for, and why it changed.
+  requestedPartId      String?
+  requestedDescription String?
+  requestedQuantity    Decimal?            @db.Decimal(12, 2)
+  changeReason         PartChangeReason?
+  partsQueryLines      JobPartsQueryLine[]
 
   @@index([findingId, sortOrder])
+}
+
+/// The store's answer for one part at the parts check.
+enum PartStockAnswer {
+  IN_STOCK
+  PARTLY_IN_STOCK
+  ORDER_REQUIRED
+  NOT_AVAILABLE
+}
+
+/// Why the part on a finding is not the one the technician first asked for.
+enum PartChangeReason {
+  /// The requested part is not available; another part does the same job.
+  ALTERNATE
+  /// The technician chose the wrong part number; the store corrected it.
+  PART_NUMBER
+  /// The customer asked for a cheaper part; the advisor used the store's option.
+  CHEAPER_OPTION
+}
+
+/// The parts check for a job (one per job): sent to the store by the workshop supervisor, answered by the
+/// store, and returned to the store with a note when the supervisor disagrees.
+model JobPartsCheck {
+  jobCardId    String    @id
+  jobCard      JobCard   @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  sentAt       DateTime
+  sentById     String
+  sentBy       User      @relation("PartsCheckSentBy", fields: [sentById], references: [id], onDelete: Restrict)
+  /// Set when the store sends its answers to the workshop supervisor; cleared when the check is sent again.
+  answeredAt   DateTime?
+  answeredById String?
+  answeredBy   User?     @relation("PartsCheckAnsweredBy", fields: [answeredById], references: [id], onDelete: SetNull)
+  storeNote    String?
+  returnedAt   DateTime?
+  returnedById String?
+  returnedBy   User?     @relation("PartsCheckReturnedBy", fields: [returnedById], references: [id], onDelete: SetNull)
+  returnedNote String?
+  confirmedAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+enum JobPartsQueryStatus {
+  OPEN
+  ANSWERED
+  WITHDRAWN
+}
+
+/// The advisor asks the store for cheaper or other parts for lines on the estimate before the customer
+/// answers it (the customer cannot afford it, for example). The store holds the job until it answers.
+model JobPartsQuery {
+  id           String              @id @default(uuid())
+  jobCardId    String
+  jobCard      JobCard             @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  estimateId   String
+  estimate     Estimate            @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+  status       JobPartsQueryStatus @default(OPEN)
+  note         String
+  askedById    String
+  askedBy      User                @relation("PartsQueryAskedBy", fields: [askedById], references: [id], onDelete: Restrict)
+  askedAt      DateTime            @default(now())
+  answeredById String?
+  answeredBy   User?               @relation("PartsQueryAnsweredBy", fields: [answeredById], references: [id], onDelete: SetNull)
+  answeredAt   DateTime?
+  answerNote   String?
+  requestId    String              @unique
+  lines        JobPartsQueryLine[]
+
+  @@index([jobCardId, askedAt])
+}
+
+/// One estimate part line the advisor asked about, with the options the store offers.
+model JobPartsQueryLine {
+  id            String                @id @default(uuid())
+  queryId       String
+  query         JobPartsQuery         @relation(fields: [queryId], references: [id], onDelete: Cascade)
+  findingItemId String?
+  findingItem   JobFindingItem?       @relation(fields: [findingItemId], references: [id], onDelete: SetNull)
+  /// The part on the estimate line when asked, and its quantity and customer rate then.
+  sparePartId   String
+  description   String
+  quantity      Decimal               @db.Decimal(12, 2)
+  rate          Decimal               @db.Decimal(18, 2)
+  /// The store found nothing cheaper or suitable.
+  noOption      Boolean               @default(false)
+  storeNote     String?
+  /// The part the advisor put on the estimate from the options, and when.
+  appliedPartId String?
+  appliedAt     DateTime?
+  sortOrder     Int                   @default(0)
+  options       JobPartsQueryOption[]
+
+  @@index([queryId, sortOrder])
+}
+
+/// A part the store offers for a queried line. Price and stock are read live when shown.
+model JobPartsQueryOption {
+  id          String            @id @default(uuid())
+  lineId      String
+  line        JobPartsQueryLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
+  sparePartId String
+  note        String?
+  sortOrder   Int               @default(0)
+
+  @@unique([lineId, sparePartId])
 }
 
 /// Repair (job card revamp phase 6): where one approved work line is.

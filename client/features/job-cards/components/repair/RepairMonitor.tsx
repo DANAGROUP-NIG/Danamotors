@@ -8,7 +8,7 @@ import { apiErrorMessage } from "@/features/warranty/lib/warranty-format";
 import { NOT_PROVIDED, formatDateTime, formatQuantity, formatTime } from "@/lib/format";
 import { usePrepareSupplementary } from "../../hooks/use-job-repair";
 import type { JobFileTab } from "../../lib/job-frame.logic";
-import { FINDING_STATE_BADGE, PART_STATUS_BADGE, PAYER_TAG, WORK_PARTS_BADGE, hoursText, workLineStatusBadge, newFindingBanner, partsSummary, timeWorkedText } from "../../lib/repair.logic";
+import { FINDING_STATE_BADGE, PART_STATUS_BADGE, PAYER_TAG, hoursText, workLinePartsBadge, workLineStatusBadge, newFindingBanner, partsSummary, timeWorkedText } from "../../lib/repair.logic";
 import type { JobCard } from "../../types/job-card.types";
 import type { JobRepairStep } from "../../types/job-repair.types";
 import type { StageBarProps } from "../check-in/CheckInStep";
@@ -147,7 +147,7 @@ export function RepairMonitor({ job, step, bar, onOpenTab }: { job: JobCard; ste
                           <div className="flex flex-wrap gap-1">
                             <StatusBadge status={workLineStatusBadge(line).label} tone={workLineStatusBadge(line).tone} className="text-xs normal-case" />
                             {line.parts && line.status !== "WAITING_PARTS" && line.status !== "DONE" && (
-                              <StatusBadge status={WORK_PARTS_BADGE[line.parts].label} tone={WORK_PARTS_BADGE[line.parts].tone} className="text-xs normal-case" />
+                              <StatusBadge status={workLinePartsBadge({ parts: line.parts, partItems: line.partItems }).label} tone={workLinePartsBadge({ parts: line.parts, partItems: line.partItems }).tone} className="text-xs normal-case" />
                             )}
                             {PAYER_TAG[line.payer] && <StatusBadge status={PAYER_TAG[line.payer]!} tone="purple" className="text-xs normal-case" />}
                             {line.returnedFromQc && <StatusBadge status="Returned from quality check" tone="red" className="text-xs normal-case" />}

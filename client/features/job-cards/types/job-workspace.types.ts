@@ -4,6 +4,7 @@ import type { DeclinedItem } from "./job-estimate.types";
 export type JobStage =
   | "CHECK_IN"
   | "DIAGNOSIS"
+  | "PARTS_CHECK"
   | "WARRANTY"
   | "ESTIMATE"
   | "REPAIR"
@@ -16,9 +17,12 @@ export type JobStage =
 export type StageAction =
   | "SEND_TO_SUPERVISOR"
   | "SEND_TO_ENGINEER"
+  | "SEND_TO_STORE"
+  | "STORE_TO_SUPERVISOR"
   | "SEND_TO_WARRANTY"
   | "SEND_TO_ADVISOR"
   | "RETURN_TO_TECHNICIAN"
+  | "RETURN_TO_STORE"
   | "WARRANTY_TO_ADVISOR"
   | "RELEASE_TO_REPAIR"
   | "RETURN_FROM_BILLING"
@@ -42,10 +46,16 @@ export type SubStep =
   | "ASSIGN_TECHNICIAN"
   | "FINDINGS"
   | "ENGINEER_REVIEW"
+  | "STORE_CHECK"
+  | "PARTS_REVIEW"
   | "WARRANTY_REVIEW"
   | "ESTIMATE_PREPARE"
+  | "ESTIMATE_PENDING_APPROVAL"
+  | "ESTIMATE_APPROVED"
+  | "ESTIMATE_REJECTED"
   | "ESTIMATE_DECLINED"
   | "ESTIMATE_APPROVAL"
+  | "PARTS_QUERY"
   | "ADVANCE_PAYMENT"
   | "RELEASE"
   | "START_INSTRUCTION"
@@ -69,7 +79,13 @@ export interface StageActionView {
 }
 
 export interface StageAlert {
-  code: "PROMISE_PASSED" | "PROMISE_SOON" | "WAITING_PARTS" | "QC_FAILED" | "NO_TECHNICIAN" | "CAMPAIGN_ANSWERS";
+  code:
+    | "PROMISE_PASSED"
+    | "PROMISE_SOON"
+    | "WAITING_PARTS"
+    | "QC_FAILED"
+    | "NO_TECHNICIAN"
+    | "CAMPAIGN_ANSWERS";
   tone: "danger" | "warning";
   message: string;
 }
@@ -96,7 +112,11 @@ export interface JobWorkspace {
   actions: StageActionView[];
   alerts: StageAlert[];
   summaries: StageSummary[];
-  cancellation: { by: string | null; at: string | null; reason: string | null } | null;
+  cancellation: {
+    by: string | null;
+    at: string | null;
+    reason: string | null;
+  } | null;
   /** The header's Warranty or Non-warranty tag. */
   warrantyJob: boolean;
   /** Step moves and handoffs, newest first. */

@@ -63,7 +63,6 @@ export const bookingCustomerDetailsBody = z.object({
   nin: z.string().optional(),
   email: z.string().optional(),
   address: z.string().optional(),
-  postalCode: z.string().optional(),
   phoneNumber: z.string().optional(),
 }).strict();
 
@@ -135,7 +134,7 @@ export const listJobCardsSchema = z.object({
       stage: z
         .string()
         .regex(
-          /^(CHECK_IN|DIAGNOSIS|WARRANTY|ESTIMATE|REPAIR|QUALITY_CHECK|BILLING|DELIVERY|CLOSED|CANCELLED)(,(CHECK_IN|DIAGNOSIS|WARRANTY|ESTIMATE|REPAIR|QUALITY_CHECK|BILLING|DELIVERY|CLOSED|CANCELLED))*$/,
+          /^(CHECK_IN|DIAGNOSIS|PARTS_CHECK|WARRANTY|ESTIMATE|REPAIR|QUALITY_CHECK|BILLING|DELIVERY|CLOSED|CANCELLED)(,(CHECK_IN|DIAGNOSIS|PARTS_CHECK|WARRANTY|ESTIMATE|REPAIR|QUALITY_CHECK|BILLING|DELIVERY|CLOSED|CANCELLED))*$/,
           "Choose job steps from the list",
         )
         .optional(),

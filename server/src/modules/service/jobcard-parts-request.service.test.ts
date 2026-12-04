@@ -21,7 +21,7 @@ beforeEach(() => {
 it('notifies only active branch Store Managers, excludes the actor and follows the existing message pattern', async () => {
   await request('request-1');
   expect(prisma.jobCard.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'job', branchId: 'branch' } }));
-  expect(prisma.user.findMany).toHaveBeenCalledWith({ where: { branchId: 'branch', isActive: true, role: { name: ROLES.BRANCH_STORE_MANAGER }, id: { not: 'actor' } }, select: { id: true, firstName: true, lastName: true }, orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }] });
+  expect(prisma.user.findMany).toHaveBeenCalledWith({ where: { branchId: 'branch', isActive: true, role: { name: { in: [ROLES.BRANCH_STORE_MANAGER, ROLES.GENERAL_STORE_MANAGER] } }, id: { not: 'actor' } }, select: { id: true, firstName: true, lastName: true }, orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }] });
   expect(prisma.jobcardNotificationEvent.upsert).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'workshop:job:PART_REQUESTED:estimate:request-1' }, create: expect.objectContaining({ actorId: 'actor', after: expect.objectContaining({ workshopEvent: 'PART_REQUESTED', branchStoreOnly: true }) }) }));
   expect(prisma.notification.createMany).not.toHaveBeenCalled();
   expect(prisma.jobCard.update).toHaveBeenCalledWith({ where: { id: 'job' }, data: { partsRequestedAt: expect.any(Date) } });

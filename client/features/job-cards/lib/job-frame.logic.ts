@@ -66,7 +66,7 @@ export interface StepView {
   opensSummary: boolean;
 }
 
-/** The 8 steps with their state and caption. A cancelled job keeps what it finished. */
+/** The 9 steps with their state and caption. A cancelled job keeps what it finished. */
 export function stepperView(workspace: Pick<JobWorkspace, "stage" | "summaries">): StepView[] {
   const byStage = new Map(workspace.summaries.map((summary) => [summary.stage, summary]));
   return stepStates(workspace).map(({ stage, state }, index) => {
@@ -139,6 +139,13 @@ export function stageDetails(stage: JobStep, job: JobCard): DetailRow[] {
           label: "Confirmed by",
           value: job.diagnosis?.confirmedAt ? `${person(job.diagnosis.confirmedBy)}, ${formatDateTime(job.diagnosis.confirmedAt)}` : NOT_PROVIDED,
         },
+      ];
+    }
+    case "PARTS_CHECK": {
+      return [
+        { label: "Sent to the store", value: job.partsCheck ? `${person(job.partsCheck.sentBy)}, ${formatDateTime(job.partsCheck.sentAt)}` : NOT_PROVIDED },
+        { label: "Store answer", value: job.partsCheck?.answeredAt ? `${person(job.partsCheck.answeredBy)}, ${formatDateTime(job.partsCheck.answeredAt)}` : NOT_PROVIDED },
+        { label: "Store note", value: text(job.partsCheck?.storeNote) },
       ];
     }
     case "WARRANTY":
@@ -249,13 +256,17 @@ export function alertViews(alerts: StageAlert[], options: { canAssign: boolean; 
 }
 
 /** The banner for someone who can see the step but does not own it. Null when no banner applies. */
-export function waitingMessage(workspace: Pick<JobWorkspace, "readOnly" | "stage" | "owner" | "jobType">): string | null {
+export function waitingMessage(workspace: Pick<JobWorkspace, "readOnly" | "stage" | "owner" | "jobType">, viewer: { isStore?: boolean } = {}): string | null {
   if (!workspace.readOnly || workspace.stage === "CLOSED" || workspace.stage === "CANCELLED") return null;
+  // The store holds the estimate while it answers a parts query: its answer panel is the store's work.
+  if (viewer.isStore && STORE_OWNER_ROLES.includes(workspace.owner?.role ?? "")) return null;
   if (workspace.jobType === "PDI") return "This is a PDI job card. Update it from the PDI menu.";
   const role = ownerRoleLabel(workspace.owner?.role).toLowerCase();
   const who = workspace.owner?.name ? `${workspace.owner.name} (${ownerRoleLabel(workspace.owner.role)})` : `the ${role}`;
   return `Waiting for ${who}. You can view this step but only the ${role} can update it.`;
 }
+
+const STORE_OWNER_ROLES = ["StoreOfficer", "GeneralStoreManager"];
 
 export type LoadProblem = "denied" | "not-found" | "error";
 
@@ -267,6 +278,14 @@ export function loadProblem(error: unknown): LoadProblem {
   return "error";
 }
 
+/** The advisor's parts queries to the store at the estimate. */
+const PARTS_QUERY_ACTIVITY: Record<string, string> = {
+  PARTS_QUERY_ASKED: "Asked the store for other parts",
+  PARTS_QUERY_ANSWERED: "Store answered the parts query",
+  PARTS_QUERY_WITHDRAWN: "Parts query withdrawn",
+  ADVANCE_REQUESTED: "Billing officer asked for the advance",
+};
+
 /** Plain-English line for one Activity entry, for example "Sent from Check-in to Diagnosis". */
 export function activityLine(entry: StageActivity): string {
   const to = STAGE_LABELS[entry.toStage];
@@ -274,6 +293,8 @@ export function activityLine(entry: StageActivity): string {
   if (!entry.fromStage) return entry.action === "OPENED" ? "Job opened at Check-in" : `Job placed at ${to}`;
   if (entry.fromStage === entry.toStage) {
     if (entry.action === "ASSIGNED") return `Technician and bay assigned (${to})`;
+    const query = entry.action ? PARTS_QUERY_ACTIVITY[entry.action] : undefined;
+    if (query) return `${query} (${to})`;
     const label = entry.action && entry.action in ACTION_LABELS ? ACTION_LABELS[entry.action as keyof typeof ACTION_LABELS] : null;
     return label ? `${label} (${to})` : `Step owner changed (${to})`;
   }

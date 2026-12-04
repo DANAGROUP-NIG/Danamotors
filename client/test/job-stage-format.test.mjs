@@ -101,9 +101,11 @@ test('the job list Step column shows the step name in the badge colour', () => {
 });
 
 test('phone stepper label', () => {
-  assert.equal(stages.phoneStepLabel('REPAIR'), 'Step 5 of 8: Repair');
-  assert.equal(stages.phoneStepLabel('CHECK_IN'), 'Step 1 of 8: Check-in');
-  assert.equal(stages.phoneStepLabel('DELIVERY'), 'Step 8 of 8: Delivery');
+  // Nine steps since the store's parts check joined the flow (2 Dec 2026).
+  assert.equal(stages.phoneStepLabel('REPAIR'), 'Step 6 of 9: Repair');
+  assert.equal(stages.phoneStepLabel('CHECK_IN'), 'Step 1 of 9: Check-in');
+  assert.equal(stages.phoneStepLabel('PARTS_CHECK'), 'Step 3 of 9: Parts check');
+  assert.equal(stages.phoneStepLabel('DELIVERY'), 'Step 9 of 9: Delivery');
   assert.equal(stages.phoneStepLabel('CANCELLED'), 'Cancelled');
   assert.equal(stages.phoneStepLabel('CLOSED'), 'Closed');
 });
@@ -114,13 +116,14 @@ test('stepper states: completed, skipped, current and upcoming', () => {
     summaries: [
       { stage: 'CHECK_IN', state: 'COMPLETED', by: 'Chidi Eze', at: '2026-11-25T08:40:00Z' },
       { stage: 'DIAGNOSIS', state: 'COMPLETED', by: 'Musa Abdullahi', at: '2026-11-25T10:00:00Z' },
+      { stage: 'PARTS_CHECK', state: 'COMPLETED', by: 'Ngozi Store', at: '2026-11-25T10:30:00Z' },
       { stage: 'WARRANTY', state: 'SKIPPED', by: null, at: null },
       { stage: 'ESTIMATE', state: 'COMPLETED', by: null, at: null },
     ],
   });
-  assert.deepEqual(JSON.parse(JSON.stringify(states.map((s) => s.state))), ['completed', 'completed', 'skipped', 'completed', 'current', 'upcoming', 'upcoming', 'upcoming']);
+  assert.deepEqual(JSON.parse(JSON.stringify(states.map((s) => s.state))), ['completed', 'completed', 'completed', 'skipped', 'completed', 'current', 'upcoming', 'upcoming', 'upcoming']);
   const cancelled = stages.stepStates({ stage: 'CANCELLED', summaries: [{ stage: 'CHECK_IN', state: 'COMPLETED', by: 'A', at: null }] });
-  assert.deepEqual(JSON.parse(JSON.stringify(cancelled.map((s) => s.state))), ['completed', 'upcoming', 'upcoming', 'upcoming', 'upcoming', 'upcoming', 'upcoming', 'upcoming']);
+  assert.deepEqual(JSON.parse(JSON.stringify(cancelled.map((s) => s.state))), ['completed', 'upcoming', 'upcoming', 'upcoming', 'upcoming', 'upcoming', 'upcoming', 'upcoming', 'upcoming']);
 });
 
 test('summary lines name the person and time, or say Not provided', () => {
@@ -169,4 +172,23 @@ test('parts to issue: default quantity, problems and the issue plan', () => {
   assert.equal(plan.blocked, null);
   assert.equal(logic.issuePlan([part('coil', 1, 0)], {}).blocked, 'Nothing to issue: no part has stock, or every quantity is 0.');
   assert.equal(logic.issuePlan([part('pads', 2, 5)], { pads: 9 }).blocked, 'Correct the quantities marked in red.');
+});
+
+test('parts to issue: the confirmation says when the technician can collect', () => {
+  const logic = load(path.join(root, 'features/job-cards/lib/parts-issue.logic.ts'));
+  assert.equal(
+    logic.issuedToast(1, { jobNumber: '2026000100', technician: 'Tosin Daniels', workStarted: true }),
+    '1 part issued for job 2026000100. Tosin Daniels can collect it now.',
+  );
+  assert.equal(
+    logic.issuedToast(2, { jobNumber: '2026000100', technician: null, workStarted: false }),
+    '2 parts issued for job 2026000100. The technician can collect them once the workshop supervisor gives the go-ahead.',
+  );
+});
+
+test('refreshing invoices after billing leaves the bill preview alone', () => {
+  const keys = load(path.join(root, 'features/invoices/api/invoice.keys.ts'));
+  assert.equal(keys.isJobBillPreviewKey(keys.invoiceKeys.jobBillPreview('job', 0, 0)), true);
+  assert.equal(keys.isJobBillPreviewKey(keys.invoiceKeys.list({ page: 1 })), false);
+  assert.equal(keys.isJobBillPreviewKey(keys.invoiceKeys.detail('inv')), false);
 });

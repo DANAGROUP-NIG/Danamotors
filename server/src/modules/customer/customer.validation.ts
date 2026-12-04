@@ -53,7 +53,6 @@ export const customerBody = z.object({
   address: z.string().optional(),
   city: z.string().optional(),
   state: z.string().optional(),
-  postalCode: z.string().optional(),
   country: z.string().optional(),
   residencePhone: z.string().trim().max(30).nullable().optional(),
   fax: z.string().trim().max(30).nullable().optional(),

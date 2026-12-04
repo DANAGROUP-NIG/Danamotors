@@ -3,7 +3,6 @@ export const bookingCustomerFields = {
   nin: "NIN",
   email: "Email",
   address: "Address",
-  postalCode: "Postal code",
   phoneNumber: "Phone number",
 } as const;
 
@@ -32,7 +31,7 @@ export function validateBookingCustomer(details: BookingCustomerDetails): Bookin
   const email = details.email?.trim();
   const phone = normalizeBookingPhone(details.phoneNumber?.trim() ?? "");
 
-  if (!tin && !nin) errors.tin = "Provide TIN or NIN (at least one)";
+  // TIN and NIN are optional; when given, each must be in a valid format.
   if (tin && !isValidBookingTin(tin)) errors.tin = "Enter a valid TIN (up to 40 letters, digits, spaces, or separators)";
   if (nin && !isValidBookingNin(nin)) errors.nin = "Enter exactly 11 digits for NIN";
   if (!email) errors.email = "Enter an email address";
@@ -41,9 +40,6 @@ export function validateBookingCustomer(details: BookingCustomerDetails): Bookin
   const address = details.address?.trim();
   if (!address) errors.address = "Enter the customer address";
   else if (address.length > 1000) errors.address = "Enter an address of 1000 characters or fewer";
-  const postalCode = details.postalCode?.trim();
-  if (!postalCode) errors.postalCode = "Enter the postal code";
-  else if (postalCode.length > 40) errors.postalCode = "Enter a postal code of 40 characters or fewer";
   if (!phone) errors.phoneNumber = "Enter the customer phone number";
   // NCC national numbering plan: mobile and 02-prefixed fixed lines.
   else if (!/^0(?:[789][01]\d{8}|20[1-9]\d{7})$/.test(phone))
@@ -53,7 +49,5 @@ export function validateBookingCustomer(details: BookingCustomerDetails): Bookin
 
 export function bookingCustomerFieldsToComplete(details: BookingCustomerDetails): BookingCustomerField[] {
   const errors = validateBookingCustomer(details);
-  const fields = Object.keys(errors) as BookingCustomerField[];
-  if (!details.tin?.trim() && !details.nin?.trim()) fields.splice(1, 0, "nin");
-  return fields;
+  return Object.keys(errors) as BookingCustomerField[];
 }

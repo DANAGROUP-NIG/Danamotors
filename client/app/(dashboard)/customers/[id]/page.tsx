@@ -118,7 +118,6 @@ export default function CustomerDetailPage() {
           <DetailField label="Address" value={customer.address} />
           <DetailField label="City" value={customer.city} />
           <DetailField label="State" value={customer.state} />
-          <DetailField label="Postal Code" value={customer.postalCode} />
           <DetailField label="Country" value={customer.country} />
           <DetailField
             label="Contact Preference"

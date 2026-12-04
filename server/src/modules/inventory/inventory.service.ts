@@ -6,6 +6,7 @@ import { assertPartsRequested } from '../service/jobcard-parts-request.logic';
 import { assertApprovedOperation } from '../service/estimate-approval';
 import { defaultSourceCategory, sourceLabel, sourceRecordProblem } from './partSource';
 import prisma from "../../prisma/client";
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import { InventoryRepository } from "./inventory.repository";
 import {
   NotFoundError,
@@ -1198,6 +1199,8 @@ export class InventoryService {
       // partSource is a snapshot of the issued record's source, kept for reporting.
       const issuance = await tx.partIssuance.create({ data: { ...data, partSource: sparePart.partFlag } });
       if (data.jobCardId) {
+        // Persist the charge with the stock issue so a retry cannot deduct stock twice after a partial success.
+        await new JobCardLineService().syncLines(tx, data.jobCardId);
         // "Parts ready to collect" for the technician and advisor, delivered from the outbox after commit.
         // One notice per issued part (the occurrence is the issuance).
         const job = await tx.jobCard.findUniqueOrThrow({ where: { id: data.jobCardId } });
@@ -1224,7 +1227,7 @@ export class InventoryService {
         include: { part: { select: { id: true, name: true } } },
       });
       return { issuance, stock };
-    }, { maxWait: 5000, timeout: 15000 });
+    }, JOB_CARD_TRANSACTION);
 
     // The stock mutation has committed; notification failure must not invite a duplicate issue.
     await this.notifyLowStock(
@@ -1236,10 +1239,7 @@ export class InventoryService {
       console.error("Low-stock notification could not be recorded"),
     );
     if (data.jobCardId) {
-      // The part's charge line (who pays) is created now, so the bill and the warranty claim see it.
-      const jobCardId = data.jobCardId;
-      await prisma.$transaction((tx) => new JobCardLineService().syncLines(tx, jobCardId));
-      await notifyWorkshopEvent('PARTS_ISSUED', jobCardId, result.issuance.id);
+      await notifyWorkshopEvent('PARTS_ISSUED', data.jobCardId, result.issuance.id);
     }
     return result.issuance;
   }

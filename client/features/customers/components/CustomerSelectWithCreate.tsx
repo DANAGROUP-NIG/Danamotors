@@ -199,7 +199,7 @@ export function CustomerSelectWithCreate({
   };
 
   return (
-    <div className="relative w-full" ref={containerRef}>
+    <div className="relative w-full min-w-0" ref={containerRef}>
       {/* Selected View (Strict h-10 height with text ellipsis - NEVER extends input box) */}
       {selectedCustomer && !isOpen ? (
         <div className="h-10 w-full flex items-center justify-between rounded-md border border-border bg-background px-3 text-sm shadow-sm overflow-hidden select-none transition-colors hover:border-primary/50">
@@ -388,11 +388,8 @@ export function CustomerSelectWithCreate({
                 />
               </Field>
 
-              <Field label="Postal code" required error={customerErrors.postalCode?.message}>
-                <input className={inputCls} aria-required="true" aria-invalid={!!customerErrors.postalCode} {...registerCustomer("postalCode")} />
-              </Field>
               <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2">
-                <legend className="mb-2 text-sm text-muted-foreground">Provide TIN or NIN (at least one)</legend>
+                <legend className="mb-2 text-sm text-muted-foreground">TIN and NIN (optional)</legend>
                 <Field label="TIN" error={customerErrors.tin?.message}>
                   <input className={inputCls} aria-invalid={!!customerErrors.tin} {...registerCustomer("tin")} />
                 </Field>

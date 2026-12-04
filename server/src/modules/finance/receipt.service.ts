@@ -5,6 +5,7 @@ import { createReceiptSchema } from './finance.validation';
 import { money, sumMoney } from './money';
 import { Prisma } from '@prisma/client';
 import prisma from '../../prisma/client';
+import { JOB_CARD_TRANSACTION } from '../../shared/job-card-transaction';
 import { AppError, BadRequestError, ConflictError, NotFoundError } from '../../shared/errors/appError';
 import { nextDocumentNumber } from './document-number';
 import { recalculateReceiptAllocations } from './receipt-allocation';
@@ -178,7 +179,10 @@ export class ReceiptService {
           const balance = money(original.outstandingAmount - allocation.amount);
           return { ...allocation, invoice: { ...allocation.invoice, outstandingAmount: balance, status: invoiceStatus(balance, original.total, original.dueDate) } };
         }) };
-      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 5_000, timeout: 15_000 });
+      }, {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        ...(input.advanceJobCardId ? JOB_CARD_TRANSACTION : { maxWait: 5000, timeout: 15000 }),
+      });
       // An advance paid in full, or a job bill paid, hands the job back to the service advisor.
       await followJobOwners([saved.advanceJobCardId, ...saved.allocations.map((allocation) => allocation.invoice?.jobCardId)], input.issuedById ?? null);
       return saved;

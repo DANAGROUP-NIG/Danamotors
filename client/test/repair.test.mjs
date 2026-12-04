@@ -49,6 +49,11 @@ test("work line buttons: Start, Continue after waiting, Done, and the reason whe
   assert.equal(logic.lineButton({ status: "NOT_STARTED" }, { paused: true, canWork: true }).disabledReason, "The job is paused for parts. Resume the job first.");
   assert.equal(logic.lineButton({ status: "IN_PROGRESS" }, { paused: false, canWork: false }).disabledReason, "Only the assigned technician can update this work.");
   assert.equal(logic.lineButton({ status: "DONE" }, { paused: false, canWork: true }), null);
+  // Work that needs parts is done only once they are collected.
+  assert.match(logic.lineButton({ status: "IN_PROGRESS", parts: "WAITING" }, { paused: false, canWork: true }).disabledReason, /not been issued yet/);
+  assert.match(logic.lineButton({ status: "IN_PROGRESS", parts: "ISSUED" }, { paused: false, canWork: true }).disabledReason, /Collect and sign/);
+  assert.equal(logic.lineButton({ status: "IN_PROGRESS", parts: "COLLECTED" }, { paused: false, canWork: true }).disabledReason, null);
+  assert.equal(logic.lineButton({ status: "IN_PROGRESS", parts: null }, { paused: false, canWork: true }).disabledReason, null);
 });
 
 test("time worked and parts wording", () => {
@@ -176,12 +181,28 @@ test("a piece of work shows its parts: waiting, issued by the store, then collec
   // Paused for parts: the parts state takes the place of "Waiting parts".
   assert.equal(logic.workLineStatusBadge({ status: "WAITING_PARTS", parts: "ISSUED" }).label, "Part issued, collect at store");
   assert.equal(logic.workLineStatusBadge({ status: "WAITING_PARTS", parts: "COLLECTED" }).label, "Part collected");
-  assert.equal(logic.workLineStatusBadge({ status: "WAITING_PARTS", parts: null }).label, "Waiting parts");
+  // Work without parts stopped by a job pause is "Paused", never "Waiting parts".
+  assert.equal(logic.workLineStatusBadge({ status: "WAITING_PARTS", parts: null }).label, "Paused");
   assert.equal(logic.workLineStatusBadge({ status: "IN_PROGRESS", parts: "ISSUED" }).label, "In progress");
-  // "Waiting parts" (pause this work) only while a part is still to come from the store.
-  assert.equal(logic.canPauseForParts({ status: "IN_PROGRESS", parts: "WAITING" }), true);
-  assert.equal(logic.canPauseForParts({ status: "NOT_STARTED", parts: null }), true);
-  assert.equal(logic.canPauseForParts({ status: "IN_PROGRESS", parts: "ISSUED" }), false);
-  assert.equal(logic.canPauseForParts({ status: "IN_PROGRESS", parts: "COLLECTED" }), false);
-  assert.equal(logic.canPauseForParts({ status: "DONE", parts: null }), false);
+});
+
+test("the parts badge and Done reason name the part the work is still waiting for", () => {
+  const items = [
+    { description: "A/C Compressor Belt", status: "COLLECTED" },
+    { description: "AC compressor", status: "REQUESTED" },
+  ];
+  assert.equal(logic.workLinePartsBadge({ parts: "WAITING", partItems: items }).label, "Waiting for parts, 1 of 2 collected");
+  assert.equal(logic.workLinePartsBadge({ parts: "WAITING", partItems: [items[1]] }).label, "Waiting for parts");
+  assert.equal(logic.workLinePartsBadge({ parts: "ISSUED", partItems: [items[0], { ...items[1], status: "READY" }] }).label, "Part issued, collect at store, 1 of 2 collected");
+  assert.equal(logic.workLinePartsBadge({ parts: "COLLECTED", partItems: [items[0], items[0]] }).label, "Part collected");
+  assert.equal(
+    logic.lineButton({ status: "IN_PROGRESS", parts: "WAITING", partItems: items }, { paused: false, canWork: true }).disabledReason,
+    "AC compressor has not been issued yet. Mark this work done after you collect it from the store.",
+  );
+  assert.equal(
+    logic.partsDoneReason("WAITING", [{ description: "Belt", status: "REQUESTED" }, { description: "Filter", status: "PARTLY_COLLECTED" }]),
+    "Belt and Filter have not been issued yet. Mark this work done after you collect them from the store.",
+  );
+  assert.equal(logic.partsDoneReason("ISSUED", [{ ...items[1], status: "READY" }]), "Collect and sign for AC compressor at the store before you mark this work done.");
+  assert.equal(logic.partsDoneReason("COLLECTED", items), null);
 });

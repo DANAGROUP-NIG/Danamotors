@@ -1,5 +1,6 @@
 "use client";
 
+import { defaultReceiverId, receiverLabel } from "@/lib/advisors";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { isAxiosError } from "axios";
@@ -44,7 +45,7 @@ export function CheckInVehicleDialog({ appointment, onClose }: { appointment: Ap
   const [mileage, setMileage] = useState("");
   const [odometerReplaced, setOdometerReplaced] = useState(false);
   const [odometerReplacedReason, setOdometerReplacedReason] = useState("");
-  const [serviceAdvisorId, setServiceAdvisorId] = useState(user?.role === "ServiceAdviser" ? user.id : "");
+  const [serviceAdvisorId, setServiceAdvisorId] = useState(() => defaultReceiverId(user));
   const [serviceTypeId, setServiceTypeId] = useState("");
   const [request, setRequest] = useState("");
   const [acknowledged, setAcknowledged] = useState(false);
@@ -205,6 +206,7 @@ export function CheckInVehicleDialog({ appointment, onClose }: { appointment: Ap
           required
           endpoint={`/service/staff?role=ServiceAdviser&branchId=${appointment.branchId ?? ""}`}
           collection="users"
+          formatLabel={receiverLabel}
           value={serviceAdvisorId}
           onChange={setServiceAdvisorId}
           error={errorFor("serviceAdvisorId")}

@@ -19,6 +19,7 @@ export const ESTIMATE_PAYERS = ["CUSTOMER", "WARRANTY", "GOODWILL", "CAMPAIGN"] 
 export interface TotalsLine {
   payer: FindingPayer;
   amount: Decimalish;
+  vatRate?: Decimalish | null;
   customerDecision?: LineDecision | null;
 }
 
@@ -47,8 +48,16 @@ export function estimateTotals(lines: TotalsLine[], vatRate: Decimalish): Estima
   const approved = customer.filter((line) => line.customerDecision !== "DECLINED");
   const customerSubtotal = sum(customer.map((line) => line.amount));
   const approvedSubtotal = sum(approved.map((line) => line.amount));
-  const vat = vatOn(customerSubtotal, vatRate);
-  const approvedVat = vatOn(approvedSubtotal, vatRate);
+  const vatFor = (selected: TotalsLine[]) => {
+    const groups = new Map<string, Prisma.Decimal>();
+    for (const line of selected) {
+      const rate = dec(line.vatRate ?? vatRate).toFixed(2);
+      groups.set(rate, (groups.get(rate) ?? new D(0)).plus(round2(dec(line.amount))));
+    }
+    return sum([...groups].map(([rate, subtotal]) => vatOn(subtotal, rate)));
+  };
+  const vat = vatFor(customer);
+  const approvedVat = vatFor(approved);
   return {
     customerSubtotal: text(customerSubtotal),
     vat: text(vat),
@@ -144,6 +153,8 @@ export interface HashLine {
   quantity: Decimalish;
   rate: Decimalish;
   amount: Decimalish;
+  vatRate?: Decimalish | null;
+  discountAmount?: Decimalish | null;
   payer: FindingPayer;
   customerDecision: LineDecision | null;
 }
@@ -160,7 +171,8 @@ export const ESTIMATE_HASH_VERSION = 2;
 
 export function estimateContentHashV2(estimate: HashEstimate): string {
   const lines = estimate.lines
-    .map((line) => [line.type, line.referenceId ?? null, line.description, text(dec(line.quantity)), text(dec(line.rate)), text(dec(line.amount)), line.payer, line.customerDecision])
+    .map((line) => [line.type, line.referenceId ?? null, line.description, text(dec(line.quantity)), text(dec(line.rate)), text(dec(line.amount)), line.payer, line.customerDecision,
+      ...(line.vatRate != null ? [text(dec(line.vatRate)), text(dec(line.discountAmount ?? 0))] : [])])
     .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b), "en"));
   const totals = estimateTotals(estimate.lines, estimate.vatRate);
   return createHash("sha256")

@@ -34,7 +34,6 @@ export const customerFields = z.object({
   anniversaryDate: z.union([z.string().date(), z.literal("")]).optional(),
   preferredFollowupDay: z.enum(["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]).optional(),
   preferredFollowupTime: z.union([z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), z.literal("")]).optional(),
-  postalCode: z.string().optional(),
   tin: z.string().optional(),
   nin: z.string().optional(),
   tallyPartyCode: z.string().optional(),

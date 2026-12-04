@@ -10,6 +10,7 @@ import {
   qualityCheckGate,
   repairFindingBody,
   secondsWorked,
+  workLinePartItems,
   workLinePartsState,
   workLinePlans,
   type WorkLineState,
@@ -32,7 +33,7 @@ describe("work line state machine", () => {
 
   it("adds time across a wait for parts", () => {
     const running = { ...fresh, status: "IN_PROGRESS" as const, startedAt: at("08:00"), resumedAt: at("08:00") };
-    const waiting = moveWorkLine(running, "WAIT_PARTS", at("08:30"), false);
+    const waiting = moveWorkLine(running, "WAIT_PARTS", at("08:30"), false, "WAITING");
     if (!waiting.ok) throw new Error("wait failed");
     expect(waiting.next).toMatchObject({ status: "WAITING_PARTS", workedSeconds: 1800, resumedAt: null });
     const resumed = moveWorkLine(waiting.next, "START", at("11:00"), false);
@@ -42,8 +43,19 @@ describe("work line state machine", () => {
     expect(done.ok && done.next.workedSeconds).toBe(2700);
   });
 
+  it("work that needs parts is done only after they are collected; work without parts never waits for parts", () => {
+    const running = { ...fresh, status: "IN_PROGRESS" as const, startedAt: at("08:00"), resumedAt: at("08:00") };
+    expect(moveWorkLine(running, "DONE", at("09:00"), false, "WAITING")).toMatchObject({ ok: false, reason: expect.stringMatching(/not been issued yet/) });
+    expect(moveWorkLine(running, "DONE", at("09:00"), false, "ISSUED")).toMatchObject({ ok: false, reason: expect.stringMatching(/Collect and sign/) });
+    expect(moveWorkLine(running, "DONE", at("09:00"), false, "COLLECTED")).toMatchObject({ ok: true, next: { status: "DONE" } });
+    expect(moveWorkLine(running, "DONE", at("09:00"), false, null)).toMatchObject({ ok: true, next: { status: "DONE" } });
+    expect(moveWorkLine(running, "WAIT_PARTS", at("09:00"), false, null)).toMatchObject({ ok: false, reason: "This work does not need parts from the store." });
+    expect(moveWorkLine(running, "WAIT_PARTS", at("09:00"), false, "ISSUED")).toMatchObject({ ok: false });
+    expect(moveWorkLine(running, "WAIT_PARTS", at("09:00"), false, "COLLECTED")).toMatchObject({ ok: false });
+  });
+
   it("a line can wait for parts before it starts", () => {
-    expect(moveWorkLine(fresh, "WAIT_PARTS", at("09:00"), false)).toMatchObject({ ok: true, next: { status: "WAITING_PARTS", workedSeconds: 0 } });
+    expect(moveWorkLine(fresh, "WAIT_PARTS", at("09:00"), false, "WAITING")).toMatchObject({ ok: true, next: { status: "WAITING_PARTS", workedSeconds: 0 } });
   });
 
   it("refuses Done before Start, anything after Done, and Start while the job is paused", () => {
@@ -117,6 +129,15 @@ describe("parts card", () => {
     // Work without parts, or whose parts were declined (never requested), shows nothing.
     expect(workLinePartsState([], collected)).toBeNull();
     expect(workLinePartsState(["declined-part"], collected)).toBeNull();
+  });
+
+  it("lists each part for a piece of work with where it is", () => {
+    const rows = partRows([requested("filter", 1), requested("oil", 4), requested("other", 1)], [issue("i1", "filter", 1, "11:00")]);
+    expect(workLinePartItems(["filter", "oil"], rows)).toEqual([
+      { description: "filter", status: "COLLECTED" },
+      { description: "oil", status: "REQUESTED" },
+    ]);
+    expect(workLinePartItems([], rows)).toEqual([]);
   });
 
   it("counts parts ready to collect out of those not yet collected", () => {

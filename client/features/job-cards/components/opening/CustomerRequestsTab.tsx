@@ -40,12 +40,14 @@ export function CustomerRequestsTab(
     lastJobId,
     showLastVisit = true,
     showAmounts = true,
+    showDefectCode = false,
     description,
   }: {
     lastJobId?: string;
     showLastVisit?: boolean;
     /** Check-in shows no prices; the amounts already on each request are kept as they are. */
     showAmounts?: boolean;
+    showDefectCode?: boolean;
     description?: string;
   },
 ) {
@@ -86,7 +88,7 @@ export function CustomerRequestsTab(
   return (
     <div className="space-y-5"><OpeningCard
         title="Customer requests"
-        description={description ?? "Type the customer's request. Optionally pick a workshop defect code: it fills the description and its estimate for this model. Amounts update the opening estimate automatically."}
+        description={description ?? (showDefectCode ? "Type the customer's request or pick a workshop defect code to fill the description and estimate." : "Add one line for each customer request.")}
         action={<Button
           type="button"
           variant="outline"
@@ -98,7 +100,7 @@ export function CustomerRequestsTab(
             });
 
             requestAnimationFrame(() => {
-              const inputs = table.current?.querySelectorAll<HTMLInputElement>("[role=\"combobox\"]");
+              const inputs = table.current?.querySelectorAll<HTMLInputElement>(showDefectCode ? "[role=\"combobox\"]" : "[data-request-description]");
               inputs?.[inputs.length - 1]?.focus();
             });
           }}><Plus className="mr-1.5 h-4 w-4" />Add request</Button>}>
@@ -131,7 +133,9 @@ export function CustomerRequestsTab(
                       },
                     });
                   }}><Trash2 className="h-4 w-4" /></button></div>
-              <div className="grid gap-3 @xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"><Controller
+              <div className={showDefectCode ? "grid gap-3 @xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]" : "grid gap-3"}>
+                {/* Temporarily disabled on job cards: defect code component. Bookings still opt in. */}
+                {showDefectCode && <Controller
                   name={`complaints.${index}.complaintCodeId`}
                   control={control}
                   render={(
@@ -162,7 +166,8 @@ export function CustomerRequestsTab(
                             shouldDirty: true,
                             shouldValidate: true,
                           });
-                    }} />} /><label className="grid content-start gap-1.5 text-sm font-medium"><span>Description <span className="text-destructive">*</span></span><input
+                    }} />} />}<label className="grid content-start gap-1.5 text-sm font-medium"><span>Description <span className="text-destructive">*</span></span><input
+                    data-request-description
                     aria-label={`Request ${index + 1} description`}
                     className={openingInput}
                     {...register(`complaints.${index}.description`)} />{errors.complaints?.[index]?.description && <span role="alert" className="text-sm text-destructive">{errors.complaints[index]?.description?.message}</span>}</label></div>

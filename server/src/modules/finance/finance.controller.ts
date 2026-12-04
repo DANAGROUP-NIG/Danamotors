@@ -9,7 +9,7 @@ import { JobBillingService } from './job-billing.service';
 import { ReceiptService, type ReceiptRegisterMode } from './receipt.service';
 import { TallyService } from './tally.service';
 import { NotificationService } from '../notification/notification.service';
-import { ForbiddenError } from '../../shared/errors/appError';
+import { ForbiddenError, NotFoundError } from '../../shared/errors/appError';
 
 export class FinanceController {
   private financeService: FinanceService;
@@ -52,16 +52,20 @@ export class FinanceController {
         res.status(200).json({ status: 'success', statusCode: 200, message: 'Job bill created', data: { invoice: existing } });
         return;
       }
-      const preview = await this.jobBillingService.previewJobBill(req.body);
-      assertBillingBranch(req, preview.jobCard.branchId);
+      const job = await prisma.jobCard.findUnique({
+        where: { id: req.body.jobCardId },
+        select: { branchId: true, jobNumber: true },
+      });
+      if (!job) throw new NotFoundError('Job card not found');
+      assertBillingBranch(req, job.branchId);
       const invoice = await this.jobBillingService.createJobBill({ ...req.body, actorId: req.user?.userId });
       if (invoice.serviceAdvisorId) {
         void new NotificationService().notifyUsers([invoice.serviceAdvisorId], {
           type: 'JOB_BILL_CREATED',
           title: 'Job bill created',
-          message: `Job bill ${invoice.invoiceNumber} was created for ${preview.jobCard.jobNumber}.`,
+          message: `Job bill ${invoice.invoiceNumber} was created for ${job.jobNumber}.`,
           link: `/invoices/${invoice.id}`,
-          branchId: preview.jobCard.branchId,
+          branchId: job.branchId,
         }).catch(() => undefined);
       }
       res.status(201).json({ status: 'success', statusCode: 201, message: 'Job bill created', data: { invoice } });
@@ -252,7 +256,7 @@ export class FinanceController {
       const branchId = canChooseBillingBranch(req) ? req.query.branchId as string | undefined : req.user?.branchId ?? undefined;
       if (!canChooseBillingBranch(req) && !branchId) throw new ForbiddenError('Your account must be assigned to a branch');
       const advisors = await prisma.user.findMany({
-        where: { isActive: true, role: { name: ROLES.SERVICE_ADVISOR }, ...(branchId ? { branchId } : {}) },
+        where: { isActive: true, role: { name: { in: [ROLES.SERVICE_ADVISOR, ROLES.SERVICE_MANAGER] } }, ...(branchId ? { branchId } : {}) },
         select: { id: true, firstName: true, lastName: true, email: true, branchId: true },
         orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
       });

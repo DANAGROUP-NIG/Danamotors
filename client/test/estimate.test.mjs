@@ -51,6 +51,42 @@ for (const row of fixtures.cases) {
 
 const line = (id, payer, amount, extra = {}) => ({ id, type: "PART", kind: "PART", includedInService: false, referenceId: id, description: `Item ${id}`, quantity: "1.00", rate: amount, amount, payer, customerDecision: null, findingItemId: null, complaintId: null, ...extra });
 
+test("the branch review previews discounts and requires a rejection remark", async () => {
+  const state = [];
+  const sent = [];
+  let cursor = 0;
+  const branchLoad = loader({
+    react: { ...dependency("react"), useState(initial) {
+      const slot = cursor++;
+      if (!(slot in state)) state[slot] = initial;
+      return [state[slot], value => { state[slot] = typeof value === "function" ? value(state[slot]) : value; }];
+    } },
+    [path.resolve(root, "features/job-cards/hooks/use-job-estimate.ts")]: {
+      useDecideEstimateReview: () => ({ isPending: false, mutateAsync: async (body) => { sent.push(body); } }),
+    },
+  });
+  const { BranchEstimateReview } = branchLoad("features/job-cards/components/estimate/BranchEstimateReview.tsx");
+  const step = { jobCardId: "job", access: { canReview: true }, estimate: {
+    id: "estimate", updatedAt: "2026-12-04T12:00:00Z", reviewRevision: 1, reviewStatus: "ESTIMATE_PENDING_APPROVAL", vatRate: "7.50",
+    lines: [line("p", "CUSTOMER", "100.00")],
+  } };
+  const render = () => { cursor = 0; return BranchEstimateReview({ step }); };
+  const nodes = (node) => Array.isArray(node) ? node.flatMap(nodes) :
+    node?.props ? [node, ...nodes(node.props.children)] : [node];
+  const button = (tree, label) => nodes(tree).find(node => node?.props?.children === label && node.props.onClick);
+  const input = (tree, tag) => nodes(tree).find(node => node?.type === tag);
+  input(render(), "select").props.onChange({ target: { value: "VALUE" } });
+  input(render(), "input").props.onChange({ target: { value: "20" } });
+  assert.match(nodes(render()).filter(value => typeof value === "string").join(" "), /86\.00/);
+  button(render(), "Reject estimate").props.onClick();
+  button(render(), "Confirm rejection").props.onClick();
+  assert.ok(nodes(render()).includes("Enter a rejection remark"));
+  assert.equal(sent.length, 0);
+  input(render(), "textarea").props.onChange({ target: { value: "Check pricing" } });
+  button(render(), "Confirm rejection").props.onClick();
+  assert.equal(sent[0].remark, "Check pricing");
+});
+
 test("the live total drops by the declined item and its VAT", () => {
   const lines = [line("a", "CUSTOMER", "129500.00"), line("b", "CUSTOMER", "12000.00"), line("w", "WARRANTY", "528000.00")];
   const decisions = logic.initialDecisions(lines);
@@ -160,6 +196,13 @@ test("Receive advance closes once the suggested advance is paid, and says what i
     open: false,
     note: "The advance of ₦64,500.00 is paid in full. Take further payments on the invoice at billing.",
   });
+});
+
+test("the advance receipt opens with the suggested advance still to pay", () => {
+  assert.equal(logic.advancePrefillAmount({ paidInFull: false, stillToPay: "64500.00" }), "64500.00");
+  assert.equal(logic.advancePrefillAmount({ paidInFull: false, stillToPay: "44500.00" }), "44500.00");
+  assert.equal(logic.advancePrefillAmount({ paidInFull: true, stillToPay: "0.00" }), "");
+  assert.equal(logic.advancePrefillAmount({ paidInFull: false, stillToPay: "0.00" }), "");
 });
 
 test("a phone approval, like presenting, saves a changed line or advance first", () => {

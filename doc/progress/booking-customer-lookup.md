@@ -1,0 +1,8 @@
+# Landing page customer ID lookup
+
+- The landing page uses React Hook Form with the enquiry schema. Booking collects contact details, vehicle make and model, year, registration, VIN, preferred branch, service description and appointment date/time.
+- The existing customer code is nullable and unique. Staff creation normally generates a letter prefix followed by six digits. Exact lookup accepts supported legacy punctuation and normalizes case and whitespace.
+- The public form supports manual submission. The optional combobox uses the shared debounce hook, React Query cancellation, form inputs, button, and existing catalogue picker interaction patterns. The results panel stays inside the form width at each breakpoint.
+- Guests can search and select a match without a portal session. Both requests require the same exact customer code and email from the customer record. Vendor, merged and disabled-account records are excluded. Both routes share a per-IP limiter, send the lookup data in the request body and disallow HTTP caching. The app's existing CORS allowlist applies.
+- The selected customer fills first name, last name, email and phone number. Selecting a saved registration fills make, model, year, registration and VIN. The form supports manual vehicle entry when the lookup is skipped or there are no saved registrations. The booking branch remains the visitor's choice.
+- Route tests exercise authorization, exact matching, response fields, validation and rate limiting. Browser tests exercise keyboard selection, stale responses, loading, empty and error feedback, editing, clearing, and guest submission with mocked API responses.

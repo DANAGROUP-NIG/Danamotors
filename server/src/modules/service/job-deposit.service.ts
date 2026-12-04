@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../prisma/client";
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import {
   BadRequestError,
   ConflictError,
@@ -153,5 +154,5 @@ export async function recordJobDeposit(
       },
     });
     return { receiptId };
-  });
+  }, JOB_CARD_TRANSACTION);
 }

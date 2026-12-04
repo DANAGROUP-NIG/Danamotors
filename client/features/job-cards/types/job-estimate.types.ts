@@ -1,13 +1,29 @@
+import type { PartChangeReason, StockAnswer } from "./job-parts-check.types";
 /** The staged estimate step (GET /service/job-cards/:id/estimate). Money is a 2-decimal string. */
 export type EstimatePayer = "CUSTOMER" | "WARRANTY" | "GOODWILL" | "CAMPAIGN";
 export type LineDecision = "APPROVED" | "DECLINED";
 export type EstimateOutcome = "APPROVED" | "PARTIAL" | "ALL_DECLINED";
 export type LineKind = "PART" | "OIL" | "LABOUR" | "SERVICE" | "REQUEST";
-export type AdvanceExemption = "WARRANTY_ONLY" | "FREE_SERVICE" | "CAMPAIGN" | "INTERNAL" | "CREDIT_APPROVED";
+export type AdvanceExemption =
+  | "WARRANTY_ONLY"
+  | "FREE_SERVICE"
+  | "CAMPAIGN"
+  | "INTERNAL"
+  | "CREDIT_APPROVED";
 export type ManualExemption = "FREE_SERVICE" | "INTERNAL" | "CREDIT_APPROVED";
-export type SignatureState = "valid" | "invalid" | "legacy" | "override" | "phone";
+export type SignatureState =
+  | "valid"
+  | "invalid"
+  | "legacy"
+  | "override"
+  | "phone";
 
 export interface EstimateLine {
+  grossAmount?: string;
+  discountAmount?: string;
+  vatRate?: string;
+  vatAmount?: string | null;
+  lineTotal?: string | null;
   id: string;
   type: string;
   kind: LineKind;
@@ -23,6 +39,13 @@ export interface EstimateLine {
   complaintId: string | null;
   /** Supplementary revisions: copied from the revision before with its decision; the customer decides only the other lines. */
   carriedOver: boolean;
+  /** Part lines: the store's parts check answer, for the advisor to tell the customer. */
+  stock?: { answer: StockAnswer; expectedOn: string | null } | null;
+  /** Part lines: the part changed from what the technician asked for. */
+  partChange?: {
+    reason: PartChangeReason;
+    requestedDescription: string | null;
+  } | null;
 }
 
 export interface EstimateTotals {
@@ -56,6 +79,14 @@ export interface EstimateApproval {
 }
 
 export interface EstimateRevision {
+  reviewStatus?:
+    | "LEGACY"
+    | "DRAFT"
+    | "ESTIMATE_PENDING_APPROVAL"
+    | "ESTIMATE_APPROVED"
+    | "ESTIMATE_REJECTED";
+  reviewRevision?: number;
+  rejectionRemark?: string | null;
   id: string;
   number: string | null;
   version: number;
@@ -91,12 +122,24 @@ export interface JobEstimateStep {
   jobCardId: string;
   jobNumber: string;
   stage: string;
-  access: { canEdit: boolean; canSign: boolean; canDecideWaiver: boolean; canExempt: boolean; canReceive: boolean };
+  access: {
+    canEdit: boolean;
+    canSign: boolean;
+    canDecideWaiver: boolean;
+    canExempt: boolean;
+    canReceive: boolean;
+    canReview?: boolean;
+  };
   findingsCount: number;
   canPrepare: boolean;
   requests: { id: string; number: number; description: string }[];
   estimate: EstimateRevision | null;
-  estimationCharge: { proposedAmount: string | null; minimum: string; percent: string; record: EstimationChargeRecord | null } | null;
+  estimationCharge: {
+    proposedAmount: string | null;
+    minimum: string;
+    percent: string;
+    record: EstimationChargeRecord | null;
+  } | null;
   advance: {
     required: boolean;
     exemption: AdvanceExemption | null;
@@ -114,10 +157,24 @@ export interface JobEstimateStep {
     paidInFull: boolean;
     /** What is left of the suggested advance ("0.00" once paid in full). */
     stillToPay: string;
-    receipts: { id: string; number: string; amount: string; mode: string; at: string; recordedBy: string | null }[];
+    receipts: {
+      id: string;
+      number: string;
+      amount: string;
+      mode: string;
+      at: string;
+      recordedBy: string | null;
+    }[];
     cashiers: string[];
   };
-  partsRequest: { needed: boolean; status: "SENT" | "FAILED" | null; itemCount: number; failure: string | null; sentAt: string | null; storeManagers: string[] };
+  partsRequest: {
+    needed: boolean;
+    status: "SENT" | "FAILED" | null;
+    itemCount: number;
+    failure: string | null;
+    sentAt: string | null;
+    storeManagers: string[];
+  };
   technician: string | null;
   customerName: string | null;
   registration: string | null;

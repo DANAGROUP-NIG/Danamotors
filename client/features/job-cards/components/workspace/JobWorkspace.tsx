@@ -1,4 +1,6 @@
 "use client";
+import { JobPartsIssuePanel } from "../parts-issue/JobPartsIssuePanel";
+import { jobDocumentPrintItems } from "../../lib/job-documents.logic";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/features/auth/hooks/use-auth";
@@ -32,6 +34,7 @@ import { StageActionBar } from "./StageActionBar";
 import { StageContent } from "./StageContent";
 import { StageSummaryList } from "./StageSummaryList";
 import { WarrantyEvidence } from "../warranty/WarrantyStep";
+import { PartsCheckSummary } from "../parts-check/PartsCheckStep";
 import { EstimateEvidence } from "../estimate/EstimateStep";
 import { WaitingBanner } from "./WaitingBanner";
 
@@ -112,10 +115,10 @@ function JobFrame({ job }: { job: JobCard }) {
   };
   // Check-in and Diagnosis show the bar themselves: check-in with its part buttons, diagnosis with the
   // allocation's "Assign and send to" button and the reviewer's note dialog.
-  const ownBar = ["CHECK_IN", "DIAGNOSIS", "WARRANTY", "ESTIMATE", "REPAIR", "QUALITY_CHECK", "BILLING", "DELIVERY"].includes(workspace.stage) && workspace.jobType !== "PDI";
+  const ownBar = ["CHECK_IN", "DIAGNOSIS", "PARTS_CHECK", "WARRANTY", "ESTIMATE", "REPAIR", "QUALITY_CHECK", "BILLING", "DELIVERY"].includes(workspace.stage) && workspace.jobType !== "PDI";
   const steps = stepperView(workspace);
   const cancelled = workspace.stage === "CANCELLED";
-  const waiting = waitingMessage(workspace);
+  const waiting = waitingMessage(workspace, { isStore: hasPermission("partissuance:create") });
   const alerts = alertViews(workspace.alerts, {
     canAssign: hasPermission("assignment:create") && ["DIAGNOSIS", "REPAIR"].includes(workspace.stage),
     canSeeParts: workspace.stage === "REPAIR",
@@ -135,6 +138,7 @@ function JobFrame({ job }: { job: JobCard }) {
       ? [{ label: "Print signed job-opening approval", href: `/job-cards/${job.id}/opening-consent/${signature.id}/print` }]
       : []),
     ...(hasPermission("jobcard:picking-list:print") ? [{ label: "Print picking list", href: `/service-transactions/job-picking/${job.id}/print` }] : []),
+    ...jobDocumentPrintItems(job, { invoices: hasPermission("invoice:read"), receipts: hasPermission("receipt:read") }),
   ];
 
   const openSummary = (stage: JobStep) => {
@@ -163,12 +167,15 @@ function JobFrame({ job }: { job: JobCard }) {
         <AlertStrip alerts={alerts} onOpenTab={openTab} />
         {cancelled && <CancelledPanel cancellation={workspace.cancellation} onViewActivity={() => openTab("activity")} />}
         {waiting && <WaitingBanner message={waiting} />}
+        {!cancelled && workspace.jobType !== "PDI" && <JobPartsIssuePanel jobCardId={job.id} branchId={job.branchId} />}
         <StageSummaryList
           items={summaryItems(workspace, job)}
           openStage={openStage}
           onToggle={(stage) => setOpenStage((current) => (current === stage ? null : stage))}
           extra={(stage) =>
-            workspace.jobType === "PDI" ? null : stage === "WARRANTY" ? (
+            workspace.jobType === "PDI" ? null : stage === "PARTS_CHECK" ? (
+              <PartsCheckSummary jobCardId={job.id} />
+            ) : stage === "WARRANTY" ? (
               <WarrantyEvidence jobCardId={job.id} />
             ) : stage === "ESTIMATE" ? (
               <EstimateEvidence jobCardId={job.id} />

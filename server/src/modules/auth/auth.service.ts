@@ -504,7 +504,6 @@ export class AuthService {
       address?: string;
       city?: string;
       state?: string;
-      postalCode?: string;
       country?: string;
       preferredContactMethod?: string;
       currentPassword?: string;
@@ -546,7 +545,6 @@ export class AuthService {
           address: data.address,
           city: data.city,
           state: data.state,
-          postalCode: data.postalCode,
           country: data.country,
           preferredContactMethod: data.preferredContactMethod,
         },

@@ -7,6 +7,7 @@
 import prisma from "../../prisma/client";
 import { outstandingParts, type OutstandingPart } from "./job-repair.logic";
 import { loadParts } from "./job-repair.service";
+import { workNotStarted } from "./job-stage.logic";
 
 /** How many jobs the queue shows; the oldest requests come first. */
 const QUEUE_LIMIT = 100;
@@ -25,19 +26,29 @@ export interface JobPartsToIssue {
   plate: string | null;
   vehicle: string | null;
   technician: string | null;
+  /** The technician can collect now; false before release or while waiting for the supervisor's go-ahead. */
+  workStarted: boolean;
   requestedAt: Date | null;
   parts: PartToIssue[];
 }
 
-export async function partsToIssue(branchId: string): Promise<{ jobs: JobPartsToIssue[] }> {
+/** The same queue for one job, for the store's issue panel on the job card. Null when nothing is left to issue. */
+export async function jobPartsToIssue(jobCardId: string): Promise<{ job: JobPartsToIssue | null }> {
+  const job = await prisma.jobCard.findUniqueOrThrow({ where: { id: jobCardId }, select: { branchId: true } });
+  const { jobs } = await partsToIssue(job.branchId, jobCardId);
+  return { job: jobs[0] ?? null };
+}
+
+export async function partsToIssue(branchId: string, jobCardId?: string): Promise<{ jobs: JobPartsToIssue[] }> {
   const jobs = await prisma.jobCard.findMany({
-    where: { branchId, stage: { notIn: ["CLOSED", "CANCELLED"] }, partsRequests: { some: { status: "SENT" } } },
+    where: { branchId, ...(jobCardId ? { id: jobCardId } : {}), stage: { notIn: ["CLOSED", "CANCELLED"] }, partsRequests: { some: { status: "SENT" } } },
     orderBy: { createdAt: "asc" },
     take: QUEUE_LIMIT,
     select: {
       id: true,
       jobNumber: true,
       stage: true,
+      status: true,
       vehicle: { select: { registrationNumber: true, model: true, year: true } },
       technician: { select: { firstName: true, lastName: true } },
     },
@@ -56,6 +67,7 @@ export async function partsToIssue(branchId: string): Promise<{ jobs: JobPartsTo
       plate: job.vehicle?.registrationNumber ?? null,
       vehicle: job.vehicle ? [job.vehicle.model, job.vehicle.year].filter(Boolean).join(" ") || null : null,
       technician: job.technician ? `${job.technician.firstName} ${job.technician.lastName}`.trim() : null,
+      workStarted: !workNotStarted(job.stage, job.status),
       requestedAt: requested.length ? new Date(Math.min(...requested.map((date) => date.getTime()))) : null,
       parts,
     });

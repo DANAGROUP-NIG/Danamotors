@@ -1,3 +1,4 @@
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import { notifyWorkshopEvent } from "../notification/workshop-notifications";
 import { enqueueWorkshopNotification } from "../notification/workshop-notification-outbox";
 import { setNotificationActor } from "../notification/jobcard-notification-router";
@@ -194,7 +195,7 @@ export class WorkshopService {
         actorId,
       );
       return received;
-    });
+    }, JOB_CARD_TRANSACTION);
   }
 
   /**
@@ -330,7 +331,7 @@ export class WorkshopService {
           },
         });
       return { job: updated, replayed: false };
-    });
+    }, JOB_CARD_TRANSACTION);
 
     if (!updatedJobCard.replayed) await notifyWorkshopEvent("TECHNICIAN_ASSIGNED", id, technicianId);
 

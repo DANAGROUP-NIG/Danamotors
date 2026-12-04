@@ -1,3 +1,4 @@
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import { JobCardType, Prisma, type FindingPayer } from "@prisma/client";
 import type { z } from "zod";
 import prisma from "../../prisma/client";
@@ -16,6 +17,7 @@ import {
   pauseLine,
   qualityCheckGate,
   secondsWorked,
+  workLinePartItems,
   workLinePartsState,
   workLinePlans,
   type IssuedPart,
@@ -38,7 +40,6 @@ export interface RepairActor extends StageActor {
 
 const has = (actor: RepairActor, permission: string) => actor.role === ROLES.SUPER_ADMIN || actor.permissions.includes(permission);
 const fullName = (user: { firstName: string; lastName: string } | null | undefined) => (user ? `${user.firstName} ${user.lastName}`.trim() : null);
-const TX = { maxWait: 5000, timeout: 20000 };
 const ADVISOR_ROLES: readonly string[] = [ROLES.SERVICE_ADVISOR, ROLES.SERVICE_MANAGER, ROLES.ADMIN, ROLES.SUPER_ADMIN];
 const lock = (tx: Tx, jobId: string) => tx.$queryRaw(Prisma.sql`SELECT id FROM "JobCard" WHERE id = ${jobId} FOR UPDATE`);
 
@@ -153,9 +154,16 @@ export async function createWorkLines(tx: Tx, jobId: string, options: { suppleme
   const estimate = await tx.estimate.findFirst({
     where: { jobCardId: jobId, approvals: { some: { approved: true } } },
     orderBy: [{ version: "desc" }, { createdAt: "desc" }, { id: "desc" }],
-    select: { lines: { include: { findingItem: { select: { campaignId: true } } } } },
+    select: { lines: {
+      where: { type: { in: ["SERVICE", "LABOUR", "INCLUDED_LABOUR"] } },
+      select: {
+        id: true, type: true, referenceId: true, description: true, quantity: true,
+        payer: true, customerDecision: true, sortOrder: true,
+        findingItem: { select: { campaignId: true } },
+      },
+    } },
   });
-  if (!estimate) return 0;
+  if (!estimate?.lines.length) return 0;
   const existing = await tx.jobWorkLine.findMany({ where: { jobCardId: jobId }, select: { sourceKey: true } });
   const plans = workLinePlans(
     estimate.lines.map((line) => ({ ...line, campaignId: line.findingItem?.campaignId ?? null })),
@@ -177,6 +185,17 @@ export async function pauseWorkLines(tx: Tx, jobId: string, now = new Date()) {
     const next = pauseLine(line, now);
     await tx.jobWorkLine.update({ where: { id: line.id }, data: { status: next.status, resumedAt: next.resumedAt, workedSeconds: next.workedSeconds } });
   }
+}
+
+function issuedQuantity(issue: {
+  quantity: number;
+  requisitionLine: { requisition: { status: string } } | null;
+  returns: { quantity: number; status: string }[];
+}) {
+  if (issue.requisitionLine?.requisition.status === "CANCELLED") return 0;
+  const returned = issue.returns.filter(row => !["REJECTED", "CANCELLED"].includes(row.status.toUpperCase()))
+    .reduce((sum, row) => sum + row.quantity, 0);
+  return issue.quantity - returned;
 }
 
 /** Parts for the job: requested (automatic parts request), issued by the store, collected with a signature. */
@@ -213,13 +232,11 @@ export async function loadParts(db: Database, jobId: string) {
     })),
   );
   const issued: IssuedPart[] = issuances.map((issue) => {
-    const cancelled = issue.requisitionLine?.requisition.status === "CANCELLED";
-    const returned = issue.returns.filter((row) => !["REJECTED", "CANCELLED"].includes(row.status.toUpperCase())).reduce((sum, row) => sum + row.quantity, 0);
     return {
       id: issue.id,
       sparePartId: issue.sparePartId,
       description: issue.sparePart.name,
-      quantity: cancelled ? 0 : issue.quantity - returned,
+      quantity: issuedQuantity(issue),
       issuedAt: issue.issuedAt,
       issuedBy: fullName(issue.issuedBy),
       receivedAt: issue.receivedAt,
@@ -235,6 +252,44 @@ export async function loadParts(db: Database, jobId: string) {
       .filter((issue) => issue.quantity > 0 && !issue.receivedAt)
       .map((issue) => ({ issuanceId: issue.id, description: issue.description, quantity: issue.quantity, issuedBy: issue.issuedBy })),
   };
+}
+
+/** Where the parts for one work line are (the parts on the same finding), or null when it has none. */
+async function linePartsState(db: Database, jobId: string, estimateLineId: string | null) {
+  if (!estimateLineId) return null;
+  const source = await db.estimateLine.findUnique({ where: { id: estimateLineId }, select: { findingItem: { select: { findingId: true } } } });
+  const findingId = source?.findingItem?.findingId;
+  if (!findingId) return null;
+  const items = await db.jobFindingItem.findMany({ where: { findingId, kind: { in: ["PART", "OIL"] } }, select: { referenceId: true } });
+  if (!items.length) return null;
+  const { rows } = await loadParts(db, jobId);
+  return workLinePartsState(items.map((item) => item.referenceId), rows);
+}
+
+/** Facts for "Pause job, waiting parts": a part the approved estimate asked for is not issued in full yet. */
+export async function loadPartsOutstanding(db: Database, jobId: string) {
+  const requests = await db.jobPartsRequest.findMany({
+    where: { jobCardId: jobId, status: "SENT" }, select: { lines: true },
+  });
+  const requested = new Map<string, number>();
+  for (const request of requests) {
+    for (const line of request.lines as { sparePartId: string; quantity: string }[]) {
+      requested.set(line.sparePartId, (requested.get(line.sparePartId) ?? 0) + Number(line.quantity));
+    }
+  }
+  if (!requested.size) return false;
+  const issues = await db.partIssuance.findMany({
+    where: { jobCardId: jobId, sparePartId: { in: [...requested.keys()] } },
+    select: {
+      sparePartId: true, quantity: true,
+      returns: { select: { quantity: true, status: true } },
+      requisitionLine: { select: { requisition: { select: { status: true } } } },
+    },
+  });
+  for (const issue of issues) {
+    requested.set(issue.sparePartId, (requested.get(issue.sparePartId) ?? 0) - Math.max(0, issuedQuantity(issue)));
+  }
+  return [...requested.values()].some(quantity => quantity > 0);
 }
 
 export class JobRepairService {
@@ -320,8 +375,10 @@ export class JobRepairService {
         returnedFromQc: !!line.reopenedAt && line.status !== "DONE",
         // Waiting for parts, part issued (collect at the store) or part collected; null without parts.
         parts: workLinePartsState(partsOf(line.estimateLine?.findingItem?.findingId), parts.rows),
+        // Each of those parts and where it is, so the screen names the part it is still waiting for.
+        partItems: workLinePartItems(partsOf(line.estimateLine?.findingItem?.findingId), parts.rows),
       })),
-      qualityCheckProblems: job.stage === "REPAIR" ? await prisma.$transaction((tx) => loadRepairProblems(tx, jobId)) : [],
+      qualityCheckProblems: job.stage === "REPAIR" ? await prisma.$transaction((tx) => loadRepairProblems(tx, jobId), JOB_CARD_TRANSACTION) : [],
       findings,
       parts,
       labour: labour.map((row) => ({
@@ -353,7 +410,7 @@ export class JobRepairService {
       if (!line) throw new NotFoundError("This work line is no longer on the job. Reload the job.");
       if (line.lastRequestId === input.requestId) return;
       const now = new Date();
-      const move = moveWorkLine(line, input.action, now, job.status === "WAITING_PARTS");
+      const move = moveWorkLine(line, input.action, now, job.status === "WAITING_PARTS", await linePartsState(tx, jobId, line.estimateLineId));
       if (!move.ok) throw new ConflictError(move.reason).withCode("WORK_LINE_BLOCKED", { reasons: [move.reason] });
       if (!move.changed) return;
       let labourLineId = line.labourLineId;
@@ -379,7 +436,7 @@ export class JobRepairService {
           details: JSON.stringify({ jobCardId: jobId, workLineId: line.id, description: line.description, from: line.status, to: move.next.status, secondsWorked: move.next.workedSeconds, labourLineId }),
         },
       });
-    }, TX);
+    }, JOB_CARD_TRANSACTION);
     return this.view(jobId, actor);
   }
 
@@ -458,7 +515,7 @@ export class JobRepairService {
       });
       const who = fullName(await tx.user.findUnique({ where: { id: actor.id }, select: { firstName: true, lastName: true } })) ?? "The technician";
       await enqueueWorkshopNotification(tx, "REPAIR_FINDING", job, finding.id, actor.id, false, { findingText: `${who}: ${input.description}` });
-    }, TX);
+    }, JOB_CARD_TRANSACTION);
     await drainJobcardNotifications(jobId);
     return this.view(jobId, actor);
   }

@@ -15,6 +15,12 @@ function respond(err: Error) {
 }
 
 describe("errorHandler", () => {
+  it("returns a retryable response for a database transaction failure", () => {
+    expect(respond(Object.assign(new Error("Internal transaction details"), { code: "P2028" }))).toMatchObject({
+      status: 503,
+      body: { code: "P2028", message: "The database transaction did not complete. Refresh and try again." },
+    });
+  });
   it("does not expose unexpected error messages, database invocation details or stack traces", () => {
     const unexpected = respond(
       new Error("PRIVATE_SIGNATURE_DATA and internal invocation"),
@@ -29,6 +35,10 @@ describe("errorHandler", () => {
         code: "P2004",
       }),
     );
+    expect(database.body).toMatchObject({
+      message: "Database operation could not be completed",
+      code: "P2004",
+    });
     expect(JSON.stringify(database)).not.toContain("PRIVATE_SIGNATURE_DATA");
   });
   it("preserves nested validation paths and exposes a stable issue code", () => {

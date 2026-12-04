@@ -68,7 +68,6 @@ export default function PortalProfilePage() {
         address: profile.address ?? "",
         city: profile.city ?? "",
         state: profile.state ?? "",
-        postalCode: profile.postalCode ?? "",
         country: profile.country ?? "",
         preferredContactMethod: profile.preferredContactMethod ?? "",
       });
@@ -83,7 +82,6 @@ export default function PortalProfilePage() {
       address: values.address || undefined,
       city: values.city || undefined,
       state: values.state || undefined,
-      postalCode: values.postalCode || undefined,
       country: values.country || undefined,
       preferredContactMethod: values.preferredContactMethod || undefined,
     });
@@ -176,12 +174,6 @@ export default function PortalProfilePage() {
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <Field label="Postal code" optional>
-                    <input
-                      className={inputClass}
-                      {...profileForm.register("postalCode")}
-                    />
-                  </Field>
                   <Field label="Country" optional>
                     <input className={inputClass} {...profileForm.register("country")} />
                   </Field>

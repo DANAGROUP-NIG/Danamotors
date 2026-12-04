@@ -99,7 +99,6 @@ const customerSelect = {
     address: true,
     city: true,
     state: true,
-    postalCode: true,
     phoneNumber: true,
     creditDays: true,
   },
