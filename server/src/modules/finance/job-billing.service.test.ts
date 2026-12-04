@@ -690,8 +690,8 @@ describe("Job-bill transaction resilience", () => {
     await new JobBillingService().createJobBill(input);
     expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
       isolationLevel: "Serializable",
-      maxWait: 5000,
-      timeout: 15000,
+      maxWait: 10000,
+      timeout: 30000,
     });
     expect(
       (prisma.invoice.create as jest.Mock).mock.calls[0][0].data.lines,

@@ -72,7 +72,6 @@ export class CustomerRepository {
     address?: string;
     city?: string;
     state?: string;
-    postalCode?: string;
     country?: string;
     preferredContactMethod?: string;
     branchId: string;

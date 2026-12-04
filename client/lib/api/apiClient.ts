@@ -13,8 +13,8 @@ export async function apiGet<T>(url: string, options?: { signal?: AbortSignal })
   return data.data;
 }
 
-export async function apiPost<T, B = unknown>(url: string, body?: B): Promise<T> {
-  const { data } = await api.post<ApiSuccessResponse<T>>(url, body);
+export async function apiPost<T, B = unknown>(url: string, body?: B, options?: { signal?: AbortSignal }): Promise<T> {
+  const { data } = await api.post<ApiSuccessResponse<T>>(url, body, options);
   return data.data;
 }
 

@@ -1,3 +1,4 @@
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import { JobCardType, Prisma } from "@prisma/client";
 import type { z } from "zod";
 import prisma from "../../prisma/client";
@@ -39,7 +40,6 @@ import { JobStageService } from "./job-stage.service";
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | typeof prisma;
-const TX = { maxWait: 5000, timeout: 20000 };
 const lock = (tx: Tx, jobId: string) => tx.$queryRaw(Prisma.sql`SELECT id FROM "JobCard" WHERE id = ${jobId} FOR UPDATE`);
 const fullName = (user: { firstName: string; lastName: string } | null | undefined) => (user ? `${user.firstName} ${user.lastName}`.trim() : null);
 const has = (actor: RepairActor, permission: string) => actor.role === ROLES.SUPER_ADMIN || actor.permissions.includes(permission);
@@ -275,7 +275,7 @@ export class JobDeliveryService {
           }),
         },
       });
-    }, TX);
+    }, JOB_CARD_TRANSACTION);
     return this.view(jobId, actor);
   }
 
@@ -307,7 +307,7 @@ export class JobDeliveryService {
           details: JSON.stringify({ jobCardId: jobId, branchId: job.branchId, approvalId: approval.id, reason: input.reason }),
         },
       });
-    }, TX);
+    }, JOB_CARD_TRANSACTION);
     return this.view(jobId, actor);
   }
 
@@ -348,7 +348,7 @@ export class JobDeliveryService {
         },
       });
       return managers.map((user) => fullName(user)!);
-    }, TX);
+    }, JOB_CARD_TRANSACTION);
     return { notified: names, delivery: await this.view(jobId, actor) };
   }
 
@@ -451,7 +451,7 @@ export class JobDeliveryService {
           }),
         },
       });
-    }, TX);
+    }, JOB_CARD_TRANSACTION);
     await drainJobcardNotifications(jobId);
     return this.view(jobId, actor);
   }

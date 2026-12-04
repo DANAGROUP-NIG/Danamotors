@@ -3,6 +3,7 @@ import { ChargeType, JobCardType, Prisma } from "@prisma/client";
 import { assertJobTypeAccess, pdiDocumentNumber, pdiSequenceKey } from '../pdi/pdi.logic';
 import { assertPdiDocumentChange } from '../pdi/pdi.settings.service';
 import prisma from "../../prisma/client";
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import {
   BadRequestError,
   ConflictError,
@@ -331,7 +332,7 @@ export class ReturnSlipService {
         });
         return this.get(slip.id, actor, tx);
       },
-      { maxWait: 5000, timeout: 20000 },
+      JOB_CARD_TRANSACTION,
     );
   }
 
@@ -460,7 +461,7 @@ export class ReturnSlipService {
         });
         return this.get(id, actor, tx);
       },
-      { maxWait: 5000, timeout: 20000 },
+      JOB_CARD_TRANSACTION,
     );
   }
 }

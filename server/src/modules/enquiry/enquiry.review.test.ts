@@ -28,12 +28,12 @@ it("approval passes the customer details the reviewer completed to the booking",
       customerId: "customer",
       vehicleId: "vehicle",
       scheduledAt: "2026-12-03T09:00:00.000Z",
-      customerDetails: { email: "ada@example.test", postalCode: "101241" },
+      customerDetails: { email: "ada@example.test", address: "Synthetic address" },
       customerDetailsBranchId: "branch",
     })
     .catch(() => undefined);
   expect(createBooking).toHaveBeenCalledWith(
-    expect.objectContaining({ customerDetails: { email: "ada@example.test", postalCode: "101241" }, customerDetailsBranchId: "branch" }),
+    expect.objectContaining({ customerDetails: { email: "ada@example.test", address: "Synthetic address" }, customerDetailsBranchId: "branch" }),
     expect.anything(),
   );
 });

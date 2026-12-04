@@ -13,7 +13,11 @@ import { payerSections } from "@/features/job-cards/lib/estimate.logic";
 import type { EstimatePayer } from "@/features/job-cards/types/job-estimate.types";
 import { formatDateTime, formatMoney, formatQuantity } from "@/lib/format";
 
-const TYPE_LABEL: Record<string, string> = { PART: "Part", LABOUR: "Labour", SERVICE: "Service" };
+const TYPE_LABEL: Record<string, string> = {
+  PART: "Part",
+  LABOUR: "Labour",
+  SERVICE: "Service",
+};
 type PrintData = {
   estimate: {
     version: number;
@@ -23,8 +27,19 @@ type PrintData = {
     currency: string;
     total: number;
     vatRate: number;
-    totals: { customerSubtotal: number; vat: number; customerTotal: number; otherPayerTotal: number; approvedTotal: number };
-    phoneApproval: { approverName: string | null; approverPhone: string | null; approvedAt: string | null; signatureDueAtDelivery: boolean } | null;
+    totals: {
+      customerSubtotal: number;
+      vat: number;
+      customerTotal: number;
+      otherPayerTotal: number;
+      approvedTotal: number;
+    };
+    phoneApproval: {
+      approverName: string | null;
+      approverPhone: string | null;
+      approvedAt: string | null;
+      signatureDueAtDelivery: boolean;
+    } | null;
     upfrontPaymentPercent?: number;
     upfrontAmount?: number;
     supersededBy: number | null;
@@ -36,6 +51,10 @@ type PrintData = {
       quantity: number;
       rate: number;
       amount: number;
+      grossAmount?: number;
+      discountAmount?: number;
+      vatAmount?: number;
+      lineTotal?: number;
       payer: EstimatePayer;
       customerDecision: "APPROVED" | "DECLINED" | null;
     }[];
@@ -162,7 +181,7 @@ export default function EstimatePrintPage() {
                 <th>Type</th>
                 <th className="text-right">Quantity or hours</th>
                 <th className="text-right">Rate</th>
-                <th className="text-right">Amount</th>
+                <th className="text-right">Net amount</th>
               </tr>
             </thead>
             <tbody>
@@ -176,12 +195,32 @@ export default function EstimatePrintPage() {
                     <td>{line.code || "Not provided"}</td>
                     <td>
                       {line.description}
-                      {line.customerDecision === "DECLINED" ? " (Recommended, declined)" : ""}
+                      {line.customerDecision === "DECLINED"
+                        ? " (Recommended, declined)"
+                        : ""}
                     </td>
                     <td>{TYPE_LABEL[line.type] ?? "Other"}</td>
-                    <td className="text-right tabular-nums">{formatQuantity(line.quantity)}</td>
-                    <td className="text-right tabular-nums">{formatMoney(line.rate)}</td>
-                    <td className="text-right tabular-nums">{formatMoney(line.amount)}</td>
+                    <td className="text-right tabular-nums">
+                      {formatQuantity(line.quantity)}
+                    </td>
+                    <td className="text-right tabular-nums">
+                      {formatMoney(line.rate)}
+                    </td>
+                    <td className="text-right tabular-nums">
+                      {formatMoney(line.amount)}
+                      {line.lineTotal !== undefined && (
+                        <div className="text-xs">
+                          <div>
+                            Gross {formatMoney(line.grossAmount ?? line.amount)}
+                          </div>
+                          <div>
+                            Discount {formatMoney(line.discountAmount ?? 0)}
+                          </div>
+                          <div>VAT {formatMoney(line.vatAmount ?? 0)}</div>
+                          <div>Total {formatMoney(line.lineTotal)}</div>
+                        </div>
+                      )}
+                    </td>
                   </tr>
                 ))
               )}
@@ -192,40 +231,54 @@ export default function EstimatePrintPage() {
       <dl className="ml-auto w-full max-w-sm space-y-1 text-sm">
         <div className="flex justify-between gap-4">
           <dt>Customer subtotal</dt>
-          <dd className="tabular-nums">{formatMoney(estimate.totals.customerSubtotal)}</dd>
+          <dd className="tabular-nums">
+            {formatMoney(estimate.totals.customerSubtotal)}
+          </dd>
         </div>
         <div className="flex justify-between gap-4">
-          <dt>VAT ({estimate.vatRate}%)</dt>
+          <dt>VAT</dt>
           <dd className="tabular-nums">{formatMoney(estimate.totals.vat)}</dd>
         </div>
         <div className="flex justify-between gap-4 text-lg font-bold">
           <dt>Customer total</dt>
-          <dd className="tabular-nums">{formatMoney(estimate.totals.customerTotal)}</dd>
+          <dd className="tabular-nums">
+            {formatMoney(estimate.totals.customerTotal)}
+          </dd>
         </div>
         {estimate.lines.some((line) => line.customerDecision) && (
           <div className="flex justify-between gap-4 font-semibold">
             <dt>Approved by the customer, with VAT</dt>
-            <dd className="tabular-nums">{formatMoney(estimate.totals.approvedTotal)}</dd>
+            <dd className="tabular-nums">
+              {formatMoney(estimate.totals.approvedTotal)}
+            </dd>
           </div>
         )}
         {estimate.totals.otherPayerTotal > 0 && (
           <div className="flex justify-between gap-4">
             <dt>Warranty and other payers (not charged to the customer)</dt>
-            <dd className="tabular-nums">{formatMoney(estimate.totals.otherPayerTotal)}</dd>
+            <dd className="tabular-nums">
+              {formatMoney(estimate.totals.otherPayerTotal)}
+            </dd>
           </div>
         )}
       </dl>
       {estimate.phoneApproval && (
         <p className="text-sm">
-          Approved by phone by {estimate.phoneApproval.approverName ?? "Not provided"}, {estimate.phoneApproval.approverPhone ?? "Not provided"}, {formatDateTime(estimate.phoneApproval.approvedAt)}.
-          {estimate.phoneApproval.signatureDueAtDelivery ? " The customer signs at delivery." : ""}
+          Approved by phone by{" "}
+          {estimate.phoneApproval.approverName ?? "Not provided"},{" "}
+          {estimate.phoneApproval.approverPhone ?? "Not provided"},{" "}
+          {formatDateTime(estimate.phoneApproval.approvedAt)}.
+          {estimate.phoneApproval.signatureDueAtDelivery
+            ? " The customer signs at delivery."
+            : ""}
         </p>
       )}
       {typeof estimate.upfrontAmount === "number" &&
         Number.isFinite(estimate.upfrontAmount) && (
           <section className="space-y-1 text-right text-sm">
             <p>
-              Suggested advance ({formatQuantity(estimate.upfrontPaymentPercent ?? 60)}%):{" "}
+              Suggested advance (
+              {formatQuantity(estimate.upfrontPaymentPercent ?? 60)}%):{" "}
               {formatMoney(estimate.upfrontAmount)}
             </p>
             <p>

@@ -3,7 +3,6 @@ export const bookingCustomerFields = {
   nin: "NIN",
   email: "Email",
   address: "Address",
-  postalCode: "Postal code",
   phoneNumber: "Phone number",
 } as const;
 
@@ -41,9 +40,6 @@ export function validateBookingCustomer(details: BookingCustomerDetails): Bookin
   const address = details.address?.trim();
   if (!address) errors.address = "Enter the customer address";
   else if (address.length > 1000) errors.address = "Enter an address of 1000 characters or fewer";
-  const postalCode = details.postalCode?.trim();
-  if (!postalCode) errors.postalCode = "Enter the postal code";
-  else if (postalCode.length > 40) errors.postalCode = "Enter a postal code of 40 characters or fewer";
   if (!phone) errors.phoneNumber = "Enter the customer phone number";
   // NCC national numbering plan: mobile and 02-prefixed fixed lines.
   else if (!/^0(?:[789][01]\d{8}|20[1-9]\d{7})$/.test(phone))

@@ -509,7 +509,7 @@ export function JobCardCreateForm({
               <OpeningRepeatCheck vehicleId={vehicleId} branchId={branchId} mileage={Number.isFinite(debouncedMileage) ? debouncedMileage : undefined} />
             )}
 
-            <CustomerRequestsTab lastJobId={lastJob?.id} showAmounts={false} description="What the customer wants done. Add one line for each request. Pick a code if one fits." />
+            <CustomerRequestsTab lastJobId={lastJob?.id} showAmounts={false} description="What the customer wants done. Add one line for each request." />
 
             <OpeningCard title="Promised delivery and advisor">
               <div className={openingGrid}>

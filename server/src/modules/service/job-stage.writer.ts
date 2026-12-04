@@ -1,3 +1,4 @@
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import { Prisma, type JobStage } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { drainJobcardNotifications } from "../notification/jobcard-notification-router";
@@ -210,9 +211,9 @@ export async function moveStage(
  * The advance notice itself tells them, so this move is not announced. Nothing changes when the advance
  * is already settled.
  */
-export async function holdForAdvance(tx: Prisma.TransactionClient, jobCardId: string, actorId: string, requestId?: string) {
+export async function holdForAdvance(tx: Prisma.TransactionClient, jobCardId: string, actorId: string, requestId?: string, options: { checkedOutstanding?: boolean } = {}) {
   const job = await lockStageJob(tx, jobCardId);
-  if (job.stage !== "ESTIMATE" || (await isAdvanceSettled(tx, jobCardId))) return null;
+  if (job.stage !== "ESTIMATE" || (!options.checkedOutstanding && await isAdvanceSettled(tx, jobCardId))) return null;
   return writeStage(tx, job, "ESTIMATE", { ownerId: null, ownerRole: ROLES.BILLING_OFFICER }, actorId, { action: "ADVANCE_REQUESTED", requestId }, false);
 }
 
@@ -249,7 +250,7 @@ export async function resetQualityCheck(tx: Prisma.TransactionClient, jobCardId:
 export async function followJobOwners(jobCardIds: Array<string | null | undefined>, actorId: string | null) {
   for (const id of new Set(jobCardIds.filter((value): value is string => !!value))) {
     try {
-      await prisma.$transaction((tx) => syncStage(tx, id, actorId));
+      await prisma.$transaction((tx) => syncStage(tx, id, actorId), JOB_CARD_TRANSACTION);
       await drainJobcardNotifications(id);
     } catch {
       process.emitWarning(`Job card ${id}: step owner not updated after a payment; it updates on the next change`, { code: "JOBCARD_STAGE_WARNING" });

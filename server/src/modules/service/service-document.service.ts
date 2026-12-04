@@ -1,3 +1,4 @@
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import { Prisma } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { BadRequestError, NotFoundError } from "../../shared/errors/appError";
@@ -181,7 +182,7 @@ export class ServiceDocumentService {
         },
       });
       return { ...document, ...data };
-    });
+    }, JOB_CARD_TRANSACTION);
   }
 
   /** Print planned estimate snapshots with saved checklist context; audit is the only write. */
@@ -314,7 +315,7 @@ export class ServiceDocumentService {
         });
         return print;
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+      { ...JOB_CARD_TRANSACTION, isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
   }
 }

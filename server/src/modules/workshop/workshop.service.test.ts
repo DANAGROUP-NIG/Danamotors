@@ -1,4 +1,4 @@
-jest.mock('../../prisma/client', () => ({ __esModule: true, default: { user: { findUnique: jest.fn() } } }));
+jest.mock('../../prisma/client', () => ({ __esModule: true, default: { jobCard: { findUnique: jest.fn() }, user: { findUnique: jest.fn() } } }));
 jest.mock('../notification/notification.service', () => ({ NotificationService: jest.fn().mockImplementation(() => ({ notifyUsers: jest.fn() })) }));
 import prisma from '../../prisma/client';
 import { WorkshopRepository } from './workshop.repository';
@@ -6,6 +6,14 @@ import { WorkshopService } from './workshop.service';
 
 describe('JobCard workshop actions', () => {
   beforeEach(() => { jest.restoreAllMocks(); jest.clearAllMocks(); });
+
+  it('loads only the JobCard fields used to validate technician assignment', async () => {
+    await new WorkshopRepository().findJobCardById('card');
+    expect(prisma.jobCard.findUnique).toHaveBeenCalledWith({
+      where: { id: 'card' },
+      select: { billedAt: true, status: true, branchId: true },
+    });
+  });
 
   it('blocks assignment after billing', async () => {
     jest.spyOn(WorkshopRepository.prototype, 'findJobCardById').mockResolvedValue({ billedAt: new Date() } as any);

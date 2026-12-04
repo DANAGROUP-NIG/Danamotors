@@ -16,7 +16,6 @@ export type PortalProfile = {
   address?: string | null;
   city?: string | null;
   state?: string | null;
-  postalCode?: string | null;
   country?: string | null;
   preferredContactMethod?: string | null;
   creditBalance?: number;
@@ -31,7 +30,6 @@ export type PortalProfileUpdate = {
   address?: string;
   city?: string;
   state?: string;
-  postalCode?: string;
   country?: string;
   preferredContactMethod?: string;
 };
