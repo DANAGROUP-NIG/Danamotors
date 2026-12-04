@@ -1,5 +1,6 @@
 import { JobCardType, Prisma, WarrantyCoverageStatus } from "@prisma/client";
 import prisma from "../../prisma/client";
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import { PERMISSIONS, ROLES } from "../../shared/constants/roles";
 import { drainJobcardNotifications } from "../notification/jobcard-notification-router";
 import { enqueueWorkshopNotification } from "../notification/workshop-notification-outbox";
@@ -91,8 +92,10 @@ async function gateProblem(check: () => Promise<unknown>): Promise<string | null
 // Check-in has its own gates (loadCheckInGates); these stages use the existing work-start gates.
 const GATED_STAGES = new Set(["ESTIMATE", "REPAIR", "QUALITY_CHECK", "BILLING"]);
 
-async function stageFacts(tx: Prisma.TransactionClient, job: WorkspaceJob, now: Date = new Date()): Promise<StageFacts> {
-  const gated = GATED_STAGES.has(job.stage);
+async function stageFacts(tx: Prisma.TransactionClient, job: WorkspaceJob, now: Date = new Date(), action?: StageAction): Promise<StageFacts> {
+  // Starting work goes through updateInTx, which checks these same gates under the job lock.
+  const startingWork = action === "START_WORK" && job.stage === "REPAIR";
+  const gated = GATED_STAGES.has(job.stage) && !startingWork;
   const checkInGates = job.stage === "CHECK_IN" ? await loadCheckInGates(tx, job.id, now) : null;
   // The parts check confirms the diagnosis too, so its routing facts are needed there as well.
   const diagnosis = ["DIAGNOSIS", "PARTS_CHECK"].includes(job.stage) ? await loadDiagnosisFacts(tx, job.id) : null;
@@ -100,8 +103,8 @@ async function stageFacts(tx: Prisma.TransactionClient, job: WorkspaceJob, now: 
   const queryOpen = job.stage === "ESTIMATE" && job.jobType !== JobCardType.PDI ? await partsQueryOpen(tx, job.id) : false;
   const warrantyProblems = job.stage === "WARRANTY" && job.jobType !== JobCardType.PDI ? await loadWarrantyFacts(tx, job.id) : [];
   const estimate = job.stage === "ESTIMATE" && job.jobType !== JobCardType.PDI ? await loadEstimateStageFacts(tx, job.id) : null;
-  const repairProblems = job.stage === "REPAIR" && job.jobType !== JobCardType.PDI ? await loadRepairProblems(tx, job.id) : [];
-  const partsOutstanding = job.stage === "REPAIR" && job.jobType !== JobCardType.PDI ? await loadPartsOutstanding(tx, job.id) : false;
+  const repairProblems = job.stage === "REPAIR" && !startingWork && job.jobType !== JobCardType.PDI ? await loadRepairProblems(tx, job.id) : [];
+  const partsOutstanding = job.stage === "REPAIR" && !startingWork && job.jobType !== JobCardType.PDI ? await loadPartsOutstanding(tx, job.id) : false;
   // Billing (phase 8) and Delivery (phase 9): payment before delivery, once the vehicle is marked ready.
   const paymentProblem =
     ["BILLING", "DELIVERY"].includes(job.stage) && job.jobType !== JobCardType.PDI && normaliseJobStatus(job.status) !== "QC"
@@ -253,7 +256,7 @@ export class JobStageService {
           declinedItems: job.vehicleId ? await vehicleDeclinedItems(tx, job.vehicleId, job.id) : [],
         };
       },
-      { maxWait: 5000, timeout: 15000 },
+      JOB_CARD_TRANSACTION,
     );
   }
 
@@ -266,9 +269,17 @@ export class JobStageService {
     // Some actions record evidence first (the delivery signature); only their own service runs them.
     const serviceOnly = ACTION_RULES[input.action].serviceOnly;
     if (serviceOnly) throw new ConflictError(serviceOnly).withCode("STAGE_ACTION_BLOCKED", { reasons: [serviceOnly] });
-    await prisma.$transaction((tx) => this.actInTx(tx, id, input, actor), { maxWait: 5000, timeout: 15000 });
+    await prisma.$transaction((tx) => this.actInTx(tx, id, input, actor), JOB_CARD_TRANSACTION);
     await drainJobcardNotifications(id);
-    return this.workspace(id, actor);
+    try {
+      return await this.workspace(id, actor);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2028") {
+        throw new AppError("The JobCard action was saved. Refresh the JobCard to see the update.", 503)
+          .withCode("STAGE_WORKSPACE_REFRESH_FAILED");
+      }
+      throw error;
+    }
   }
 
   /**
@@ -300,7 +311,7 @@ export class JobStageService {
         reasons: ["PDI job cards are updated from the PDI menu."],
       });
 
-    const check = checkStageAction(input.action, await stageFacts(tx, job), actor);
+    const check = checkStageAction(input.action, await stageFacts(tx, job, undefined, input.action), actor);
     if (!check.ok) {
       const error =
         check.kind === "forbidden" ? new ForbiddenError(check.reasons[0]) : new ConflictError(check.reasons.join(" "));

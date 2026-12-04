@@ -1,3 +1,4 @@
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import { JobCardType, Prisma } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../shared/errors/appError";
@@ -286,7 +287,7 @@ export class JobCheckInService {
             ...(changed.includes("customerId") && { customer: { from: job.customerId, to: body.customerId } }),
           });
       },
-      { maxWait: 5000, timeout: 15000 },
+      JOB_CARD_TRANSACTION,
     );
     return this.get(id, actor, { canUpdate: true, now });
   }
@@ -313,7 +314,7 @@ export class JobCheckInService {
         await audit(tx, actor.id, "JOB_WALK_AROUND_SAVED", { jobCardId: id, branchId: job.branchId, version: record.version });
         return record;
       },
-      { maxWait: 5000, timeout: 15000 },
+      JOB_CARD_TRANSACTION,
     );
     return { version: saved.version, savedAt: saved.updatedAt };
   }
@@ -349,7 +350,7 @@ export class JobCheckInService {
         await audit(tx, actor.id, "JOB_DAMAGE_MARK_ADDED", { jobCardId: id, branchId: job.branchId, markId: mark.id, type: mark.type });
         return markView(mark);
       },
-      { maxWait: 5000, timeout: 15000 },
+      JOB_CARD_TRANSACTION,
     );
   }
 
@@ -364,7 +365,7 @@ export class JobCheckInService {
         if (mark.photoId) await tx.jobPhoto.delete({ where: { id: mark.photoId } });
         await audit(tx, actor.id, "JOB_DAMAGE_MARK_REMOVED", { jobCardId: id, branchId: job.branchId, markId, type: mark.type, photoId: mark.photoId });
       },
-      { maxWait: 5000, timeout: 15000 },
+      JOB_CARD_TRANSACTION,
     );
   }
 
@@ -422,7 +423,7 @@ export class JobCheckInService {
         });
         return created;
       },
-      { maxWait: 5000, timeout: 20000 },
+      JOB_CARD_TRANSACTION,
     );
   }
 
@@ -435,7 +436,7 @@ export class JobCheckInService {
         await tx.jobPhoto.delete({ where: { id: photo.id } });
         await audit(tx, actor.id, "JOB_PHOTO_REMOVED", { jobCardId: id, branchId: job.branchId, photoId, category: photo.category, slot: photo.slot });
       },
-      { maxWait: 5000, timeout: 15000 },
+      JOB_CARD_TRANSACTION,
     );
   }
 

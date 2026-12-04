@@ -57,6 +57,7 @@ export function projectEstimatePrint(
     lines.map((line) => ({
       payer: line.payer,
       amount: String(line.amount),
+      vatRate: line.vatRate == null ? null : String(line.vatRate),
       customerDecision: line.customerDecision,
     })),
     String(estimate.vatRate ?? 7.5),
@@ -92,6 +93,12 @@ export function projectEstimatePrint(
         quantity: num(line.quantity),
         rate: num(line.rate),
         amount: num(line.amount),
+        ...(line.lineTotal != null && {
+          grossAmount: num(line.grossAmount ?? line.amount),
+          discountAmount: num(line.discountAmount ?? 0),
+          vatAmount: num(line.vatAmount ?? 0),
+          lineTotal: num(line.lineTotal),
+        }),
         payer: line.payer,
         customerDecision: line.customerDecision,
       })),

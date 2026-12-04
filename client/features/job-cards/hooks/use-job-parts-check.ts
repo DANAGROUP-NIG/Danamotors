@@ -31,6 +31,8 @@ export function usePartSearch(id: string, q: string, enabled: boolean) {
     queryFn: () => apiGet<{ options: PartOption[] }>(`${base(id)}/parts?q=${encodeURIComponent(q)}`),
     enabled: enabled && !!id,
     staleTime: 30_000,
+    // Search results are fetched for what was typed; they do not follow the job.
+    refetchInterval: false,
   });
 }
 

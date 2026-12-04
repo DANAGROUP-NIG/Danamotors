@@ -1,3 +1,4 @@
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import { Prisma, type PartStockAnswer } from "@prisma/client";
 import type { z } from "zod";
 import prisma from "../../prisma/client";
@@ -27,7 +28,6 @@ import { ServiceService } from "./service.service";
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | typeof prisma;
-const TX = { maxWait: 5000, timeout: 20000 };
 const lock = (tx: Tx, jobId: string) => tx.$queryRaw(Prisma.sql`SELECT id FROM "JobCard" WHERE id = ${jobId} FOR UPDATE`);
 
 export interface PartsActor extends StageActor {
@@ -374,7 +374,7 @@ export class JobPartsCheckService {
           }),
         },
       });
-    }, TX);
+    }, JOB_CARD_TRANSACTION);
     return this.view(jobId, actor);
   }
 
@@ -519,7 +519,7 @@ export class JobPartsCheckService {
         data: { userId: actor.id, action: "JOB_PARTS_QUERY_ASKED", details: JSON.stringify({ jobCardId: jobId, branchId: job.branchId, estimateId: estimate.id, lines: lines.length }) },
       });
       await followPartsQuery(tx, jobId, actor.id, { action: "PARTS_QUERY_ASKED", note: body.note.trim(), requestId: body.requestId });
-    }, TX);
+    }, JOB_CARD_TRANSACTION);
     await drainJobcardNotifications(jobId);
     return this.queries(jobId, actor);
   }
@@ -535,7 +535,7 @@ export class JobPartsCheckService {
       await tx.jobPartsQuery.update({ where: { id: query.id }, data: { status: "WITHDRAWN" } });
       await tx.auditLog.create({ data: { userId: actor.id, action: "JOB_PARTS_QUERY_WITHDRAWN", details: JSON.stringify({ jobCardId: jobId, queryId: query.id }) } });
       await followPartsQuery(tx, jobId, actor.id, { action: "PARTS_QUERY_WITHDRAWN" });
-    }, TX);
+    }, JOB_CARD_TRANSACTION);
     return this.queries(jobId, actor);
   }
 
@@ -575,7 +575,7 @@ export class JobPartsCheckService {
         note: answerNote ? `${summary} Store note: ${answerNote}` : summary,
         requestId: body.requestId,
       });
-    }, TX);
+    }, JOB_CARD_TRANSACTION);
     await drainJobcardNotifications(jobId);
     return this.queries(jobId, actor);
   }
@@ -661,7 +661,7 @@ export class JobPartsCheckService {
           details: JSON.stringify({ jobCardId: jobId, branchId: job.branchId, queryLineId: line.id, fromPartId: line.sparePartId, toPartId: part.id, estimateId: estimate.id }),
         },
       });
-    }, TX);
+    }, JOB_CARD_TRANSACTION);
     return this.queries(jobId, actor);
   }
 }

@@ -41,10 +41,14 @@ export const STAGE_LABELS: Record<JobStage, string> = {
   CANCELLED: "Cancelled",
 };
 
-const isStatus = (status: string, ...values: string[]) => values.includes(status.toUpperCase().replace(/ /g, "_"));
+const isStatus = (status: string, ...values: string[]) =>
+  values.includes(status.toUpperCase().replace(/ /g, "_"));
 
 /** The job's badge: one label and tone from its stage and status. */
-export function jobStageBadge(stage: JobStage, status: string): { label: string; tone: StatusTone } {
+export function jobStageBadge(
+  stage: JobStage,
+  status: string,
+): { label: string; tone: StatusTone } {
   switch (stage) {
     case "CHECK_IN":
       return { label: "Check-in", tone: "amber" };
@@ -57,12 +61,16 @@ export function jobStageBadge(stage: JobStage, status: string): { label: string;
     case "ESTIMATE":
       return { label: "Awaiting approval", tone: "amber" };
     case "REPAIR":
-      return isStatus(status, "WAITING_PARTS") ? { label: "Waiting parts", tone: "amber" } : { label: "In repair", tone: "blue" };
+      return isStatus(status, "WAITING_PARTS")
+        ? { label: "Waiting parts", tone: "amber" }
+        : { label: "In repair", tone: "blue" };
     case "QUALITY_CHECK":
       return { label: "Quality check", tone: "blue" };
     case "BILLING":
       // Marked ready, then invoiced (phase 8): still "Ready" for collection; the invoice card shows payment.
-      return isStatus(status, "READY", "COMPLETED", "BILLED") ? { label: "Ready", tone: "emerald" } : { label: "QC passed", tone: "emerald" };
+      return isStatus(status, "READY", "COMPLETED", "BILLED")
+        ? { label: "Ready", tone: "emerald" }
+        : { label: "QC passed", tone: "emerald" };
     case "DELIVERY":
       return { label: "Ready", tone: "emerald" };
     case "CLOSED":
@@ -73,8 +81,14 @@ export function jobStageBadge(stage: JobStage, status: string): { label: string;
 }
 
 /** The job list's Step column: the step name, coloured like the job's badge. */
-export function jobStepBadge(stage: JobStage, status: string): { label: string; tone: StatusTone } {
-  return { label: STAGE_LABELS[stage], tone: jobStageBadge(stage, status).tone };
+export function jobStepBadge(
+  stage: JobStage,
+  status: string,
+): { label: string; tone: StatusTone } {
+  return {
+    label: STAGE_LABELS[stage],
+    tone: jobStageBadge(stage, status).tone,
+  };
 }
 
 export function stepNumber(stage: JobStage): number | null {
@@ -85,14 +99,20 @@ export function stepNumber(stage: JobStage): number | null {
 /** Phone stepper: "Step 6 of 9: Repair". Closed and cancelled jobs show their end state. */
 export function phoneStepLabel(stage: JobStage): string {
   const number = stepNumber(stage);
-  return number ? `Step ${number} of ${JOB_STEPS.length}: ${STAGE_LABELS[stage]}` : STAGE_LABELS[stage];
+  return number
+    ? `Step ${number} of ${JOB_STEPS.length}: ${STAGE_LABELS[stage]}`
+    : STAGE_LABELS[stage];
 }
 
 export type StepState = "completed" | "current" | "upcoming" | "skipped";
 
 /** The state of each of the 9 steps. A cancelled job keeps its completed steps; the rest are upcoming. */
-export function stepStates(workspace: Pick<JobWorkspace, "stage" | "summaries">): { stage: JobStep; state: StepState }[] {
-  const done = new Map(workspace.summaries.map((summary) => [summary.stage, summary.state]));
+export function stepStates(
+  workspace: Pick<JobWorkspace, "stage" | "summaries">,
+): { stage: JobStep; state: StepState }[] {
+  const done = new Map(
+    workspace.summaries.map((summary) => [summary.stage, summary.state]),
+  );
   return JOB_STEPS.map((stage) => {
     const summary = done.get(stage);
     if (summary === "SKIPPED") return { stage, state: "skipped" };
@@ -104,7 +124,10 @@ export function stepStates(workspace: Pick<JobWorkspace, "stage" | "summaries">)
 /** One line per finished step, for example "Check-in completed by Chidi Eze, 25 Nov 2026, 09:40." */
 export function summaryLine(summary: StageSummary): string {
   const label = STAGE_LABELS[summary.stage];
-  if (summary.state === "SKIPPED") return summary.reason ? `${label} skipped. ${summary.reason}.` : `${label} skipped.`;
+  if (summary.state === "SKIPPED")
+    return summary.reason
+      ? `${label} skipped. ${summary.reason}.`
+      : `${label} skipped.`;
   if (!summary.by) return `${label} completed. ${NOT_PROVIDED}.`;
   return `${label} completed by ${summary.by}, ${formatDateTime(summary.at)}.`;
 }
@@ -155,7 +178,9 @@ export function ownerRoleLabel(role: string | null | undefined): string {
 }
 
 /** Header line: "With: Musa Abdullahi (Technician) since 25 Nov 2026, 09:40". */
-export function ownerLine(workspace: Pick<JobWorkspace, "owner" | "enteredAt">): string | null {
+export function ownerLine(
+  workspace: Pick<JobWorkspace, "owner" | "enteredAt">,
+): string | null {
   const { owner } = workspace;
   if (!owner) return null;
   const role = ownerRoleLabel(owner.role);
@@ -164,8 +189,11 @@ export function ownerLine(workspace: Pick<JobWorkspace, "owner" | "enteredAt">):
 }
 
 /** Toast after a handoff: "Job 2026000127 sent to Tunde Bakare". */
-export function handoffToast(workspace: Pick<JobWorkspace, "jobNumber" | "owner" | "stage">): string {
-  if (workspace.stage === "CANCELLED") return `Job ${workspace.jobNumber} cancelled`;
+export function handoffToast(
+  workspace: Pick<JobWorkspace, "jobNumber" | "owner" | "stage">,
+): string {
+  if (workspace.stage === "CANCELLED")
+    return `Job ${workspace.jobNumber} cancelled`;
   if (!workspace.owner) return `Job ${workspace.jobNumber} updated`;
   return `Job ${workspace.jobNumber} sent to ${workspace.owner.name ?? ownerRoleLabel(workspace.owner.role).toLowerCase()}`;
 }
@@ -183,12 +211,16 @@ export const SUB_STEP_LABELS: Record<SubStep, string> = {
   PARTS_REVIEW: "Workshop supervisor is confirming the store's answers",
   WARRANTY_REVIEW: "Warranty officer is checking cover",
   ESTIMATE_PREPARE: "Prepare the estimate",
+  ESTIMATE_PENDING_APPROVAL: "Waiting for branch approval",
+  ESTIMATE_APPROVED: "Branch approved, ready for the customer",
+  ESTIMATE_REJECTED: "Estimate returned for changes",
   ESTIMATE_DECLINED: "The customer declined all work",
   ESTIMATE_APPROVAL: "Waiting for the customer to approve the estimate",
   PARTS_QUERY: "Store is looking for other parts for the estimate",
   ADVANCE_PAYMENT: "Waiting for the advance payment",
   RELEASE: "Ready to release to the workshop",
-  START_INSTRUCTION: "Waiting for the workshop supervisor to tell the technician to start",
+  START_INSTRUCTION:
+    "Waiting for the workshop supervisor to tell the technician to start",
   WORK: "Work in progress",
   WAITING_PARTS: "Waiting for parts",
   INSPECTION: "Waiting for the quality check",

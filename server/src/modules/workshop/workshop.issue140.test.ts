@@ -257,6 +257,10 @@ it("assigns a branch technician and audits old and new assignments in the transa
   await expect(
     new WorkshopService().assignTechnician("job", "tech", undefined, "actor"),
   ).resolves.toMatchObject({ technicianId: "tech" });
+  expect(prisma.$transaction).toHaveBeenCalledWith(
+    expect.any(Function),
+    { maxWait: 10000, timeout: 30000 },
+  );
   expect(prisma.auditLog.create).toHaveBeenCalledWith({
     data: {
       userId: "actor",

@@ -545,7 +545,6 @@ model Customer {
   address                String?
   city                   String?
   state                  String?
-  postalCode             String?
   country                String?
   residencePhone         String?
   fax                    String?
@@ -1035,7 +1034,25 @@ model InspectionSignature {
 // ESTIMATE / APPROVAL
 // ============================================================
 
+enum EstimateReviewStatus {
+  LEGACY
+  DRAFT
+  ESTIMATE_PENDING_APPROVAL
+  ESTIMATE_APPROVED
+  ESTIMATE_REJECTED
+}
+
+enum EstimateDiscountType {
+  PERCENTAGE
+  VALUE
+}
+
 model Estimate {
+  reviewStatus EstimateReviewStatus @default(DRAFT)
+  reviewRevision Int @default(0)
+  reviewedById String?
+  reviewedAt DateTime?
+  rejectionRemark String?
   partsVatSnapshot      Json?
   customerRemarks       String?
   /// The suggested advance as a share of the customer total. The advisor types an amount; it is kept to
@@ -2782,6 +2799,14 @@ model LabourRate {
 }
 
 model EstimateLine {
+  discountType EstimateDiscountType?
+  discountValue Decimal? @db.Decimal(18, 2)
+  grossAmount Decimal? @db.Decimal(18, 2)
+  discountAmount Decimal? @db.Decimal(18, 2)
+  netAmount Decimal? @db.Decimal(18, 2)
+  vatRate Decimal? @db.Decimal(5, 2)
+  vatAmount Decimal? @db.Decimal(18, 2)
+  lineTotal Decimal? @db.Decimal(18, 2)
   id               String          @id @default(uuid())
   estimateId       String
   estimate         Estimate        @relation(fields: [estimateId], references: [id], onDelete: Cascade)

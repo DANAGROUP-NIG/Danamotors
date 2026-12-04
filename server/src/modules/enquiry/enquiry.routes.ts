@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
+import bookingCustomerRoutes from './booking-customer.routes';
 import { EnquiryController } from './enquiry.controller';
 import { validateRequest } from '../../middleware/requestValidator';
 import { authMiddleware } from '../../middleware/authMiddleware';
@@ -116,6 +117,7 @@ const enquiryLimiter = rateLimit({
  *         $ref: '#/components/schemas/ValidationErrorResponse'
  */
 router.post('/', enquiryLimiter, validateRequest(createEnquirySchema), controller.createEnquiry);
+router.use(bookingCustomerRoutes);
 
 // ── Authenticated staff endpoints ────────────────────────────────────────────
 router.use(authMiddleware);

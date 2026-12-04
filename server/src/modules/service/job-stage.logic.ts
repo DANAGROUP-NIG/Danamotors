@@ -1,7 +1,14 @@
 import type { JobStage } from "@prisma/client";
-import { allGateReasons, checkInStep, type CheckInGates } from "./job-check-in.logic";
+import {
+  allGateReasons,
+  checkInStep,
+  type CheckInGates,
+} from "./job-check-in.logic";
 import { ROLES } from "../../shared/constants/roles";
-import { DIAGNOSIS_REVIEWERS, WARRANTY_SKIPPED_REASON } from "./job-diagnosis.logic";
+import {
+  DIAGNOSIS_REVIEWERS,
+  WARRANTY_SKIPPED_REASON,
+} from "./job-diagnosis.logic";
 import type { QcState } from "./job-quality-check.logic";
 
 /**
@@ -36,7 +43,11 @@ export const STAGE_ORDER = [
   "DELIVERY",
 ] as const satisfies readonly JobStage[];
 
-export const ALL_STAGES = [...STAGE_ORDER, "CLOSED", "CANCELLED"] as const satisfies readonly JobStage[];
+export const ALL_STAGES = [
+  ...STAGE_ORDER,
+  "CLOSED",
+  "CANCELLED",
+] as const satisfies readonly JobStage[];
 
 /** Server-side wording for audit entries and notifications. The client keeps its own display mapping. */
 export const STAGE_LABELS: Record<JobStage, string> = {
@@ -73,7 +84,8 @@ const LEGACY_STATUS: Record<string, CanonicalStatus> = {
 };
 
 export function normaliseJobStatus(status: string): CanonicalStatus | null {
-  if ((CANONICAL_STATUSES as readonly string[]).includes(status)) return status as CanonicalStatus;
+  if ((CANONICAL_STATUSES as readonly string[]).includes(status))
+    return status as CanonicalStatus;
   return LEGACY_STATUS[status] ?? null;
 }
 
@@ -106,7 +118,10 @@ export interface LegacyStatusFacts {
 }
 
 /** The status the existing workflow must hold for a stage, so reports, billing and late deliveries keep working. */
-export function legacyStatusForStage(stage: JobStage, facts: LegacyStatusFacts = {}): CanonicalStatus {
+export function legacyStatusForStage(
+  stage: JobStage,
+  facts: LegacyStatusFacts = {},
+): CanonicalStatus {
   switch (stage) {
     case "CHECK_IN":
     case "DIAGNOSIS":
@@ -178,7 +193,9 @@ export function reconcileStage(
       // An unbilled job waits at delivery only on approved credit. A cancelled bill returns it to billing.
       return current === "DELIVERY" && creditApproved ? "DELIVERY" : "BILLING";
     case "QC":
-      return current === "BILLING" && qc === "PASSED" ? "BILLING" : "QUALITY_CHECK";
+      return current === "BILLING" && qc === "PASSED"
+        ? "BILLING"
+        : "QUALITY_CHECK";
     case "IN_PROGRESS":
     case "WAITING_PARTS":
       return "REPAIR";
@@ -218,7 +235,10 @@ export interface StageOwner {
  * service engineer since 30 Nov 2026).
  */
 export function stageOwnerFor(stage: JobStage, job: OwnerFacts): StageOwner {
-  const advisor = { ownerId: job.serviceAdvisorId, ownerRole: ROLES.SERVICE_ADVISOR };
+  const advisor = {
+    ownerId: job.serviceAdvisorId,
+    ownerRole: ROLES.SERVICE_ADVISOR,
+  };
   const workshop = job.technicianId
     ? { ownerId: job.technicianId, ownerRole: ROLES.TECHNICIAN }
     : { ownerId: null, ownerRole: ROLES.WORKSHOP_MANAGER };
@@ -228,29 +248,45 @@ export function stageOwnerFor(stage: JobStage, job: OwnerFacts): StageOwner {
     case "ESTIMATE":
       // A parts query: the store holds the job until it answers. After "Notify billing officer" the billing
       // officer holds the job until the advance is settled.
-      if (job.partsQueryOpen) return { ownerId: null, ownerRole: ROLES.BRANCH_STORE_MANAGER };
-      return job.advanceHeldByBilling ? { ownerId: null, ownerRole: ROLES.BILLING_OFFICER } : advisor;
+      if (job.partsQueryOpen)
+        return { ownerId: null, ownerRole: ROLES.BRANCH_STORE_MANAGER };
+      return job.advanceHeldByBilling
+        ? { ownerId: null, ownerRole: ROLES.BILLING_OFFICER }
+        : advisor;
     case "PARTS_CHECK":
       // The store checks the parts, then the workshop supervisor confirms what the store found.
-      return job.partsCheckAnswered ? { ownerId: null, ownerRole: ROLES.WORKSHOP_MANAGER } : { ownerId: null, ownerRole: ROLES.BRANCH_STORE_MANAGER };
+      return job.partsCheckAnswered
+        ? { ownerId: null, ownerRole: ROLES.WORKSHOP_MANAGER }
+        : { ownerId: null, ownerRole: ROLES.BRANCH_STORE_MANAGER };
     case "DIAGNOSIS":
       // Once the findings are sent, the workshop manager holds the job until they confirm or return it.
-      return job.diagnosisSubmitted ? { ownerId: null, ownerRole: ROLES.WORKSHOP_MANAGER } : workshop;
+      return job.diagnosisSubmitted
+        ? { ownerId: null, ownerRole: ROLES.WORKSHOP_MANAGER }
+        : workshop;
     case "REPAIR":
       // Released but not started: the workshop supervisor tells the technician to start.
-      return normaliseJobStatus(job.status) === "OPEN" ? { ownerId: null, ownerRole: ROLES.WORKSHOP_MANAGER } : workshop;
+      return normaliseJobStatus(job.status) === "OPEN"
+        ? { ownerId: null, ownerRole: ROLES.WORKSHOP_MANAGER }
+        : workshop;
     case "WARRANTY":
       return { ownerId: null, ownerRole: ROLES.WARRANTY_OFFICER };
     case "QUALITY_CHECK":
-      return { ownerId: job.qualityInspectorId, ownerRole: ROLES.WORKSHOP_MANAGER };
+      return {
+        ownerId: job.qualityInspectorId,
+        ownerRole: ROLES.WORKSHOP_MANAGER,
+      };
     case "BILLING":
       // The advisor marks the vehicle ready; billing officers invoice it and hold it until the balance is
       // collected (or credit is approved); then the advisor sends it to delivery.
-      return normaliseJobStatus(job.status) === "READY" || (normaliseJobStatus(job.status) === "BILLED" && job.balanceDue)
+      return normaliseJobStatus(job.status) === "READY" ||
+        (normaliseJobStatus(job.status) === "BILLED" && job.balanceDue)
         ? { ownerId: null, ownerRole: ROLES.BILLING_OFFICER }
         : advisor;
     case "DELIVERY":
-      return { ownerId: job.deliveryAdvisorId ?? job.serviceAdvisorId, ownerRole: ROLES.SERVICE_ADVISOR };
+      return {
+        ownerId: job.deliveryAdvisorId ?? job.serviceAdvisorId,
+        ownerRole: ROLES.SERVICE_ADVISOR,
+      };
     case "CLOSED":
     case "CANCELLED":
       return { ownerId: null, ownerRole: null };
@@ -259,13 +295,26 @@ export function stageOwnerFor(stage: JobStage, job: OwnerFacts): StageOwner {
 
 const ADMINS = [ROLES.SUPER_ADMIN, ROLES.ADMIN];
 const ADVISORS = [ROLES.SERVICE_ADVISOR, ROLES.SERVICE_MANAGER, ...ADMINS];
-const SUPERVISORS = [ROLES.WORKSHOP_MANAGER, ROLES.GENERAL_WORKSHOP_MANAGER, ROLES.SERVICE_MANAGER, ...ADMINS];
+const SUPERVISORS = [
+  ROLES.WORKSHOP_MANAGER,
+  ROLES.GENERAL_WORKSHOP_MANAGER,
+  ROLES.SERVICE_MANAGER,
+  ...ADMINS,
+];
 const WORKSHOP = [...SUPERVISORS, ROLES.TECHNICIAN, ROLES.ENGINEER];
 const RELEASERS = [ROLES.SERVICE_ADVISOR, ...SUPERVISORS];
 const WARRANTY_ROLES = [ROLES.WARRANTY_OFFICER, ...ADMINS];
-const BILLERS = [ROLES.BILLING_OFFICER, ROLES.BILLING_MANAGER, ROLES.GENERAL_BILLING_MANAGER];
+const BILLERS = [
+  ROLES.BILLING_OFFICER,
+  ROLES.BILLING_MANAGER,
+  ROLES.GENERAL_BILLING_MANAGER,
+];
 /** Store staff: the branch store officer and the general store manager. */
-export const STORE_ROLES: readonly string[] = [ROLES.BRANCH_STORE_MANAGER, ROLES.GENERAL_STORE_MANAGER, ...ADMINS];
+export const STORE_ROLES: readonly string[] = [
+  ROLES.BRANCH_STORE_MANAGER,
+  ROLES.GENERAL_STORE_MANAGER,
+  ...ADMINS,
+];
 /** The roles that can cancel a job today (JOB_TRANSITION_ROLES managers). */
 const CANCELLERS: string[] = [
   ...ADMINS,
@@ -334,6 +383,12 @@ export interface StageFacts {
 }
 
 export interface EstimateStageFacts {
+  reviewStatus?:
+    | "LEGACY"
+    | "DRAFT"
+    | "ESTIMATE_PENDING_APPROVAL"
+    | "ESTIMATE_APPROVED"
+    | "ESTIMATE_REJECTED";
   hasEstimate: boolean;
   presented: boolean;
   decided: boolean;
@@ -342,7 +397,8 @@ export interface EstimateStageFacts {
   charge: "NONE" | "ADDED" | "WAIVER_REQUESTED" | "WAIVED";
 }
 
-const allDeclined = (facts: StageFacts) => facts.estimate?.outcome === "ALL_DECLINED";
+const allDeclined = (facts: StageFacts) =>
+  facts.estimate?.outcome === "ALL_DECLINED";
 
 export interface StageActor {
   id: string;
@@ -397,20 +453,26 @@ interface ActionRule {
   gates: (facts: StageFacts) => string[];
 }
 
-
 const TECHNICIAN_GATE = (facts: StageFacts) =>
   facts.technicianId ? [] : ["Assign a technician to this job first."];
 const SUBMITTED_GATE = (facts: StageFacts) =>
-  facts.diagnosisSubmitted ? [] : ["The technician has not sent the findings to the workshop supervisor yet."];
+  facts.diagnosisSubmitted
+    ? []
+    : [
+        "The technician has not sent the findings to the workshop supervisor yet.",
+      ];
 /**
  * The supervisor confirms the diagnosis at Diagnosis when it needs no parts, or at the parts check once the
  * store has answered.
  */
 const READY_TO_CONFIRM = (facts: StageFacts) =>
-  facts.stage === "PARTS_CHECK" ? !!facts.partsCheckAnswered : facts.diagnosisSubmitted && !facts.partsNeeded;
+  facts.stage === "PARTS_CHECK"
+    ? !!facts.partsCheckAnswered
+    : facts.diagnosisSubmitted && !facts.partsNeeded;
 /** The technician sends the findings; the supervisor can do it for a technician without a device. */
 const FINDINGS_SENDERS = [ROLES.TECHNICIAN, ...SUPERVISORS];
-const problems = (...values: (string | null)[]) => values.filter((value): value is string => !!value);
+const problems = (...values: (string | null)[]) =>
+  values.filter((value): value is string => !!value);
 
 export const ACTION_RULES: Record<StageAction, ActionRule> = {
   SEND_TO_SUPERVISOR: {
@@ -419,7 +481,8 @@ export const ACTION_RULES: Record<StageAction, ActionRule> = {
     roles: ADVISORS,
     kind: "handoff",
     // Details valid, walk-around saved and consent signed, each reason naming the step that fixes it.
-    gates: (facts) => (facts.checkInGates ? allGateReasons(facts.checkInGates) : []),
+    gates: (facts) =>
+      facts.checkInGates ? allGateReasons(facts.checkInGates) : [],
   },
   SEND_TO_ENGINEER: {
     from: ["DIAGNOSIS"],
@@ -473,7 +536,10 @@ export const ACTION_RULES: Record<StageAction, ActionRule> = {
     roles: DIAGNOSIS_REVIEWERS,
     kind: "secondary",
     requiresNote: true,
-    when: (facts) => (facts.stage === "PARTS_CHECK" ? !!facts.partsCheckAnswered : facts.diagnosisSubmitted),
+    when: (facts) =>
+      facts.stage === "PARTS_CHECK"
+        ? !!facts.partsCheckAnswered
+        : facts.diagnosisSubmitted,
     gates: () => [],
   },
   // The supervisor does not accept what the store found (an alternate that will not fit, say).
@@ -503,8 +569,16 @@ export const ACTION_RULES: Record<StageAction, ActionRule> = {
     when: (facts) => !allDeclined(facts),
     gates: (facts) => [
       ...TECHNICIAN_GATE(facts),
-      ...problems(facts.openingSignatureProblem, facts.approvalProblem, facts.depositProblem),
-      ...(facts.partsQueryOpen ? ["The store has not answered your parts query yet. Wait for the answer or withdraw the query."] : []),
+      ...problems(
+        facts.openingSignatureProblem,
+        facts.approvalProblem,
+        facts.depositProblem,
+      ),
+      ...(facts.partsQueryOpen
+        ? [
+            "The store has not answered your parts query yet. Wait for the answer or withdraw the query.",
+          ]
+        : []),
     ],
   },
   // The billing officer hands a job back before the advance is paid in full (the rest is coming later, say).
@@ -526,7 +600,11 @@ export const ACTION_RULES: Record<StageAction, ActionRule> = {
     kind: "handoff",
     gates: (facts) => [
       ...TECHNICIAN_GATE(facts),
-      ...problems(facts.openingSignatureProblem, facts.approvalProblem, facts.depositProblem),
+      ...problems(
+        facts.openingSignatureProblem,
+        facts.approvalProblem,
+        facts.depositProblem,
+      ),
     ],
   },
   // The customer declined all work: the estimation charge (terms clause 4) is billed, no repair or QC.
@@ -540,7 +618,8 @@ export const ACTION_RULES: Record<StageAction, ActionRule> = {
     gates: (facts) => {
       const charge = facts.estimate?.charge;
       if (charge === "ADDED") return [];
-      if (charge === "WAIVER_REQUESTED") return ["A manager has not answered the waiver request yet."];
+      if (charge === "WAIVER_REQUESTED")
+        return ["A manager has not answered the waiver request yet."];
       return ["Add the estimation charge, or request a waiver."];
     },
   },
@@ -562,7 +641,12 @@ export const ACTION_RULES: Record<StageAction, ActionRule> = {
     toStatus: "IN_PROGRESS",
     roles: WORKSHOP,
     kind: "handoff",
-    gates: (facts) => problems(facts.openingSignatureProblem, facts.approvalProblem, facts.depositProblem),
+    gates: (facts) =>
+      problems(
+        facts.openingSignatureProblem,
+        facts.approvalProblem,
+        facts.depositProblem,
+      ),
   },
   SEND_TO_QC: {
     from: ["REPAIR"],
@@ -586,8 +670,14 @@ export const ACTION_RULES: Record<StageAction, ActionRule> = {
     gates: (facts) => [
       ...(facts.qcState === "FAILED"
         ? []
-        : ["Record a failed quality check before returning the job to the technician."]),
-      ...problems(facts.openingSignatureProblem, facts.approvalProblem, facts.depositProblem),
+        : [
+            "Record a failed quality check before returning the job to the technician.",
+          ]),
+      ...problems(
+        facts.openingSignatureProblem,
+        facts.approvalProblem,
+        facts.depositProblem,
+      ),
     ],
   },
   QC_PASSED_TO_ADVISOR: {
@@ -598,7 +688,9 @@ export const ACTION_RULES: Record<StageAction, ActionRule> = {
     gates: (facts) =>
       facts.qcState === "PASSED"
         ? []
-        : ["Record a passed quality check before sending the job to the service advisor."],
+        : [
+            "Record a passed quality check before sending the job to the service advisor.",
+          ],
   },
   MARK_READY: {
     from: ["BILLING"],
@@ -609,9 +701,13 @@ export const ACTION_RULES: Record<StageAction, ActionRule> = {
     roles: [ROLES.SERVICE_ADVISOR, ROLES.SERVICE_MANAGER],
     kind: "handoff",
     gates: (facts) => [
-      ...(facts.qcState === "PASSED" ? [] : ["Record a passed quality check first."]),
+      ...(facts.qcState === "PASSED"
+        ? []
+        : ["Record a passed quality check first."]),
       ...(facts.unansweredCampaigns > 0
-        ? ["Record whether the campaign work was done for each campaign on this job."]
+        ? [
+            "Record whether the campaign work was done for each campaign on this job.",
+          ]
         : []),
       ...problems(facts.openingSignatureProblem, facts.approvalProblem),
     ],
@@ -634,11 +730,21 @@ export const ACTION_RULES: Record<StageAction, ActionRule> = {
     toStatus: "DELIVERED",
     roles: ADVISORS,
     kind: "handoff",
-    serviceOnly: "Complete the delivery on the Delivery step: it records the belongings, who collected the vehicle and the customer's signature.",
+    serviceOnly:
+      "Complete the delivery on the Delivery step: it records the belongings, who collected the vehicle and the customer's signature.",
     gates: (facts) => (facts.paymentProblem ? [facts.paymentProblem] : []),
   },
   CANCEL: {
-    from: ["CHECK_IN", "DIAGNOSIS", "PARTS_CHECK", "WARRANTY", "ESTIMATE", "REPAIR", "QUALITY_CHECK", "BILLING"],
+    from: [
+      "CHECK_IN",
+      "DIAGNOSIS",
+      "PARTS_CHECK",
+      "WARRANTY",
+      "ESTIMATE",
+      "REPAIR",
+      "QUALITY_CHECK",
+      "BILLING",
+    ],
     // An invoiced job (BILLED, phase 8 keeps it at billing) is not offered: its bill is cancelled first.
     statuses: ["OPEN", "IN_PROGRESS", "WAITING_PARTS", "QC", "READY"],
     to: "CANCELLED",
@@ -646,7 +752,10 @@ export const ACTION_RULES: Record<StageAction, ActionRule> = {
     roles: CANCELLERS,
     kind: "danger",
     requiresNote: true,
-    gates: (facts) => (facts.billed ? ["A billed job cannot be cancelled. Cancel the bill first."] : []),
+    gates: (facts) =>
+      facts.billed
+        ? ["A billed job cannot be cancelled. Cancel the bill first."]
+        : [],
   },
 };
 
@@ -656,7 +765,11 @@ export function targetStage(action: StageAction, from: JobStage): JobStage {
 }
 
 /** Can this person work the stage at all (not counting gates)? */
-export function canWorkStage(stage: JobStage, actor: StageActor, technicianId: string | null) {
+export function canWorkStage(
+  stage: JobStage,
+  actor: StageActor,
+  technicianId: string | null,
+) {
   if (!STAGE_ROLES[stage].includes(actor.role)) return false;
   return actor.role !== ROLES.TECHNICIAN || technicianId === actor.id;
 }
@@ -664,7 +777,11 @@ export function canWorkStage(stage: JobStage, actor: StageActor, technicianId: s
 function offered(action: StageAction, facts: StageFacts) {
   const rule = ACTION_RULES[action];
   if (!rule.from.includes(facts.stage)) return false;
-  if (rule.statuses && !rule.statuses.includes(normaliseJobStatus(facts.status) as CanonicalStatus)) return false;
+  if (
+    rule.statuses &&
+    !rule.statuses.includes(normaliseJobStatus(facts.status) as CanonicalStatus)
+  )
+    return false;
   return !rule.when || rule.when(facts);
 }
 
@@ -686,18 +803,31 @@ export interface ActionView {
  * The actions this person can see on the job now, each with its blocking reasons.
  * At most one is primary: the first enabled handoff, or the first handoff when none is enabled.
  */
-export function availableActions(facts: StageFacts, actor: StageActor): ActionView[] {
-  const views = STAGE_ACTIONS.filter((action) => offered(action, facts) && permitted(action, facts, actor)).map(
-    (action) => {
-      const reasons = ACTION_RULES[action].gates(facts);
-      return { action, rule: ACTION_RULES[action], enabled: reasons.length === 0, reasons };
-    },
-  );
+export function availableActions(
+  facts: StageFacts,
+  actor: StageActor,
+): ActionView[] {
+  const views = STAGE_ACTIONS.filter(
+    (action) => offered(action, facts) && permitted(action, facts, actor),
+  ).map((action) => {
+    const reasons = ACTION_RULES[action].gates(facts);
+    return {
+      action,
+      rule: ACTION_RULES[action],
+      enabled: reasons.length === 0,
+      reasons,
+    };
+  });
   const handoffs = views.filter((view) => view.rule.kind === "handoff");
   const primary = handoffs.find((view) => view.enabled) ?? handoffs[0];
   return views.map(({ action, rule, enabled, reasons }) => ({
     action,
-    kind: rule.kind === "danger" ? "danger" : action === primary?.action ? "primary" : "secondary",
+    kind:
+      rule.kind === "danger"
+        ? "danger"
+        : action === primary?.action
+          ? "primary"
+          : "secondary",
     enabled,
     reasons,
     requiresNote: !!rule.requiresNote,
@@ -706,29 +836,44 @@ export function availableActions(facts: StageFacts, actor: StageActor): ActionVi
 
 export type ActionCheck =
   | { ok: true; to: JobStage; toStatus?: WorkflowStatus }
-  | { ok: false; kind: "unavailable" | "forbidden" | "blocked"; reasons: string[] };
+  | {
+      ok: false;
+      kind: "unavailable" | "forbidden" | "blocked";
+      reasons: string[];
+    };
 
 /** The authoritative check before a stage action runs. */
-export function checkStageAction(action: StageAction, facts: StageFacts, actor: StageActor): ActionCheck {
+export function checkStageAction(
+  action: StageAction,
+  facts: StageFacts,
+  actor: StageActor,
+): ActionCheck {
   if (!offered(action, facts))
     return {
       ok: false,
       kind: "unavailable",
-      reasons: [`This action is not possible while the job is at ${STAGE_LABELS[facts.stage]}. Reload the job to see its current step.`],
+      reasons: [
+        `This action is not possible while the job is at ${STAGE_LABELS[facts.stage]}. Reload the job to see its current step.`,
+      ],
     };
   if (!permitted(action, facts, actor))
     return {
       ok: false,
       kind: "forbidden",
       reasons: [
-        actor.role === ROLES.TECHNICIAN && ACTION_RULES[action].roles.includes(actor.role)
+        actor.role === ROLES.TECHNICIAN &&
+        ACTION_RULES[action].roles.includes(actor.role)
           ? "Only the technician assigned to this job can do this."
           : "Your role cannot do this on this step.",
       ],
     };
   const reasons = ACTION_RULES[action].gates(facts);
   if (reasons.length) return { ok: false, kind: "blocked", reasons };
-  return { ok: true, to: targetStage(action, facts.stage), toStatus: ACTION_RULES[action].toStatus };
+  return {
+    ok: true,
+    to: targetStage(action, facts.stage),
+    toStatus: ACTION_RULES[action].toStatus,
+  };
 }
 
 export type SubStep =
@@ -743,6 +888,9 @@ export type SubStep =
   | "PARTS_REVIEW"
   | "WARRANTY_REVIEW"
   | "ESTIMATE_PREPARE"
+  | "ESTIMATE_PENDING_APPROVAL"
+  | "ESTIMATE_APPROVED"
+  | "ESTIMATE_REJECTED"
   | "ESTIMATE_DECLINED"
   | "ESTIMATE_APPROVAL"
   | "PARTS_QUERY"
@@ -774,21 +922,43 @@ export function currentSubStep(facts: StageFacts): SubStep | null {
     case "WARRANTY":
       return "WARRANTY_REVIEW";
     case "ESTIMATE": {
-      if (facts.partsQueryOpen) return "PARTS_QUERY";
       const estimate = facts.estimate;
+      if (
+        estimate?.reviewStatus === "ESTIMATE_PENDING_APPROVAL" ||
+        estimate?.reviewStatus === "ESTIMATE_REJECTED"
+      )
+        return estimate.reviewStatus;
+      if (facts.partsQueryOpen) return "PARTS_QUERY";
+      if (
+        estimate?.reviewStatus === "ESTIMATE_APPROVED" &&
+        !estimate.presented &&
+        !estimate.decided
+      )
+        return "ESTIMATE_APPROVED";
       if (estimate?.outcome === "ALL_DECLINED") return "ESTIMATE_DECLINED";
-      if (estimate && !estimate.decided) return estimate.presented ? "ESTIMATE_APPROVAL" : "ESTIMATE_PREPARE";
+      if (estimate && !estimate.decided)
+        return estimate.presented ? "ESTIMATE_APPROVAL" : "ESTIMATE_PREPARE";
       if (estimate && !estimate.hasEstimate) return "ESTIMATE_PREPARE";
       if (facts.approvalProblem) return "ESTIMATE_APPROVAL";
-      return facts.depositProblem || facts.advanceHeldByBilling ? "ADVANCE_PAYMENT" : "RELEASE";
+      return facts.depositProblem || facts.advanceHeldByBilling
+        ? "ADVANCE_PAYMENT"
+        : "RELEASE";
     }
     case "REPAIR":
       if (status === "OPEN") return "START_INSTRUCTION";
       return status === "WAITING_PARTS" ? "WAITING_PARTS" : "WORK";
     case "QUALITY_CHECK":
-      return qc === "PASSED" ? "QC_PASSED" : qc === "FAILED" ? "QC_FAILED" : "INSPECTION";
+      return qc === "PASSED"
+        ? "QC_PASSED"
+        : qc === "FAILED"
+          ? "QC_FAILED"
+          : "INSPECTION";
     case "BILLING":
-      return status === "BILLED" ? "PAYMENT" : status === "READY" ? "INVOICE" : "MARK_READY";
+      return status === "BILLED"
+        ? "PAYMENT"
+        : status === "READY"
+          ? "INVOICE"
+          : "MARK_READY";
     case "DELIVERY":
       return "HANDOVER";
     default:
@@ -797,7 +967,13 @@ export function currentSubStep(facts: StageFacts): SubStep | null {
 }
 
 export interface StageAlert {
-  code: "PROMISE_PASSED" | "PROMISE_SOON" | "WAITING_PARTS" | "QC_FAILED" | "NO_TECHNICIAN" | "CAMPAIGN_ANSWERS";
+  code:
+    | "PROMISE_PASSED"
+    | "PROMISE_SOON"
+    | "WAITING_PARTS"
+    | "QC_FAILED"
+    | "NO_TECHNICIAN"
+    | "CAMPAIGN_ANSWERS";
   tone: "danger" | "warning";
   message: string;
 }
@@ -805,29 +981,53 @@ export interface StageAlert {
 const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
 
 /** At most 3 alerts, the most urgent first. */
-export function stageAlerts(facts: StageFacts & { promisedAt: Date | null }, now: Date): StageAlert[] {
+export function stageAlerts(
+  facts: StageFacts & { promisedAt: Date | null },
+  now: Date,
+): StageAlert[] {
   const alerts: StageAlert[] = [];
   const open = !["CLOSED", "CANCELLED"].includes(facts.stage);
   if (open && facts.promisedAt && facts.promisedAt.getTime() < now.getTime())
-    alerts.push({ code: "PROMISE_PASSED", tone: "danger", message: "The promised delivery time has passed." });
+    alerts.push({
+      code: "PROMISE_PASSED",
+      tone: "danger",
+      message: "The promised delivery time has passed.",
+    });
   if (facts.stage === "QUALITY_CHECK" && facts.qcState === "FAILED")
-    alerts.push({ code: "QC_FAILED", tone: "danger", message: "The quality check failed. Return the job to the technician." });
+    alerts.push({
+      code: "QC_FAILED",
+      tone: "danger",
+      message: "The quality check failed. Return the job to the technician.",
+    });
   if (
     open &&
     facts.promisedAt &&
     facts.promisedAt.getTime() >= now.getTime() &&
     facts.promisedAt.getTime() - now.getTime() < FOUR_HOURS_MS
   )
-    alerts.push({ code: "PROMISE_SOON", tone: "warning", message: "The promised delivery time is less than 4 hours away." });
+    alerts.push({
+      code: "PROMISE_SOON",
+      tone: "warning",
+      message: "The promised delivery time is less than 4 hours away.",
+    });
   if (normaliseJobStatus(facts.status) === "WAITING_PARTS")
-    alerts.push({ code: "WAITING_PARTS", tone: "warning", message: "Work is paused while the job waits for parts." });
+    alerts.push({
+      code: "WAITING_PARTS",
+      tone: "warning",
+      message: "Work is paused while the job waits for parts.",
+    });
   if (["DIAGNOSIS", "REPAIR"].includes(facts.stage) && !facts.technicianId)
-    alerts.push({ code: "NO_TECHNICIAN", tone: "warning", message: "No technician is assigned to this job." });
+    alerts.push({
+      code: "NO_TECHNICIAN",
+      tone: "warning",
+      message: "No technician is assigned to this job.",
+    });
   if (facts.stage === "BILLING" && facts.unansweredCampaigns > 0)
     alerts.push({
       code: "CAMPAIGN_ANSWERS",
       tone: "warning",
-      message: "Campaign work on this job still needs a done or not done answer.",
+      message:
+        "Campaign work on this job still needs a done or not done answer.",
     });
   return alerts.slice(0, 3);
 }
@@ -852,31 +1052,72 @@ export interface StageSummary {
 
 /** The step a cancelled job was at when it was cancelled, from its event log. */
 export function stageBeforeCancel(events: StageEventFact[]): JobStage | null {
-  const cancel = [...events].reverse().find((event) => event.toStage === "CANCELLED");
+  const cancel = [...events]
+    .reverse()
+    .find((event) => event.toStage === "CANCELLED");
   return cancel?.fromStage ?? null;
 }
 
 /** One line per completed or skipped step before the current one, oldest first. */
-export function stageSummaries(stage: JobStage, events: StageEventFact[]): StageSummary[] {
+export function stageSummaries(
+  stage: JobStage,
+  events: StageEventFact[],
+): StageSummary[] {
   const reached =
     stage === "CLOSED"
       ? STAGE_ORDER.length
       : stage === "CANCELLED"
-        ? STAGE_ORDER.indexOf((stageBeforeCancel(events) ?? "CHECK_IN") as (typeof STAGE_ORDER)[number])
+        ? STAGE_ORDER.indexOf(
+            (stageBeforeCancel(events) ??
+              "CHECK_IN") as (typeof STAGE_ORDER)[number],
+          )
         : STAGE_ORDER.indexOf(stage as (typeof STAGE_ORDER)[number]);
   const warrantyVisited = events.some((event) => event.toStage === "WARRANTY");
   const skip = warrantyVisited
     ? undefined
-    : [...events].reverse().find((event) => ["DIAGNOSIS", "PARTS_CHECK"].includes(event.fromStage ?? "") && event.toStage === "ESTIMATE");
+    : [...events]
+        .reverse()
+        .find(
+          (event) =>
+            ["DIAGNOSIS", "PARTS_CHECK"].includes(event.fromStage ?? "") &&
+            event.toStage === "ESTIMATE",
+        );
   const partsChecked = events.some((event) => event.toStage === "PARTS_CHECK");
-  const partsSkip = partsChecked ? undefined : [...events].reverse().find((event) => event.fromStage === "DIAGNOSIS" && event.toStage !== "DIAGNOSIS");
+  const partsSkip = partsChecked
+    ? undefined
+    : [...events]
+        .reverse()
+        .find(
+          (event) =>
+            event.fromStage === "DIAGNOSIS" && event.toStage !== "DIAGNOSIS",
+        );
   return STAGE_ORDER.slice(0, Math.max(reached, 0)).map((step) => {
     if (step === "WARRANTY" && skip)
-      return { stage: step, state: "SKIPPED", by: skip.actorName, at: skip.createdAt, reason: skip.note?.trim() || WARRANTY_SKIPPED_REASON };
+      return {
+        stage: step,
+        state: "SKIPPED",
+        by: skip.actorName,
+        at: skip.createdAt,
+        reason: skip.note?.trim() || WARRANTY_SKIPPED_REASON,
+      };
     if (step === "PARTS_CHECK" && !partsChecked)
-      return { stage: step, state: "SKIPPED", by: partsSkip?.actorName ?? null, at: partsSkip?.createdAt ?? null, reason: PARTS_CHECK_SKIPPED_REASON };
-    const left = [...events].reverse().find((event) => event.fromStage === step && event.toStage !== step);
-    return { stage: step, state: "COMPLETED", by: left?.actorName ?? null, at: left?.createdAt ?? null, reason: null };
+      return {
+        stage: step,
+        state: "SKIPPED",
+        by: partsSkip?.actorName ?? null,
+        at: partsSkip?.createdAt ?? null,
+        reason: PARTS_CHECK_SKIPPED_REASON,
+      };
+    const left = [...events]
+      .reverse()
+      .find((event) => event.fromStage === step && event.toStage !== step);
+    return {
+      stage: step,
+      state: "COMPLETED",
+      by: left?.actorName ?? null,
+      at: left?.createdAt ?? null,
+      reason: null,
+    };
   });
 }
 
@@ -888,7 +1129,10 @@ export const PARTS_CHECK_SKIPPED_REASON = "No parts to check";
  * warranty when the job opened, or the job has a warranty case. Campaigns alone do not make it a
  * warranty job. TODO(confirm): whether goodwill-only jobs should also show "Warranty".
  */
-export function isWarrantyJob(coverageAtOpening: string | null | undefined, hasWarrantyCase: boolean): boolean {
+export function isWarrantyJob(
+  coverageAtOpening: string | null | undefined,
+  hasWarrantyCase: boolean,
+): boolean {
   return coverageAtOpening === "ACTIVE" || hasWarrantyCase;
 }
 
@@ -897,15 +1141,29 @@ export function isWarrantyJob(coverageAtOpening: string | null | undefined, hasW
  * jobcard:update; the billing officer, who records receipts but does not edit job cards, may still hand a
  * job held for the advance back to the service advisor (RETURN_FROM_BILLING).
  */
-export function stageActionPermitted(user: { role: string; permissions: readonly string[] }, action?: string): boolean {
-  if (user.role === ROLES.SUPER_ADMIN || user.permissions.includes("jobcard:update")) return true;
+export function stageActionPermitted(
+  user: { role: string; permissions: readonly string[] },
+  action?: string,
+): boolean {
+  if (
+    user.role === ROLES.SUPER_ADMIN ||
+    user.permissions.includes("jobcard:update")
+  )
+    return true;
   // Store staff do not edit job cards; they answer the parts check, which hands the job on.
-  if (action === "STORE_TO_SUPERVISOR") return user.permissions.includes("partissuance:create");
-  return action === "RETURN_FROM_BILLING" && user.permissions.includes("receipt:create");
+  if (action === "STORE_TO_SUPERVISOR")
+    return user.permissions.includes("partissuance:create");
+  return (
+    action === "RETURN_FROM_BILLING" &&
+    user.permissions.includes("receipt:create")
+  );
 }
 
 /** The stage actions offered to a person on the workspace, by stageActionPermitted. */
-export function permittedActions(views: ActionView[], user: { role: string; permissions: readonly string[] }): ActionView[] {
+export function permittedActions(
+  views: ActionView[],
+  user: { role: string; permissions: readonly string[] },
+): ActionView[] {
   return views.filter((view) => stageActionPermitted(user, view.action));
 }
 
@@ -914,5 +1172,10 @@ export function permittedActions(views: ActionView[], user: { role: string; perm
  * workshop supervisor's go-ahead. The technician collects issued parts only once it has.
  */
 export function workNotStarted(stage: string, status: string): boolean {
-  return ["CHECK_IN", "DIAGNOSIS", "PARTS_CHECK", "WARRANTY", "ESTIMATE"].includes(stage) || (stage === "REPAIR" && normaliseJobStatus(status) === "OPEN");
+  return (
+    ["CHECK_IN", "DIAGNOSIS", "PARTS_CHECK", "WARRANTY", "ESTIMATE"].includes(
+      stage,
+    ) ||
+    (stage === "REPAIR" && normaliseJobStatus(status) === "OPEN")
+  );
 }

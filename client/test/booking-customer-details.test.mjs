@@ -32,13 +32,13 @@ test("booking quick-create requires contact details; TIN and NIN are optional", 
   const incomplete = createBookingCustomerSchema.safeParse(baseCustomer);
   assert.equal(incomplete.success, false);
   assert.deepEqual(incomplete.error.issues.map(({ path }) => path[0]), [
-    "email", "address", "postalCode",
+    "email", "address",
   ]);
   assert.equal(createCustomerSchema.safeParse(baseCustomer).success, true);
 });
 
 test("booking quick-create accepts either identifier, or neither, with complete contact details", () => {
-  const contact = { ...baseCustomer, email: "fixture@example.test", address: "Synthetic address", postalCode: "100001" };
+  const contact = { ...baseCustomer, email: "fixture@example.test", address: "Synthetic address" };
   assert.equal(createBookingCustomerSchema.safeParse(contact).success, true);
   assert.equal(createBookingCustomerSchema.safeParse({ ...contact, tin: "TEST-144" }).success, true);
   assert.equal(createBookingCustomerSchema.safeParse({ ...contact, nin: "00000000001" }).success, true);

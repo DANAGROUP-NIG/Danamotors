@@ -1,5 +1,6 @@
 "use client";
 import { useAuth } from "@/features/auth/hooks/use-auth";
+import { INVENTORY_PERMISSIONS, JOB_PART_ISSUER_ROLES } from "@/features/auth/roles";
 import { useJobPartsToIssue } from "../../hooks/use-job-parts-check";
 import { JobCardParts } from "./PartsToIssuePage";
 
@@ -8,8 +9,8 @@ import { JobCardParts } from "./PartsToIssuePage";
  * while the approved estimate still has parts to issue; issuing tells the technician to collect them.
  */
 export function JobPartsIssuePanel({ jobCardId, branchId }: { jobCardId: string; branchId: string }) {
-  const { hasPermission } = useAuth();
-  const allowed = hasPermission("partissuance:create");
+  const { hasAccess, hasPermission } = useAuth();
+  const allowed = hasAccess(JOB_PART_ISSUER_ROLES) && hasPermission(INVENTORY_PERMISSIONS.PARTISSUANCE_CREATE);
   const query = useJobPartsToIssue(jobCardId, allowed);
   if (!allowed || !query.data?.job) return null;
   return <JobCardParts job={query.data.job} branchId={branchId} highlighted={false} onJobCard />;
