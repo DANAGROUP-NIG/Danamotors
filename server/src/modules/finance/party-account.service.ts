@@ -9,10 +9,13 @@ import { nextDocumentNumber } from './document-number';
 import { fifoAdjustments, pairAdjustments, validateAdjustmentSelections, type PartyDocument, type AdjustmentSelection } from './party-adjustment';
 import { createAdjustmentSchema, openingBalanceSchema, type CreateAdjustmentInput, type OpeningBalanceInput } from './party-account.validation';
 
-export async function withPartyTransaction<T>(work: (transaction: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+export async function withPartyTransaction<T>(
+  work: (transaction: Prisma.TransactionClient) => Promise<T>,
+  limits: { maxWait: number; timeout: number } = { maxWait: 5000, timeout: 15000 },
+): Promise<T> {
   for (let attempt = 0; ; attempt += 1) {
     try {
-      return await prisma.$transaction(work, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 5_000, timeout: 15_000 });
+      return await prisma.$transaction(work, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, ...limits });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034' && attempt < 2) {
         await new Promise(resolve => setTimeout(resolve, 100 * 2 ** attempt + Math.floor(Math.random() * 100)));

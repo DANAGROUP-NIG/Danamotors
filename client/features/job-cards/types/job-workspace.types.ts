@@ -50,6 +50,9 @@ export type SubStep =
   | "PARTS_REVIEW"
   | "WARRANTY_REVIEW"
   | "ESTIMATE_PREPARE"
+  | "ESTIMATE_PENDING_APPROVAL"
+  | "ESTIMATE_APPROVED"
+  | "ESTIMATE_REJECTED"
   | "ESTIMATE_DECLINED"
   | "ESTIMATE_APPROVAL"
   | "PARTS_QUERY"
@@ -76,7 +79,13 @@ export interface StageActionView {
 }
 
 export interface StageAlert {
-  code: "PROMISE_PASSED" | "PROMISE_SOON" | "WAITING_PARTS" | "QC_FAILED" | "NO_TECHNICIAN" | "CAMPAIGN_ANSWERS";
+  code:
+    | "PROMISE_PASSED"
+    | "PROMISE_SOON"
+    | "WAITING_PARTS"
+    | "QC_FAILED"
+    | "NO_TECHNICIAN"
+    | "CAMPAIGN_ANSWERS";
   tone: "danger" | "warning";
   message: string;
 }
@@ -103,7 +112,11 @@ export interface JobWorkspace {
   actions: StageActionView[];
   alerts: StageAlert[];
   summaries: StageSummary[];
-  cancellation: { by: string | null; at: string | null; reason: string | null } | null;
+  cancellation: {
+    by: string | null;
+    at: string | null;
+    reason: string | null;
+  } | null;
   /** The header's Warranty or Non-warranty tag. */
   warrantyJob: boolean;
   /** Step moves and handoffs, newest first. */

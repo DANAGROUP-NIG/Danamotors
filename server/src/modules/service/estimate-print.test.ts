@@ -88,3 +88,14 @@ test("print projection excludes internal fields and unrelated estimates", () => 
   expect(result.signature).toBeNull();
   expect(result.customerRemarks).toBe("Customer explanation");
 });
+
+test("prints the approved line gross, discount, taxable amount and VAT", () => {
+  const result = projectEstimatePrint({
+    id: "estimate", version: 1, estimateNumber: "E1", estimateDate: null, createdAt: new Date(),
+    description: "Repair", status: "Pending", amount: 80, vatRate: 7.5, successor: null, approvals: [],
+    lines: [{ type: "SERVICE", description: "Inspection", quantity: 1, rate: 100, amount: 80,
+      grossAmount: 100, discountAmount: 20, vatRate: 5, vatAmount: 4, lineTotal: 84 }],
+  }, new Map());
+  expect(result.lines[0]).toMatchObject({ grossAmount: 100, discountAmount: 20, amount: 80, vatAmount: 4, lineTotal: 84 });
+  expect(result.totals).toMatchObject({ customerSubtotal: 80, vat: 4, customerTotal: 84 });
+});
