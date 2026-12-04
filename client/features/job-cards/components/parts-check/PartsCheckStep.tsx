@@ -167,7 +167,7 @@ function PartsCheckLayout({ check, editable }: { check: JobPartsCheck; editable:
 
   const description =
     check.subStep === "STORE_CHECK"
-      ? "Check each part the technician asked for against the shelf. Mark it in stock, part in stock, to order or not available. Put an alternate or the correct part number in its place when needed."
+      ? "Check each part the technician asked for against the shelf. Mark it in stock, partly in store, to order or not available. Put an alternate or the correct part number in its place when needed."
       : check.subStep === "PARTS_REVIEW"
         ? "The store has answered every part. Check any changed part will do the job before you confirm."
         : "What the store found for each part the technician asked for.";

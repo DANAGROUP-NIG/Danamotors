@@ -44,6 +44,7 @@ test('stock answers have one label, tone and help each, and never show raw codes
   }
   assert.equal(logic.stockAnswerText('ORDER_REQUIRED', '2026-12-05'), 'To order, expected 5 Dec 2026');
   assert.equal(logic.stockAnswerText('ORDER_REQUIRED', null), 'To order');
+  assert.equal(logic.stockAnswerBadge('PARTLY_IN_STOCK').label, 'Partly in store');
   assert.equal(logic.stockAnswerBadge(null).label, 'Not checked');
   assert.equal(logic.stockLine({ available: 0, rack: null }), 'None available');
   assert.equal(logic.stockLine({ available: 4, rack: 'B-12' }), '4 available, rack B-12');
