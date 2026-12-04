@@ -1,7 +1,7 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import prisma from "../../prisma/client";
-import { assertBranchOwnership, requirePermission } from "../../middleware/authorize";
+import { assertBranchOwnership, requireJobPartIssuer, requirePermission } from "../../middleware/authorize";
 import { validateRequest } from "../../middleware/requestValidator";
 import { PERMISSIONS } from "../../shared/constants/roles";
 import { NotFoundError } from "../../shared/errors/appError";
@@ -78,6 +78,7 @@ jobPartsCheckRoutes.put(
 // The store's issue panel on the job card: approved parts still to issue for this job.
 jobPartsCheckRoutes.get(
   "/to-issue",
+  requireJobPartIssuer,
   requirePermission(PERMISSIONS.PARTISSUANCE_CREATE),
   validateRequest(z.object({ params: jobParams })),
   handle((req) => jobPartsToIssue(req.params.id)),

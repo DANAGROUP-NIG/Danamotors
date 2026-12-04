@@ -8,6 +8,7 @@ import {
   CAMPAIGN_PERMISSIONS,
   CHALLAN_PERMISSIONS,
   INVENTORY_PERMISSIONS,
+  JOB_PART_ISSUER_ROLES,
   LABEL_PERMISSIONS,
   PART_SALE_PERMISSIONS,
   STOCK_AUDIT_PERMISSIONS,
@@ -163,7 +164,7 @@ export const NAV_GROUPS: NavGroup[] = [
         label: "Parts to issue",
         href: "/parts-to-issue",
         icon: PackageSearch,
-        permissions: ["partissuance:create"],
+        roles: JOB_PART_ISSUER_ROLES,
       },
       {
         label: "PDI",

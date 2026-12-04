@@ -388,9 +388,6 @@ export function CustomerSelectWithCreate({
                 />
               </Field>
 
-              <Field label="Postal code" required error={customerErrors.postalCode?.message}>
-                <input className={inputCls} aria-required="true" aria-invalid={!!customerErrors.postalCode} {...registerCustomer("postalCode")} />
-              </Field>
               <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2">
                 <legend className="mb-2 text-sm text-muted-foreground">TIN and NIN (optional)</legend>
                 <Field label="TIN" error={customerErrors.tin?.message}>

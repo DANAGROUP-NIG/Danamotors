@@ -63,7 +63,6 @@ export const bookingCustomerDetailsBody = z.object({
   nin: z.string().optional(),
   email: z.string().optional(),
   address: z.string().optional(),
-  postalCode: z.string().optional(),
   phoneNumber: z.string().optional(),
 }).strict();
 

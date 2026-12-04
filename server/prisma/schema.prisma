@@ -545,7 +545,6 @@ model Customer {
   address                String?
   city                   String?
   state                  String?
-  postalCode             String?
   country                String?
   residencePhone         String?
   fax                    String?

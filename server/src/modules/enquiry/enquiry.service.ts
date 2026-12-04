@@ -199,7 +199,7 @@ export class EnquiryService {
             requests: [
               { description: enquiryRequestText(enquiry.serviceDescription) },
             ],
-            // What the reviewer completed for the customer (email, address, postal code...).
+            // Contact details completed by the reviewer.
             customerDetails: data.customerDetails,
             customerDetailsBranchId: data.customerDetailsBranchId,
           },

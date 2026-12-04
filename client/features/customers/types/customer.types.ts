@@ -45,7 +45,6 @@ export type Customer = {
   address?: string;
   city?: string;
   state?: string;
-  postalCode?: string;
   tin?: string | null;
   nin?: string | null;
   country?: string;
@@ -78,7 +77,6 @@ export type CreateCustomerPayload = {
   address?: string;
   city?: string;
   state?: string;
-  postalCode?: string;
   tin?: string | null;
   nin?: string | null;
   country?: string;
