@@ -56,6 +56,7 @@ function MrnDialog({ mit, verified, onClose }: { mit: MobisMit; verified?: Handh
       }),
     ),
   );
+  const canSeeCost = useAuth().hasPermission(INVENTORY_PERMISSIONS.SPAREPART_COST_READ);
   const unchecked = verified ? (verified.lines ?? []).filter((h) => !h.extra && h.quantity === null).length : 0;
 
   const values = mit.lines.map((l) => {
@@ -158,7 +159,7 @@ function MrnDialog({ mit, verified, onClose }: { mit: MobisMit; verified?: Handh
         </Field>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-slate-600">
-            {totals.received} received, {totals.damaged} damaged, {totals.short} short · value {fmtNaira(totals.value)}
+            {totals.received} received, {totals.damaged} damaged, {totals.short} short{canSeeCost && ` · value ${fmtNaira(totals.value)}`}
           </p>
           <div className="flex gap-2">
             <Button variant="outline" onClick={onClose}>
@@ -207,6 +208,8 @@ export function MitDetail({ id }: { id: string }) {
   const verified = posted ?? handheld?.find((d) => d.status === "UPLOADED");
   const { hasPermission } = useAuth();
   const canPost = hasPermission(INVENTORY_PERMISSIONS.STOCK_UPDATE);
+  // Prices and values are left out of the response for users who cannot see dealer rates.
+  const canSeeCost = hasPermission(INVENTORY_PERMISSIONS.SPAREPART_COST_READ);
   const [dialog, setDialog] = useState<"mrn" | "cancel" | null>(null);
   const cases = useMemo(() => new Set((mit?.lines ?? []).map((l) => l.caseNumbers).filter(Boolean)).size, [mit]);
 
@@ -269,7 +272,9 @@ export function MitDetail({ id }: { id: string }) {
             <DetailField label="Conversion rate" value={mit.conversionRate} />
             <DetailField label="Lines / quantity" value={`${mit.lines.length} / ${mit.totalQuantity}`} />
             <DetailField label="Cases" value={cases} />
-            <DetailField label="Invoice value" value={`${fmtPrice(mit.totalAmount)} (${fmtNaira(mit.totalAmount * mit.conversionRate)})`} />
+            {canSeeCost && (
+              <DetailField label="Invoice value" value={`${fmtPrice(mit.totalAmount)} (${fmtNaira(mit.totalAmount * mit.conversionRate)})`} />
+            )}
             <DetailField
               label="Uploaded"
               value={`${mit.createdBy ? `${mit.createdBy.firstName} ${mit.createdBy.lastName} · ` : ""}${fmtDate(mit.createdAt)}`}
@@ -337,8 +342,8 @@ export function MitDetail({ id }: { id: string }) {
                   <th className={thCls}>Part no.</th>
                   <th className={thCls}>Part name</th>
                   <th className={cn(thCls, "text-right")}>Qty</th>
-                  <th className={cn(thCls, "text-right")}>Unit price</th>
-                  <th className={cn(thCls, "text-right")}>Amount</th>
+                  {canSeeCost && <th className={cn(thCls, "text-right")}>Unit price</th>}
+                  {canSeeCost && <th className={cn(thCls, "text-right")}>Amount</th>}
                   <th className={thCls}>Case no.</th>
                   <th className={thCls}>Weight</th>
                   <th className={thCls}>HS code</th>
@@ -360,8 +365,8 @@ export function MitDetail({ id }: { id: string }) {
                     </td>
                     <td className={cn(tdCls, "max-w-64 truncate")}>{l.filePartName ?? l.part.name}</td>
                     <td className={cn(tdCls, "text-right")}>{l.quantity}</td>
-                    <td className={cn(tdCls, "text-right")}>{fmtPrice(l.unitPrice)}</td>
-                    <td className={cn(tdCls, "text-right")}>{fmtPrice(l.amount)}</td>
+                    {canSeeCost && <td className={cn(tdCls, "text-right")}>{fmtPrice(l.unitPrice)}</td>}
+                    {canSeeCost && <td className={cn(tdCls, "text-right")}>{fmtPrice(l.amount)}</td>}
                     <td className={cn(tdCls, "font-mono text-sm")}>{l.caseNumbers ?? ""}</td>
                     <td className={tdCls}>{l.weight ?? ""}</td>
                     <td className={tdCls}>{l.hsCode ?? ""}</td>

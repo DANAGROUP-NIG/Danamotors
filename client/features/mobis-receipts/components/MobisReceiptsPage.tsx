@@ -69,6 +69,8 @@ export function MobisReceiptsPage() {
   const router = useRouter();
   const { hasPermission } = useAuth();
   const canUpload = hasPermission(INVENTORY_PERMISSIONS.STOCK_UPDATE);
+  // The server leaves invoice values out for users who cannot see dealer rates (costVisibility.ts).
+  const canSeeCost = hasPermission(INVENTORY_PERMISSIONS.SPAREPART_COST_READ);
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
   const [committed, setCommitted] = useState("");
@@ -105,15 +107,19 @@ export function MobisReceiptsPage() {
         </span>
       ),
     },
-    {
-      header: "Invoice value",
-      render: (m) => (
-        <span className="text-muted-foreground">
-          {fmtPrice(m.totalAmount)}
-          <span className="block text-sm">{fmtNaira(m.totalAmount * m.conversionRate)} @ {m.conversionRate}</span>
-        </span>
-      ),
-    },
+    ...(canSeeCost
+      ? [
+          {
+            header: "Invoice value",
+            render: (m: MobisMitListItem) => (
+              <span className="text-muted-foreground">
+                {fmtPrice(m.totalAmount)}
+                <span className="block text-sm">{fmtNaira(m.totalAmount * m.conversionRate)} @ {m.conversionRate}</span>
+              </span>
+            ),
+          },
+        ]
+      : []),
     {
       header: "MRN #",
       render: (m) => <span className="font-mono text-sm text-muted-foreground">{m.mrn?.mrnNumber ?? "—"}</span>,

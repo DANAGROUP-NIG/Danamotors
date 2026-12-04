@@ -171,7 +171,7 @@ export function VendorReceiptDetail({ id }: { id: string }) {
                     <td className="px-3 py-2 font-mono text-slate-600">{line.bin ?? "—"}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{line.receivedQuantity}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{line.returnedQuantity || "—"}</td>
-                    {receipt.conversionRate !== 1 && <td className="px-3 py-2 text-right tabular-nums">{line.unitPrice.toFixed(2)}</td>}
+                    {receipt.conversionRate !== 1 && <td className="px-3 py-2 text-right tabular-nums">{line.unitPrice?.toFixed(2) ?? "—"}</td>}
                     <td className="px-3 py-2 text-right tabular-nums">{fmtNaira(line.unitCost)}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{fmtNaira(line.amount)}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{line.taxAmount ? fmtNaira(line.taxAmount) : "—"}</td>
