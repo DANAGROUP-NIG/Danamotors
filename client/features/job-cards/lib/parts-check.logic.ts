@@ -20,7 +20,7 @@ export const STOCK_ANSWERS: StockAnswer[] = ["IN_STOCK", "PARTLY_IN_STOCK", "ORD
 
 export const STOCK_ANSWER_BADGE: Record<StockAnswer, { label: string; tone: StatusTone; help: string }> = {
   IN_STOCK: { label: "In stock", tone: "emerald", help: "The store has the full quantity." },
-  PARTLY_IN_STOCK: { label: "Part in stock", tone: "amber", help: "The store has some; the rest has to be ordered." },
+  PARTLY_IN_STOCK: { label: "Partly in store", tone: "amber", help: "The store has some; the rest has to be ordered." },
   ORDER_REQUIRED: { label: "To order", tone: "amber", help: "The store has to order the part." },
   NOT_AVAILABLE: { label: "Not available", tone: "red", help: "The part cannot be had, for example discontinued." },
 };
