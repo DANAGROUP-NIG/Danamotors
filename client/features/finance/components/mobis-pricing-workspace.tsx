@@ -192,6 +192,21 @@ function BulletinCard({ pricing }: { pricing: MobisPricing }) {
   const [remarks, setRemarks] = useState("");
   const [filter, setFilter] = useState<BulletinStatus>("INCREASE");
   const [confirming, setConfirming] = useState(false);
+  const [dragging, setDragging] = useState(false);
+
+  // The input's accept attribute only filters the file dialog, so dropped files are checked here.
+  function onDrop(e: React.DragEvent<HTMLLabelElement>) {
+    e.preventDefault();
+    setDragging(false);
+    if (busy) return;
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    if (!/\.xlsx?$/i.test(file.name)) {
+      toast.error(`${file.name} is not a supported file. Use .xlsx or .xls.`);
+      return;
+    }
+    onFile(file);
+  }
 
   function clear() {
     setParsed(null);
@@ -254,9 +269,23 @@ function BulletinCard({ pricing }: { pricing: MobisPricing }) {
       </p>
 
       {!parsed ? (
-        <label className="mt-4 flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-slate-200 p-8 text-sm text-slate-500 hover:border-primary/40">
+        <label
+          className={cn(
+            "mt-4 flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-slate-200 p-8 text-sm text-slate-500 transition-colors hover:border-primary/40",
+            dragging && "border-primary bg-primary/5 text-primary",
+          )}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = busy ? "none" : "copy";
+            if (!busy && !dragging) setDragging(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+          }}
+          onDrop={onDrop}
+        >
           {busy ? <Loader2 className="size-6 animate-spin" /> : <Upload className="size-6" />}
-          {busy ? "Reading the bulletin…" : "Choose the bulletin (.xlsx)"}
+          {busy ? "Reading the bulletin…" : dragging ? "Drop the file to read it" : "Choose the bulletin (.xlsx), or drag it here"}
           <input ref={fileRef} type="file" accept=".xlsx,.xls" className="hidden" disabled={busy} onChange={(e) => onFile(e.target.files?.[0])} />
         </label>
       ) : (
