@@ -820,7 +820,11 @@ namespace Danamotors.Hhdc.Device
 
         void RefreshTitle()
         {
-            header.Set(session.Sheet.SheetNumber, session.CountedLines + "/" + session.LineCount + " parts", false, session.CountedLines, session.LineCount);
+            // "2026000031 · Stock audit": a sheet that is alone on the handheld opens straight from home, so the
+            // count screen is the only place the checker sees what kind of count it is. Older sheets carry no type.
+            string type = session.Sheet.CountType;
+            string title = type.Length > 0 ? session.Sheet.SheetNumber + " · " + type : session.Sheet.SheetNumber;
+            header.Set(title, session.CountedLines + "/" + session.LineCount + " parts", false, session.CountedLines, session.LineCount);
         }
 
         // ── Parts left in the bin / find a part ───────────────────────────────────
