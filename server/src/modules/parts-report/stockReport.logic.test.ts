@@ -111,4 +111,16 @@ describe("bandOf", () => {
     // Abuja's period is 12 months.
     expect(reorderPlan(24, 365, null, 0, 0)).toMatchObject({ average: 2, orderQty: 2 });
   });
+
+  it("reproduces the legacy Reorder Level Report's unavailable qty and decimal units (Kia Plaza, as on 07/03/2026)", () => {
+    // GEAR OIL (litres): 2 used. Without STN 0.67 to order, not rounded; with STN, STN 2026000031 asked 6 and sent 0.
+    expect(reorderPlan(2, 90, null, 0, 0, { decimal: true })).toEqual({ average: 0.67, minLevel: 0.67, reorderLevel: 0.67, orderQty: 0.67 });
+    expect(reorderPlan(2, 90, null, 0, 0, { unavailable: 6, decimal: true })).toEqual({ average: 2.67, minLevel: 2.67, reorderLevel: 2.67, orderQty: 2.67 });
+    // ATF SP-III (litres): 10 used, stock 3 → 0.33. SAE 0W-20 with STN: 711.5 used, stock 18 → 219.17.
+    expect(reorderPlan(10, 90, null, 3, 0, { decimal: true })).toMatchObject({ average: 3.33, orderQty: 0.33 });
+    expect(reorderPlan(711.5, 90, null, 18, 0, { decimal: true })).toMatchObject({ average: 237.17, orderQty: 219.17 });
+    // A whole unit with the same figures is rounded up; an entered level ignores the unavailable qty.
+    expect(reorderPlan(2, 90, null, 0, 0, { unavailable: 6 })).toMatchObject({ orderQty: 3 });
+    expect(reorderPlan(0, 90, 10, 3, 0, { unavailable: 6 })).toEqual({ average: 2, minLevel: 10, reorderLevel: 10, orderQty: 7 });
+  });
 });

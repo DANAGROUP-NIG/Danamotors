@@ -7,7 +7,7 @@
  * stockReport.service.ts, so they agree with the stock ledger. Rate and bin changes are the
  * history Part Master keeps (inventory/partHistory.ts).
  */
-import { BinChangeSource, CustomerOrderStatus, IndentStatus, PartChangeAction } from "@prisma/client";
+import { BinChangeSource, CustomerOrderStatus, IndentStatus, PartChangeAction, StnStatus } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { reportEnd } from "../finance/party-report";
 import { money } from "../finance/money";
@@ -81,7 +81,9 @@ export class MisReportService {
     const since = new Date(end.getTime() - days * DAY_MS);
     const holdings = await this.stock.holdings(f);
     const reordering = f.option === "REORDER" || f.option === "REORDER_ENTERED";
-    const backOrders = reordering ? await this.backOrders(f) : new Map<string, number>();
+    const [backOrders, unavailable, decimalUnits] = reordering
+      ? await Promise.all([this.backOrders(f), this.unavailable(f, since, end), this.decimalUnits()])
+      : [new Map<string, number>(), new Map<string, number>(), new Set<string>()];
     return holdings.flatMap((h): Row[] => {
       let consumed = 0;
       // Legacy counts sales and workshop issues less returns; STNs only with "Include STN".
@@ -95,14 +97,20 @@ export class MisReportService {
       const reorder = h.part.reorderQty || 0;
       const head = { ...(!f.branchId && { group: h.branch }), ...partColumns(h.part) };
       if (reordering) {
-        // Legacy Reorder Level Report (matched line for line on the Kia Plaza printout, 05/06/2026): the level is
-        // the average monthly consumption, or the entered re-order quantity; what to order is the level less the
-        // closing stock and the back order, rounded up. Only parts with something to order are listed.
+        // Legacy Reorder Level Report (matched line for line on the Kia Plaza printouts, 05/06/2026 and
+        // 07/03/2026): the level is the average monthly consumption plus unsupplied demand, or the entered re-order
+        // quantity; what to order is the level less the closing stock and the back order, rounded up unless the
+        // unit allows decimals. Only parts with something to order are listed.
         const used = Math.max(consumed, 0);
-        const backOrder = backOrders.get(`${h.branchId}:${h.part.id}`) ?? 0;
-        const plan = reorderPlan(used, days, f.option === "REORDER_ENTERED" ? reorder : null, stock, backOrder);
+        const key = `${h.branchId}:${h.part.id}`;
+        const backOrder = backOrders.get(key) ?? 0;
+        const unavail = unavailable.get(key) ?? 0;
+        const plan = reorderPlan(used, days, f.option === "REORDER_ENTERED" ? reorder : null, stock, backOrder, {
+          unavailable: unavail,
+          decimal: decimalUnits.has(h.part.uom.trim().toUpperCase()),
+        });
         if (!plan) return [];
-        return [{ ...head, consumed: used, ...plan, quantity: stock, backOrder }];
+        return [{ ...head, consumed: used, unavailable: unavail, ...plan, quantity: stock, backOrder }];
       }
       if (f.option === "BELOW_MIN") {
         if (!min || stock >= min) return [];
@@ -145,6 +153,74 @@ export class MisReportService {
       out.set(key, (out.get(key) ?? 0) + l.backOrderQuantity);
     }
     return out;
+  }
+
+  /**
+   * Demand in the period the branch could not supply (legacy "Unavail. Qty": required less issued), by branch and
+   * part. Legacy (AutoEnhancerParts.exe) adds up counter sales, challans, workshop requisitions, open CPOs and, with
+   * "Include STN", STNs. Ours records the asked-for quantity on:
+   * - workshop requisitions: required less issued (not cancelled requisitions);
+   * - customer orders still open: ordered less billed and cancelled (counter sales here are billed from CPOs;
+   *   bills and challans carry only what was issued, so they add nothing);
+   * - with "Include STN", indents the branch supplied on an STN in the period: requested less sent and cancelled,
+   *   so a part left off the STN counts in full (Kia Plaza STN 2026000031: GEAR OIL asked 6, sent 0).
+   *   Upgrade: legacy repeats the whole indent quantity on every STN, so a line sent in two lots is counted short
+   *   twice (CPD indent 2025000013: 16 asked, sent 1 then 15, shown short 15 then 1). Each line counts once here.
+   */
+  private async unavailable(f: ReportFilters, since: Date, end: Date) {
+    const period = { gte: since, lt: end };
+    const part = partWhere(f);
+    const [requisitionLines, orderLines, indentLines] = await Promise.all([
+      prisma.partRequisitionLine.findMany({
+        where: {
+          sparePart: part,
+          requisition: { requisitionDate: period, status: { not: "CANCELLED" }, ...(f.branchId && { branchId: f.branchId }) },
+        },
+        select: { sparePartId: true, quantityRequired: true, quantityIssued: true, requisition: { select: { branchId: true } } },
+      }),
+      prisma.customerOrderLine.findMany({
+        where: {
+          part,
+          order: {
+            orderDate: period,
+            status: { in: [CustomerOrderStatus.OPEN, CustomerOrderStatus.PARTLY_BILLED] },
+            ...(f.branchId && { branchId: f.branchId }),
+          },
+        },
+        select: { partId: true, orderedQuantity: true, billedQuantity: true, cancelledQuantity: true, order: { select: { branchId: true } } },
+      }),
+      f.includeStn
+        ? prisma.branchIndentLine.findMany({
+            where: {
+              part,
+              indent: {
+                ...(f.branchId && { sourceBranchId: f.branchId }),
+                // Supplied in the period: an STN (not cancelled) sent on the indent, as legacy dates it by the STN.
+                stns: { some: { documentDate: period, status: { not: StnStatus.CANCELLED } } },
+              },
+            },
+            select: { partId: true, requestedQuantity: true, dispatchedQuantity: true, cancelledQuantity: true, indent: { select: { sourceBranchId: true } } },
+          })
+        : [],
+    ]);
+    const out = new Map<string, number>();
+    const short = (branchId: string, partId: string, quantity: number) => {
+      if (quantity <= 0) return;
+      const key = `${branchId}:${partId}`;
+      out.set(key, (out.get(key) ?? 0) + quantity);
+    };
+    for (const l of requisitionLines) short(l.requisition.branchId, l.sparePartId, l.quantityRequired - l.quantityIssued);
+    for (const l of orderLines) short(l.order.branchId, l.partId, l.orderedQuantity - l.billedQuantity - l.cancelledQuantity);
+    for (const l of indentLines) short(l.indent.sourceBranchId, l.partId, l.requestedQuantity - l.dispatchedQuantity - l.cancelledQuantity);
+    return out;
+  }
+
+  /** Units of measure that allow decimal quantities (UOM master "Decimal quantities allowed"), upper-cased codes. */
+  private async decimalUnits() {
+    const units = await prisma.workshopMaster.findMany({ where: { kind: "UOM" }, select: { code: true, attributes: true } });
+    return new Set(
+      units.filter((u) => (u.attributes as { decimalAllowed?: boolean } | null)?.decimalAllowed === true).map((u) => u.code.trim().toUpperCase()),
+    );
   }
 
   // ── Consumption ───────────────────────────────────────────────────────────
