@@ -623,4 +623,43 @@ describeDb("Stock transfer workflow (database)", () => {
     expect(picked.lines[0].backOrderQuantity).toBe(0);
     await service.cancelIndent(indent.id, cpdManager.id);
   });
+
+  it("lists indents waiting for approval first, longest waiting at the top, and counts them", async () => {
+    // A supplier of its own, so earlier tests' indents do not mix in.
+    const supplier = await prisma.branch.create({ data: { name: `Supplier ${run}` } });
+    const raise = (submit: boolean) =>
+      service.createIndent(
+        { requestingBranchId: branch.id, sourceBranchId: supplier.id, authorisedBy: "SM", submit, lines: [{ partId: filter.id, urgentQuantity: 1 }] },
+        requester.id,
+      );
+    const later = await raise(true);
+    const draft = await raise(false);
+    const earlier = await raise(true);
+    // "earlier" was created last but submitted first: it has waited longest.
+    await prisma.branchIndent.update({ where: { id: earlier.id }, data: { submittedAt: new Date(Date.now() - 3 * 86_400_000) } });
+
+    const list = (page: number, limit: number, status?: "SUBMITTED") =>
+      service.listIndents({ sourceBranchId: supplier.id, pendingFirst: true, page, limit, status });
+    const ids = async (limit: number, pages: number) => {
+      const out: string[] = [];
+      for (let page = 1; page <= pages; page++) out.push(...(await list(page, limit)).items.map((i) => i.id));
+      return out;
+    };
+
+    // Paged one at a time and two at a time, the order is the same across the pending/other boundary.
+    expect(await ids(1, 3)).toEqual([earlier.id, later.id, draft.id]);
+    expect(await ids(2, 2)).toEqual([earlier.id, later.id, draft.id]);
+    const first = await list(1, 10);
+    expect(first.total).toBe(3);
+    expect(first.pendingCount).toBe(2);
+
+    // Narrowed to Submitted: the count stays, and the plain newest-first order applies.
+    const onlyPending = await list(1, 10, "SUBMITTED");
+    expect(onlyPending.total).toBe(2);
+    expect(onlyPending.pendingCount).toBe(2);
+
+    // Without pendingFirst the list stays newest first.
+    const plain = await service.listIndents({ sourceBranchId: supplier.id, page: 1, limit: 10 });
+    expect(plain.items.map((i) => i.id)).toEqual([earlier.id, draft.id, later.id]);
+  });
 });

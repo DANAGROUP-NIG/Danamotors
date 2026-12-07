@@ -86,6 +86,7 @@ export class StockTransferController {
       search: q.search as string | undefined,
       page: q.page as number | undefined,
       limit: q.limit as number | undefined,
+      pendingFirst: q.pendingFirst === "true",
       scopeBranchId: listScope(req),
     });
     ok(res, result);

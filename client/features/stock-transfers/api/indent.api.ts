@@ -17,6 +17,8 @@ export type IndentListParams = {
   requestingBranchId?: string;
   sourceBranchId?: string;
   search?: string;
+  /** Submitted indents first, longest waiting at the top (ignored with a status filter). */
+  pendingFirst?: boolean;
   page?: number;
   limit?: number;
 };

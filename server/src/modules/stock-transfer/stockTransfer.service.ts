@@ -243,6 +243,11 @@ export interface ListFilters {
   search?: string;
   page?: number;
   limit?: number;
+  /**
+   * Submitted indents (waiting for the supplier's approval) first, longest-waiting at the top, then the
+   * rest newest first. Ignored when a status filter is given.
+   */
+  pendingFirst?: boolean;
 }
 
 export interface PendingLineFilters {
@@ -476,8 +481,8 @@ export class StockTransferService {
   async listIndents(filters: ListFilters) {
     const page = filters.page ?? 1;
     const limit = filters.limit ?? 20;
-    const where: Prisma.BranchIndentWhereInput = {
-      ...(filters.status && { status: filters.status }),
+    // Every filter except status; the pending count and the pending-first runs build on it.
+    const withoutStatus: Prisma.BranchIndentWhereInput = {
       ...(filters.requestingBranchId && { requestingBranchId: filters.requestingBranchId }),
       ...(filters.sourceBranchId && { sourceBranchId: filters.sourceBranchId }),
       ...(filters.scopeBranchId && {
@@ -501,23 +506,44 @@ export class StockTransferService {
         ],
       }),
     };
-    const [items, total] = await Promise.all([
-      prisma.branchIndent.findMany({
-        where,
-        skip: (page - 1) * limit,
-        take: limit,
-        orderBy: { createdAt: "desc" },
-        include: {
-          requestingBranch: branchSelect,
-          sourceBranch: branchSelect,
-          requestedBy: userSelect,
-          stns: { select: { id: true, stnNumber: true, status: true }, orderBy: { createdAt: "asc" } },
-          _count: { select: { lines: true } },
-        },
-      }),
-      prisma.branchIndent.count({ where }),
-    ]);
-    return { items, total, page, limit };
+    const where: Prisma.BranchIndentWhereInput = { ...withoutStatus, ...(filters.status && { status: filters.status }) };
+    const include = {
+      requestingBranch: branchSelect,
+      sourceBranch: branchSelect,
+      requestedBy: userSelect,
+      stns: { select: { id: true, stnNumber: true, status: true }, orderBy: { createdAt: "asc" as const } },
+      _count: { select: { lines: true } },
+    } satisfies Prisma.BranchIndentInclude;
+    // Waiting for approval, counted without the status filter so the count stays put when the list is narrowed to them.
+    const pendingWhere: Prisma.BranchIndentWhereInput = { ...withoutStatus, status: IndentStatus.SUBMITTED };
+    const skip = (page - 1) * limit;
+    const [total, pendingCount] = await Promise.all([prisma.branchIndent.count({ where }), prisma.branchIndent.count({ where: pendingWhere })]);
+
+    if (!filters.pendingFirst || filters.status) {
+      const items = await prisma.branchIndent.findMany({ where, skip, take: limit, orderBy: { createdAt: "desc" }, include });
+      return { items, total, page, limit, pendingCount };
+    }
+    // Two runs paged as one list: the pending indents, then everything else.
+    const pending = skip < pendingCount
+      ? await prisma.branchIndent.findMany({
+          where: pendingWhere,
+          skip,
+          take: limit,
+          orderBy: [{ submittedAt: { sort: "asc", nulls: "first" } }, { createdAt: "asc" }],
+          include,
+        })
+      : [];
+    const room = limit - pending.length;
+    const rest = room > 0
+      ? await prisma.branchIndent.findMany({
+          where: { ...withoutStatus, status: { not: IndentStatus.SUBMITTED } },
+          skip: Math.max(0, skip - pendingCount),
+          take: room,
+          orderBy: { createdAt: "desc" },
+          include,
+        })
+      : [];
+    return { items: [...pending, ...rest], total, page, limit, pendingCount };
   }
 
   /**

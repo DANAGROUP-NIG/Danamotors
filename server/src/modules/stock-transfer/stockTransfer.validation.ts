@@ -282,6 +282,7 @@ export const listIndentsSchema = z.object({
     requestingBranchId: uuid("requesting branch ID").optional(),
     sourceBranchId: uuid("supplying branch ID").optional(),
     search: z.string().trim().max(50).optional(),
+    pendingFirst: z.enum(["true", "false"]).optional(),
     ...pagination,
   }),
 });

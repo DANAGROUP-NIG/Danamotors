@@ -8,6 +8,7 @@ import {
   Ban,
   CheckCircle,
   ChevronDown,
+  Clock,
   Download,
   Eye,
   FileText,
@@ -20,6 +21,7 @@ import {
   Truck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { DataTable, Column } from "@/components/ui/table-components/DataTable";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
@@ -47,6 +49,15 @@ import {
 import type { IndentListItem, IndentStatus } from "../types/indent.types";
 
 const PAGE_SIZE = 10;
+
+/** How long a submitted indent has waited for the supplier: "Waiting 3 h", "Waiting 2 days". */
+function waitingFor(since: string, now: number) {
+  const hours = Math.max(0, Math.floor((now - new Date(since).getTime()) / 3_600_000));
+  if (hours < 1) return { label: "Just arrived", days: 0 };
+  if (hours < 24) return { label: `Waiting ${hours} h`, days: 0 };
+  const days = Math.floor(hours / 24);
+  return { label: `Waiting ${days} ${days === 1 ? "day" : "days"}`, days };
+}
 
 const STATUS_FILTER_OPTIONS = [
   { label: "All", value: "" },
@@ -97,17 +108,25 @@ export function IndentsPage({ initialDirection = "" }: { initialDirection?: "" |
   const { hasPermission } = useAuth();
   const canDispatch = hasPermission(INVENTORY_PERMISSIONS.TRANSFER_DISPATCH);
 
-  const { data, isLoading, isFetching, isError } = useIndents({
+  // The supplier's view: indents waiting for this branch's approval come first and stand out.
+  const supplyView = direction === "SUPPLY";
+  const { data, dataUpdatedAt, isLoading, isFetching, isError } = useIndents({
     status: (statusFilter || undefined) as IndentStatus | undefined,
     ...(myBranchId && direction === "SUPPLY" && { sourceBranchId: myBranchId }),
     ...(myBranchId && direction === "REQUESTED" && { requestingBranchId: myBranchId }),
     search: committedSearch || undefined,
+    ...(supplyView && { pendingFirst: true }),
     page,
     limit: PAGE_SIZE,
   });
 
   const items = useMemo(() => data?.items ?? [], [data?.items]);
   const total = data?.total ?? 0;
+  const pendingCount = data?.pendingCount ?? 0;
+  // Waiting times are measured to when the list was loaded, so they stay put between renders.
+  const now = dataUpdatedAt;
+  /** Submitted to this branch (or, for cross-branch users, to anyone) and not yet approved or rejected. */
+  const awaitingUs = (i: IndentListItem) => i.status === "SUBMITTED" && (crossBranch || i.sourceBranchId === myBranchId);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const selection = useDataTableSelection<IndentListItem>({ data: items, rowKey: (i) => i.id });
 
@@ -192,7 +211,20 @@ export function IndentsPage({ initialDirection = "" }: { initialDirection?: "" |
     },
     {
       header: "Status",
-      render: (i) => <StatusBadge status={INDENT_STATUS_LABELS[i.status]} tone={INDENT_STATUS_TONES[i.status]} />,
+      render: (i) => {
+        const badge = <StatusBadge status={INDENT_STATUS_LABELS[i.status]} tone={INDENT_STATUS_TONES[i.status]} />;
+        if (!awaitingUs(i)) return badge;
+        const wait = waitingFor(i.submittedAt ?? i.createdAt, now);
+        return (
+          <div className="flex flex-col items-start gap-1">
+            {badge}
+            <span className={cn("flex items-center gap-1 whitespace-nowrap text-xs font-medium", wait.days >= 2 ? "text-red-600" : "text-amber-700")}>
+              <Clock className="size-3" />
+              {wait.label}
+            </span>
+          </div>
+        );
+      },
     },
     {
       header: "Actions",
@@ -340,9 +372,28 @@ export function IndentsPage({ initialDirection = "" }: { initialDirection?: "" |
         }
       />
 
+      {supplyView && pendingCount > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <Clock className="size-5 shrink-0 text-amber-600" />
+          <span className="font-semibold">
+            {pendingCount} {pendingCount === 1 ? "indent is" : "indents are"} waiting for approval
+          </span>
+          <span className="text-amber-800/80">{statusFilter === "SUBMITTED" ? "Showing only these." : "Shown first, longest waiting at the top."}</span>
+          <Button
+            size="sm"
+            variant="outline"
+            className="ml-auto border-amber-300 bg-white text-amber-900 hover:bg-amber-100"
+            onClick={() => changeStatus(statusFilter === "SUBMITTED" ? "" : "SUBMITTED")}
+          >
+            {statusFilter === "SUBMITTED" ? "Show all indents" : "Show only these"}
+          </Button>
+        </div>
+      )}
+
       <DataTable
         columns={columns}
         data={items}
+        rowClassName={(i) => (awaitingUs(i) ? "bg-amber-50/70 hover:bg-amber-50" : undefined)}
         isLoading={isLoading}
         isFetching={isFetching}
         emptyMessage={

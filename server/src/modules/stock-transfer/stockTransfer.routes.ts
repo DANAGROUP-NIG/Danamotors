@@ -210,10 +210,11 @@ router.get("/indents/part-search", read, validateRequest(partSearchSchema), cont
  *       - { in: query, name: requestingBranchId, schema: { type: string, format: uuid } }
  *       - { in: query, name: sourceBranchId, schema: { type: string, format: uuid } }
  *       - { in: query, name: search, description: Indent number, STN number, part number or registration, schema: { type: string } }
+ *       - { in: query, name: pendingFirst, description: "true = submitted indents first (longest waiting at the top), then the rest newest first; ignored with status", schema: { type: string, enum: ["true", "false"] } }
  *       - { in: query, name: page, schema: { type: integer, default: 1 } }
  *       - { in: query, name: limit, schema: { type: integer, default: 20, maximum: 100 } }
  *     responses:
- *       200: { description: Paginated indents }
+ *       200: { description: "Paginated indents, with pendingCount: submitted indents matching the filters other than status" }
  */
 router.post("/indents", requirePermission(PERMISSIONS.TRANSFER_CREATE), validateRequest(createIndentSchema), controller.createIndent);
 router.get("/indents", read, validateRequest(listIndentsSchema), controller.listIndents);

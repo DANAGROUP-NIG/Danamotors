@@ -38,6 +38,8 @@ interface DataTableProps<T> {
   onPageChange?: (page: number) => void;
   children?: ReactNode;
   selection?: DataTableSelectionConfig;
+  /** Extra classes for one row, e.g. to tint rows waiting on the user. */
+  rowClassName?: (item: T) => string | undefined;
 }
 
 export function DataTable<T>({
@@ -56,6 +58,7 @@ export function DataTable<T>({
   onPageChange,
   children,
   selection,
+  rowClassName,
 }: DataTableProps<T>) {
   const isEmpty = !isLoading && data.length === 0;
   const effectiveColumns = selection
@@ -100,7 +103,10 @@ export function DataTable<T>({
                   return (
                     <tr
                       key={id}
-                      className="group/row border-t border-border transition-all duration-150 hover:bg-muted/30 hover:shadow-[inset_0_0_0_1px_rgba(5,20,31,0.04)]"
+                      className={cn(
+                        "group/row border-t border-border transition-all duration-150 hover:bg-muted/30 hover:shadow-[inset_0_0_0_1px_rgba(5,20,31,0.04)]",
+                        rowClassName?.(item),
+                      )}
                     >
                       {effectiveColumns.map((col, i) => (
                         <td key={i} className={cn("px-4 py-3", col.className)}>

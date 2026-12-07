@@ -342,6 +342,7 @@ export type IndentListItem = {
   status: IndentStatus;
   orderDate: string;
   createdAt: string;
+  submittedAt: string | null;
   requestingBranchId: string;
   sourceBranchId: string;
   requestingBranch: BranchRef;
@@ -354,6 +355,8 @@ export type IndentListItem = {
 export type IndentListResponse = {
   items: IndentListItem[];
   total: number;
+  /** Submitted indents (waiting for approval) matching every filter except status. */
+  pendingCount: number;
   page: number;
   limit: number;
 };
