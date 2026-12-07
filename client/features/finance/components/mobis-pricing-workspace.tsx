@@ -263,7 +263,7 @@ function BulletinCard({ pricing }: { pricing: MobisPricing }) {
     <section className="rounded-xl border border-slate-200 bg-white p-5">
       <h2 className="font-semibold">Mobis price bulletin</h2>
       <p className="mt-1 text-sm text-slate-500">
-        Upload the bulletin exactly as Mobis sends it (e.g. <i>KIA - Irregular Price Adjustment 06-11-2026 - Others.xlsx</i>). All sheets are read; only the
+        Upload the bulletin exactly as Mobis sends it (e.g. <i>KIA - Irregular Price Adjustment 06-11-2026 - Others.xlsx</i>). Only the WITH SALES sheet is read (MAIN in older bulletins); the NO SALES sheet is ignored. Only the
         part number and the new US$ list price are used. Dealer rate = list × ₦{pricing.conversionRate} × {pricing.dealerFactor}; retail rate = dealer rate × part
         category multiplier. Only parts whose dealer rate goes up are changed.
       </p>
