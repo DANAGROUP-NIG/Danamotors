@@ -36,7 +36,8 @@ import {
 } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { BadRequestError, ConflictError, NotFoundError } from "../../shared/errors/appError";
-import { ROLES } from "../../shared/constants/roles";
+import { PERMISSIONS } from "../../shared/constants/roles";
+import { storeStaffIds, usersForAudiences, type PermissionAudience } from "../../shared/notificationAudience";
 import { NotificationPayload, NotificationService } from "../notification/notification.service";
 import { reportEnd, reportStart } from "../finance/party-report";
 import { cancelSentHandheldDocuments } from "../handheld/handheld.hooks";
@@ -962,7 +963,7 @@ export class StockTransferService {
     };
     await this.notifyAudience(payload, {
       userIds: [full.requestedById],
-      roles: [{ role: ROLES.BRANCH_STORE_MANAGER, branchId: full.requestingBranchId }],
+      permissions: [{ permission: PERMISSIONS.TRANSFER_RECEIVE, branchId: full.requestingBranchId }],
     });
     return this.getIndent(id);
   }
@@ -988,10 +989,14 @@ export class StockTransferService {
     };
     await this.notifyAudience(payload, {
       userIds: [full.requestedById],
-      roles:
+      // The supplying branch only hears of indents it has been sent.
+      permissions:
         indent.status === IndentStatus.DRAFT
           ? []
-          : [{ role: ROLES.BRANCH_STORE_MANAGER, branchId: full.sourceBranchId }],
+          : [
+              { permission: PERMISSIONS.TRANSFER_APPROVE, branchId: full.sourceBranchId },
+              { permission: PERMISSIONS.TRANSFER_DISPATCH, branchId: full.sourceBranchId },
+            ],
     });
     return this.getIndent(id);
   }
@@ -1200,7 +1205,7 @@ export class StockTransferService {
       },
       {
         userIds: [full.requestedById],
-        roles: [{ role: ROLES.BRANCH_STORE_MANAGER, branchId: full.requestingBranchId }],
+        permissions: [{ permission: PERMISSIONS.TRANSFER_RECEIVE, branchId: full.requestingBranchId }],
       },
     );
     return this.getIndent(id);
@@ -1298,9 +1303,9 @@ export class StockTransferService {
         },
         {
           userIds: [indent.requestedById],
-          roles: [
-            { role: ROLES.BRANCH_STORE_MANAGER, branchId: indent.requestingBranchId },
-            { role: ROLES.BRANCH_STORE_MANAGER, branchId: indent.sourceBranchId },
+          permissions: [
+            { permission: PERMISSIONS.TRANSFER_RECEIVE, branchId: indent.requestingBranchId },
+            { permission: PERMISSIONS.TRANSFER_DISPATCH, branchId: indent.sourceBranchId },
           ],
         },
       );
@@ -1705,7 +1710,7 @@ export class StockTransferService {
       },
     });
     if (stn._count.mrns > 0 || stn.lines.some((l) => l.receivedQuantity + l.damagedQuantity + l.shortQuantity > 0)) {
-      throw new ConflictError(`An MRN has been generated against STN ${stn.stnNumber}; it can no longer be ${action}`);
+      throw new ConflictError(`An SRN has been generated against STN ${stn.stnNumber}; it can no longer be ${action}`);
     }
     // Indents next, in id order, as dispatch locks them.
     for (const indent of [...stn.indents].sort((a, b) => a.id.localeCompare(b.id))) await lockIndent(tx, indent.id);
@@ -1920,7 +1925,7 @@ export class StockTransferService {
       },
       {
         userIds: stn.indents.map((i) => i.requestedById),
-        roles: [{ role: ROLES.BRANCH_STORE_MANAGER, branchId: stn.destinationBranchId }],
+        permissions: [{ permission: PERMISSIONS.TRANSFER_RECEIVE, branchId: stn.destinationBranchId }],
       },
     );
   }
@@ -1979,7 +1984,8 @@ export class StockTransferService {
         input.closeShort === true,
       );
       const now = new Date();
-      const mrnNumber = await nextDocumentNumber(tx, DOC_TYPES.MRN, now);
+      // Transfer receipts are SRNs with their own number series (legacy Stock Receipt From Branches).
+      const mrnNumber = await nextDocumentNumber(tx, DOC_TYPES.SRN, now);
       const stnLineMap = new Map(stn.lines.map((l) => [l.id, l]));
 
       const mrnLines = plan.lines.map((l) => {
@@ -2042,7 +2048,7 @@ export class StockTransferService {
               type: "TRANSFER_IN",
               quantity: line.receivedQuantity,
               referenceId: mrn.id,
-              notes: `MRN ${mrnNumber} against STN ${stn.stnNumber}`,
+              notes: `SRN ${mrnNumber} against STN ${stn.stnNumber}`,
               recordedById: actorId,
             },
           });
@@ -2060,7 +2066,7 @@ export class StockTransferService {
       const totalsText = `received ${plan.totals.received}, damaged ${plan.totals.damaged}, short ${plan.totals.short}`;
       for (const indent of [...stn.indents].sort((a, b) => a.id.localeCompare(b.id))) {
         await refreshIndentStatus(tx, indent.id, actorId, [
-          { to: IndentStatus.MRN_CREATED, remarks: `MRN ${mrnNumber} against STN ${stn.stnNumber}: ${totalsText}` },
+          { to: IndentStatus.MRN_CREATED, remarks: `SRN ${mrnNumber} against STN ${stn.stnNumber}: ${totalsText}` },
         ]);
       }
 
@@ -2225,7 +2231,7 @@ export class StockTransferService {
         lines: { include: { part: partSelect, stnLine: true } },
       },
     });
-    if (!doc || doc.source !== MrnSource.BRANCH_TRANSFER) throw new NotFoundError("MRN not found");
+    if (!doc || doc.source !== MrnSource.BRANCH_TRANSFER) throw new NotFoundError("SRN not found");
     return doc;
   }
 
@@ -2239,22 +2245,20 @@ export class StockTransferService {
    * Sends one notification per person, even when someone qualifies twice
    * (for example the requester is also the branch store manager).
    */
+  /**
+   * Sends to the named users plus everyone who holds the permission needed to act, at the branch that acts
+   * (see notificationAudience.ts), or to store staff for low stock. Role names do not decide who is told.
+   */
   private async notifyAudience(
     payload: NotificationPayload,
-    audience: { userIds?: string[]; roles?: { role: string; branchId?: string }[] },
+    audience: { userIds?: string[]; permissions?: PermissionAudience[]; storeStaffAt?: string },
   ) {
-    const roles = audience.roles ?? [];
-    const roleUsers = roles.length
-      ? await prisma.user.findMany({
-          where: {
-            isActive: true,
-            OR: roles.map((r) => ({ role: { name: r.role }, ...(r.branchId ? { branchId: r.branchId } : {}) })),
-          },
-          select: { id: true },
-        })
-      : [];
+    const [permitted, store] = await Promise.all([
+      usersForAudiences(audience.permissions ?? []),
+      audience.storeStaffAt ? storeStaffIds(audience.storeStaffAt) : Promise.resolve([]),
+    ]);
     await this.notifications.notifyUsers(
-      [...(audience.userIds ?? []), ...roleUsers.map((u) => u.id)],
+      [...new Set([...(audience.userIds ?? []), ...permitted, ...store])],
       { ...payload, branchId: payload.branchId ?? null },
     );
   }
@@ -2272,12 +2276,7 @@ export class StockTransferService {
     };
     await this.notifyAudience(
       { ...payload, branchId: indent.sourceBranchId },
-      {
-        roles: [
-          { role: ROLES.BRANCH_STORE_MANAGER, branchId: indent.sourceBranchId },
-          { role: ROLES.GENERAL_STORE_MANAGER },
-        ],
-      },
+      { permissions: [{ permission: PERMISSIONS.TRANSFER_APPROVE, branchId: indent.sourceBranchId, crossBranch: true }] },
     );
   }
 
@@ -2302,25 +2301,33 @@ export class StockTransferService {
       };
       await this.notifyAudience(approved, {
         userIds: [indent.requestedById],
-        roles: [{ role: ROLES.BRANCH_STORE_MANAGER, branchId: indent.requestingBranchId }],
+        permissions: [{ permission: PERMISSIONS.TRANSFER_RECEIVE, branchId: indent.requestingBranchId }],
       });
     }
     if (outcome.pickingNumber) {
-      await this.notifications.notifyRole(ROLES.BRANCH_STORE_MANAGER, indent.sourceBranchId, {
-        type: TRANSFER_NOTIFICATION_TYPES.PICKING_LIST_READY,
-        title: "Picking list ready",
-        message: `Picking list ${outcome.pickingNumber} for indent ${indent.indentNumber} (${outcome.pickedTotal} unit(s)) is ready to dispatch to ${indent.requestingBranch.name}.`,
-        link: this.link(id),
-      });
+      await this.notifyAudience(
+        {
+          type: TRANSFER_NOTIFICATION_TYPES.PICKING_LIST_READY,
+          title: "Picking list ready",
+          message: `Picking list ${outcome.pickingNumber} for indent ${indent.indentNumber} (${outcome.pickedTotal} unit(s)) is ready to dispatch to ${indent.requestingBranch.name}.`,
+          link: this.link(id),
+          branchId: indent.sourceBranchId,
+        },
+        { permissions: [{ permission: PERMISSIONS.TRANSFER_DISPATCH, branchId: indent.sourceBranchId }] },
+      );
     }
     if (outcome.missing.length) {
       const list = outcome.missing.map((m) => `${m.partNumber} x${m.quantity}`).join(", ");
-      await this.notifications.notifyRole(ROLES.GENERAL_STORE_MANAGER, undefined, {
-        type: TRANSFER_NOTIFICATION_TYPES.MISSING_PARTS,
-        title: "Parts missing for indent",
-        message: `${indent.sourceBranch.name} cannot supply for indent ${indent.indentNumber}: ${list}. These are on back order.`,
-        link: this.link(id),
-      });
+      await this.notifyAudience(
+        {
+          type: TRANSFER_NOTIFICATION_TYPES.MISSING_PARTS,
+          title: "Parts missing for indent",
+          message: `${indent.sourceBranch.name} cannot supply for indent ${indent.indentNumber}: ${list}. These are on back order.`,
+          link: this.link(id),
+        },
+        // Whoever approves indents across branches (general store managers) arranges supply.
+        { permissions: [{ permission: PERMISSIONS.TRANSFER_APPROVE, crossBranch: true }] },
+      );
     }
   }
 
@@ -2361,13 +2368,13 @@ export class StockTransferService {
           (result.waybillNumber ? `, waybill ${result.waybillNumber}` : "") +
           "." +
           (stillToCome.length ? ` The back order on ${stillToCome.join(", ")} will follow on a later STN.` : "") +
-          " Generate the MRN when the goods arrive.",
+          " Generate the SRN when the goods arrive.",
         link: this.stnLink(result),
         branchId: result.destinationBranchId,
       },
       {
         userIds: indents.map((i) => i.requestedById),
-        roles: [{ role: ROLES.BRANCH_STORE_MANAGER, branchId: result.destinationBranchId }],
+        permissions: [{ permission: PERMISSIONS.TRANSFER_RECEIVE, branchId: result.destinationBranchId }],
       },
     );
 
@@ -2380,12 +2387,8 @@ export class StockTransferService {
           link: `/inventory/${item.partId}`,
           branchId: result.sourceBranchId,
         },
-        {
-          roles: [
-            { role: ROLES.BRANCH_STORE_MANAGER, branchId: result.sourceBranchId },
-            { role: ROLES.GENERAL_STORE_MANAGER },
-          ],
-        },
+        // Minimum-stock alerts are for store staff only.
+        { storeStaffAt: result.sourceBranchId },
       );
     }
   }
@@ -2407,7 +2410,7 @@ export class StockTransferService {
         type: result.fullyAccounted ? TRANSFER_NOTIFICATION_TYPES.TRANSFER_RECEIVED : TRANSFER_NOTIFICATION_TYPES.MRN_CREATED,
         title: result.fullyAccounted ? "Transfer received" : "Transfer partly received",
         message:
-          `${receiving.name} posted MRN ${result.mrnNumber} against STN ${result.stnNumber}: ` +
+          `${receiving.name} posted SRN ${result.mrnNumber} against STN ${result.stnNumber}: ` +
           `${result.totals.received} received` +
           (result.totals.damaged ? `, ${result.totals.damaged} damaged` : "") +
           (result.totals.short ? `, ${result.totals.short} short` : "") +
@@ -2415,12 +2418,7 @@ export class StockTransferService {
         link,
         branchId: result.sourceBranchId,
       },
-      {
-        roles: [
-          { role: ROLES.BRANCH_STORE_MANAGER, branchId: result.sourceBranchId },
-          { role: ROLES.GENERAL_STORE_MANAGER },
-        ],
-      },
+      { permissions: [{ permission: PERMISSIONS.TRANSFER_DISPATCH, branchId: result.sourceBranchId, crossBranch: true }] },
     );
 
     // Damaged or short units: the users who may approve the shortage (general store managers by default) are told.
@@ -2469,12 +2467,7 @@ export class StockTransferService {
           link: this.link(indentId),
           branchId,
         },
-        {
-          roles: [
-            { role: ROLES.BRANCH_STORE_MANAGER, branchId },
-            { role: ROLES.GENERAL_STORE_MANAGER },
-          ],
-        },
+        { permissions: [{ permission: PERMISSIONS.TRANSFER_DISPATCH, branchId, crossBranch: true }] },
       );
     }
   }

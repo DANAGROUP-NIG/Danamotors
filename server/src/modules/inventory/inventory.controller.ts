@@ -191,12 +191,8 @@ export class InventoryController {
   ): Promise<void> => {
     try {
       const { id } = req.params;
-      const branchId = this.isCrossBranchUser(req)
-        ? undefined
-        : req.user?.branchId;
-      assertInventoryBranchAccess(req, [branchId]);
-
-      const result = await this.inventoryService.listAlternates(id, branchId);
+      // Alternates are Part Master links, shared by every branch like the parts themselves.
+      const result = await this.inventoryService.listAlternates(id);
       res.status(200).json({
         status: "success",
         statusCode: 200,
@@ -239,14 +235,9 @@ export class InventoryController {
     next: NextFunction,
   ): Promise<void> => {
     try {
-      const branchId = this.isCrossBranchUser(req)
-        ? undefined
-        : req.user?.branchId;
-      assertInventoryBranchAccess(req, [branchId]);
-      const result = await this.inventoryService.listPartsWithFilters({
-        ...req.query,
-        branchId: branchId,
-      });
+      // Part Master is one catalogue shared by every branch (legacy partmast): every user with
+      // sparepart:read sees every part, stocked at their branch or not. Branch stock is its own list.
+      const result = await this.inventoryService.listPartsWithFilters(req.query);
       res.status(200).json({
         status: "success",
         statusCode: 200,

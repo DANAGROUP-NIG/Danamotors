@@ -59,15 +59,28 @@ describeDb("Stock transfer workflow (database)", () => {
       prisma.role.upsert({ where: { name }, update: {}, create: { name } });
     const gsmRole = await role("GeneralStoreManager");
     const bsmRole = await role("StoreOfficer");
-    // General store managers approve shortages on any branch's receipts (seeded role grants).
-    for (const name of ["stock:discrepancy:approve", "inventory:cross-branch"]) {
-      const permission = await prisma.permission.upsert({ where: { name }, update: {}, create: { name } });
-      await prisma.rolePermission.upsert({
-        where: { roleId_permissionId: { roleId: gsmRole.id, permissionId: permission.id } },
-        update: {},
-        create: { roleId: gsmRole.id, permissionId: permission.id },
-      });
-    }
+    // Seeded role grants. Notifications go to whoever holds the permission to act, so the roles need them:
+    // general store managers approve, dispatch and approve shortages on any branch; store officers raise and receive.
+    const grant = async (roleId: string, names: string[]) => {
+      for (const name of names) {
+        const permission = await prisma.permission.upsert({ where: { name }, update: {}, create: { name } });
+        await prisma.rolePermission.upsert({
+          where: { roleId_permissionId: { roleId, permissionId: permission.id } },
+          update: {},
+          create: { roleId, permissionId: permission.id },
+        });
+      }
+    };
+    await grant(gsmRole.id, [
+      "stock:discrepancy:approve",
+      "inventory:cross-branch",
+      "transfer:read",
+      "transfer:create",
+      "transfer:approve",
+      "transfer:dispatch",
+      "transfer:receive",
+    ]);
+    await grant(bsmRole.id, ["transfer:read", "transfer:create", "transfer:receive"]);
 
     cpd = await prisma.branch.create({ data: { name: `CPD ${run}` } });
     branch = await prisma.branch.create({ data: { name: `Kia Plaza ${run}` } });
@@ -420,6 +433,13 @@ describeDb("Stock transfer workflow (database)", () => {
     const received = await service.receiveStn(stn.id, requester.id);
     expect(received.status).toBe("RECEIVED");
     expect(await stockOf(branch.id, unrelated.id)).toMatchObject({ quantity: 2 });
+
+    // The receipt is an SRN, numbered in its own series rather than the vendor/Mobis MRN series.
+    const srn = await prisma.materialReceiptNote.findFirstOrThrow({ where: { stnId: stn.id } });
+    expect(srn.source).toBe("BRANCH_TRANSFER");
+    const year = srn.mrnNumber.slice(0, 4);
+    const srnSeries = await prisma.documentSequence.findUniqueOrThrow({ where: { key: `SRN_${year}` } });
+    expect(Number(srn.mrnNumber.slice(4))).toBe(srnSeries.value);
   });
 
   it("closes a back order and completes once the shipped STN is received", async () => {
@@ -429,13 +449,16 @@ describeDb("Stock transfer workflow (database)", () => {
     const partly = await service.dispatchIndent(indent.id, cpdManager.id);
     expect(partly.status).toBe("PARTLY_DISPATCHED");
 
-    // Stock for the back order arrives at CPD: the supplier is told it can now pick.
+    // Stock for the back order arrives at CPD: whoever dispatches for CPD is told it can now pick. That is the
+    // general store manager; the CPD store officer cannot dispatch, so is not told.
     await setStock(cpd.id, filter.id, 10);
     await service.notifyBackOrdersPickable(cpd.id, [filter.id]);
-    const pickable = await prisma.notification.findFirst({
-      where: { userId: cpdManager.id, type: "INDENT_BACK_ORDER_PICKABLE", message: { contains: indent.indentNumber } },
-    });
-    expect(pickable).not.toBeNull();
+    const pickable = (who: string) =>
+      prisma.notification.findFirst({
+        where: { userId: who, type: "INDENT_BACK_ORDER_PICKABLE", message: { contains: indent.indentNumber } },
+      });
+    expect(await pickable(gsm.id)).not.toBeNull();
+    expect(await pickable(cpdManager.id)).toBeNull();
 
     const closed = await service.closeBackOrder(indent.id, cpdManager.id, "Superseded part");
     expect(closed.status).toBe("IN_TRANSIT");

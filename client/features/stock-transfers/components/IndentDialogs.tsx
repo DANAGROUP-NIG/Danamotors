@@ -362,7 +362,7 @@ export function DispatchIndentDialog({ indent, open, onClose }: DialogProps) {
 
 // ── Receive ──────────────────────────────────────────────────────────────────
 
-/** Generates an MRN against one STN (also used on the STN page for direct and multi-indent STNs). */
+/** Generates an SRN against one STN (also used on the STN page for direct and multi-indent STNs). */
 export function ReceiveStnForm({
   stn,
   receivingBranchName,
@@ -427,8 +427,8 @@ export function ReceiveStnForm({
   return (
     <div className="grid gap-4">
       <p className="text-sm text-slate-600">
-        This generates an MRN for what arrived on STN {stn.stnNumber}. Good units are added to {receivingBranchName}{" "}
-        stock. Damaged units are recorded on the MRN but not added to stock.
+        This generates an SRN for what arrived on STN {stn.stnNumber}. Good units are added to {receivingBranchName}{" "}
+        stock. Damaged units are recorded on the SRN but not added to stock.
       </p>
       <div className="overflow-x-auto rounded-lg border border-slate-200">
         <table className="stack-table w-full text-sm">
@@ -493,7 +493,7 @@ export function ReceiveStnForm({
           Close
         </Button>
         <Button disabled={receive.isPending || invalid || !anything} onClick={confirm}>
-          {receive.isPending ? "Generating MRN…" : "Generate MRN"}
+          {receive.isPending ? "Generating SRN…" : "Generate SRN"}
         </Button>
       </div>
     </div>

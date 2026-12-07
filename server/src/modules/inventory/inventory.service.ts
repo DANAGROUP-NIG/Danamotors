@@ -12,7 +12,8 @@ import {
   BadRequestError,
   ConflictError,
 } from "../../shared/errors/appError";
-import { ROLES } from "../../shared/constants/roles";
+import { PERMISSIONS, ROLES } from "../../shared/constants/roles";
+import { storeStaffIds, usersForAudiences } from "../../shared/notificationAudience";
 import { NotificationService } from "../notification/notification.service";
 import { SparePart, PartStatus, PartRole, Prisma } from "@prisma/client";
 import { buildPartQuery } from "./partQuery";
@@ -71,7 +72,6 @@ interface CreateAlternatePartInput {
 }
 
 interface ListPartsQuery {
-  branchId?: string | null;
   partCode?: string;
   partNumber?: string;
   name?: string;
@@ -160,16 +160,8 @@ export class InventoryService {
       message: `Stock for ${part.name} is low (${quantity} remaining, minimum ${minimumStock}).`,
       link: `/inventory/${part.id}`,
     };
-    await notificationService.notifyRole(
-      ROLES.BRANCH_STORE_MANAGER,
-      branchId,
-      payload,
-    );
-    await notificationService.notifyRole(
-      ROLES.GENERAL_STORE_MANAGER,
-      undefined,
-      payload,
-    );
+    // Minimum-stock alerts are for store staff only (store roles at the branch, general store managers).
+    await notificationService.notifyUsers(await storeStaffIds(branchId), { ...payload, branchId });
   }
 
   private async getBranchNames(ids: string[]) {
@@ -340,17 +332,14 @@ export class InventoryService {
   }
 
   // ---------- GET /inventory/parts/:id/alternates ----------
-  async listAlternates(mainPartId: string, branchId?: string | null) {
+  async listAlternates(mainPartId: string) {
     const mainPart = await prisma.sparePart.findUnique({
       where: { id: mainPartId },
     });
     if (!mainPart) throw new NotFoundError(`Part ${mainPartId} not found`);
 
     return prisma.sparePart.findMany({
-      where: {
-        mainPartId,
-        ...(branchId && { inventoryStocks: { some: { branchId } } }),
-      },
+      where: { mainPartId },
       orderBy: { createdAt: "asc" },
     });
   }
@@ -358,7 +347,6 @@ export class InventoryService {
   // ---------- GET /inventory/parts?role=ALTERNATE&... ----------
   async listPartsWithFilters(query: ListPartsQuery) {
     const {
-      branchId,
       role,
       name,
       partCode,
@@ -379,7 +367,6 @@ export class InventoryService {
       ...(partStatus && { partStatus: partStatus as PartStatus }),
       ...(role && { role: role as PartRole }),
       ...(mainPartId && { mainPartId }),
-      ...(branchId && { inventoryStocks: { some: { branchId } } }),
       ...(search && {
         OR: [
           { partNumber: { contains: search, mode: "insensitive" } },
@@ -1412,14 +1399,17 @@ export class InventoryService {
     );
 
     const notificationService = new NotificationService();
-    await notificationService.notifyRole(
-      ROLES.GENERAL_STORE_MANAGER,
-      undefined,
+    // Whoever may approve transfers at the supplying branch, or across branches.
+    await notificationService.notifyUsers(
+      await usersForAudiences([
+        { permission: PERMISSIONS.TRANSFER_APPROVE, branchId: transfer.sourceBranchId, crossBranch: true },
+      ]),
       {
         type: "TRANSFER_REQUESTED",
         title: "New transfer request",
         message: `Transfer ${transfer.transferNumber} requested from ${sourceBranch.name} to ${reqBranch.name}.`,
         link: `/transfers`,
+        branchId: transfer.sourceBranchId,
       },
     );
 
@@ -1468,14 +1458,15 @@ export class InventoryService {
       message: `Transfer ${transfer.transferNumber} (${branchNames[transfer.sourceBranchId] ?? transfer.sourceBranchId} → ${branchNames[transfer.requestingBranchId] ?? transfer.requestingBranchId}) was approved.`,
       link: `/transfers`,
     };
-    await notificationService.notifyUsers([transfer.requestedById], {
-      ...payload,
-      branchId: transfer.requestingBranchId,
-    });
-    await notificationService.notifyRole(
-      ROLES.BRANCH_STORE_MANAGER,
-      transfer.requestingBranchId,
-      payload,
+    // The requester and whoever receives transfers at the requesting branch.
+    await notificationService.notifyUsers(
+      [
+        ...new Set([
+          transfer.requestedById,
+          ...(await usersForAudiences([{ permission: PERMISSIONS.TRANSFER_RECEIVE, branchId: transfer.requestingBranchId }])),
+        ]),
+      ],
+      { ...payload, branchId: transfer.requestingBranchId },
     );
 
     return updated;
@@ -1567,14 +1558,15 @@ export class InventoryService {
       message: `Transfer ${transfer.transferNumber} (${branchNames[transfer.sourceBranchId] ?? transfer.sourceBranchId} → ${branchNames[transfer.requestingBranchId] ?? transfer.requestingBranchId}) has been dispatched.`,
       link: `/transfers`,
     };
-    await notificationService.notifyUsers([transfer.requestedById], {
-      ...payload,
-      branchId: transfer.requestingBranchId,
-    });
-    await notificationService.notifyRole(
-      ROLES.BRANCH_STORE_MANAGER,
-      transfer.requestingBranchId,
-      payload,
+    // The requester and whoever receives transfers at the requesting branch.
+    await notificationService.notifyUsers(
+      [
+        ...new Set([
+          transfer.requestedById,
+          ...(await usersForAudiences([{ permission: PERMISSIONS.TRANSFER_RECEIVE, branchId: transfer.requestingBranchId }])),
+        ]),
+      ],
+      { ...payload, branchId: transfer.requestingBranchId },
     );
 
     return updated;
@@ -1643,14 +1635,15 @@ export class InventoryService {
       message: `Transfer ${transfer.transferNumber} (${branchNames[transfer.sourceBranchId] ?? transfer.sourceBranchId} → ${branchNames[transfer.requestingBranchId] ?? transfer.requestingBranchId}) has been received.`,
       link: `/transfers`,
     };
-    await notificationService.notifyUsers([transfer.requestedById], {
-      ...payload,
-      branchId: transfer.requestingBranchId,
-    });
-    await notificationService.notifyRole(
-      ROLES.BRANCH_STORE_MANAGER,
-      transfer.requestingBranchId,
-      payload,
+    // The requester and whoever receives transfers at the requesting branch.
+    await notificationService.notifyUsers(
+      [
+        ...new Set([
+          transfer.requestedById,
+          ...(await usersForAudiences([{ permission: PERMISSIONS.TRANSFER_RECEIVE, branchId: transfer.requestingBranchId }])),
+        ]),
+      ],
+      { ...payload, branchId: transfer.requestingBranchId },
     );
 
     return updated;

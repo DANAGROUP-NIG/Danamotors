@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { INVENTORY_PERMISSIONS } from "@/features/auth/roles";
 import { usePendingDiscrepancies } from "../hooks";
-import { receiptLink, type PendingDiscrepancy } from "../types";
+import { receiptKind, receiptLink, type PendingDiscrepancy } from "../types";
 import { ApproveDiscrepancyButton } from "./DiscrepancyPanel";
 
 const documentLabel = (row: PendingDiscrepancy) =>
@@ -45,7 +45,7 @@ export function DiscrepanciesPage() {
           isFetching={query.isFetching}
           emptyMessage="Nothing waiting: every shortage has been approved."
           columns={[
-            { header: "MRN", className: "whitespace-nowrap font-mono text-sm", render: (row) => row.mrnNumber },
+            { header: "MRN / SRN", className: "whitespace-nowrap font-mono text-sm", render: (row) => `${receiptKind(row.source)} ${row.mrnNumber}` },
             {
               header: "Received against",
               render: (row) => <Link href={receiptLink(row)} className="text-primary hover:underline">{documentLabel(row)}</Link>,

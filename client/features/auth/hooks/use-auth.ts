@@ -25,6 +25,8 @@ export function useAuth() {
     role === "generalstoremanager" || role === "branchstoremanager";
   const isGeneralStoreManager = role === "generalstoremanager";
   const isBranchStoreManager = role === "branchstoremanager";
+  // Store staff (the only roles shown minimum-stock alerts): store managers and store officers.
+  const isStoreRole = isStoreManager || role === "storeofficer";
   const isWorkshopManager = role === "workshopmanager";
   const isAdviser = role === "serviceadviser";
   const isTechnician = role === "technician";
@@ -86,6 +88,7 @@ export function useAuth() {
     isSuperAdmin,
     isAdmin,
     isStoreManager,
+    isStoreRole,
     isGeneralStoreManager,
     isBranchStoreManager,
     isWorkshopManager,

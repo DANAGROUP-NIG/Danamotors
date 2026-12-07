@@ -21,7 +21,7 @@ const toQty = (v: string) => {
   return v.trim() !== "" && Number.isInteger(n) && n >= 0 ? n : NaN;
 };
 
-/** Legacy STN cancel: before any MRN, the stock goes back to the sender. */
+/** Legacy STN cancel: before any SRN, the stock goes back to the sender. */
 export function CancelStnDialog({ stn, onClose }: { stn: StnDetail; onClose: () => void }) {
   const cancel = useCancelStn();
   const [reason, setReason] = useState("");
@@ -62,7 +62,7 @@ export function CancelStnDialog({ stn, onClose }: { stn: StnDetail; onClose: () 
 }
 
 /**
- * Legacy STN edit (CSSTNEditLog): the issued quantities and the tax form, before any MRN. More units
+ * Legacy STN edit (CSSTNEditLog): the issued quantities and the tax form, before any SRN. More units
  * come from the indent's back order (or free stock on a direct STN); 0 takes the part off the STN.
  */
 export function EditStnDialog({ stn, onClose }: { stn: StnDetail; onClose: () => void }) {
@@ -99,7 +99,7 @@ export function EditStnDialog({ stn, onClose }: { stn: StnDetail; onClose: () =>
     <ModalFame isOpen onClose={onClose} size="wide" title={`Change STN ${stn.stnNumber}`}>
       <div className="grid gap-4">
         <p className="text-sm text-slate-600">
-          Only before {stn.destinationBranch.name} generates an MRN. Units taken off go back into {stn.sourceBranch.name}
+          Only before {stn.destinationBranch.name} generates an SRN. Units taken off go back into {stn.sourceBranch.name}
           &rsquo;s stock{stn.indents.length ? " and the indent's back order" : ""}; extra units come from{" "}
           {stn.indents.length ? "the indent's back order" : "free stock"}. Set a quantity to 0 to take the part off the STN.
           Reprint the STN and packing list after the change.

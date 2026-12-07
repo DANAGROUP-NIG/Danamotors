@@ -81,7 +81,7 @@ export function DirectStnForm() {
       </Link>
       <PageHeader
         title="Direct STN"
-        description="Send free stock to a branch without an indent. The branch is notified and receives it with an MRN."
+        description="Send free stock to a branch without an indent. The branch is notified and receives it with an SRN."
       />
 
       <div className="rounded-xl border border-slate-200 bg-white p-6">

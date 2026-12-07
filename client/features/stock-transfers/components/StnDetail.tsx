@@ -38,7 +38,7 @@ function DetailField({ label, value, wide }: { label: string; value?: ReactNode;
   );
 }
 
-/** One STN with its indents, cases, packing list cum gate pass and MRNs; the receiving branch posts MRNs here. */
+/** One STN with its indents, cases, packing list cum gate pass and SRN; the receiving branch posts SRN here. */
 export function StnDetail({ id }: { id: string }) {
   const { data: stn, isLoading, error } = useStn(id);
   const { user, isSuperAdmin, hasPermission } = useAuth();
@@ -65,7 +65,7 @@ export function StnDetail({ id }: { id: string }) {
     (stn.status === "DISPATCHED" || stn.status === "PARTIALLY_RECEIVED") &&
     (crossBranch || user?.branchId === stn.destinationBranchId) &&
     hasPermission(INVENTORY_PERMISSIONS.TRANSFER_RECEIVE);
-  // Legacy STN cancel / edit: the sender, only before the receiving branch generates any MRN.
+  // Legacy STN cancel / edit: the sender, only before the receiving branch generates any SRN.
   const canChange =
     stn.status === "DISPATCHED" &&
     stn.mrns.length === 0 &&
@@ -100,7 +100,7 @@ export function StnDetail({ id }: { id: string }) {
           )}
           {canReceive && (
             <Button size="sm" className="gap-1.5" onClick={() => setReceiving(true)}>
-              <PackageCheck className="size-4" /> Generate MRN
+              <PackageCheck className="size-4" /> Generate SRN
             </Button>
           )}
         </div>
@@ -256,7 +256,7 @@ export function StnDetail({ id }: { id: string }) {
             <div key={mrn.id} className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm">
               <p className="flex flex-wrap items-baseline justify-between gap-2">
                 <span>
-                  <span className="text-xs font-medium uppercase tracking-wider text-emerald-700">MRN</span>{" "}
+                  <span className="text-xs font-medium uppercase tracking-wider text-emerald-700">SRN</span>{" "}
                   <span className="font-mono font-semibold text-emerald-900">{mrn.mrnNumber}</span>
                 </span>
                 <span className="text-emerald-800">

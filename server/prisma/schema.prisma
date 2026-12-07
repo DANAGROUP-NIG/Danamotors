@@ -3581,7 +3581,8 @@ model MaterialInTransitLine {
 // the STN; a transfer received in parts has one MRN per receipt.
 model MaterialReceiptNote {
   id        String    @id @default(uuid())
-  mrnNumber String    @unique
+  // An MRN number for vendor and Mobis receipts; an SRN number (own series) when source = BRANCH_TRANSFER.
+  mrnNumber String
   source    MrnSource
 
   // Set when source = MOBIS.
@@ -3647,6 +3648,8 @@ model MaterialReceiptNote {
   @@index([stnId])
   @@index([source])
   @@index([vendorId])
+  // MRN and SRN numbers are separate series (legacy kept them in separate tables), so one number may be both.
+  @@unique([source, mrnNumber])
 }
 
 model MaterialReceiptLine {

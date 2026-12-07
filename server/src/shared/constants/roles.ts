@@ -32,6 +32,12 @@ export const ROLES = {
 
 export type RoleType = (typeof ROLES)[keyof typeof ROLES];
 
+/**
+ * Store staff: the only roles told about minimum-stock (low stock) levels. `BranchStoreManager` is the
+ * older branch store role, still assigned to users; `ROLES.BRANCH_STORE_MANAGER` is the StoreOfficer role.
+ */
+export const STORE_ROLES: string[] = [ROLES.GENERAL_STORE_MANAGER, ROLES.BRANCH_STORE_MANAGER, "BranchStoreManager"];
+
 export const GENERAL_DEPARTMENT_ROLES = new Set<string>([
   ROLES.GENERAL_WORKSHOP_MANAGER,
   ROLES.GENERAL_ACCOUNT_MANAGER,

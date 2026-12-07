@@ -12,7 +12,7 @@ export const INDENT_STATUS_LABELS: Record<IndentStatus, string> = {
   PACKED: "Packed",
   DISPATCHED: "Dispatched",
   IN_TRANSIT: "In transit",
-  MRN_CREATED: "MRN created",
+  MRN_CREATED: "SRN created",
   PARTIALLY_RECEIVED: "Partly received",
   RECEIVED: "Received",
   COMPLETED: "Completed",

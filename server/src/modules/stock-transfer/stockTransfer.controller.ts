@@ -191,14 +191,14 @@ export class StockTransferController {
     const branches = await this.service.getStnBranches(req.params.id);
     assertInventoryBranchAccess(req, [branches.destinationBranchId]);
     const stn = await this.service.receiveStn(req.params.id, req.user!.userId, req.body);
-    ok(res, { stn }, "Receipt posted: MRN generated and stock updated", 201);
+    ok(res, { stn }, "Receipt posted: SRN generated and stock updated", 201);
   });
 
   receiveIndent = handle(async (req, res) => {
     const branches = await this.service.getIndentBranches(req.params.id);
     assertInventoryBranchAccess(req, [branches.requestingBranchId]);
     const indent = await this.service.receiveIndent(req.params.id, req.user!.userId, req.body);
-    ok(res, { indent }, "Receipt posted: MRN generated and stock updated");
+    ok(res, { indent }, "Receipt posted: SRN generated and stock updated");
   });
 
   // ── Documents (read-only; they are produced by the indent actions) ────────

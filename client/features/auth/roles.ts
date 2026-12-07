@@ -6,6 +6,7 @@ export type AppRole =
   | "admin"
   | "generalstoremanager"
   | "branchstoremanager"
+  | "storeofficer"
   | "workshopmanager"
   | "servicemanager"
   | "accountant"

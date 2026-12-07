@@ -82,8 +82,8 @@ export const useReceiveStn = () =>
     (stn) => {
       const mrn = stn.mrns[stn.mrns.length - 1];
       return stn.status === "RECEIVED"
-        ? `MRN ${mrn?.mrnNumber} generated. STN ${stn.stnNumber} is fully received`
-        : `MRN ${mrn?.mrnNumber} generated. Some items are still outstanding`;
+        ? `SRN ${mrn?.mrnNumber} generated. STN ${stn.stnNumber} is fully received`
+        : `SRN ${mrn?.mrnNumber} generated. Some items are still outstanding`;
     },
     "Failed to receive",
   );

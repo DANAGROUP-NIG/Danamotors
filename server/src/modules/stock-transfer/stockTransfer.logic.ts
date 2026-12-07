@@ -18,6 +18,8 @@ export const DOC_TYPES = {
   PACKING: "PACKING",
   MIT: "MIT",
   MRN: "MRN",
+  /** Receipt of an internal transfer (legacy SRN): its own series, separate from vendor and Mobis MRNs. */
+  SRN: "SRN",
   GATE_PASS: "GATE_PASS",
   CPO: "CPO",
   COUNTER_SALE: "COUNTER_SALE",
@@ -523,7 +525,7 @@ export const PROGRESS_STEPS: { key: string; label: string; statuses: IndentStatu
     label: "Dispatched (in transit)",
     statuses: [IndentStatus.DISPATCHED, IndentStatus.IN_TRANSIT, IndentStatus.PARTLY_DISPATCHED],
   },
-  { key: "MRN_CREATED", label: "MRN created", statuses: [IndentStatus.MRN_CREATED] },
+  { key: "MRN_CREATED", label: "SRN created", statuses: [IndentStatus.MRN_CREATED] },
   {
     key: "RECEIVED",
     label: "Received",

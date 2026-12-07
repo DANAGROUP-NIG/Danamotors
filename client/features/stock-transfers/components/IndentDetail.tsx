@@ -192,7 +192,7 @@ export function IndentDetail({ id }: { id: string }) {
           )}
           {can.receive && (
             <Button size="sm" onClick={() => setDialog("receive")} className="gap-1.5">
-              <PackageCheck className="size-4" /> Generate MRN
+              <PackageCheck className="size-4" /> Generate SRN
             </Button>
           )}
         </div>
@@ -520,7 +520,7 @@ function StnDocuments({ stn, indent }: { stn: Indent["stns"][number]; indent: In
             <li key={l.id} className="flex justify-between gap-2">
               <span className="font-mono">{l.part.partNumber}</span>
               <span>
-                {l.receivedQuantity + l.damagedQuantity + l.shortQuantity}/{l.quantity} received on MRN
+                {l.receivedQuantity + l.damagedQuantity + l.shortQuantity}/{l.quantity} received on SRN
               </span>
             </li>
           ))}
@@ -562,7 +562,7 @@ function StnDocuments({ stn, indent }: { stn: Indent["stns"][number]; indent: In
       {stn.mrns.map((mrn) => (
         <div key={mrn.id} className="space-y-2 rounded-lg border border-slate-200 p-4">
           <DocHeader
-            label="MRN"
+            label="SRN"
             number={mrn.mrnNumber}
             meta={`STN ${stn.stnNumber} · ${fmtDateTime(mrn.receiptDate)} · ${personName(mrn.receivedBy)}`}
           />
