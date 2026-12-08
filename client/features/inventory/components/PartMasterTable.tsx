@@ -316,7 +316,7 @@ export function PartMasterTable() {
       </DataTable>
 
       <ModalFame isOpen={!!editing} onClose={() => setEditing(null)} title={`Edit ${editing?.partNumber ?? "part"}`}>
-        {editing && <PartForm part={editing} onSuccess={() => setEditing(null)} />}
+        {editing && <PartForm part={editing} onSuccess={() => setEditing(null)} onCancel={() => setEditing(null)} />}
       </ModalFame>
 
       <ConfirmDeleteModal

@@ -362,7 +362,7 @@ export function InventoryTable() {
         title={`Edit ${editingItem?.part.partNumber ?? "part"}`}
       >
         {editingItem && (
-          <PartForm part={normalizePart(editingItem.part)} onSuccess={() => setEditingId(null)} />
+          <PartForm part={normalizePart(editingItem.part)} onSuccess={() => setEditingId(null)} onCancel={() => setEditingId(null)} />
         )}
       </ModalFame>
 

@@ -177,7 +177,7 @@ export function InventoryPage() {
       </div>
 
       <ModalFame isOpen={showForm} onClose={() => setShowForm(false)} title="Add part">
-        <PartForm onSuccess={() => setShowForm(false)} />
+        <PartForm onSuccess={() => setShowForm(false)} onCancel={() => setShowForm(false)} />
       </ModalFame>
 
       {tab === "parts" ? <PartMasterTable /> : <InventoryTable />}

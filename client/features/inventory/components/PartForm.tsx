@@ -17,6 +17,7 @@ import { partMasterSchema, type PartMasterFormInput, type PartMasterFormValues }
 import type { PartMaster, PartMasterPayload } from "../types/inventory.types";
 import { codeLabel, PART_FLAG_LABELS, PART_TYPE_LABELS } from "../lib/part-codes";
 import { NumberInput } from "@/components/forms/NumberInput";
+import { cn } from "@/lib/utils";
 import { SimilarPartsWarning, useSimilarPartsBlocking } from "./SimilarPartsWarning";
 
 export const UOM_OPTIONS = ["UNIT", "PCS", "SET", "PAIR", "LITRE", "KG", "METRE", "BOX", "KIT"];
@@ -36,6 +37,8 @@ const sectionTitle = "mb-3 text-sm font-semibold uppercase tracking-wide text-mu
 interface PartFormProps {
   part?: PartMaster;
   onSuccess?: (part: PartMaster) => void;
+  /** Shows a Cancel button next to Save. */
+  onCancel?: () => void;
 }
 
 function toDefaults(part?: PartMaster): Partial<PartMasterFormInput> {
@@ -78,7 +81,7 @@ function toDefaults(part?: PartMaster): Partial<PartMasterFormInput> {
 }
 
 /** Create and edit form for a Part Master record. */
-export function PartForm({ part, onSuccess }: PartFormProps) {
+export function PartForm({ part, onSuccess, onCancel }: PartFormProps) {
   const isEdit = !!part;
   const create = useCreatePart();
   const update = useUpdatePart(part?.id ?? "");
@@ -186,17 +189,16 @@ export function PartForm({ part, onSuccess }: PartFormProps) {
 
   return (
     <form className="grid gap-4" onSubmit={handleSubmit(onSubmit)} noValidate>
-      <div className={sectionCls}>
+      <section className={sectionCls}>
         <p className={sectionTitle}>Identification</p>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Part number" error={errors.partNumber?.message}>
-            <input
-              className={inputCls}
-              placeholder="e.g. 2630035505"
-              {...register("partNumber")}
-            />
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <Field label="Part number" required error={errors.partNumber?.message}>
+            <input className={cn(inputCls, "font-mono")} placeholder="e.g. 2630035505" {...register("partNumber")} />
           </Field>
-          <div className="sm:col-span-2 empty:hidden">
+          <Field label="Part description" required error={errors.name?.message}>
+            <input className={inputCls} placeholder="e.g. FILTER ASSY-ENGINE OIL" {...register("name")} />
+          </Field>
+          <div className="empty:hidden sm:col-span-2">
             <SimilarPartsWarning
               partNumber={typedNumber}
               excludeId={part?.id}
@@ -205,9 +207,8 @@ export function PartForm({ part, onSuccess }: PartFormProps) {
               onConfirmedChange={(yes) => setConfirmedFor(yes ? typedNumber.trim() : null)}
             />
           </div>
-          <Field label="Part description" error={errors.name?.message}>
-            <input className={inputCls} placeholder="e.g. FILTER ASSY-ENGINE OIL" {...register("name")} />
-          </Field>
+        </div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
           <Field label="Part type" error={errors.partType?.message}>
             <select className={inputCls} {...register("partType")}>
               {Object.keys(PART_TYPE_LABELS).map((code) => (
@@ -241,17 +242,14 @@ export function PartForm({ part, onSuccess }: PartFormProps) {
             </select>
           </Field>
         </div>
-      </div>
+      </section>
 
-      <div className={sectionCls}>
+      <section className={sectionCls}>
         <p className={sectionTitle}>Pricing and tax</p>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Unit of measure" error={errors.uom?.message}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Unit of measure" required error={errors.uom?.message}>
             <input className={inputCls} list="part-uoms" {...register("uom")} />
             <MasterOptions id="part-uoms" kind="UOM" extra={UOM_OPTIONS} />
-          </Field>
-          <Field label="Dealer rate (₦)" error={errors.unitRate?.message}>
-            <NumberInput step="0.01" min={0} className={inputCls} {...register("unitRate")} />
           </Field>
           <Field label="Part category" error={errors.priceCategoryCode?.message}>
             <select className={inputCls} {...register("priceCategoryCode")}>
@@ -265,6 +263,9 @@ export function PartForm({ part, onSuccess }: PartFormProps) {
                 ))}
             </select>
           </Field>
+          <Field label="Dealer rate (₦)" required error={errors.unitRate?.message}>
+            <NumberInput step="0.01" min={0} className={inputCls} {...register("unitRate")} />
+          </Field>
           <Field label="Retail rate (₦)" error={errors.retailRate?.message}>
             <NumberInput
               step="0.01"
@@ -273,33 +274,39 @@ export function PartForm({ part, onSuccess }: PartFormProps) {
               placeholder={derivedRetail != null ? String(derivedRetail) : "Optional"}
               {...register("retailRate")}
             />
-            {derivedRetail != null && !retailDirty && (
-              <span className="text-sm text-muted-foreground">
-                {isEdit ? "Recalculated" : "Calculated"} as ₦{derivedRetail.toLocaleString()} from part category {selectedCategory?.code} when
-                the dealer rate or part category changes. Type a value to override.
-              </span>
-            )}
           </Field>
+          {derivedRetail != null && !retailDirty && (
+            <p className="-mt-2 text-sm text-muted-foreground sm:col-span-2">
+              Retail is {isEdit ? "recalculated" : "calculated"} as ₦{derivedRetail.toLocaleString()} (dealer rate × part category{" "}
+              {selectedCategory?.code}). Type a retail rate to override it.
+            </p>
+          )}
           <Field label="Tax category (optional)" error={errors.taxCategory?.message}>
             <select className={inputCls} {...register("taxCategory")}>
-              <option value="">Unclassified — review before enabling VAT</option>
-              {part?.taxCategory && !["A","B","C","SPARES","OIL","ACCESSORIES"].includes(part.taxCategory) && <option value={part.taxCategory}>{part.taxCategory} (legacy, unclassified)</option>}
-              <option value="SPARES">Spares</option><option value="OIL">Oil and lubricants</option><option value="ACCESSORIES">Accessories</option>
-              {part?.taxCategory && ["A","B","C"].includes(part.taxCategory) && <option value={part.taxCategory}>{part.taxCategory} (legacy category)</option>}
+              <option value="">Unclassified (review before enabling VAT)</option>
+              {part?.taxCategory && !["A", "B", "C", "SPARES", "OIL", "ACCESSORIES"].includes(part.taxCategory) && (
+                <option value={part.taxCategory}>{part.taxCategory} (legacy, unclassified)</option>
+              )}
+              <option value="SPARES">Spares</option>
+              <option value="OIL">Oil and lubricants</option>
+              <option value="ACCESSORIES">Accessories</option>
+              {part?.taxCategory && ["A", "B", "C"].includes(part.taxCategory) && (
+                <option value={part.taxCategory}>{part.taxCategory} (legacy category)</option>
+              )}
             </select>
           </Field>
           <Field label="Tax form (optional)" error={errors.taxForm?.message}>
             <input className={inputCls} placeholder="e.g. X" list="part-tax-forms" {...register("taxForm")} />
             <MasterOptions id="part-tax-forms" kind="TAX_FORM" />
           </Field>
-          <label className="flex items-center gap-2 self-end pb-2 text-sm font-semibold">
+          <label className="flex items-center gap-2 text-sm font-semibold sm:col-span-2">
             <input type="checkbox" className="size-4" {...register("taxable")} />
-            Taxable (untick for 0% exemption)
+            Taxable <span className="font-normal text-muted-foreground">(untick for 0% exemption)</span>
           </label>
         </div>
-      </div>
+      </section>
 
-      <div className={sectionCls}>
+      <section className={sectionCls}>
         <p className={sectionTitle}>Warranty</p>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="flex items-start gap-3 text-sm">
@@ -310,7 +317,7 @@ export function PartForm({ part, onSuccess }: PartFormProps) {
             )}
             <span>
               <span className="font-semibold">Warranty applicable</span>
-              <span className="block text-xs text-muted-foreground">
+              <span className="block text-sm text-muted-foreground">
                 {part?.sourceOfPartId
                   ? "Local, used and repaired source records are never claimed under warranty."
                   : "Only warranty-applicable parts can be charged to warranty or claimed from the manufacturer."}
@@ -328,47 +335,9 @@ export function PartForm({ part, onSuccess }: PartFormProps) {
             />
           </Field>
         </div>
-      </div>
+      </section>
 
-      <div className={sectionCls}>
-        <p className={sectionTitle}>Classification and ordering</p>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Vehicle system (optional)" error={errors.vehicleSystem?.message}>
-            <input className={inputCls} list="part-vehicle-systems" {...register("vehicleSystem")} />
-            <MasterOptions id="part-vehicle-systems" kind="VEHICLE_SYSTEM" />
-          </Field>
-          <Field label="Vehicle group (optional)" error={errors.vehicleGroup?.message}>
-            <input className={inputCls} list="part-vehicle-groups" {...register("vehicleGroup")} />
-            <MasterOptions id="part-vehicle-groups" kind="VEHICLE_GROUP" />
-          </Field>
-          <Field label="Models (blank = all models)" error={errors.applicableModels?.message}>
-            <input className={inputCls} placeholder="e.g. CRT, RIO" {...register("applicableModels")} />
-          </Field>
-          <Field label="MOQ (optional)" error={errors.moq?.message}>
-            <NumberInput min={0} step="any" className={inputCls} {...register("moq")} />
-          </Field>
-          <Field label="Conversion factor" error={errors.conversionFactor?.message}>
-            <NumberInput min={0} step="any" className={inputCls} {...register("conversionFactor")} />
-          </Field>
-          <Field label="Base rate, foreign currency (optional)" error={errors.basicRate?.message}>
-            <NumberInput min={0} step="0.01" className={inputCls} {...register("basicRate")} />
-          </Field>
-          <Field label="NSP date (optional)" error={errors.nspDate?.message}>
-            <input type="date" className={inputCls} {...register("nspDate")} />
-          </Field>
-          <Field label="NLA date (optional)" error={errors.nlaDate?.message}>
-            <input type="date" className={inputCls} {...register("nlaDate")} />
-          </Field>
-          {LEGACY_FLAGS.map(([key, label]) => (
-            <label key={key} className="flex items-center gap-2 text-sm font-semibold">
-              <input type="checkbox" className="size-4" {...register(key)} />
-              {label}
-            </label>
-          ))}
-        </div>
-      </div>
-
-      <div className={sectionCls}>
+      <section className={sectionCls}>
         <p className={sectionTitle}>Stock levels</p>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Min level (optional)" error={errors.minLevel?.message}>
@@ -381,18 +350,64 @@ export function PartForm({ part, onSuccess }: PartFormProps) {
             <NumberInput min={0} className={inputCls} {...register("reorderQty")} />
           </Field>
         </div>
-      </div>
+      </section>
+
+      <section className={sectionCls}>
+        <p className={sectionTitle}>Classification and ordering</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Vehicle system (optional)" error={errors.vehicleSystem?.message}>
+            <input className={inputCls} list="part-vehicle-systems" {...register("vehicleSystem")} />
+            <MasterOptions id="part-vehicle-systems" kind="VEHICLE_SYSTEM" />
+          </Field>
+          <Field label="Vehicle group (optional)" error={errors.vehicleGroup?.message}>
+            <input className={inputCls} list="part-vehicle-groups" {...register("vehicleGroup")} />
+            <MasterOptions id="part-vehicle-groups" kind="VEHICLE_GROUP" />
+          </Field>
+          <div className="sm:col-span-2">
+            <Field label="Models (blank = all models)" error={errors.applicableModels?.message}>
+              <input className={inputCls} placeholder="e.g. CRT, RIO" {...register("applicableModels")} />
+            </Field>
+          </div>
+        </div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          <Field label="MOQ (optional)" error={errors.moq?.message}>
+            <NumberInput min={0} step="any" className={inputCls} {...register("moq")} />
+          </Field>
+          <Field label="Conversion factor" error={errors.conversionFactor?.message}>
+            <NumberInput min={0} step="any" className={inputCls} {...register("conversionFactor")} />
+          </Field>
+          <Field label="Foreign base rate (optional)" error={errors.basicRate?.message}>
+            <NumberInput min={0} step="0.01" className={inputCls} {...register("basicRate")} />
+          </Field>
+        </div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <Field label="NSP date (optional)" error={errors.nspDate?.message}>
+            <input type="date" className={inputCls} {...register("nspDate")} />
+          </Field>
+          <Field label="NLA date (optional)" error={errors.nlaDate?.message}>
+            <input type="date" className={inputCls} {...register("nlaDate")} />
+          </Field>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 border-t border-[#e8edf3] pt-4">
+          {LEGACY_FLAGS.map(([key, label]) => (
+            <label key={key} className="flex items-center gap-2 text-sm font-semibold">
+              <input type="checkbox" className="size-4" {...register(key)} />
+              {label}
+            </label>
+          ))}
+        </div>
+      </section>
 
       {canSeedStock && (
-        <div className={sectionCls}>
-          <div className="mb-3 flex items-center gap-2">
+        <section className={sectionCls}>
+          <p className={cn(sectionTitle, "flex items-center gap-2")}>
             <PackagePlus className="size-4 text-primary" />
-            <p className="text-sm font-semibold text-foreground">Opening stock (optional)</p>
-          </div>
+            Opening stock (optional)
+          </p>
           {branches.length === 0 ? (
             <p className="text-sm text-muted-foreground">No branches available.</p>
           ) : (
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
               {branches.map((b) => (
                 <label key={b.id} className="grid grid-cols-[1fr_96px] items-center gap-2">
                   <span className="truncate text-sm text-foreground">{b.name}</span>
@@ -407,12 +422,20 @@ export function PartForm({ part, onSuccess }: PartFormProps) {
               ))}
             </div>
           )}
-        </div>
+        </section>
       )}
 
-      <Button type="submit" disabled={pending || (isEdit && !isDirty) || similarBlocking} className="mt-1">
-        {pending ? "Saving…" : isEdit ? "Save changes" : "Create part"}
-      </Button>
+      {/* Stays in view at the foot of the modal while the form scrolls. */}
+      <div className="sticky -bottom-5 z-10 -mx-5 -mb-5 flex justify-end gap-2 border-t border-border bg-background px-5 py-3 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6">
+        {onCancel && (
+          <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
+            Cancel
+          </Button>
+        )}
+        <Button type="submit" disabled={pending || (isEdit && !isDirty) || similarBlocking}>
+          {pending ? "Saving…" : isEdit ? "Save changes" : "Create part"}
+        </Button>
+      </div>
     </form>
   );
 }

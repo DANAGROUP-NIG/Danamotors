@@ -496,7 +496,7 @@ export function PartDetail({ id }: { id: string }) {
       </div>
 
       <ModalFame isOpen={editing} onClose={() => setEditing(false)} title={`Edit ${part.partNumber}`}>
-        {editing && <PartForm part={part} onSuccess={() => setEditing(false)} />}
+        {editing && <PartForm part={part} onSuccess={() => setEditing(false)} onCancel={() => setEditing(false)} />}
       </ModalFame>
 
       <ModalFame
