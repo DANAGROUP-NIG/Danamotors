@@ -229,15 +229,6 @@ export class FinanceController {
     }
   };
 
-  listBanks = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const banks = await this.receiptService.listBanks();
-      res.status(200).json({ status: 'success', statusCode: 200, data: { banks } });
-    } catch (error) {
-      next(error);
-    }
-  };
-
   listTallyLedgers = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const ledgers = await this.tallyService.listLedgers(req.query.search as string | undefined);

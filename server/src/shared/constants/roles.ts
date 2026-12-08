@@ -289,6 +289,9 @@ export const PERMISSIONS = {
   // ── Finance — Mobis pricing (conversion rate, dealer factor, price bulletins) ──
   MOBIS_PRICING_MANAGE: "mobispricing:manage",
 
+  // ── Finance — Banks (legacy Bank Master: receiving banks on receipts) ──────
+  BANK_MANAGE: "bank:manage",
+
   // ── Finance — Reports ─────────────────────────────────────────────────────
   FINANCE_REPORT_READ: "financereport:read",
   RECEIPT_REGISTER_READ: "report:receipt-register",
@@ -904,6 +907,7 @@ const existingRolePermissions = {
   [ROLES.ACCOUNTANT]: [
     PERMISSIONS.SPAREPART_COST_READ,
     PERMISSIONS.MOBIS_PRICING_MANAGE,
+    PERMISSIONS.BANK_MANAGE,
     PERMISSIONS.TAX_REGISTER_READ,
     PERMISSIONS.UNBILLED_PARTS_READ,
     PERMISSIONS.CORPORATE_BILLS_READ,

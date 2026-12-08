@@ -587,6 +587,7 @@ export const NAV_GROUPS: NavGroup[] = [
           "creditnote:read",
           "debitnote:create",
           "creditnote:create",
+          "bank:manage",
         ],
         children: [
           {
@@ -604,6 +605,7 @@ export const NAV_GROUPS: NavGroup[] = [
               "creditnote:read",
               "debitnote:create",
               "creditnote:create",
+              "bank:manage",
             ],
           },
           {
@@ -635,6 +637,12 @@ export const NAV_GROUPS: NavGroup[] = [
             href: "/finance/receipts/advance-adjustment",
             icon: Wallet,
             permissions: ["receipt:adjust"],
+          },
+          {
+            label: "Banks",
+            href: "/finance/banks",
+            icon: Landmark,
+            permissions: ["bank:manage"],
           },
         ],
       },

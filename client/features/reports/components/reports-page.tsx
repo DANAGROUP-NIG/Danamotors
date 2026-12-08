@@ -55,7 +55,7 @@ export function ReportsPage() {
   const [mode, setMode] = useState<ReceiptRegisterMode>("ALL");
   const [bankId, setBankId] = useState("");
   const [summary, setSummary] = useState<ReceiptRegisterSummary>("NONE");
-  const banks = useQuery({ queryKey: ["finance", "banks"], queryFn: () => getBanksRequest() });
+  const banks = useQuery({ queryKey: ["finance", "banks", "all"], queryFn: () => getBanksRequest({ includeInactive: true }) });
   const [managedReceipt, setManagedReceipt] =
     useState<ReceiptRegisterRow | null>(null);
   const { hasPermission } = useAuth();
@@ -189,6 +189,8 @@ export function ReportsPage() {
             {banks.data?.banks.map((bank) => (
               <option key={bank.id} value={bank.id}>
                 {bank.name}
+                {bank.accountNumber ? ` · ${bank.accountNumber}` : ""}
+                {bank.active === false ? " (inactive)" : ""}
               </option>
             ))}
           </select>
