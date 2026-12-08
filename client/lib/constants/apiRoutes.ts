@@ -17,6 +17,10 @@ export const API_ROUTES = {
     account: (id: string) => `/customers/${id}/account`,
     tallyLedger: (id: string) => `/customers/${id}/tally-ledger`,
   },
+  bookingCustomer: {
+    search: "/enquiries/booking-customers/search",
+    detail: (id: string) => `/enquiries/booking-customers/${encodeURIComponent(id)}`,
+  },
   portal: {
     me: "/portal/me",
     changePassword: "/portal/me/password",

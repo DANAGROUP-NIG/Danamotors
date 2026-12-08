@@ -1,20 +1,34 @@
 "use client";
 
-import { useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { motion, AnimatePresence } from 'framer-motion';
-import { CheckCircle2, Calendar, Clock, MapPin, Loader2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardTitle, CardDescription } from '@/components/ui/card';
-import { Field, inputCls } from '@/components/forms/FormField';
-import { NumberInput } from '@/components/forms/NumberInput';
-import { useBranches } from '@/features/branches/hooks/use-branches';
-import { useCreateEnquiry } from '@/features/enquiry/hooks/use-create-enquiry';
-import { createEnquirySchema, type CreateEnquiryFormValues } from '@/features/enquiry/schemas/enquiry.schema';
-import { BookingDatePicker } from './BookingDatePicker';
+import { useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { motion, AnimatePresence } from "framer-motion";
+import { CheckCircle2, Calendar, Clock, MapPin, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
+import { Field, inputCls } from "@/components/forms/FormField";
+import { NumberInput } from "@/components/forms/NumberInput";
+import { useBranches } from "@/features/branches/hooks/use-branches";
+import { useCreateEnquiry } from "@/features/enquiry/hooks/use-create-enquiry";
+import {
+  createEnquirySchema,
+  type CreateEnquiryFormValues,
+} from "@/features/enquiry/schemas/enquiry.schema";
+import { BookingDatePicker } from "./BookingDatePicker";
+import { BookingCustomerPicker } from "./BookingCustomerPicker";
+import type {
+  BookingContact,
+  BookingVehicle,
+} from "./use-booking-customer-search";
 
-const yearOrUndefined = (value: string) => (value === '' ? undefined : Number(value));
+const yearOrUndefined = (value: string | number | undefined) =>
+  value === "" || value === undefined ? undefined : Number(value);
 
 function withTime(date: Date, time: string) {
   const [hours, minutes] = time.split(":").map(Number);
@@ -36,6 +50,9 @@ export default function BookingSection() {
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
   const [selectedTime, setSelectedTime] = useState("");
   const [showDateError, setShowDateError] = useState(false);
+  const [bookingContact, setBookingContact] = useState<BookingContact | null>(
+    null,
+  );
   const dateError = showDateError
     ? appointmentError(selectedDate, selectedTime)
     : undefined;
@@ -48,6 +65,9 @@ export default function BookingSection() {
     register,
     handleSubmit,
     reset,
+    resetField,
+    setValue,
+    control,
     formState: { errors },
   } = useForm<CreateEnquiryFormValues>({
     resolver: zodResolver(createEnquirySchema),
@@ -64,6 +84,27 @@ export default function BookingSection() {
       branchId: "",
     },
   });
+  const email = useWatch({ control, name: "email", defaultValue: "" }) ?? "";
+  const registration = useWatch({
+    control,
+    name: "vehicleRegNumber",
+    defaultValue: "",
+  });
+  const matchingContact =
+    bookingContact?.email?.trim().toLowerCase() === email.trim().toLowerCase()
+      ? bookingContact
+      : null;
+  const vehicles = matchingContact?.vehicles ?? [];
+
+  function fillVehicle(vehicle: BookingVehicle) {
+    const options = { shouldValidate: true, shouldDirty: true };
+    setValue("vehicleRegNumber", vehicle.registrationNumber, options);
+    setValue("vehicleMake", vehicle.make ?? "", options);
+    setValue("vehicleModel", vehicle.model ?? "", options);
+    setValue("vin", vehicle.vin, options);
+    if (vehicle.year === null) resetField("vehicleYear");
+    else setValue("vehicleYear", vehicle.year, options);
+  }
 
   function onSubmit(values: CreateEnquiryFormValues) {
     if (!selectedDate || appointmentError(selectedDate, selectedTime)) return;
@@ -81,6 +122,7 @@ export default function BookingSection() {
       onSuccess: (data) => {
         setConfirmedId(data.enquiry.id);
         reset();
+        setBookingContact(null);
         setSelectedDate(undefined);
         setSelectedTime("");
         setShowDateError(false);
@@ -199,6 +241,31 @@ export default function BookingSection() {
                     }}
                     noValidate
                   >
+                    <BookingCustomerPicker
+                      email={email}
+                      onClear={() => setBookingContact(null)}
+                      onSelect={(contact) => {
+                        setBookingContact(contact);
+                        setValue("firstName", contact.firstName, {
+                          shouldValidate: true,
+                          shouldDirty: true,
+                        });
+                        setValue("lastName", contact.lastName, {
+                          shouldValidate: true,
+                          shouldDirty: true,
+                        });
+                        if (contact.email)
+                          setValue("email", contact.email, {
+                            shouldValidate: true,
+                            shouldDirty: true,
+                          });
+                        if (contact.phoneNumber)
+                          setValue("phoneNumber", contact.phoneNumber, {
+                            shouldValidate: true,
+                            shouldDirty: true,
+                          });
+                      }}
+                    />
                     <div className="grid gap-4 sm:grid-cols-2">
                       <Field
                         label="First Name *"
@@ -227,7 +294,10 @@ export default function BookingSection() {
                     </div>
 
                     <div className="grid gap-4 sm:grid-cols-2">
-                      <Field label="Email Address (optional)" error={errors.email?.message}>
+                      <Field
+                        label="Email Address (optional)"
+                        error={errors.email?.message}
+                      >
                         <input
                           id="enquiry-email"
                           type="email"
@@ -252,13 +322,57 @@ export default function BookingSection() {
                       </Field>
                     </div>
 
+                    {vehicles.length > 0 && (
+                      <Field label="Saved vehicle registration">
+                        <select
+                          className={inputCls}
+                          value={
+                            vehicles.some(
+                              (vehicle) =>
+                                vehicle.registrationNumber === registration,
+                            )
+                              ? registration
+                              : ""
+                          }
+                          onChange={(event) => {
+                            const vehicle = vehicles.find(
+                              (record) =>
+                                record.registrationNumber ===
+                                event.target.value,
+                            );
+                            if (vehicle) fillVehicle(vehicle);
+                          }}
+                        >
+                          <option value="" disabled>
+                            Select a registration
+                          </option>
+                          {vehicles.map((vehicle) => (
+                            <option
+                              key={vehicle.registrationNumber}
+                              value={vehicle.registrationNumber}
+                            >
+                              {vehicle.registrationNumber}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                    )}
+                    {matchingContact && vehicles.length === 0 && (
+                      <p className="text-sm text-muted-foreground">
+                        No saved vehicle registrations. Enter the vehicle
+                        details below.
+                      </p>
+                    )}
                     <div className="grid gap-4 sm:grid-cols-2">
-                      <Field label="Vehicle Make" error={errors.vehicleMake?.message}>
+                      <Field
+                        label="Vehicle Make"
+                        error={errors.vehicleMake?.message}
+                      >
                         <input
                           id="enquiry-make"
                           className={`${inputCls} bg-background/80 focus-visible:ring-blue-500/30`}
                           placeholder="e.g. Kia"
-                          {...register('vehicleMake')}
+                          {...register("vehicleMake")}
                         />
                       </Field>
                       <Field
@@ -269,40 +383,54 @@ export default function BookingSection() {
                           id="enquiry-model"
                           className={`${inputCls} bg-background/80 focus-visible:ring-blue-500/30`}
                           placeholder="e.g. Rio"
-                          {...register('vehicleModel')}
+                          {...register("vehicleModel")}
                         />
                       </Field>
-                      <Field label="Model Year (year made, not bought)" error={errors.vehicleYear?.message}>
+                      <Field
+                        label="Model Year (year made, not bought)"
+                        error={errors.vehicleYear?.message}
+                      >
                         <NumberInput
                           id="enquiry-year"
                           className={`${inputCls} bg-background/80 focus-visible:ring-blue-500/30`}
                           placeholder="e.g. 2020"
                           min="1900"
                           max={String(new Date().getFullYear() + 1)}
-                          {...register('vehicleYear', { setValueAs: yearOrUndefined })}
+                          {...register("vehicleYear", {
+                            setValueAs: yearOrUndefined,
+                          })}
                         />
                       </Field>
-                      <Field label="Reg. Number" error={errors.vehicleRegNumber?.message}>
+                      <Field
+                        label="Reg. Number"
+                        error={errors.vehicleRegNumber?.message}
+                      >
                         <input
                           id="enquiry-reg"
                           className={`${inputCls} bg-background/80 focus-visible:ring-blue-500/30 uppercase placeholder:normal-case`}
                           placeholder="e.g. LND 123 AB"
                           autoCapitalize="characters"
-                          {...register('vehicleRegNumber')}
+                          {...register("vehicleRegNumber")}
                         />
                       </Field>
                     </div>
-                    <Field label="VIN (Vehicle Identification Number)" error={errors.vin?.message}>
+                    <Field
+                      label="VIN (Vehicle Identification Number)"
+                      error={errors.vin?.message}
+                    >
                       <input
                         id="enquiry-vin"
                         className={`${inputCls} bg-background/80 focus-visible:ring-blue-500/30 uppercase placeholder:normal-case`}
                         placeholder="e.g. KNADN512AL6123456"
                         maxLength={17}
                         autoCapitalize="characters"
-                        {...register('vin')}
+                        {...register("vin")}
                       />
                     </Field>
-                    <Field label="Preferred Branch *" error={errors.branchId?.message}>
+                    <Field
+                      label="Preferred Branch *"
+                      error={errors.branchId?.message}
+                    >
                       <select
                         id="enquiry-branch"
                         className={`${inputCls} bg-background/80 focus-visible:ring-blue-500/30`}

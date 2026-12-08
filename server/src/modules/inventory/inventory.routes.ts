@@ -1,11 +1,14 @@
-import { Router } from 'express';
-import { ignoreCostInput } from '../../middleware/costVisibility';
-import partCategoryRoutes from './part-category.routes';
-import { InventoryController } from './inventory.controller';
-import { validateRequest } from '../../middleware/requestValidator';
-import { authMiddleware } from '../../middleware/authMiddleware';
-import { requirePermission } from '../../middleware/authorize';
-import { PERMISSIONS } from '../../shared/constants/roles';
+import { Router } from "express";
+import { ignoreCostInput } from "../../middleware/costVisibility";
+import partCategoryRoutes from "./part-category.routes";
+import { InventoryController } from "./inventory.controller";
+import { validateRequest } from "../../middleware/requestValidator";
+import { authMiddleware } from "../../middleware/authMiddleware";
+import {
+  requireJobPartIssuer,
+  requirePermission,
+} from "../../middleware/authorize";
+import { PERMISSIONS } from "../../shared/constants/roles";
 import {
   createAlternatePartSchema,
   createPartMasterSchema,
@@ -34,7 +37,7 @@ import {
   importPriceListSchema,
   createPartFromCatalogueSchema,
   updateStockLocationSchema,
-} from './inventory.validation';
+} from "./inventory.validation";
 
 const router = Router();
 const controller = new InventoryController();
@@ -956,8 +959,12 @@ router.use(ignoreCostInput);
  *               status: success
  *               data: { categories: [{ code: "A", description: "Co-op parts", markupMultiplier: 2.07, isActive: true }] }
  */
-router.get('/part-categories', requirePermission(PERMISSIONS.SPAREPART_READ), controller.listPartCategories);
-router.use('/part-categories', partCategoryRoutes);
+router.get(
+  "/part-categories",
+  requirePermission(PERMISSIONS.SPAREPART_READ),
+  controller.listPartCategories,
+);
+router.use("/part-categories", partCategoryRoutes);
 /**
  * @openapi
  * /inventory/parts/similar:
@@ -985,23 +992,87 @@ router.use('/part-categories', partCategoryRoutes);
  *                 similar:
  *                   - { id: "6f1c…", partNumber: "0K566 12121", name: "FILTER-OIL", partFlag: "O" }
  */
-router.get('/parts/similar', requirePermission(PERMISSIONS.SPAREPART_READ), validateRequest(similarPartsQuerySchema), controller.similarParts);
-router.get('/parts/query', requirePermission(PERMISSIONS.SPAREPART_READ, PERMISSIONS.STOCK_READ), validateRequest(partQueryQuerySchema), controller.partQuery);
+router.get(
+  "/parts/similar",
+  requirePermission(PERMISSIONS.SPAREPART_READ),
+  validateRequest(similarPartsQuerySchema),
+  controller.similarParts,
+);
+router.get(
+  "/parts/query",
+  requirePermission(PERMISSIONS.SPAREPART_READ, PERMISSIONS.STOCK_READ),
+  validateRequest(partQueryQuerySchema),
+  controller.partQuery,
+);
 // Mobis catalogue: only the bulk upload of the Mobis price list is Admin and SuperAdmin only. Viewing it and
 // Part Query's "Create part" from it are unchanged.
-router.get('/part-catalogue', requirePermission(PERMISSIONS.SPAREPART_READ), controller.catalogueSummary);
-router.post('/part-catalogue/import', requirePermission(PERMISSIONS.PART_CATALOGUE_MANAGE), validateRequest(importPriceListSchema), controller.importPriceList);
-router.post('/part-catalogue/:partNumber/part', requirePermission(PERMISSIONS.SPAREPART_CREATE), validateRequest(createPartFromCatalogueSchema), controller.createPartFromCatalogue);
-router.get('/parts/:id', requirePermission(PERMISSIONS.SPAREPART_READ), validateRequest(partMasterIdParamSchema), controller.getPart);
+router.get(
+  "/part-catalogue",
+  requirePermission(PERMISSIONS.SPAREPART_READ),
+  controller.catalogueSummary,
+);
+router.post(
+  "/part-catalogue/import",
+  requirePermission(PERMISSIONS.PART_CATALOGUE_MANAGE),
+  validateRequest(importPriceListSchema),
+  controller.importPriceList,
+);
+router.post(
+  "/part-catalogue/:partNumber/part",
+  requirePermission(PERMISSIONS.SPAREPART_CREATE),
+  validateRequest(createPartFromCatalogueSchema),
+  controller.createPartFromCatalogue,
+);
+router.get(
+  "/parts/:id",
+  requirePermission(PERMISSIONS.SPAREPART_READ),
+  validateRequest(partMasterIdParamSchema),
+  controller.getPart,
+);
 
-router.post('/parts', requirePermission(PERMISSIONS.SPAREPART_CREATE), validateRequest(createPartMasterSchema), controller.createPart);
-router.put('/parts/:id', requirePermission(PERMISSIONS.SPAREPART_UPDATE), validateRequest(updatePartMasterSchema), controller.updatePart);
-router.delete('/parts/:id', requirePermission(PERMISSIONS.SPAREPART_DELETE), validateRequest(partMasterIdParamSchema), controller.deletePart);
+router.post(
+  "/parts",
+  requirePermission(PERMISSIONS.SPAREPART_CREATE),
+  validateRequest(createPartMasterSchema),
+  controller.createPart,
+);
+router.put(
+  "/parts/:id",
+  requirePermission(PERMISSIONS.SPAREPART_UPDATE),
+  validateRequest(updatePartMasterSchema),
+  controller.updatePart,
+);
+router.delete(
+  "/parts/:id",
+  requirePermission(PERMISSIONS.SPAREPART_DELETE),
+  validateRequest(partMasterIdParamSchema),
+  controller.deletePart,
+);
 // ----------Alt Part----------
-router.get('/parts', requirePermission(PERMISSIONS.SPAREPART_READ), validateRequest(listPartsQueryWithFiltersSchema), controller.listPartsWithFilters);
-router.post('/parts/:id/alternates', requirePermission(PERMISSIONS.SPAREPART_CREATE), validateRequest(createAlternatePartSchema), controller.createAlternatePart);
-router.get('/parts/:id/alternates', requirePermission(PERMISSIONS.SPAREPART_READ), validateRequest(partMasterIdParamSchema), controller.listAlternates);
-router.get('/parts/:id/replacement-options', requirePermission(PERMISSIONS.SPAREPART_READ), validateRequest(partMasterIdParamSchema), controller.getReplacementOptions);
+router.get(
+  "/parts",
+  requirePermission(PERMISSIONS.SPAREPART_READ),
+  validateRequest(listPartsQueryWithFiltersSchema),
+  controller.listPartsWithFilters,
+);
+router.post(
+  "/parts/:id/alternates",
+  requirePermission(PERMISSIONS.SPAREPART_CREATE),
+  validateRequest(createAlternatePartSchema),
+  controller.createAlternatePart,
+);
+router.get(
+  "/parts/:id/alternates",
+  requirePermission(PERMISSIONS.SPAREPART_READ),
+  validateRequest(partMasterIdParamSchema),
+  controller.listAlternates,
+);
+router.get(
+  "/parts/:id/replacement-options",
+  requirePermission(PERMISSIONS.SPAREPART_READ),
+  validateRequest(partMasterIdParamSchema),
+  controller.getReplacementOptions,
+);
 
 /**
  * @swagger
@@ -1056,13 +1127,38 @@ router.get('/parts/:id/replacement-options', requirePermission(PERMISSIONS.SPARE
  *       400: { description: Same source as the main part, main part is itself a source record, or unknown category }
  *       409: { description: The main part already has a record from this source, or the part number is taken }
  */
-router.get('/parts/:id/sources', requirePermission(PERMISSIONS.SPAREPART_READ), validateRequest(partSourcesQuerySchema), controller.listPartSources);
-router.post('/parts/:id/sources', requirePermission(PERMISSIONS.SPAREPART_CREATE), validateRequest(createSourceRecordSchema), controller.createSourceRecord);
+router.get(
+  "/parts/:id/sources",
+  requirePermission(PERMISSIONS.SPAREPART_READ),
+  validateRequest(partSourcesQuerySchema),
+  controller.listPartSources,
+);
+router.post(
+  "/parts/:id/sources",
+  requirePermission(PERMISSIONS.SPAREPART_CREATE),
+  validateRequest(createSourceRecordSchema),
+  controller.createSourceRecord,
+);
 
 // Branch Stock
-router.get('/stock', requirePermission(PERMISSIONS.STOCK_READ), validateRequest(stockQuerySchema), controller.listAllStock);
-router.get('/stock/:branchId', requirePermission(PERMISSIONS.STOCK_READ), validateRequest(branchIdParamSchema), controller.listBranchStock);
-router.get('/stock/:branchId/:partId', requirePermission(PERMISSIONS.STOCK_READ), validateRequest(branchPartParamSchema), controller.getBranchStock);
+router.get(
+  "/stock",
+  requirePermission(PERMISSIONS.STOCK_READ),
+  validateRequest(stockQuerySchema),
+  controller.listAllStock,
+);
+router.get(
+  "/stock/:branchId",
+  requirePermission(PERMISSIONS.STOCK_READ),
+  validateRequest(branchIdParamSchema),
+  controller.listBranchStock,
+);
+router.get(
+  "/stock/:branchId/:partId",
+  requirePermission(PERMISSIONS.STOCK_READ),
+  validateRequest(branchPartParamSchema),
+  controller.getBranchStock,
+);
 /**
  * @openapi
  * /inventory/stock/{branchId}/{partId}:
@@ -1083,37 +1179,137 @@ router.get('/stock/:branchId/:partId', requirePermission(PERMISSIONS.STOCK_READ)
  *     responses:
  *       200: { description: Stock location updated }
  */
-router.patch('/stock/:branchId/:partId', requirePermission(PERMISSIONS.STOCK_UPDATE), validateRequest(updateStockLocationSchema), controller.updateStockLocation);
-router.post('/stock/adjust', requirePermission(PERMISSIONS.STOCK_UPDATE), validateRequest(adjustStockSchema), controller.adjustStock);
+router.patch(
+  "/stock/:branchId/:partId",
+  requirePermission(PERMISSIONS.STOCK_UPDATE),
+  validateRequest(updateStockLocationSchema),
+  controller.updateStockLocation,
+);
+router.post(
+  "/stock/adjust",
+  requirePermission(PERMISSIONS.STOCK_UPDATE),
+  validateRequest(adjustStockSchema),
+  controller.adjustStock,
+);
 
 // Stock Transactions
-router.get('/transactions', requirePermission(PERMISSIONS.STOCK_READ), controller.listStockTransactions);
+router.get(
+  "/transactions",
+  requirePermission(PERMISSIONS.STOCK_READ),
+  controller.listStockTransactions,
+);
 
 // Purchase Requests
-router.post('/purchase-requests', requirePermission(PERMISSIONS.PURCHASEREQUEST_CREATE), validateRequest(createPurchaseRequestSchema), controller.createPurchaseRequest);
-router.get('/purchase-requests', requirePermission(PERMISSIONS.PURCHASEREQUEST_READ), controller.listPurchaseRequests);
-router.get('/purchase-requests/:id', requirePermission(PERMISSIONS.PURCHASEREQUEST_READ), validateRequest(purchaseRequestIdParamSchema), controller.getPurchaseRequest);
-router.patch('/purchase-requests/:id/status', requirePermission(PERMISSIONS.PURCHASEREQUEST_UPDATE), validateRequest(updatePurchaseRequestStatusSchema), controller.updatePurchaseRequestStatus);
+router.post(
+  "/purchase-requests",
+  requirePermission(PERMISSIONS.PURCHASEREQUEST_CREATE),
+  validateRequest(createPurchaseRequestSchema),
+  controller.createPurchaseRequest,
+);
+router.get(
+  "/purchase-requests",
+  requirePermission(PERMISSIONS.PURCHASEREQUEST_READ),
+  controller.listPurchaseRequests,
+);
+router.get(
+  "/purchase-requests/:id",
+  requirePermission(PERMISSIONS.PURCHASEREQUEST_READ),
+  validateRequest(purchaseRequestIdParamSchema),
+  controller.getPurchaseRequest,
+);
+router.patch(
+  "/purchase-requests/:id/status",
+  requirePermission(PERMISSIONS.PURCHASEREQUEST_UPDATE),
+  validateRequest(updatePurchaseRequestStatusSchema),
+  controller.updatePurchaseRequestStatus,
+);
 
 // Part Issuances
-router.post('/issuances', requirePermission(PERMISSIONS.PARTISSUANCE_CREATE), validateRequest(createPartIssuanceSchema), controller.createPartIssuance);
-router.get('/issuances', requirePermission(PERMISSIONS.PARTISSUANCE_READ), controller.listPartIssuances);
-router.get('/issuances/:id', requirePermission(PERMISSIONS.PARTISSUANCE_READ), validateRequest(partIssuanceIdParamSchema), controller.getPartIssuance);
+router.post(
+  "/issuances",
+  requireJobPartIssuer,
+  requirePermission(PERMISSIONS.PARTISSUANCE_CREATE),
+  validateRequest(createPartIssuanceSchema),
+  controller.createPartIssuance,
+);
+router.get(
+  "/issuances",
+  requirePermission(PERMISSIONS.PARTISSUANCE_READ),
+  controller.listPartIssuances,
+);
+router.get(
+  "/issuances/:id",
+  requirePermission(PERMISSIONS.PARTISSUANCE_READ),
+  validateRequest(partIssuanceIdParamSchema),
+  controller.getPartIssuance,
+);
 
 // Part Returns
-router.post('/returns', requirePermission(PERMISSIONS.PARTRETURN_CREATE), validateRequest(createPartReturnSchema), controller.createPartReturn);
-router.get('/returns', requirePermission(PERMISSIONS.PARTRETURN_READ), controller.listPartReturns);
-router.get('/returns/:id', requirePermission(PERMISSIONS.PARTRETURN_READ), validateRequest(partReturnIdParamSchema), controller.getPartReturn);
+router.post(
+  "/returns",
+  requirePermission(PERMISSIONS.PARTRETURN_CREATE),
+  validateRequest(createPartReturnSchema),
+  controller.createPartReturn,
+);
+router.get(
+  "/returns",
+  requirePermission(PERMISSIONS.PARTRETURN_READ),
+  controller.listPartReturns,
+);
+router.get(
+  "/returns/:id",
+  requirePermission(PERMISSIONS.PARTRETURN_READ),
+  validateRequest(partReturnIdParamSchema),
+  controller.getPartReturn,
+);
 
 // Inter-Branch Transfers
-router.post('/transfers', requirePermission(PERMISSIONS.TRANSFER_CREATE), validateRequest(createTransferSchema), controller.createTransfer);
-router.get('/transfers', requirePermission(PERMISSIONS.TRANSFER_READ), controller.listTransfers);
-router.get('/transfers/:id', requirePermission(PERMISSIONS.TRANSFER_READ), validateRequest(transferIdParamSchema), controller.getTransfer);
-router.patch('/transfers/:id/approve', requirePermission(PERMISSIONS.TRANSFER_APPROVE), validateRequest(transferIdParamSchema), controller.approveTransfer);
-router.patch('/transfers/:id/dispatch', requirePermission(PERMISSIONS.TRANSFER_DISPATCH), validateRequest(updateTransferStatusSchema), controller.dispatchTransfer);
-router.patch('/transfers/:id/receive', requirePermission(PERMISSIONS.TRANSFER_RECEIVE), validateRequest(updateTransferStatusSchema), controller.receiveTransfer);
-router.patch('/transfers/:id/reject', requirePermission(PERMISSIONS.TRANSFER_REJECT), validateRequest(updateTransferStatusSchema), controller.rejectTransfer);
-router.patch('/transfers/:id/cancel', requirePermission(PERMISSIONS.TRANSFER_CANCEL), validateRequest(transferIdParamSchema), controller.cancelTransfer);
+router.post(
+  "/transfers",
+  requirePermission(PERMISSIONS.TRANSFER_CREATE),
+  validateRequest(createTransferSchema),
+  controller.createTransfer,
+);
+router.get(
+  "/transfers",
+  requirePermission(PERMISSIONS.TRANSFER_READ),
+  controller.listTransfers,
+);
+router.get(
+  "/transfers/:id",
+  requirePermission(PERMISSIONS.TRANSFER_READ),
+  validateRequest(transferIdParamSchema),
+  controller.getTransfer,
+);
+router.patch(
+  "/transfers/:id/approve",
+  requirePermission(PERMISSIONS.TRANSFER_APPROVE),
+  validateRequest(transferIdParamSchema),
+  controller.approveTransfer,
+);
+router.patch(
+  "/transfers/:id/dispatch",
+  requirePermission(PERMISSIONS.TRANSFER_DISPATCH),
+  validateRequest(updateTransferStatusSchema),
+  controller.dispatchTransfer,
+);
+router.patch(
+  "/transfers/:id/receive",
+  requirePermission(PERMISSIONS.TRANSFER_RECEIVE),
+  validateRequest(updateTransferStatusSchema),
+  controller.receiveTransfer,
+);
+router.patch(
+  "/transfers/:id/reject",
+  requirePermission(PERMISSIONS.TRANSFER_REJECT),
+  validateRequest(updateTransferStatusSchema),
+  controller.rejectTransfer,
+);
+router.patch(
+  "/transfers/:id/cancel",
+  requirePermission(PERMISSIONS.TRANSFER_CANCEL),
+  validateRequest(transferIdParamSchema),
+  controller.cancelTransfer,
+);
 
 export default router;
-

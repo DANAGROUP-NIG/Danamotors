@@ -39,6 +39,7 @@ beforeEach(() => {
 
 it('issuing a part for a job queues "Parts ready to collect" in the same transaction, then delivers it', async () => {
   await new InventoryService().createPartIssuance({ branchId: id, jobCardId: id, issuedById: 'store', sparePartId: 'part', quantity: 1 });
+  expect(prisma.$transaction).toHaveBeenCalledTimes(1);
   expect(enqueueWorkshopNotification).toHaveBeenCalledWith(prisma, 'PARTS_ISSUED', job, 'issuance-1', 'store');
   expect(notifyWorkshopEvent).toHaveBeenCalledWith('PARTS_ISSUED', id, 'issuance-1');
 });

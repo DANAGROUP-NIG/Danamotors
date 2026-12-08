@@ -20,10 +20,10 @@ it("advertises progress actions only to the assigned technician", () => {
     }),
   ).toEqual([]);
 });
-it("reserves READY for the service advisor", () => {
+it("reserves READY for the service advisor (and a service manager who received the vehicle)", () => {
   for (const role of Object.values(ROLES))
     expect(allowedJobTransitions("QC", role).includes("READY")).toBe(
-      role === ROLES.SERVICE_ADVISOR,
+      role === ROLES.SERVICE_ADVISOR || role === ROLES.SERVICE_MANAGER,
     );
 });
 it("lets the assigned technician send to QC or wait and resume, rejecting other assignments", () => {

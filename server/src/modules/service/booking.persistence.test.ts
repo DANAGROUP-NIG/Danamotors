@@ -18,7 +18,7 @@ const input: BookingCreate = {
 const completeCustomer = {
   id: input.customerId, branchId: input.branchId,
   tin: 'TEST-144', nin: null, email: 'booking@example.test',
-  address: 'Synthetic address', postalCode: '100001', phoneNumber: '08012345678',
+  address: 'Synthetic address', phoneNumber: '08012345678',
 };
 const transaction = jest.mocked(prisma.$transaction);
 
@@ -110,7 +110,7 @@ describe.each(["OnlineBooking", "WalkIn"])("%s customer details", (source) => {
     return { update, create };
   }
 
-  it.each(["tin", "email", "address", "postalCode", "phoneNumber"] as const)(
+  it.each(["email", "address", "phoneNumber"] as const)(
     "rejects missing %s without writing",
     async (field) => {
       const { create, update } = mockWrite({ ...completeCustomer, [field]: " " });
@@ -136,7 +136,8 @@ describe.each(["OnlineBooking", "WalkIn"])("%s customer details", (source) => {
   it.each([
     { tin: "TEST-144", nin: null },
     { tin: null, nin: "00000000001" },
-  ])("accepts a single identifier", async (identity) => {
+    { tin: null, nin: null },
+  ])("accepts a customer with either identifier or neither (TIN and NIN are optional)", async (identity) => {
     const { update, create } = mockWrite({ ...completeCustomer, ...identity });
     await expect(createBooking({ ...input, source })).resolves.toMatchObject({ id: "booking" });
     expect(update).not.toHaveBeenCalled();
@@ -144,16 +145,16 @@ describe.each(["OnlineBooking", "WalkIn"])("%s customer details", (source) => {
   });
 
   it("completes only missing fields before creating the booking", async () => {
-    const stored = { ...completeCustomer, tin: null, postalCode: null, phoneNumber: null };
-    expect(bookingCustomerFieldsToComplete(stored)).toEqual(["tin", "nin", "postalCode", "phoneNumber"]);
+    const stored = { ...completeCustomer, tin: null, phoneNumber: null };
+    expect(bookingCustomerFieldsToComplete(stored)).toEqual(["phoneNumber"]);
     const { update, create } = mockWrite(stored);
     const customerDetails = {
-      nin: "00000000001", postalCode: " 100001 ", phoneNumber: "+234 (801) 234-5678",
+      nin: "00000000001", phoneNumber: "+234 (801) 234-5678",
       email: "ignore-existing-field@example.test",
     };
     await createBooking({ ...input, source, customerDetails });
     expect(update).toHaveBeenCalledWith(expect.objectContaining({
-      data: { nin: "00000000001", postalCode: "100001", phoneNumber: "08012345678" },
+      data: { phoneNumber: "08012345678" },
     }));
     expect(update.mock.invocationCallOrder[0]).toBeLessThan(create.mock.invocationCallOrder[0]);
     expect(create.mock.calls[0][0].data).not.toHaveProperty("customerDetails");

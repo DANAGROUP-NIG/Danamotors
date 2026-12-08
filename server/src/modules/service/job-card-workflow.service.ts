@@ -1,3 +1,4 @@
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import { assertNewServiceAllowed } from "../credit-control/service-opening-credit";
 import { drainJobcardNotifications } from "../notification/jobcard-notification-router";
 import { JOB_TRANSITION_ROLES, assertTransitionRole } from "./job-transitions";
@@ -616,7 +617,7 @@ export class JobCardWorkflowService {
 
         return { card, check, openCampaigns, warrantyCase, vehicle, branch };
       },
-      { maxWait: 5000, timeout: 15000 },
+      JOB_CARD_TRANSACTION,
     );
 
     await notifyWarrantyJob(result);
@@ -639,7 +640,7 @@ export class JobCardWorkflowService {
 
     const card = await prisma.$transaction(
       (tx) => this.updateInTx(tx, id, data, actorId),
-      { maxWait: 5000, timeout: 15000 },
+      JOB_CARD_TRANSACTION,
     );
 
     await drainJobcardNotifications(id);
@@ -941,7 +942,7 @@ export class JobCardWorkflowService {
       if (["READY", "BILLED"].includes(status))
         await completeCampaignVehiclesForJobCard(tx, id, [campaignId]);
       return jobCardCampaignAttendance(tx, id);
-    });
+    }, JOB_CARD_TRANSACTION);
   }
 
   /** Authorizes delivery before full payment. Allowed once, on a READY or BILLED job. */
@@ -973,7 +974,7 @@ export class JobCardWorkflowService {
         },
       });
       return updated;
-    });
+    }, JOB_CARD_TRANSACTION);
     // Approved credit: nothing more to collect before delivery, so the billing officer hands the job back.
     await followJobOwners([id], actorId);
     return approved;

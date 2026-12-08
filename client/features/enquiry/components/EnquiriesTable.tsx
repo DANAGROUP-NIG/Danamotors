@@ -305,7 +305,7 @@ export function EnquiriesTable() {
           onSearchChange={setSearch}
           onSearch={commitSearch}
           onClearSearch={clearSearch}
-          placeholder='Search by name, email, or vehicle…'
+          placeholder='Reg. No'
           isLoading={isLoading}
           isFetching={isFetching}
           filters={

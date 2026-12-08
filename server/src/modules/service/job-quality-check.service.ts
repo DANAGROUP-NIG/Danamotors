@@ -1,3 +1,4 @@
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import { JobCardType, Prisma } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { PERMISSIONS, ROLES } from "../../shared/constants/roles";
@@ -20,7 +21,6 @@ import { JobStageService } from "./job-stage.service";
 import type { RepairActor } from "./job-repair.service";
 
 type Tx = Prisma.TransactionClient;
-const TX = { maxWait: 5000, timeout: 20000 };
 const lock = (tx: Tx, jobId: string) => tx.$queryRaw(Prisma.sql`SELECT id FROM "JobCard" WHERE id = ${jobId} FOR UPDATE`);
 const fullName = (user: { firstName: string; lastName: string } | null | undefined) => (user ? `${user.firstName} ${user.lastName}`.trim() : null);
 const has = (actor: RepairActor, permission: string) => actor.role === ROLES.SUPER_ADMIN || actor.permissions.includes(permission);
@@ -250,7 +250,7 @@ export class JobQualityCheckService {
         inspection.id,
         actor.id,
       );
-    }, TX);
+    }, JOB_CARD_TRANSACTION);
     await drainJobcardNotifications(jobId);
     return this.view(jobId, actor);
   }

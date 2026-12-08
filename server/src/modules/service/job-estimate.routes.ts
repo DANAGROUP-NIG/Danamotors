@@ -19,9 +19,10 @@ import {
 } from "./job-estimate.logic";
 import { JobEstimateService, type EstimateActor } from "./job-estimate.service";
 import { supplementaryBody } from "./job-repair.logic";
+import { reviewDecision, reviewIdentity } from "./estimate-review.logic";
 
 const service = new JobEstimateService();
-const actor = (req: Request): EstimateActor => ({ id: req.user!.userId, role: req.user!.role, permissions: req.user!.permissions });
+const actor = (req: Request): EstimateActor => ({ id: req.user!.userId, role: req.user!.role, permissions: req.user!.permissions, branchId: req.user!.branchId });
 const jobParams = z.object({ id: z.string().uuid("Open a job card from the list") });
 const route = <T extends z.ZodTypeAny>(body: T) => validateRequest(z.object({ params: jobParams, body }));
 
@@ -123,6 +124,8 @@ const update = requirePermission(PERMISSIONS.JOBCARD_UPDATE);
 jobEstimateRoutes.get("/", validateRequest(z.object({ params: jobParams })), handle((req) => service.view(req.params.id, actor(req))));
 jobEstimateRoutes.post("/prepare", update, route(prepareBody), handle((req) => service.prepare(req.params.id, actor(req)), "Estimate prepared"));
 jobEstimateRoutes.put("/draft", update, route(saveDraftBody), handle((req) => service.saveDraft(req.params.id, actor(req), req.body), "Estimate saved"));
+jobEstimateRoutes.post("/branch-review/submit", update, route(reviewIdentity), handle(req => service.submitReview(req.params.id, actor(req), req.body)));
+jobEstimateRoutes.post("/branch-review/decision", route(reviewDecision), handle(req => service.decideReview(req.params.id, actor(req), req.body)));
 jobEstimateRoutes.post(
   "/present",
   update,

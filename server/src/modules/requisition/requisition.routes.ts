@@ -1,6 +1,9 @@
 import { Router } from "express";
 import { authMiddleware } from "../../middleware/authMiddleware";
-import { requirePermission } from "../../middleware/authorize";
+import {
+  requireJobPartIssuer,
+  requirePermission,
+} from "../../middleware/authorize";
 import { validateRequest } from "../../middleware/requestValidator";
 import { PERMISSIONS } from "../../shared/constants/roles";
 import {
@@ -141,6 +144,7 @@ router.get(
 );
 router.post(
   "/requisitions",
+  requireJobPartIssuer,
   requirePermission(PERMISSIONS.REQUISITION_CREATE),
   validateRequest(createRequisitionSchema),
   controller.create,

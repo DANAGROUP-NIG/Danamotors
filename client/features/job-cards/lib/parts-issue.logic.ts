@@ -1,4 +1,4 @@
-import type { PartToIssue } from "../types/parts-issue.types";
+import type { JobPartsToIssue, PartToIssue } from "../types/parts-issue.types";
 
 /** What the store issues by default: what is still to issue, as far as the stock at the branch allows. */
 export function defaultIssueQuantity(part: Pick<PartToIssue, "outstanding" | "available">): number {
@@ -23,4 +23,15 @@ export function issuePlan(parts: PartToIssue[], quantities: Record<string, numbe
   const invalid = parts.some((part) => issueQuantityProblem(part, quantities[part.sparePartId] ?? defaultIssueQuantity(part)));
   const blocked = invalid ? "Correct the quantities marked in red." : lines.length ? null : "Nothing to issue: no part has stock, or every quantity is 0.";
   return { lines, blocked };
+}
+
+/**
+ * The store's confirmation after issuing. The technician collects only once work has started, so while
+ * the job waits for release or for the workshop supervisor's go-ahead the toast says so.
+ */
+export function issuedToast(count: number, job: Pick<JobPartsToIssue, "jobNumber" | "technician" | "workStarted">): string {
+  const parts = `${count} ${count === 1 ? "part" : "parts"} issued for job ${job.jobNumber}.`;
+  const who = job.technician ?? "The technician";
+  const them = count === 1 ? "it" : "them";
+  return job.workStarted ? `${parts} ${who} can collect ${them} now.` : `${parts} ${who} can collect ${them} once the workshop supervisor gives the go-ahead.`;
 }

@@ -11,7 +11,6 @@ export const portalProfileSchema = z.object({
   address: z.string().optional().or(z.literal("")),
   city: z.string().optional().or(z.literal("")),
   state: z.string().optional().or(z.literal("")),
-  postalCode: z.string().optional().or(z.literal("")),
   country: z.string().optional().or(z.literal("")),
   preferredContactMethod: z.string().optional().or(z.literal("")),
 });

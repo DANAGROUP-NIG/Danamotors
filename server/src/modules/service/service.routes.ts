@@ -1,10 +1,15 @@
 import { recordJobDeposit } from "./job-deposit.service";
-import { listMultiJobVehicles, multiJobBranch, multiJobVehiclesQuery } from "./multi-job-vehicles";
+import {
+  listMultiJobVehicles,
+  multiJobBranch,
+  multiJobVehiclesQuery,
+} from "./multi-job-vehicles";
 import { jobOpeningSignatureRoutes } from "./job-opening-signature.routes";
 import { jobCheckInRoutes, jobPhotoRoutes } from "./job-check-in.routes";
 import { jobDiagnosisRoutes } from "./job-diagnosis.routes";
 import { jobWarrantyRoutes } from "./job-warranty.routes";
 import { jobEstimateRoutes } from "./job-estimate.routes";
+import { jobPartsCheckRoutes } from "./job-parts-check.routes";
 import { jobRepairRoutes, myJobsRoutes } from "./job-repair.routes";
 import { partsToIssue } from "./job-parts-issue.service";
 import { jobQualityCheckRoutes } from "./job-quality-check.routes";
@@ -16,15 +21,18 @@ import { loadOpeningConsent } from "./job-opening-consent";
 import { assertBookable } from "./booking.logic";
 import { projectEstimatePrint } from "./estimate-print";
 import { ServiceService } from "./service.service";
-import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, UnauthorizedError } from "../../shared/errors/appError";
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+} from "../../shared/errors/appError";
 import { boardFilter, boardQuery } from "./job-board.logic";
 import { loadWorkshopBoard } from "./job-board.service";
 import { z } from "zod";
 import prisma from "../../prisma/client";
-import {
-  assertBranchOwnership,
-  requireRole,
-} from "../../middleware/authorize";
+import { assertBranchOwnership, requireRole } from "../../middleware/authorize";
 import { JobCardWorkflowService } from "./job-card-workflow.service";
 import { JobStageService } from "./job-stage.service";
 import { stageActionPermitted } from "./job-stage.logic";
@@ -32,13 +40,21 @@ import { RepeatJobService } from "../repeat-job/repeat-job.service";
 import { repeatActor } from "../repeat-job/repeat-job.actor";
 import { repeatPreviewSchema } from "../repeat-job/repeat-job.validation";
 import { requireMaster } from "../workshop/workshop-master.service";
-import { Router, type NextFunction, type Request, type Response } from "express";
+import {
+  Router,
+  type NextFunction,
+  type Request,
+  type Response,
+} from "express";
 import { ServiceController } from "./service.controller";
 import { campaignAttendanceSchema } from "../campaign/campaign.validation";
 import { validateRequest } from "../../middleware/requestValidator";
 import { authMiddleware } from "../../middleware/authMiddleware";
-import { requirePermission } from "../../middleware/authorize";
-import { PERMISSIONS } from "../../shared/constants/roles";
+import {
+  requireJobPartIssuer,
+  requirePermission,
+} from "../../middleware/authorize";
+import { PERMISSIONS, ROLES } from "../../shared/constants/roles";
 import {
   createAppointmentSchema,
   convertAppointmentSchema,
@@ -66,6 +82,7 @@ router.use("/job-cards/:id/photos", jobPhotoRoutes);
 router.use("/job-cards/:id/diagnosis", jobDiagnosisRoutes);
 router.use("/job-cards/:id/warranty", jobWarrantyRoutes);
 router.use("/job-cards/:id/estimate", jobEstimateRoutes);
+router.use("/job-cards/:id/parts-check", jobPartsCheckRoutes);
 router.use("/job-cards/:id/repair", jobRepairRoutes);
 router.use("/job-cards/:id/quality-check", jobQualityCheckRoutes);
 router.use("/job-cards/:id/billing", jobBillingRoutes);
@@ -85,14 +102,27 @@ router.use("/my-jobs", myJobsRoutes);
  */
 router.get(
   "/parts-to-issue",
+  requireJobPartIssuer,
   requirePermission(PERMISSIONS.PARTISSUANCE_CREATE),
-  validateRequest(z.object({ query: z.object({ branchId: z.string().uuid("Choose a branch").optional() }) })),
+  validateRequest(
+    z.object({
+      query: z.object({
+        branchId: z.string().uuid("Choose a branch").optional(),
+      }),
+    }),
+  ),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const branchId = (req.query.branchId as string | undefined) ?? req.user!.branchId;
-      if (!branchId) throw new BadRequestError("Choose a branch to see its parts requests");
+      const branchId =
+        (req.query.branchId as string | undefined) ?? req.user!.branchId;
+      if (!branchId)
+        throw new BadRequestError("Choose a branch to see its parts requests");
       assertBranchOwnership(req, branchId);
-      res.json({ status: "success", statusCode: 200, data: await partsToIssue(branchId) });
+      res.json({
+        status: "success",
+        statusCode: 200,
+        data: await partsToIssue(branchId),
+      });
     } catch (error) {
       next(error);
     }
@@ -118,7 +148,13 @@ router.get(
       const users = await prisma.user.findMany({
         where: {
           branchId: String(q.branchId),
-          role: { name: String(q.role) },
+          // Service managers also receive vehicles, so the advisor list includes them.
+          role: {
+            name:
+              q.role === ROLES.SERVICE_ADVISOR
+                ? { in: [ROLES.SERVICE_ADVISOR, ROLES.SERVICE_MANAGER] }
+                : String(q.role),
+          },
           isActive: true,
           ...(q.search
             ? {
@@ -147,9 +183,22 @@ router.get(
         },
         take: Number(q.limit),
         orderBy: [{ firstName: "asc" }, { lastName: "asc" }, { id: "asc" }],
-        select: { id: true, firstName: true, lastName: true },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          role: { select: { name: true } },
+        },
       });
-      res.json({ status: "success", data: { users } });
+      res.json({
+        status: "success",
+        data: {
+          users: users.map(({ role, ...user }) => ({
+            ...user,
+            roleName: role.name,
+          })),
+        },
+      });
     } catch (error) {
       next(error);
     }
@@ -162,8 +211,18 @@ router.get(
   async (req, res, next) => {
     try {
       // Repeat check for the opening form: the automatic candidate and the vehicle's earlier jobs.
-      const { params, query } = repeatPreviewSchema.parse({ params: req.params, query: req.query });
-      res.json({ status: "success", data: await new RepeatJobService().preview(params.id, query, repeatActor(req)) });
+      const { params, query } = repeatPreviewSchema.parse({
+        params: req.params,
+        query: req.query,
+      });
+      res.json({
+        status: "success",
+        data: await new RepeatJobService().preview(
+          params.id,
+          query,
+          repeatActor(req),
+        ),
+      });
     } catch (error) {
       next(error);
     }
@@ -864,7 +923,10 @@ router.get(
   async (req, res, next) => {
     try {
       const query = multiJobVehiclesQuery.parse(req.query);
-      const data = await listMultiJobVehicles(query, multiJobBranch(req.user, query.branchId));
+      const data = await listMultiJobVehicles(
+        query,
+        multiJobBranch(req.user, query.branchId),
+      );
       res.json({ status: "success", statusCode: 200, data });
     } catch (error) {
       next(error);
@@ -896,7 +958,8 @@ router.get(
     try {
       const query = boardQuery.parse(req.query);
       const branchId = query.branchId ?? req.user!.branchId;
-      if (!branchId) throw new BadRequestError("Choose a branch to see its workshop board");
+      if (!branchId)
+        throw new BadRequestError("Choose a branch to see its workshop board");
       assertBranchOwnership(req, branchId);
       const data = await loadWorkshopBoard(boardFilter(query, branchId));
       res.json({ status: "success", statusCode: 200, data });
@@ -915,11 +978,17 @@ router.get(
 const stageService = new JobStageService();
 /** The job must exist and belong to a branch the user can work in. */
 async function assertStageJobAccess(req: Request, id: string) {
-  const card = await prisma.jobCard.findUnique({ where: { id }, select: { branchId: true } });
+  const card = await prisma.jobCard.findUnique({
+    where: { id },
+    select: { branchId: true },
+  });
   if (!card) throw new NotFoundError("Job card not found");
   assertBranchOwnership(req, card.branchId);
 }
-const stageActor = (req: Request) => ({ id: req.user!.userId, role: req.user!.role });
+const stageActor = (req: Request) => ({
+  id: req.user!.userId,
+  role: req.user!.role,
+});
 
 /**
  * @openapi
@@ -944,10 +1013,14 @@ router.get(
     try {
       await assertStageJobAccess(req, req.params.id);
       const user = req.user!;
-      const data = await stageService.workspace(req.params.id, stageActor(req), {
-        // Matches the POST /stage check, so the screen never offers an action the server refuses.
-        permissions: { role: user.role, permissions: user.permissions },
-      });
+      const data = await stageService.workspace(
+        req.params.id,
+        stageActor(req),
+        {
+          // Matches the POST /stage check, so the screen never offers an action the server refuses.
+          permissions: { role: user.role, permissions: user.permissions },
+        },
+      );
       res.json({ status: "success", statusCode: 200, data });
     } catch (error) {
       next(error);
@@ -986,10 +1059,21 @@ router.get(
  *       409: { description: 'Blocked: code STAGE_ACTION_BLOCKED with details.reasons, or STAGE_REQUEST_REUSED' }
  */
 /** jobcard:update, or the billing officer handing a job held for the advance back (stageActionPermitted). */
-const requireStagePermission = (req: Request, _res: Response, next: NextFunction): void => {
+const requireStagePermission = (
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): void => {
   if (!req.user) throw new UnauthorizedError();
-  if (!stageActionPermitted(req.user, typeof req.body?.action === "string" ? req.body.action : undefined))
-    throw new ForbiddenError("You do not have the required permissions to access this resource");
+  if (
+    !stageActionPermitted(
+      req.user,
+      typeof req.body?.action === "string" ? req.body.action : undefined,
+    )
+  )
+    throw new ForbiddenError(
+      "You do not have the required permissions to access this resource",
+    );
   next();
 };
 
@@ -1000,8 +1084,17 @@ router.post(
   async (req, res, next) => {
     try {
       await assertStageJobAccess(req, req.params.id);
-      const data = await stageService.act(req.params.id, req.body, stageActor(req));
-      res.json({ status: "success", statusCode: 200, message: "Job card step updated", data });
+      const data = await stageService.act(
+        req.params.id,
+        req.body,
+        stageActor(req),
+      );
+      res.json({
+        status: "success",
+        statusCode: 200,
+        message: "Job card step updated",
+        data,
+      });
     } catch (error) {
       next(error);
     }

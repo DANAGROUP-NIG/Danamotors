@@ -43,7 +43,7 @@ export function CustomerDetailsCard(
           <ReadOnlyField
             label="Street"
             value={[customer.house, customer.street || customer.address].filter(Boolean).join(", ")} /><ReadOnlyField label="Locality" value={customer.zone} /><ReadOnlyField label="City" value={customer.city} />
-          <ReadOnlyField label="State" value={customer.state} /><ReadOnlyField label="Pin" value={customer.postalCode} /><ReadOnlyField label="Mobile no." value={customer.phoneNumber} />
+          <ReadOnlyField label="State" value={customer.state} /><ReadOnlyField label="Mobile no." value={customer.phoneNumber} />
           <ReadOnlyField label="Phone (R)" value={customer.residencePhone} /><ReadOnlyField label="Phone (O)" value={[customer.office1, customer.office2].filter(Boolean).join(" / ")} /><ReadOnlyField label="Email" value={customer.email} />
           <ReadOnlyField label="Preferred follow-up day" value={customer.preferredFollowupDay} /><ReadOnlyField label="Follow-up time" value={customer.preferredFollowupTime} /><ReadOnlyField label="Birth date" value={formatDate(customer.dateOfBirth)} /><ReadOnlyField label="Anniversary date" value={formatDate(customer.anniversaryDate)} />
         </div><div className="flex flex-wrap gap-5 border-t pt-4 text-sm">{[

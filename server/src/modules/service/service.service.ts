@@ -1,6 +1,16 @@
-import { assertEstimateCreditApproved, recordEstimateCreditCheck } from "../credit-control/estimate-credit";
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
+import { notifyAdvanceAfterApproval } from "./advance-approval-notice";
+import {
+  assertEstimateCreditApproved,
+  recordEstimateCreditCheck,
+} from "../credit-control/estimate-credit";
 import { getPdiSettings } from "../pdi/pdi.settings.service";
-import { BookingCreate, BookingFields, bookingRelations } from "./booking.persistence";
+import {
+  BookingCreate,
+  BookingFields,
+  bookingRelations,
+} from "./booking.persistence";
+import { reviewedForCustomer } from "./estimate-review.logic";
 import {
   assertBookable,
   bookingComplaints,
@@ -39,7 +49,12 @@ import {
   serviceChargeReference,
 } from "./job-service-charge";
 import { lineAmount, sumMoney } from "../finance/money";
-import { Prisma, WarrantyCoverageStatus, type JobStage, type LineDecision } from "@prisma/client";
+import {
+  Prisma,
+  WarrantyCoverageStatus,
+  type JobStage,
+  type LineDecision,
+} from "@prisma/client";
 import {
   canonicalJobStatus,
   jobStatusFilter,
@@ -53,7 +68,11 @@ import {
 import { JobCardWorkflowService } from "./job-card-workflow.service";
 import prisma from "../../prisma/client";
 import { setNotificationActor } from "../notification/jobcard-notification-router";
-import { ServiceRepository, inspectionListWhere, type InspectionListFilter } from "./service.repository";
+import {
+  ServiceRepository,
+  inspectionListWhere,
+  type InspectionListFilter,
+} from "./service.repository";
 import {
   NotFoundError,
   ConflictError,
@@ -107,7 +126,25 @@ export async function assertWithinBookingHorizon(
 /** An estimate line copied unchanged into a supplementary revision (repair, phase 6). */
 export type CarriedEstimateLine = Pick<
   Prisma.EstimateLineGetPayload<object>,
-  "type" | "referenceId" | "partSource" | "description" | "quantity" | "rate" | "amount" | "payer" | "customerDecision" | "findingItemId" | "complaintId"
+  | "type"
+  | "referenceId"
+  | "partSource"
+  | "description"
+  | "quantity"
+  | "rate"
+  | "amount"
+  | "payer"
+  | "customerDecision"
+  | "findingItemId"
+  | "complaintId"
+  | "discountType"
+  | "discountValue"
+  | "grossAmount"
+  | "discountAmount"
+  | "netAmount"
+  | "vatRate"
+  | "vatAmount"
+  | "lineTotal"
 >;
 
 export class ServiceService {
@@ -800,7 +837,8 @@ export class ServiceService {
             receipt.advanceAmount >= 0.01 &&
             receipt.issuedAt <= advanceReceiptDateLimit(),
         ),
-        serviceCharge: card.serviceCharge == null ? null : Number(card.serviceCharge),
+        serviceCharge:
+          card.serviceCharge == null ? null : Number(card.serviceCharge),
         // Request amounts (PDI defects; booking estimates on service jobs) as numbers, as the screens send them back.
         complaints: card.complaints.map((complaint) => ({
           ...complaint,
@@ -886,7 +924,10 @@ export class ServiceService {
           approvals: estimate.approvals.map((approval) => ({
             ...approval,
             signature: approval.signature
-              ? { ...approval.signature, totalSigned: approval.signature.totalSigned.toNumber() }
+              ? {
+                  ...approval.signature,
+                  totalSigned: approval.signature.totalSigned.toNumber(),
+                }
               : approval.signature,
             signatureState: signatureState(estimate, approval),
           })),
@@ -965,11 +1006,23 @@ export class ServiceService {
         // TODO(confirm): free-service charge shown at zero on the customer's estimate.
         const companyPaidService = card.serviceType?.chargedTo === "COMPANY";
         const billable = [
-          ...carried.filter((line) => line.type !== "COMPLAINT").map((line) => ({ type: line.type.replace("INCLUDED_", ""), referenceId: line.referenceId, quantity: Number(line.quantity) })),
+          ...carried
+            .filter((line) => line.type !== "COMPLAINT")
+            .map((line) => ({
+              type: line.type.replace("INCLUDED_", ""),
+              referenceId: line.referenceId,
+              quantity: Number(line.quantity),
+            })),
           ...data.lines.filter((line) => line.type !== "COMPLAINT"),
         ];
         // A supplementary line for work or a part already on the estimate: say which, in plain words.
-        const repeated = data.lines.find((line) => carried.some((old) => old.type.replace("INCLUDED_", "") === line.type && old.referenceId === line.referenceId));
+        const repeated = data.lines.find((line) =>
+          carried.some(
+            (old) =>
+              old.type.replace("INCLUDED_", "") === line.type &&
+              old.referenceId === line.referenceId,
+          ),
+        );
         if (repeated)
           throw new BadRequestError(
             `${carried.find((old) => old.referenceId === repeated.referenceId)?.description ?? "This item"} is already on the approved estimate. A supplementary estimate can only add new work or parts.`,
@@ -1010,17 +1063,32 @@ export class ServiceService {
             "Package inclusions require the selected service line",
           );
         // Who pays for a diagnosed item was decided at the warranty check; the estimate keeps it.
-        const itemIds = data.lines.flatMap((line) => (line.findingItemId ? [line.findingItemId] : []));
+        const itemIds = data.lines.flatMap((line) =>
+          line.findingItemId ? [line.findingItemId] : [],
+        );
         const items = itemIds.length
           ? await tx.jobFindingItem.findMany({
               where: { id: { in: itemIds }, finding: { jobCardId } },
-              select: { id: true, payer: true, finding: { select: { complaintId: true } } },
+              select: {
+                id: true,
+                payer: true,
+                finding: { select: { complaintId: true } },
+              },
             })
           : [];
         const itemMap = new Map(items.map((item) => [item.id, item]));
-        const complaintIds = data.lines.flatMap((line) => (line.complaintId ? [line.complaintId] : []));
+        const complaintIds = data.lines.flatMap((line) =>
+          line.complaintId ? [line.complaintId] : [],
+        );
         const knownComplaints = complaintIds.length
-          ? new Set((await tx.jobComplaint.findMany({ where: { id: { in: complaintIds }, jobCardId }, select: { id: true } })).map((row) => row.id))
+          ? new Set(
+              (
+                await tx.jobComplaint.findMany({
+                  where: { id: { in: complaintIds }, jobCardId },
+                  select: { id: true },
+                })
+              ).map((row) => row.id),
+            )
           : new Set<string>();
         const lines = [];
         for (const [index, line] of data.lines.entries()) {
@@ -1028,6 +1096,7 @@ export class ServiceService {
           let rate = 0;
           let quantity = line.quantity;
           let partSource: string | null = null;
+          let vatRate: number | null = null;
           if (line.type === "PART") {
             const part = line.referenceId
               ? await tx.sparePart.findUnique({
@@ -1041,6 +1110,7 @@ export class ServiceService {
               );
             // Snapshot of the chosen record's source (part flag), kept for reporting.
             partSource = part.partFlag;
+            if (part.taxable === false) vatRate = 0;
             description = part.name;
             rate = part.retailRate;
           } else if (line.type === "LABOUR") {
@@ -1063,7 +1133,10 @@ export class ServiceService {
           } else if (line.type === "SERVICE") {
             if (card.serviceTypeId && line.referenceId === card.serviceTypeId) {
               description = serviceChargeDescription(card);
-              rate = companyPaidService || card.serviceCharge == null ? 0 : Number(card.serviceCharge);
+              rate =
+                companyPaidService || card.serviceCharge == null
+                  ? 0
+                  : Number(card.serviceCharge);
             } else {
               const service = line.referenceId
                 ? await tx.service.findFirst({
@@ -1073,7 +1146,10 @@ export class ServiceService {
               if (!service)
                 throw new BadRequestError("Select an active service");
               description = service.name;
-              rate = (card.serviceCharge == null ? service.price : Number(card.serviceCharge));
+              rate =
+                card.serviceCharge == null
+                  ? service.price
+                  : Number(card.serviceCharge);
             }
           } else if (line.referenceId) {
             const complaint = await tx.jobComplaint.findFirst({
@@ -1085,9 +1161,13 @@ export class ServiceService {
           }
           if (!description)
             throw new BadRequestError("Complaint description is required");
-          const item = line.findingItemId ? itemMap.get(line.findingItemId) : undefined;
+          const item = line.findingItemId
+            ? itemMap.get(line.findingItemId)
+            : undefined;
           if (line.findingItemId && !item)
-            throw new BadRequestError(`${description}: the diagnosed item is no longer on this job. Reload the estimate.`);
+            throw new BadRequestError(
+              `${description}: the diagnosed item is no longer on this job. Reload the estimate.`,
+            );
           const decided = item?.payer ?? "CUSTOMER";
           const payer = line.payer ?? decided;
           // TODO(confirm): only the warranty officer changes who pays; lines the advisor adds are customer pay.
@@ -1097,10 +1177,19 @@ export class ServiceService {
                 ? `${description}: who pays was decided at the warranty check. Ask the warranty officer to change it.`
                 : `${description}: lines you add are paid by the customer. Warranty items come from the warranty check.`,
             );
-          const complaintId = line.complaintId ?? item?.finding.complaintId ?? null;
+          const complaintId =
+            line.complaintId ?? item?.finding.complaintId ?? null;
           if (line.complaintId && !knownComplaints.has(line.complaintId))
-            throw new BadRequestError(`${description}: the customer request is no longer on this job. Reload the estimate.`);
-          const { includedInService, findingItemId: _item, complaintId: _complaint, payer: _payer, ...fields } = line;
+            throw new BadRequestError(
+              `${description}: the customer request is no longer on this job. Reload the estimate.`,
+            );
+          const {
+            includedInService,
+            findingItemId: _item,
+            complaintId: _complaint,
+            payer: _payer,
+            ...fields
+          } = line;
           lines.push({
             ...fields,
             partSource,
@@ -1109,6 +1198,7 @@ export class ServiceService {
             rate: includedInService ? 0 : rate,
             quantity,
             amount: includedInService ? 0 : lineAmount(quantity, rate),
+            ...(vatRate !== null && { vatRate }),
             payer,
             findingItemId: line.findingItemId ?? null,
             complaintId,
@@ -1127,12 +1217,23 @@ export class ServiceService {
           amount: line.amount,
           payer: line.payer,
           customerDecision: line.customerDecision,
+          discountType: line.discountType,
+          discountValue: line.discountValue,
+          grossAmount: line.grossAmount,
+          discountAmount: line.discountAmount,
+          netAmount: line.netAmount,
+          vatRate: line.vatRate,
+          vatAmount: line.vatAmount,
+          lineTotal: line.lineTotal,
           findingItemId: line.findingItemId,
           complaintId: line.complaintId,
           sortOrder: index,
           carriedOver: true,
         }));
-        const amount = sumMoney([...copied.map((line) => Number(line.amount)), ...lines.map((line) => line.amount)]);
+        const amount = sumMoney([
+          ...copied.map((line) => Number(line.amount)),
+          ...lines.map((line) => line.amount),
+        ]);
         const previous = (
           await tx.estimate.findMany({
             where: { jobCardId },
@@ -1141,15 +1242,29 @@ export class ServiceService {
             include: { lines: true, approvals: { select: { id: true } } },
           })
         )?.[0];
+        if (previous?.reviewStatus === "ESTIMATE_PENDING_APPROVAL")
+          throw new ConflictError(
+            "This estimate is awaiting branch approval and cannot be changed",
+          );
         if (options.draft) {
           // The undecided draft is edited in place: same revision, presentation cleared.
           if (!previous || previous.id !== options.draft.estimateId)
-            throw new ConflictError("This estimate has a newer revision. Reload the estimate.");
+            throw new ConflictError(
+              "This estimate has a newer revision. Reload the estimate.",
+            );
           if (previous.approvals.length || previous.status !== "Pending")
-            throw new ConflictError("The customer has already answered this estimate. Reload the estimate.");
-          if (previous.updatedAt.getTime() !== options.draft.updatedAt.getTime())
-            throw new ConflictError("Someone else saved this estimate after you opened it. Reload the estimate to see their changes.");
-          await tx.estimateLine.deleteMany({ where: { estimateId: previous.id } });
+            throw new ConflictError(
+              "The customer has already answered this estimate. Reload the estimate.",
+            );
+          if (
+            previous.updatedAt.getTime() !== options.draft.updatedAt.getTime()
+          )
+            throw new ConflictError(
+              "Someone else saved this estimate after you opened it. Reload the estimate to see their changes.",
+            );
+          await tx.estimateLine.deleteMany({
+            where: { estimateId: previous.id },
+          });
           if (actorId)
             await tx.auditLog.create({
               data: {
@@ -1159,8 +1274,17 @@ export class ServiceService {
                   jobCardId,
                   estimateId: previous.id,
                   version: previous.version,
-                  before: { amount: previous.amount.toNumber(), lines: previous.lines.length, upfrontPaymentPercent: previous.upfrontPaymentPercent.toNumber() },
-                  after: { amount, lines: lines.length, upfrontPaymentPercent: data.upfrontPaymentPercent ?? 60 },
+                  before: {
+                    amount: previous.amount.toNumber(),
+                    lines: previous.lines.length,
+                    upfrontPaymentPercent:
+                      previous.upfrontPaymentPercent.toNumber(),
+                  },
+                  after: {
+                    amount,
+                    lines: lines.length,
+                    upfrontPaymentPercent: data.upfrontPaymentPercent ?? 60,
+                  },
                 }),
               },
             });
@@ -1171,6 +1295,14 @@ export class ServiceService {
               amount,
               upfrontPaymentPercent: data.upfrontPaymentPercent ?? 60,
               presentedAt: null,
+              ...(previous.reviewStatus === "ESTIMATE_APPROVED" ||
+              previous.reviewStatus === "LEGACY"
+                ? {
+                    reviewStatus: "DRAFT",
+                    reviewedById: null,
+                    reviewedAt: null,
+                  }
+                : {}),
               lines: { createMany: { data: [...copied, ...lines] } },
             },
             include: { lines: true },
@@ -1251,11 +1383,17 @@ export class ServiceService {
         });
         if (card.customerId) {
           const quoteTotal = Number(approvedCustomerTotal(estimate));
-          await recordEstimateCreditCheck(tx, card.customerId, estimate.id, previous?.id, quoteTotal);
+          await recordEstimateCreditCheck(
+            tx,
+            card.customerId,
+            estimate.id,
+            previous?.id,
+            quoteTotal,
+          );
         }
         return estimate;
       },
-      { maxWait: 5000, timeout: 15000 },
+      JOB_CARD_TRANSACTION,
     );
   }
 
@@ -1304,10 +1442,14 @@ export class ServiceService {
           Prisma.sql`SELECT id FROM "JobCard" WHERE id = ${identity.jobCardId} FOR UPDATE`,
         );
         if (data.requestId) {
-          const replay = await tx.customerApproval.findUnique({ where: { requestId: data.requestId } });
+          const replay = await tx.customerApproval.findUnique({
+            where: { requestId: data.requestId },
+          });
           if (replay) {
             if (replay.estimateId !== estimateId)
-              throw new ConflictError("This request was already used for another estimate. Reload the page.");
+              throw new ConflictError(
+                "This request was already used for another estimate. Reload the page.",
+              );
             return replay;
           }
         }
@@ -1332,6 +1474,13 @@ export class ServiceService {
           throw new BadRequestError(
             "This job is closed for estimate decisions",
           );
+        if (
+          card.jobType !== "PDI" &&
+          !reviewedForCustomer(estimate.reviewStatus)
+        )
+          throw new ConflictError(
+            "Branch approval is required before recording the customer's decision",
+          );
         if (card.customerId !== data.customerId)
           throw new BadRequestError(
             "Approval must be from the bill-to customer",
@@ -1344,8 +1493,10 @@ export class ServiceService {
           throw new BadRequestError("A decline reason is required");
         // The content the customer was shown: either hash form is accepted (older screens send version 1).
         if (
-          (data.expectedVersion !== undefined && data.expectedVersion !== estimate.version) ||
-          (data.expectedHash !== estimateContentHash(estimate) && data.expectedHash !== stagedContentHash(estimate))
+          (data.expectedVersion !== undefined &&
+            data.expectedVersion !== estimate.version) ||
+          (data.expectedHash !== estimateContentHash(estimate) &&
+            data.expectedHash !== stagedContentHash(estimate))
         )
           throw new ConflictError(
             "The estimate changed. Reload it and show the customer the latest version.",
@@ -1355,13 +1506,28 @@ export class ServiceService {
         if (staged) {
           const resolved = resolveDecisions(estimate.lines, data.decisions!);
           if (resolved.problems.length)
-            throw new BadRequestError(resolved.problems[0].message).withCode("FIELD_VALIDATION", { field: "decisions", lineId: resolved.problems[0].lineId });
+            throw new BadRequestError(resolved.problems[0].message).withCode(
+              "FIELD_VALIDATION",
+              { field: "decisions", lineId: resolved.problems[0].lineId },
+            );
           decisionMap = resolved.decisions;
         } else {
-          decisionMap = new Map(estimate.lines.map((line) => [line.id, line.payer === "CUSTOMER" ? (data.approved ? "APPROVED" : "DECLINED") : null]));
+          decisionMap = new Map(
+            estimate.lines.map((line) => [
+              line.id,
+              line.payer === "CUSTOMER"
+                ? data.approved
+                  ? "APPROVED"
+                  : "DECLINED"
+                : null,
+            ]),
+          );
         }
         const decided = withDecisions(
-          estimate.lines.map((line) => ({ ...line, customerDecision: line.customerDecision ?? null })),
+          estimate.lines.map((line) => ({
+            ...line,
+            customerDecision: line.customerDecision ?? null,
+          })),
           decisionMap,
         );
         const outcome = estimateOutcome(decided);
@@ -1399,7 +1565,9 @@ export class ServiceService {
         if (approved) {
           await assertEstimateCreditApproved(tx, card.customerId, estimate.id);
           const services = estimate.lines.filter(
-            (line) => line.type === "SERVICE" && decisionMap.get(line.id) !== "DECLINED",
+            (line) =>
+              line.type === "SERVICE" &&
+              decisionMap.get(line.id) !== "DECLINED",
           );
           const chargeReference = serviceChargeReference(card);
           if (
@@ -1422,7 +1590,10 @@ export class ServiceService {
         for (const line of estimate.lines) {
           const decision = decisionMap.get(line.id) ?? null;
           if ((line.customerDecision ?? null) !== decision)
-            await tx.estimateLine.update({ where: { id: line.id }, data: { customerDecision: decision } });
+            await tx.estimateLine.update({
+              where: { id: line.id },
+              data: { customerDecision: decision },
+            });
         }
         const signedContent = { ...estimate, lines: decided };
         const hash = stagedContentHash(signedContent);
@@ -1435,7 +1606,9 @@ export class ServiceService {
           await tx.auditLog.create({
             data: {
               userId: actorId,
-              action: phone ? "ESTIMATE_PHONE_APPROVAL_RECORDED" : "ESTIMATE_DECISION_RECORDED",
+              action: phone
+                ? "ESTIMATE_PHONE_APPROVAL_RECORDED"
+                : "ESTIMATE_DECISION_RECORDED",
               details: JSON.stringify({
                 jobCardId: card.id,
                 estimateId,
@@ -1445,10 +1618,22 @@ export class ServiceService {
                 outcome,
                 channel: phone ? "PHONE" : "COUNTER",
                 approvedTotal: totals.approvedTotal,
-                decisions: decided.filter((line) => line.customerDecision).map((line) => ({ lineId: line.id, description: line.description, decision: line.customerDecision })),
+                decisions: decided
+                  .filter((line) => line.customerDecision)
+                  .map((line) => ({
+                    lineId: line.id,
+                    description: line.description,
+                    decision: line.customerDecision,
+                  })),
                 comments: data.comments,
                 overrideReason: data.overrideReason,
-                ...(phone ? { approverName: data.phone!.approverName, approverPhone: data.phone!.approverPhone, approvedAt: data.phone!.approvedAt } : {}),
+                ...(phone
+                  ? {
+                      approverName: data.phone!.approverName,
+                      approverPhone: data.phone!.approverPhone,
+                      approvedAt: data.phone!.approvedAt,
+                    }
+                  : {}),
                 contentHash: hash,
               }),
             },
@@ -1510,9 +1695,11 @@ export class ServiceService {
               hashVersion: ESTIMATE_HASH_VERSION,
             },
           });
+        if (approved && card.jobType === "SERVICE" && card.stage === "ESTIMATE")
+          await notifyAdvanceAfterApproval(tx, card, estimateId, actorId);
         return approval;
       },
-      { maxWait: 5000, timeout: 15000 },
+      JOB_CARD_TRANSACTION,
     );
   }
 
@@ -1527,11 +1714,17 @@ export class ServiceService {
     return this.serviceRepository.getApprovals(estimateId);
   }
 
-  async listInspections(params?: InspectionListFilter & { page?: number; limit?: number }) {
+  async listInspections(
+    params?: InspectionListFilter & { page?: number; limit?: number },
+  ) {
     const page = params?.page ?? 1;
     const limit = params?.limit ?? 10;
     const skip = (page - 1) * limit;
-    const filter = { branchId: params?.branchId, result: params?.result, search: params?.search };
+    const filter = {
+      branchId: params?.branchId,
+      result: params?.result,
+      search: params?.search,
+    };
 
     const [inspections, total] = await Promise.all([
       this.serviceRepository.listInspections({ ...filter, skip, take: limit }),

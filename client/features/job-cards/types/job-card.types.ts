@@ -155,7 +155,8 @@ export type JobCardInvoice = {
   status: string;
   notes?: string;
   payments: unknown[];
-  receipts: unknown[];
+  /** Receipts recorded against the bill (the balance payments). */
+  receipts: { id: string; receiptNumber: string; status: string }[];
 };
 
 export type JobCard = {
@@ -207,6 +208,14 @@ export type JobCard = {
   damageMarks?: { id: string; type: DamageType; x: number | string; y: number | string }[];
   /** Diagnosis (phase 3): the technician's findings and the workshop manager's confirmation. */
   findings?: { id: string; complaintId: string | null; causeAndDefect: string; possibleWarranty: boolean }[];
+  /** The store's parts check (null when the job had none). */
+  partsCheck?: {
+    sentAt: string;
+    sentBy: { firstName: string; lastName: string } | null;
+    answeredAt: string | null;
+    answeredBy: { firstName: string; lastName: string } | null;
+    storeNote: string | null;
+  } | null;
   diagnosis?: {
     confirmedAt: string | null;
     route: "WARRANTY" | "ESTIMATE" | null;
@@ -302,6 +311,8 @@ export type JobCard = {
   estimates: Estimate[];
   partIssuances?: PartIssuance[];
   invoices?: JobCardInvoice[];
+  /** Warranty bills this job is part of. */
+  consolidatedInvoices?: JobCardInvoice[];
 
   // Warranty snapshot taken at creation (never rewritten).
   warrantyStatusAtCreation?: CoverageStatus | null;

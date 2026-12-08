@@ -192,7 +192,7 @@ it("stores an independent immutable opening approval and image-free audit withou
     orderBy: { revision: "desc" },
     select: { revision: true },
   });
-  expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { timeout: 10000 });
+  expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { maxWait: 10000, timeout: 30000 });
 });
 
 it("returns original metadata on an identical retry and rejects reuse with changed details", async () => {

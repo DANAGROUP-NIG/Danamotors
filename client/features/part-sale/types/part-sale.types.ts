@@ -28,7 +28,6 @@ export type SaleCustomer = {
   address: string | null;
   city: string | null;
   state: string | null;
-  postalCode: string | null;
   phoneNumber: string | null;
   creditDays: number | null;
 };

@@ -20,6 +20,8 @@ export interface JobPartsToIssue {
   plate: string | null;
   vehicle: string | null;
   technician: string | null;
+  /** The technician can collect now; false before release or while waiting for the supervisor's go-ahead. */
+  workStarted: boolean;
   requestedAt: string | null;
   parts: PartToIssue[];
 }

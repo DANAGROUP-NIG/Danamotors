@@ -131,7 +131,7 @@ export async function createBooking(
       where: { id: data.customerId, mergedIntoId: null },
       select: {
         id: true, branchId: true, tin: true, nin: true, email: true,
-        address: true, postalCode: true, phoneNumber: true,
+        address: true, phoneNumber: true,
       },
     });
     if (!customer) throw new NotFoundError("Customer not found");

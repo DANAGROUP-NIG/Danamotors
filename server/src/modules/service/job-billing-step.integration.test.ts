@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
+import type { Request, Response } from "express";
 import type { JobCardWorkflowService } from "./job-card-workflow.service";
 import type { JobStageService } from "./job-stage.service";
 import type { EstimateActor, JobEstimateService } from "./job-estimate.service";
@@ -36,7 +37,7 @@ describeDb("Billing: ready, notify, invoice, pay and delivery on isolated local 
   let variantId: string;
   const parts: Record<"pads" | "wiper", string> = {} as never;
   const labour: Record<"brakes" | "wiper", string> = {} as never;
-  type Key = "advisor" | "technician" | "otherTech" | "store" | "supervisor" | "biller" | "cashier" | "manager";
+  type Key = "advisor" | "technician" | "otherTech" | "store" | "supervisor" | "biller" | "cashier" | "manager" | "admin";
   const users: Record<Key, { id: string; role: string }> = {} as never;
   const ADVISOR = ["jobcard:read", "jobcard:update", "estimate:read", "estimate:create", "estimate:sign"];
   const advisor = (): EstimateActor => ({ ...users.advisor, permissions: ADVISOR });
@@ -72,6 +73,7 @@ describeDb("Billing: ready, notify, invoice, pay and delivery on isolated local 
     await person("biller", "BillingOfficer");
     await person("cashier", "Accountant");
     await person("manager", "ServiceManager");
+    await person("admin", "Admin");
     customerId = (await db.customer.create({ data: { firstName: "Adaeze", lastName: "Synthetic", branchId, phoneNumber: "0803 555 0142" } })).id;
     const modelId = (await db.workshopMaster.create({ data: { kind: "MODEL", code: `BL-M-${run}`, description: "Synthetic Sportage" } })).id;
     variantId = (await db.workshopMaster.create({ data: { kind: "VARIANT", code: `BL-V-${run}`, description: "Sportage 2.0", parentId: modelId } })).id;
@@ -116,6 +118,11 @@ describeDb("Billing: ready, notify, invoice, pay and delivery on isolated local 
       ],
     });
     let step = await estimates.prepare(job.id, advisor());
+    const draft = step.estimate!;
+    step = await estimates.submitReview(job.id, advisor(), { estimateId: draft.id, updatedAt: draft.updatedAt.toISOString() });
+    step = await estimates.decideReview(job.id, { ...users.admin, branchId, permissions: [] }, {
+      estimateId: draft.id, updatedAt: step.estimate!.updatedAt.toISOString(), action: "approve", discounts: [],
+    });
     step = await estimates.phoneApproval(job.id, advisor(), {
       estimateId: step.estimate!.id,
       expectedHash: step.estimate!.contentHash,
@@ -140,6 +147,9 @@ describeDb("Billing: ready, notify, invoice, pay and delivery on isolated local 
   /** Released, every line started and done by the technician, sent for the quality check. */
   async function jobAtQualityCheck() {
     const jobId = await jobInRepair();
+    const issue = await db.partIssuance.create({ data: { jobCardId: jobId, branchId, issuedById: users.store.id, sparePartId: parts.pads, quantity: 1 } });
+    const workshop = new (require("../workshop/workshop.service").WorkshopService)();
+    await workshop.receiveParts(issue.id, users.technician.id, SIGNATURE);
     for (const description of ["Periodic service", "Brake pad replacement"]) {
       const line = await lineOf(jobId, description);
       await repair.moveLine(jobId, line.id, tech(), { action: "START", requestId: randomUUID() });
@@ -191,10 +201,9 @@ describeDb("Billing: ready, notify, invoice, pay and delivery on isolated local 
     expect(view).toMatchObject({ stage: "BILLING", status: "QC", notices: [], washed: null, invoice: null, paymentStatus: "NOT_INVOICED" });
     expect(view.storage).toEqual({ notifiedAt: null, freeHours: 48, dailyRate: "2000.00" });
     expect(view.access).toMatchObject({ canMarkReady: true, canNotify: false, canMarkWashed: true, canCreateInvoice: false, canRecordPayment: false });
-    // Estimated and actual: the pads were approved but never issued by the store, so actual parts are lower.
-    expect(view.comparison.rows!.find((row) => row.group === "PARTS")).toEqual({ group: "PARTS", estimated: "45000.00", actual: "0.00", difference: "-45000.00" });
+    expect(view.comparison.rows!.find((row) => row.group === "PARTS")).toEqual({ group: "PARTS", estimated: "45000.00", actual: "45000.00", difference: "0.00" });
     expect(view.comparison.rows!.find((row) => row.group === "LABOUR")).toMatchObject({ estimated: "15000.00", actual: "15000.00", difference: "0.00" });
-    expect(view.comparison.rows!.find((row) => row.group === "TOTAL")).toMatchObject({ difference: "-45000.00" });
+    expect(view.comparison.rows!.find((row) => row.group === "TOTAL")).toMatchObject({ difference: "0.00" });
 
     // Only the service advisor marks ready; the input names the fix.
     const ready = { requestId: randomUUID(), channel: "PHONE_CALL" as const, note: "Customer will collect tomorrow morning." };
@@ -238,7 +247,17 @@ describeDb("Billing: ready, notify, invoice, pay and delivery on isolated local 
     // ₦20,000.00 of the advance is still held, so a balance is left after it is applied.
     await db.receipt.updateMany({ where: { advanceJobCardId: jobId }, data: { advanceAmount: 20000 } });
     const requestId = randomUUID();
-    const invoice = await bill(jobId, { requestId, storageCharge: { decision: "REMOVE", reason: "Customer was told late; waived by the service manager." } });
+    const controller = new (require("../finance/finance.controller").FinanceController)();
+    const response = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const next = jest.fn();
+    await controller.createJobBill({
+      user: { userId: users.biller.id, role: users.biller.role, branchId },
+      body: { jobCardId: jobId, serviceAdvisorId: users.advisor.id, partsDiscountPercent: 0, labourDiscountPercent: 0, requestId,
+        storageCharge: { decision: "REMOVE", reason: "Customer was told late; waived by the service manager." } },
+    } as unknown as Request, response as unknown as Response, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(response.status).toHaveBeenCalledWith(201);
+    const { invoice } = response.json.mock.calls[0][0].data as { invoice: Awaited<ReturnType<JobBillingService["createJobBill"]>> };
     expect((await bill(jobId, { requestId, storageCharge: { decision: "ACCEPT" } })).id).toBe(invoice.id);
     expect(invoice.lines.some((line) => line.description.startsWith("Storage charge"))).toBe(false);
     const removed = await db.auditLog.findFirstOrThrow({ where: { action: "JOB_STORAGE_CHARGE_REMOVED", details: { contains: invoice.id } } });

@@ -61,6 +61,7 @@ function roleHome(role: string | null): string {
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
+  const role = token ? decodeJwtRole(token) : null;
 
   const isProtected = protectedPrefixes.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
@@ -76,9 +77,9 @@ export function proxy(request: NextRequest) {
   }
 
   // Authenticated user hitting any public route → redirect to their home
-  if (token && isPublic) {
+  if (token && isPublic && !(pathname === "/" && role === "customer")) {
     return NextResponse.redirect(
-      new URL(roleHome(decodeJwtRole(token)), request.url),
+      new URL(roleHome(role), request.url),
     );
   }
 

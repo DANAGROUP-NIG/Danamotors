@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { clearSession, getRefreshToken } from "@/lib/auth/session";
@@ -10,6 +10,7 @@ import { logoutRequest } from "../api/auth.api";
 export function useLogout() {
   const router = useRouter();
   const reset = useAuthStore((s) => s.reset);
+  const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async () => {
@@ -21,6 +22,8 @@ export function useLogout() {
     onSettled: () => {
       clearSession();
       reset();
+      // The next person to sign in on this browser starts with nothing cached from this one.
+      queryClient.clear();
       toast.success("Logged out");
       router.push("/login");
     },

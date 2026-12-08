@@ -99,7 +99,6 @@ export function CustomerProfileForm(
     ["mobile2", "Mobile 2"],
     ["residencePhone", "Residence phone"],
     ["stdCode", "Dialling code"],
-    ["postalCode", "Postal / PIN code"],
     ["office1", "Office 1"],
     ["office2", "Office 2"],
     ["registeredName", "Registered name"],

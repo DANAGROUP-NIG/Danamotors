@@ -14,7 +14,7 @@ it("redacts both identifiers from nested booking audit details", () => {
     originalUrl: "/api/services/appointments",
     headers: {},
     user: { userId: "synthetic-user" },
-    body: { customerDetails: { tin: "TEST-TIN", nin: "00000000001", postalCode: "100001" } },
+    body: { customerDetails: { tin: "TEST-TIN", nin: "00000000001", address: "Synthetic address" } },
   } as unknown as Request;
   const res = Object.assign(new EventEmitter(), { statusCode: 201 });
   const next = jest.fn();
@@ -23,7 +23,7 @@ it("redacts both identifiers from nested booking audit details", () => {
   expect(next).toHaveBeenCalledTimes(1);
   expect(prisma.auditLog.create).toHaveBeenCalledWith({
     data: expect.objectContaining({
-      details: JSON.stringify({ customerDetails: { tin: "[REDACTED]", nin: "[REDACTED]", postalCode: "100001" } }),
+      details: JSON.stringify({ customerDetails: { tin: "[REDACTED]", nin: "[REDACTED]", address: "Synthetic address" } }),
     }),
   });
 });

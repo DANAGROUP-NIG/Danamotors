@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { apiGet, apiPost, apiPut } from "@/lib/api/apiClient";
 import { createJobBillRequest, previewJobBillRequest, type CreateJobBillPayload } from "@/features/invoices/api/invoice.api";
-import { invoiceKeys } from "@/features/invoices/api/invoice.keys";
+import { invoiceKeys, isJobBillPreviewKey } from "@/features/invoices/api/invoice.keys";
 import { jobCardKeys } from "../api/job-card.keys";
 import type { JobBillingStep, ReadyNoticePayload } from "../types/job-billing.types";
 
@@ -27,7 +27,8 @@ function useRefresh(id: string) {
   return async (step?: JobBillingStep) => {
     if (step) client.setQueryData(billingStepKey(id), step);
     else void client.invalidateQueries({ queryKey: billingStepKey(id) });
-    void client.invalidateQueries({ queryKey: invoiceKeys.all });
+    // Not the bill preview: the Create invoice dialog is still open, and a billed job has no preview.
+    void client.invalidateQueries({ queryKey: invoiceKeys.all, predicate: (query) => !isJobBillPreviewKey(query.queryKey) });
     await Promise.all([
       client.invalidateQueries({ queryKey: jobCardKeys.workspace(id) }),
       client.invalidateQueries({ queryKey: jobCardKeys.detail(id), exact: true }),

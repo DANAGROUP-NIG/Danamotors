@@ -6,6 +6,7 @@ import type { JobStage } from "./job-workspace.types";
 export type BoardColumnKey =
   | "CHECK_IN"
   | "DIAGNOSIS"
+  | "PARTS_CHECK"
   | "WARRANTY"
   | "AWAITING_APPROVAL"
   | "IN_REPAIR"

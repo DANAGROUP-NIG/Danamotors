@@ -10,6 +10,7 @@ import { z } from "zod";
 export const BOARD_COLUMNS = [
   "CHECK_IN",
   "DIAGNOSIS",
+  "PARTS_CHECK",
   "WARRANTY",
   "AWAITING_APPROVAL",
   "IN_REPAIR",
@@ -23,6 +24,7 @@ export type BoardColumn = (typeof BOARD_COLUMNS)[number];
 export const ACTIVE_STAGES = [
   "CHECK_IN",
   "DIAGNOSIS",
+  "PARTS_CHECK",
   "WARRANTY",
   "ESTIMATE",
   "REPAIR",
@@ -43,6 +45,7 @@ export function boardColumn(stage: JobStage, status: string): BoardColumn | null
   switch (stage) {
     case "CHECK_IN":
     case "DIAGNOSIS":
+    case "PARTS_CHECK":
     case "WARRANTY":
     case "QUALITY_CHECK":
       return stage;
@@ -62,7 +65,7 @@ export function boardColumn(stage: JobStage, status: string): BoardColumn | null
  * Columns counted as "In workshop": the vehicle is past reception and not finished. Check-in is still at the
  * service desk and Ready is waiting for the customer. TODO(confirm) with the service manager.
  */
-const IN_WORKSHOP: readonly BoardColumn[] = ["DIAGNOSIS", "WARRANTY", "AWAITING_APPROVAL", "IN_REPAIR", "WAITING_PARTS", "QUALITY_CHECK"];
+const IN_WORKSHOP: readonly BoardColumn[] = ["DIAGNOSIS", "PARTS_CHECK", "WARRANTY", "AWAITING_APPROVAL", "IN_REPAIR", "WAITING_PARTS", "QUALITY_CHECK"];
 
 export type BoardCountRow = { stage: JobStage; status: string; total: number; overdue: number };
 
@@ -127,6 +130,8 @@ export function columnTargets(settings: StageTargets): Record<BoardColumn, numbe
   return {
     CHECK_IN: settings.stageTargetCheckInMinutes,
     DIAGNOSIS: settings.stageTargetDiagnosisMinutes,
+    // No branch setting for the parts check yet: the board shows the time without a target.
+    PARTS_CHECK: null,
     WARRANTY: settings.stageTargetWarrantyMinutes,
     AWAITING_APPROVAL: settings.stageTargetEstimateMinutes,
     IN_REPAIR: null,

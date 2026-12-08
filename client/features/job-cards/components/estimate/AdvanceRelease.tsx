@@ -12,7 +12,7 @@ import { formatDateTime, formatMoney, formatQuantity } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useLinkJobAdvance } from "../../hooks/use-job-advances";
 import { useAdvanceExemption, useRetryPartsRequest } from "../../hooks/use-job-estimate";
-import { EXEMPTION_OPTIONS, advanceReceiveState, exemptionReasonProblem } from "../../lib/estimate.logic";
+import { EXEMPTION_OPTIONS, advancePrefillAmount, advanceReceiveState, exemptionReasonProblem } from "../../lib/estimate.logic";
 import type { JobEstimateStep, ManualExemption } from "../../types/job-estimate.types";
 import { StageCard } from "../workspace/StageCard";
 import { WorkshopPicker } from "../WorkshopPicker";
@@ -230,7 +230,7 @@ function AdvanceCard({ step, job }: { step: Step; job: { id: string; customerId?
           <PaymentReceiptModal
             isOpen={receiving}
             onClose={() => setReceiving(false)}
-            job={{ id: job.id, customerId: job.customerId, branchId: job.branchId, jobNumber: job.jobNumber ?? step.jobNumber }}
+            job={{ id: job.id, customerId: job.customerId, branchId: job.branchId, jobNumber: job.jobNumber ?? step.jobNumber, suggestedAmount: advancePrefillAmount(advance) }}
           />
         </div>
       )}

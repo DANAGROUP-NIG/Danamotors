@@ -1,3 +1,4 @@
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import { applyJobWorkChange } from "../requisition/requisition-work";
 import { JobCardType, Prisma } from "@prisma/client";
 import {
@@ -324,10 +325,7 @@ export class LabourSlipService {
         parsed.error.issues.map((issue) => issue.message).join("; "),
       );
     const data = parsed.data;
-    return prisma.$transaction((tx) => this.createInTx(tx, data, actor), {
-      maxWait: 5000,
-      timeout: 20000,
-    });
+    return prisma.$transaction((tx) => this.createInTx(tx, data, actor), JOB_CARD_TRANSACTION);
   }
 
   /** Creates a slip inside the caller's transaction (the repair work list records labour this way). */
@@ -412,7 +410,7 @@ export class LabourSlipService {
     const data = parsed.data;
     return prisma.$transaction(
       (tx) => this.saveInTx(tx, id, data, actor, lineId),
-      { maxWait: 5000, timeout: 20000 },
+      JOB_CARD_TRANSACTION,
     );
   }
 

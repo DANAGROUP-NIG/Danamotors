@@ -1,3 +1,4 @@
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import { JobCardType, Prisma, WarrantyCoverageStatus } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { ROLES } from "../../shared/constants/roles";
@@ -330,7 +331,7 @@ export class JobDiagnosisService {
         });
         return findingView(saved);
       },
-      { maxWait: 5000, timeout: 15000 },
+      JOB_CARD_TRANSACTION,
     );
   }
 
@@ -346,7 +347,7 @@ export class JobDiagnosisService {
         await tx.jobFinding.delete({ where: { id: findingId } });
         await audit(tx, actor.id, "JOB_FINDING_REMOVED", { jobCardId: id, branchId: job.branchId, findingId });
       },
-      { maxWait: 5000, timeout: 15000 },
+      JOB_CARD_TRANSACTION,
     );
   }
 
@@ -399,7 +400,7 @@ export class JobDiagnosisService {
         });
         return created;
       },
-      { maxWait: 5000, timeout: 20000 },
+      JOB_CARD_TRANSACTION,
     );
   }
 
@@ -412,7 +413,7 @@ export class JobDiagnosisService {
         await tx.jobPhoto.delete({ where: { id: photo.id } });
         await audit(tx, actor.id, "JOB_PHOTO_REMOVED", { jobCardId: id, branchId: job.branchId, photoId, category: "FINDING", findingId });
       },
-      { maxWait: 5000, timeout: 15000 },
+      JOB_CARD_TRANSACTION,
     );
   }
 

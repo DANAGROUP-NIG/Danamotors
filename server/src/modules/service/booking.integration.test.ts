@@ -76,7 +76,7 @@ suite("booking transactions on disposable localhost", () => {
         data: {
           firstName: "Synthetic", lastName: "Booking", branchId,
           tin: "TEST-BOOKING", email: `customer-${run}@example.test`,
-          phoneNumber: "08012345678", address: "Synthetic address", postalCode: "100001",
+          phoneNumber: "08012345678", address: "Synthetic address",
         },
       })
     ).id;
@@ -272,7 +272,7 @@ suite("booking transactions on disposable localhost", () => {
       customerDetails: {
         tin: "TEST-LEGACY", nin: "00000000001", email: `legacy-${run}@example.test`,
         address: "Ogunlana Avenue, Surulere, Lagos (\u00c0d\u00e9g\u00f2k\u00e8 junction)",
-        postalCode: "100001", phoneNumber: "+234 801 234 5678",
+        phoneNumber: "+234 801 234 5678",
       },
     };
     await expect(db.$transaction(async (tx) => {
@@ -280,7 +280,7 @@ suite("booking transactions on disposable localhost", () => {
       throw new Error("Abort after booking");
     })).rejects.toThrow("Abort after booking");
     expect(await db.customer.findUnique({ where: { id: data.customerId } })).toMatchObject({
-      tin: null, nin: null, email: null, address: null, postalCode: null, phoneNumber: null,
+      tin: null, nin: null, email: null, address: null, phoneNumber: null,
     });
     expect(await db.serviceAppointment.count({ where: { vehicleId: vehicle.id } })).toBe(0);
 

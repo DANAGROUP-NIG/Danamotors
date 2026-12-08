@@ -11,6 +11,7 @@ import { notifyWorkshopEvent } from "../notification/workshop-notifications";
 import { enqueueWorkshopNotification } from "../notification/workshop-notification-outbox";
 import { ChargeType, JobCardType, PartStatus, Prisma } from "@prisma/client";
 import prisma from "../../prisma/client";
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import {
   BadRequestError,
   ConflictError,
@@ -464,7 +465,7 @@ export class RequisitionService {
           );
         return this.get(document.id, actor, tx);
       },
-      { maxWait: 5000, timeout: 20000 },
+      JOB_CARD_TRANSACTION,
     );
     await notifyWorkshopEvent("PART_REQUESTED", input.jobCardId, result.id);
     return result;
@@ -593,7 +594,7 @@ export class RequisitionService {
         });
         return this.get(id, actor, tx);
       },
-      { maxWait: 5000, timeout: 20000 },
+      JOB_CARD_TRANSACTION,
     );
   }
 }

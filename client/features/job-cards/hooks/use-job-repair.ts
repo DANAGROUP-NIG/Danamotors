@@ -17,6 +17,9 @@ export function useJobRepair(id: string, enabled = true) {
     queryKey: repairStepKey(id),
     queryFn: () => apiGet<JobRepairStep>(base(id)),
     enabled: enabled && !!id,
+    // Parts issued by the store and collected by the technician show up without a reload.
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
     retry: (count, error) => (error as { response?: { status?: number } })?.response?.status !== 403 && count < 2,
   });
 }

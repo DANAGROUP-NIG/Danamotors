@@ -54,6 +54,7 @@ function PayerControl({ item, check, controls, compact }: { item: DecisionItem; 
   const selectId = useId();
   return (
     <div className="grid min-w-0 gap-1.5">
+      {payer === "GOODWILL" && <StatusBadge status={PAYER_LABELS[payer]} tone={PAYER_TONES[payer]} className="w-fit text-xs normal-case" />}
       <SegmentedControl
         label={`Who pays for ${item.description}`}
         value={payer}

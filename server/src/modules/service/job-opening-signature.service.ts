@@ -1,3 +1,4 @@
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import { Prisma } from "@prisma/client";
 import prisma from "../../prisma/client";
 import {
@@ -273,7 +274,7 @@ export async function signJobOpening(
       },
     });
     return metadata(signature);
-  }, { timeout: 10000 });
+  }, JOB_CARD_TRANSACTION);
 }
 
 /** New jobs require a valid signature for their current opening scope; historical jobs retain compatibility. */

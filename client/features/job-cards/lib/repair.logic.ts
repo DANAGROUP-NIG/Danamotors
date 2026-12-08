@@ -23,15 +23,50 @@ export const WORK_PARTS_BADGE: Record<WorkLinePartsState, { label: string; tone:
   COLLECTED: { label: "Part collected", tone: "emerald" },
 };
 
-/** The work's status badge: once the work has parts, their state takes the place of "Waiting parts". */
-export function workLineStatusBadge(line: Pick<WorkLine, "status" | "parts">): { label: string; tone: StatusTone } {
-  if (line.status === "WAITING_PARTS" && line.parts) return WORK_PARTS_BADGE[line.parts];
+/**
+ * The work's status badge: once the work has parts, their state takes the place of "Waiting parts". Work
+ * without parts that stopped because the whole job was paused shows "Paused", never "Waiting parts".
+ */
+export function workLineStatusBadge(line: Pick<WorkLine, "status" | "parts"> & Partial<Pick<WorkLine, "partItems">>): { label: string; tone: StatusTone } {
+  if (line.status === "WAITING_PARTS") return line.parts ? workLinePartsBadge({ parts: line.parts, partItems: line.partItems }) : { label: "Paused", tone: "gray" };
   return WORK_STATUS_BADGE[line.status];
 }
 
-/** "Waiting parts" (pause this work) is offered while the work still waits for a part, not once it is issued or collected. */
-export function canPauseForParts(line: Pick<WorkLine, "status" | "parts">): boolean {
-  return line.status !== "DONE" && line.status !== "WAITING_PARTS" && (line.parts === null || line.parts === "WAITING");
+/**
+ * Where the parts for a piece of work are, updated as the store issues them and the technician collects
+ * them. With more than one part it also counts the parts collected: "Waiting for parts, 1 of 2 collected".
+ */
+export function workLinePartsBadge(line: { parts: WorkLinePartsState; partItems?: WorkLine["partItems"] }): { label: string; tone: StatusTone } {
+  const badge = WORK_PARTS_BADGE[line.parts];
+  const items = line.partItems ?? [];
+  if (line.parts === "COLLECTED" || items.length < 2) return badge;
+  const collected = items.filter((item) => item.status === "COLLECTED").length;
+  return { ...badge, label: `${badge.label}, ${collected} of ${items.length} collected` };
+}
+
+/** "AC compressor", "Belt and filter", "Belt, filter and oil". */
+function namesText(names: string[]): string {
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/**
+ * Why work that needs parts cannot be marked done yet (the same rule the server applies), or null.
+ * Names the parts it is still waiting for, so a part collected for the same work is not mistaken for all of them.
+ */
+export function partsDoneReason(parts: WorkLine["parts"], items: WorkLine["partItems"] = []): string | null {
+  if (parts === "WAITING") {
+    const waiting = items.filter((item) => item.status === "REQUESTED" || item.status === "PARTLY_COLLECTED").map((item) => item.description);
+    if (!waiting.length) return "The parts for this work have not been issued yet. Mark it done after you collect them from the store.";
+    const one = waiting.length === 1;
+    return `${namesText(waiting)} ${one ? "has" : "have"} not been issued yet. Mark this work done after you collect ${one ? "it" : "them"} from the store.`;
+  }
+  if (parts === "ISSUED") {
+    const ready = items.filter((item) => item.status === "READY").map((item) => item.description);
+    return ready.length
+      ? `Collect and sign for ${namesText(ready)} at the store before you mark this work done.`
+      : "Collect and sign for the parts at the store before you mark this work done.";
+  }
+  return null;
 }
 
 export const PART_STATUS_BADGE: Record<PartRowStatus, { label: string; tone: StatusTone }> = {
@@ -69,12 +104,16 @@ export function hoursText(hours: string): string {
  * The big button on a work line: Start (also to carry on after waiting for parts) or Done.
  * Disabled with the reason while the job is paused or the person cannot work the job.
  */
-export function lineButton(line: Pick<WorkLine, "status">, options: { paused: boolean; canWork: boolean }): { action: WorkLineAction; label: string; disabledReason: string | null } | null {
+export function lineButton(line: Pick<WorkLine, "status"> & Partial<Pick<WorkLine, "parts" | "partItems">>, options: { paused: boolean; canWork: boolean }): { action: WorkLineAction; label: string; disabledReason: string | null } | null {
   if (line.status === "DONE") return null;
   const action: WorkLineAction = line.status === "IN_PROGRESS" ? "DONE" : "START";
   const label = action === "DONE" ? "Done" : line.status === "WAITING_PARTS" ? "Continue" : "Start";
   if (!options.canWork) return { action, label, disabledReason: "Only the assigned technician can update this work." };
   if (options.paused && action === "START") return { action, label, disabledReason: "The job is paused for parts. Resume the job first." };
+  if (action === "DONE") {
+    const partsReason = partsDoneReason(line.parts ?? null, line.partItems);
+    if (partsReason) return { action, label, disabledReason: partsReason };
+  }
   return { action, label, disabledReason: null };
 }
 
@@ -90,8 +129,7 @@ export function partsSummary(parts: { ready: number; outstanding: number; total:
 export function collectionConfirmation(issuers: (string | null)[]): string {
   const names = [...new Set(issuers.filter((name): name is string => !!name))];
   if (!names.length) return "Your signature confirms you received these parts from the store.";
-  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-  return `Your signature confirms you received these parts from ${list}.`;
+  return `Your signature confirms you received these parts from ${namesText(names)}.`;
 }
 
 export function collectProblems(selected: string[], signature: string | null): { parts?: string; signature?: string } {

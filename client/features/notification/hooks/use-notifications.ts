@@ -13,7 +13,7 @@ export function useNotifications(params?: UseNotificationsParams) {
   return useQuery({
     queryKey: notificationKeys.list(params as Record<string, unknown>),
     queryFn: () => getNotificationsRequest(params),
-    refetchInterval: 30_000,
+    refetchInterval: 10_000,
     refetchOnWindowFocus: true,
   });
 }

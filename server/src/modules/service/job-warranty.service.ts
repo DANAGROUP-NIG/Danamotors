@@ -1,3 +1,4 @@
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import { FindingPayer, JobCardType, Prisma } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { ROLES } from "../../shared/constants/roles";
@@ -399,7 +400,7 @@ export class JobWarrantyService {
             ...(reasonChanged && { reason }),
           });
       },
-      { maxWait: 5000, timeout: 15000 },
+      JOB_CARD_TRANSACTION,
     );
     return this.get(id, actor, access);
   }
@@ -474,7 +475,7 @@ export class JobWarrantyService {
           sha256: photo.sha256,
         });
       },
-      { maxWait: 5000, timeout: 20000 },
+      JOB_CARD_TRANSACTION,
     );
     return this.get(id, actor, access);
   }
@@ -509,7 +510,7 @@ export class JobWarrantyService {
           reason: body.reason,
         });
       },
-      { maxWait: 5000, timeout: 15000 },
+      JOB_CARD_TRANSACTION,
     );
     return this.get(id, actor, access);
   }
@@ -544,7 +545,7 @@ export async function updateServiceRuleSettings(input: unknown, actorId: string)
       },
       after: body,
     });
-  });
+  }, JOB_CARD_TRANSACTION);
   return getServiceRuleSettings();
 }
 

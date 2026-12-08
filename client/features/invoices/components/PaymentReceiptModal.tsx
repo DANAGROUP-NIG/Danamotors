@@ -16,7 +16,8 @@ import { NumberInput } from "@/components/forms/NumberInput";
 const currency = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" });
 const today = () => { const date = new Date(); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`; };
 
-type AdvanceJob = { id: string; customerId: string; branchId: string; jobNumber: string };
+/** suggestedAmount prefills "Amount received" with the suggested advance still to pay; staff can change it. */
+type AdvanceJob = { id: string; customerId: string; branchId: string; jobNumber: string; suggestedAmount?: string };
 export function PaymentReceiptModal({ isOpen, onClose, invoiceId, job }: { isOpen: boolean; onClose: () => void; invoiceId?: string; job?: AdvanceJob }) {
   return isOpen ? <ReceiptSession onClose={onClose} invoiceId={invoiceId} job={job} /> : null;
 }
@@ -32,7 +33,7 @@ function ReceiptSession({ onClose, invoiceId, job }: { onClose: () => void; invo
   const [mode, setMode] = useState<CreateReceiptPayload["mode"]>("BANK_TRANSFER");
   const [category, setCategory] = useState<CreateReceiptPayload["category"]>("SERVICE_PARTS");
   const [bankId, setBankId] = useState("");
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState(job?.suggestedAmount ?? "");
   const [reference, setReference] = useState("");
   const [narration, setNarration] = useState("");
   const [date, setDate] = useState(today);

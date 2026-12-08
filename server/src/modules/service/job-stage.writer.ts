@@ -1,3 +1,4 @@
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import { Prisma, type JobStage } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { drainJobcardNotifications } from "../notification/jobcard-notification-router";
@@ -19,7 +20,7 @@ export interface StageContext {
    * OPENED when the job is created; ASSIGNED when the supervisor assigns the technician and bay;
    * ADVANCE_REQUESTED when the advisor notifies the billing officer.
    */
-  action?: StageAction | "OPENED" | "ASSIGNED" | "ADVANCE_REQUESTED";
+  action?: StageAction | "OPENED" | "ASSIGNED" | "ADVANCE_REQUESTED" | "PARTS_QUERY_ASKED" | "PARTS_QUERY_ANSWERED" | "PARTS_QUERY_WITHDRAWN";
   requestId?: string;
   note?: string | null;
 }
@@ -63,7 +64,17 @@ async function ownerOf(tx: Prisma.TransactionClient, stage: JobStage, job: Stage
   const advanceHeldByBilling =
     stage === "ESTIMATE" && job.stage === "ESTIMATE" && job.stageOwnerRole === ROLES.BILLING_OFFICER && !(await isAdvanceSettled(tx, job.id));
   const balanceDue = stage === "BILLING" && normaliseJobStatus(job.status) === "BILLED" && (await hasBalanceToCollect(tx, job.id));
-  return stageOwnerFor(stage, { ...job, diagnosisSubmitted: !!job.diagnosis?.submittedAt, advanceHeldByBilling, balanceDue });
+  const partsCheckAnswered =
+    stage === "PARTS_CHECK" && !!(await tx.jobPartsCheck.findUnique({ where: { jobCardId: job.id }, select: { answeredAt: true } }))?.answeredAt;
+  const partsQueryOpen = stage === "ESTIMATE" && (await tx.jobPartsQuery.count({ where: { jobCardId: job.id, status: "OPEN" } })) > 0;
+  return stageOwnerFor(stage, {
+    ...job,
+    diagnosisSubmitted: !!job.diagnosis?.submittedAt,
+    advanceHeldByBilling: advanceHeldByBilling && !partsQueryOpen,
+    balanceDue,
+    partsCheckAnswered,
+    partsQueryOpen,
+  });
 }
 
 /** The billing officer hands the job back to the service advisor: what the advisor does next. */
@@ -77,6 +88,11 @@ function handBackNote(job: StageJob, toStage: JobStage, owner: StageOwner, ctx: 
   if (!handBack) return null;
   return ctx?.note?.trim() || HAND_BACK_NOTES[toStage] || null;
 }
+
+/** Handoffs whose note goes to the new owner as "Job returned to you ... Note: ...". */
+const RETURN_NOTE_ACTIONS = new Set<string>(["RETURN_TO_TECHNICIAN", "RETURN_TO_STORE", "PARTS_QUERY_ANSWERED"]);
+/** Handoffs whose note goes to the new owner as "Job sent to you ... Note: ...". */
+const SEND_NOTE_ACTIONS = new Set<string>(["SEND_TO_STORE", "STORE_TO_SUPERVISOR", "PARTS_QUERY_ASKED"]);
 
 async function lockStageJob(tx: Prisma.TransactionClient, jobCardId: string) {
   // Same row lock the job-card workflow takes; re-locking inside one transaction is a no-op.
@@ -147,13 +163,16 @@ async function writeStage(
   // Moves that also change the status are already announced by the status notification router.
   // Stage-only handoffs tell the new owner here, through the same durable outbox. So does the billing
   // officer handing a job back (advance settled, bill paid or returned by hand), whatever caused it.
+  const contextNote = ctx?.note?.trim();
   if ((announce || handBack) && actorId && (stageChanged || ownerChanged) && owner.ownerRole)
     await enqueueWorkshopNotification(tx, "STAGE_HANDOFF", job, event.id, actorId, false, {
       stage: toStage,
       stageOwnerId: owner.ownerId,
       stageOwnerRole: owner.ownerRole,
-      // A job sent back (for example by the workshop manager) tells the person why.
-      ...(ctx?.action === "RETURN_TO_TECHNICIAN" && ctx.note?.trim() ? { returnNote: ctx.note.trim() } : {}),
+      // A job sent back (by the workshop manager, or the store's answer to a parts query) tells the person why.
+      ...(ctx?.action && RETURN_NOTE_ACTIONS.has(ctx.action) && contextNote ? { returnNote: contextNote } : {}),
+      // A job sent on with a note (the store's summary, the advisor's parts query) carries it.
+      ...(ctx?.action && SEND_NOTE_ACTIONS.has(ctx.action) && contextNote ? { sendNote: contextNote } : {}),
       ...(handBack ? { returnNote: handBack } : {}),
     });
   return { ...updated, eventId: event.id };
@@ -192,10 +211,19 @@ export async function moveStage(
  * The advance notice itself tells them, so this move is not announced. Nothing changes when the advance
  * is already settled.
  */
-export async function holdForAdvance(tx: Prisma.TransactionClient, jobCardId: string, actorId: string, requestId?: string) {
+export async function holdForAdvance(tx: Prisma.TransactionClient, jobCardId: string, actorId: string, requestId?: string, options: { checkedOutstanding?: boolean } = {}) {
   const job = await lockStageJob(tx, jobCardId);
-  if (job.stage !== "ESTIMATE" || (await isAdvanceSettled(tx, jobCardId))) return null;
+  if (job.stage !== "ESTIMATE" || (!options.checkedOutstanding && await isAdvanceSettled(tx, jobCardId))) return null;
   return writeStage(tx, job, "ESTIMATE", { ownerId: null, ownerRole: ROLES.BILLING_OFFICER }, actorId, { action: "ADVANCE_REQUESTED", requestId }, false);
+}
+
+/**
+ * A parts query at the estimate: asked (the store holds the job), answered (back to the advisor, with the
+ * store's summary) or withdrawn by the advisor (back to the advisor, no notice). Call after writing the query.
+ */
+export async function followPartsQuery(tx: Prisma.TransactionClient, jobCardId: string, actorId: string, ctx: StageContext) {
+  const job = await lockStageJob(tx, jobCardId);
+  return writeStage(tx, job, job.stage, await ownerOf(tx, job.stage, job), actorId, ctx, ctx.action !== "PARTS_QUERY_WITHDRAWN");
 }
 
 /** "Return to service advisor": the billing officer hands the job back before the advance is paid in full. */
@@ -222,7 +250,7 @@ export async function resetQualityCheck(tx: Prisma.TransactionClient, jobCardId:
 export async function followJobOwners(jobCardIds: Array<string | null | undefined>, actorId: string | null) {
   for (const id of new Set(jobCardIds.filter((value): value is string => !!value))) {
     try {
-      await prisma.$transaction((tx) => syncStage(tx, id, actorId));
+      await prisma.$transaction((tx) => syncStage(tx, id, actorId), JOB_CARD_TRANSACTION);
       await drainJobcardNotifications(id);
     } catch {
       process.emitWarning(`Job card ${id}: step owner not updated after a payment; it updates on the next change`, { code: "JOBCARD_STAGE_WARNING" });

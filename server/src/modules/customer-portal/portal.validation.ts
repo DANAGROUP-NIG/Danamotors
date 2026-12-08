@@ -14,7 +14,6 @@ export const updateProfileSchema = z.object({
     address: z.string().optional(),
     city: z.string().optional(),
     state: z.string().optional(),
-    postalCode: z.string().optional(),
     country: z.string().optional(),
     preferredContactMethod: z.string().optional(),
   }),

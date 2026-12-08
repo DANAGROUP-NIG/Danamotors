@@ -1,7 +1,9 @@
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import { creditDeliveryAuthorization } from "../credit-control/estimate-credit";
 import { creditDueDate, defaultCreditDays } from "./credit-terms";
 import { syncStage } from "../service/job-stage.writer";
 import {
+  applyApprovedScopeDiscounts,
   latestEstimateQuery,
   reviewApprovedScope,
 } from "../service/estimate-approval";
@@ -261,9 +263,12 @@ export class JobBillingService {
         },
       ];
     }
+    // A company-paid service type (free service) makes the service itself free. Work and parts the customer
+    // approved on top of it carry their own payer on the charge line (from the approved estimate) and are
+    // billed by it. Only lines with no charge line (older jobs) follow the service type.
     const companyPaid = jobCard.serviceType?.chargedTo === "COMPANY";
     const customerPays = (chargeLine: { chargeType: string } | null) =>
-      !companyPaid && (chargeLine?.chargeType ?? "CUSTOMER") === "CUSTOMER";
+      chargeLine ? chargeLine.chargeType === "CUSTOMER" : !companyPaid;
     const partLines = jobCard.partIssuances.flatMap((issuance) => {
       if (issuance.requisitionLine) return [];
       const quantity =
@@ -375,7 +380,9 @@ export class JobBillingService {
           rawLines,
           jobCard.customerId ?? jobCard.appointment?.customerId,
         );
-    const lines = rawLines.map((line) => {
+    const priced = jobCard.estimationCharge?.status === "ADDED"
+      ? rawLines : applyApprovedScopeDiscounts(jobCard.estimates?.[0], rawLines);
+    const lines = priced.map((line) => {
       const row = review.rows.find(
         (row) => row.type === line.type && row.referenceId === line.referenceId,
       );
@@ -641,7 +648,7 @@ export class JobBillingService {
               where: { id: input.serviceAdvisorId },
               include: { role: true },
             });
-            if (!advisor || advisor.role.name !== ROLES.SERVICE_ADVISOR) {
+            if (!advisor || (advisor.role.name !== ROLES.SERVICE_ADVISOR && advisor.role.name !== ROLES.SERVICE_MANAGER)) {
               throw new BadRequestError("Select an active service advisor");
             }
             if (!advisor.isActive)
@@ -815,8 +822,6 @@ export class JobBillingService {
                   },
                 },
               });
-              // Billed jobs move to the delivery step.
-              await syncStage(transaction, billedCard.id, input.actorId ?? input.serviceAdvisorId);
             }
             const settled = await applyJobAdvances(
               transaction,
@@ -859,11 +864,7 @@ export class JobBillingService {
             });
             return settled;
           },
-          {
-            isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-            maxWait: 5_000,
-            timeout: 15_000,
-          },
+          { ...JOB_CARD_TRANSACTION, isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
       } catch (error) {
         // P2034 guarantees an aborted transaction. Re-read and revalidate on retry;
@@ -1029,7 +1030,7 @@ export class JobBillingService {
         }
         return cancelled;
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      { ...JOB_CARD_TRANSACTION, isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
   }
 }

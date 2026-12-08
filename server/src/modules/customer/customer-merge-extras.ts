@@ -14,7 +14,7 @@ export const MERGE_FIELD_GROUPS = {
   name: ['type', 'salutation', 'firstName', 'lastName', 'companyName', 'registeredName', 'contactPerson'],
   phone: ['phoneNumber', 'mobile2', 'office1', 'office2', 'residencePhone', 'stdCode', 'fax'],
   email: ['email'],
-  address: ['address', 'house', 'street', 'zone', 'city', 'district', 'state', 'postalCode', 'country'],
+  address: ['address', 'house', 'street', 'zone', 'city', 'district', 'state', 'country'],
 } as const satisfies Record<string, readonly (keyof Customer)[]>;
 export type MergeFieldGroup = keyof typeof MERGE_FIELD_GROUPS;
 

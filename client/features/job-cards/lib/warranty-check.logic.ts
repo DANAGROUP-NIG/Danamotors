@@ -21,7 +21,12 @@ import type {
  * the verdict and what blocks the handoff; this file only says it in plain words.
  */
 
-export const PAYERS: FindingPayer[] = ["WARRANTY", "GOODWILL", "CAMPAIGN", "CUSTOMER"];
+export const PAYERS: FindingPayer[] = [
+  "WARRANTY",
+  // "GOODWILL", // Temporarily hidden in the JobCard warranty payer control.
+  "CAMPAIGN",
+  "CUSTOMER",
+];
 
 export const PAYER_LABELS: Record<FindingPayer, string> = {
   WARRANTY: "Warranty",
@@ -177,7 +182,7 @@ export function payerBlock(
   if (payer === "WARRANTY") {
     if (item.kind !== "LABOUR" && item.partWarrantyApplicable === false) return "This part cannot be claimed under warranty.";
     if (check.coverage.atOpening !== "ACTIVE" && !check.warrantyCase)
-      return "Not in warranty when the job opened. Open a warranty case from the Warranty menu first, or choose goodwill.";
+      return "Not in warranty when the job opened. Open a warranty case from the Warranty menu first.";
   }
   if (payer === "CAMPAIGN" && !check.campaigns.length) return "No campaign is linked to this job.";
   return null;

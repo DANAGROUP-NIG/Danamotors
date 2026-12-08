@@ -109,5 +109,8 @@ it('does not remind outside working hours or when nobody has an action', () => {
 it('sends reminders for a released job to the supervisor, and the go-ahead to the technician', () => {
   expect(actionTargets({ ...card, stage: 'REPAIR' })).toEqual([{ role: ROLES.WORKSHOP_MANAGER, intent: 'Tell the technician to start work', fyi: false }]);
   expect(target('OPEN', 'IN_PROGRESS').map(row => row.intent)).toEqual(['Start the work. The workshop supervisor has given the go-ahead', 'Work started']);
-  expect(actionTargets({ ...card, status: 'BILLED' })).toEqual([{ role: ROLES.BILLING_OFFICER, intent: 'Collect the balance on the bill', fyi: false }]);
+  expect(actionTargets({ ...card, status: 'BILLED' })).toEqual([
+    { role: ROLES.BILLING_OFFICER, intent: 'Collect the balance on the bill', fyi: false },
+    { userId: 'advisor', intent: 'The customer has not paid the balance yet', fyi: true },
+  ]);
 });

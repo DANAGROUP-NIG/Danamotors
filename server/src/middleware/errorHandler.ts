@@ -71,9 +71,15 @@ export const errorHandler = (
         statusCode = 400;
         message = "Foreign key constraint failed";
         break;
+      case "P2028":
+        statusCode = 503;
+        message = "The database transaction did not complete. Refresh and try again.";
+        code = err.code;
+        break;
       default:
         statusCode = 400;
         message = "Database operation could not be completed";
+        code = err.code;
     }
   } else {
     // Other errors (e.g. JWT errors, SyntaxError)

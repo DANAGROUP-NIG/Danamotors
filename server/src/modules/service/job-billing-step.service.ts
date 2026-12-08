@@ -1,3 +1,4 @@
+import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import { JobCardType, Prisma } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "../../shared/errors/appError";
@@ -20,7 +21,6 @@ import { normaliseJobStatus, STAGE_LABELS } from "./job-stage.logic";
 import { JobStageService } from "./job-stage.service";
 
 type Tx = Prisma.TransactionClient;
-const TX = { maxWait: 5000, timeout: 20000 };
 const lock = (tx: Tx, jobId: string) => tx.$queryRaw(Prisma.sql`SELECT id FROM "JobCard" WHERE id = ${jobId} FOR UPDATE`);
 const fullName = (user: { firstName: string; lastName: string } | null | undefined) => (user ? `${user.firstName} ${user.lastName}`.trim() : null);
 const has = (actor: RepairActor, permission: string) => actor.role === ROLES.SUPER_ADMIN || actor.permissions.includes(permission);
@@ -158,7 +158,7 @@ export class JobBillingStepService {
         });
       await this.stages.actInTx(tx, jobId, { action: "MARK_READY", requestId: input.requestId }, actor);
       await this.recordContact(tx, job, actor, input, "JOB_VEHICLE_READY_NOTIFIED");
-    }, TX);
+    }, JOB_CARD_TRANSACTION);
     await drainJobcardNotifications(jobId);
     return this.view(jobId, actor);
   }
@@ -179,7 +179,7 @@ export class JobBillingStepService {
         throw new ConflictError(reason).withCode("BILLING_BLOCKED", { reasons: [reason] });
       }
       await this.recordContact(tx, job, actor, input, "JOB_CUSTOMER_NOTIFIED_AGAIN");
-    }, TX);
+    }, JOB_CARD_TRANSACTION);
     return this.view(jobId, actor);
   }
 
@@ -202,7 +202,7 @@ export class JobBillingStepService {
       await tx.auditLog.create({
         data: { userId: actor.id, action: "JOB_VEHICLE_WASHED", details: JSON.stringify({ jobCardId: jobId, branchId: job.branchId, washed }) },
       });
-    }, TX);
+    }, JOB_CARD_TRANSACTION);
     return this.view(jobId, actor);
   }
 

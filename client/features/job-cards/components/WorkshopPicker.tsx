@@ -13,6 +13,8 @@ export type PickerRecord = {
   description?: string;
   firstName?: string;
   lastName?: string;
+  /** Staff lists: the person's role, for example "ServiceManager". */
+  roleName?: string | null;
   companyName?: string | null;
   phoneNumber?: string;
   registrationNumber?: string | null;
@@ -397,7 +399,7 @@ export function WorkshopPicker({
                 >
                   {renderOption ? renderOption(row) : <span className="min-w-0">
                     <span className="block break-words font-medium">
-                      {recordLabel(row)}
+                      {formatLabel(row)}
                     </span>
                     {recordHint(row) && (
                       <span className="block text-sm text-muted-foreground">

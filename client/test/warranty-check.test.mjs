@@ -104,12 +104,13 @@ test("period blocks say the date, km and status in words", () => {
 });
 
 test("a payer that cannot be chosen says why", () => {
+  assert.equal(logic.PAYERS.includes("GOODWILL"), false);
   const check = { coverage: coverage(), warrantyCase: null, campaigns: [] };
   assert.equal(logic.payerBlock("WARRANTY", { kind: "PART", partWarrantyApplicable: false }, check), "This part cannot be claimed under warranty.");
   assert.equal(logic.payerBlock("WARRANTY", { kind: "LABOUR", partWarrantyApplicable: null }, check), null);
   assert.equal(
     logic.payerBlock("WARRANTY", { kind: "PART", partWarrantyApplicable: true }, { ...check, coverage: coverage({ atOpening: "EXPIRED_DATE" }) }),
-    "Not in warranty when the job opened. Open a warranty case from the Warranty menu first, or choose goodwill.",
+    "Not in warranty when the job opened. Open a warranty case from the Warranty menu first.",
   );
   assert.equal(logic.payerBlock("WARRANTY", { kind: "PART", partWarrantyApplicable: true }, { ...check, coverage: coverage({ atOpening: "UNKNOWN" }), warrantyCase: { id: "c" } }), null);
   assert.equal(logic.payerBlock("CAMPAIGN", { kind: "LABOUR", partWarrantyApplicable: null }, check), "No campaign is linked to this job.");

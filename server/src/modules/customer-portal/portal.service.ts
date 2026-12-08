@@ -41,7 +41,6 @@ export class PortalService {
       address: customer.address,
       city: customer.city,
       state: customer.state,
-      postalCode: customer.postalCode,
       country: customer.country,
       preferredContactMethod: customer.preferredContactMethod,
       creditBalance: await availablePartyCredit(prisma, customerId),
@@ -57,7 +56,6 @@ export class PortalService {
     address?: string;
     city?: string;
     state?: string;
-    postalCode?: string;
     country?: string;
     preferredContactMethod?: string;
   }) {
@@ -75,7 +73,6 @@ export class PortalService {
         address: data.address,
         city: data.city,
         state: data.state,
-        postalCode: data.postalCode,
         country: data.country,
         preferredContactMethod: data.preferredContactMethod,
       },
@@ -91,7 +88,6 @@ export class PortalService {
       address: updated.address,
       city: updated.city,
       state: updated.state,
-      postalCode: updated.postalCode,
       country: updated.country,
       preferredContactMethod: updated.preferredContactMethod,
       branch: updated.branch,

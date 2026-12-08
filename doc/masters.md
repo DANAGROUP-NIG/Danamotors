@@ -320,7 +320,7 @@ each group that differs. Groups (`MERGE_FIELD_GROUPS` in `customer-merge-extras.
 | name | type, salutation, first and last name, company name, registered name, contact person |
 | phone | phone, mobile 2, office 1 and 2, residence phone, STD code, fax |
 | email | email (the duplicate gives it up first: email is unique) |
-| address | address, house, street, zone, city, district, state, postal code, country |
+| address | address, house, street, zone, city, district, state, country |
 
 The audit entry also stores `kept` and both records as they were (`before.source`, `before.target`: code, name,
 phones, email, address).

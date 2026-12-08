@@ -1,6 +1,11 @@
 import { Request, Response, NextFunction } from "express";
 import { ForbiddenError, UnauthorizedError } from "../shared/errors/appError";
-import { GENERAL_DEPARTMENT_ROLES, OWN_BRANCH_DEPARTMENT_ROLES, PERMISSIONS, ROLES } from "../shared/constants/roles";
+import {
+  GENERAL_DEPARTMENT_ROLES,
+  OWN_BRANCH_DEPARTMENT_ROLES,
+  PERMISSIONS,
+  ROLES,
+} from "../shared/constants/roles";
 
 export const requireRole = (...allowedRoles: string[]) => {
   return (req: Request, _res: Response, next: NextFunction): void => {
@@ -17,6 +22,13 @@ export const requireRole = (...allowedRoles: string[]) => {
     next();
   };
 };
+
+export const requireJobPartIssuer = requireRole(
+  ROLES.BRANCH_STORE_MANAGER,
+  ROLES.GENERAL_STORE_MANAGER,
+  ROLES.ADMIN,
+  ROLES.SUPER_ADMIN,
+);
 
 export const requirePermission = (...requiredPermissions: string[]) => {
   return (req: Request, _res: Response, next: NextFunction): void => {
@@ -50,7 +62,10 @@ export const requireAnyPermission = (...permissions: string[]) => {
       throw new UnauthorizedError();
     }
 
-    if (req.user.role === ROLES.SUPER_ADMIN || permissions.some((p) => req.user?.permissions.includes(p))) {
+    if (
+      req.user.role === ROLES.SUPER_ADMIN ||
+      permissions.some((p) => req.user?.permissions.includes(p))
+    ) {
       return next();
     }
 
@@ -60,25 +75,35 @@ export const requireAnyPermission = (...permissions: string[]) => {
   };
 };
 
-export function requiresOwnBranch(user: Pick<NonNullable<Request["user"]>, "role"> | undefined): boolean {
+export function requiresOwnBranch(
+  user: Pick<NonNullable<Request["user"]>, "role"> | undefined,
+): boolean {
   return user !== undefined && OWN_BRANCH_DEPARTMENT_ROLES.has(user.role);
 }
 
-export function isGeneralDepartmentManager(user: Pick<NonNullable<Request["user"]>, "role"> | undefined): boolean {
+export function isGeneralDepartmentManager(
+  user: Pick<NonNullable<Request["user"]>, "role"> | undefined,
+): boolean {
   return user !== undefined && GENERAL_DEPARTMENT_ROLES.has(user.role);
 }
 
 export function ownBranchScope(user: Request["user"]): string | undefined {
   if (!requiresOwnBranch(user)) return undefined;
-  if (!user?.branchId) throw new ForbiddenError("Your account is not assigned to a branch");
+  if (!user?.branchId)
+    throw new ForbiddenError("Your account is not assigned to a branch");
   return user.branchId;
 }
 
 /** SuperAdmin retains its bypass; other eligible roles need an explicit permission. */
-export function canAccessAllBranches(user: Pick<NonNullable<Request["user"]>, "role" | "permissions"> | undefined): boolean {
+export function canAccessAllBranches(
+  user: Pick<NonNullable<Request["user"]>, "role" | "permissions"> | undefined,
+): boolean {
   if (requiresOwnBranch(user)) return false;
-  return isGeneralDepartmentManager(user) || user?.role === ROLES.SUPER_ADMIN ||
-    user?.permissions.includes(PERMISSIONS.BRANCH_ALL) === true;
+  return (
+    isGeneralDepartmentManager(user) ||
+    user?.role === ROLES.SUPER_ADMIN ||
+    user?.permissions.includes(PERMISSIONS.BRANCH_ALL) === true
+  );
 }
 
 /**
@@ -98,10 +123,15 @@ export function directoryBranchFilter(req: Request): string | undefined {
   return req.user?.branchId ?? requested;
 }
 
-export function assertScopedResource(req: Request, resourceBranchId?: string | null): void {
+export function assertScopedResource(
+  req: Request,
+  resourceBranchId?: string | null,
+): void {
   const branchId = ownBranchScope(req.user);
   if (branchId && resourceBranchId !== branchId) {
-    throw new ForbiddenError("You can only access resources within your own branch");
+    throw new ForbiddenError(
+      "You can only access resources within your own branch",
+    );
   }
 }
 
@@ -140,8 +170,10 @@ export function assertInventoryBranchAccess(
   }
 
   if (
-    isGeneralDepartmentManager(req.user) || req.user.role === ROLES.SUPER_ADMIN ||
-    (!requiresOwnBranch(req.user) && req.user.permissions.includes(PERMISSIONS.INVENTORY_CROSS_BRANCH))
+    isGeneralDepartmentManager(req.user) ||
+    req.user.role === ROLES.SUPER_ADMIN ||
+    (!requiresOwnBranch(req.user) &&
+      req.user.permissions.includes(PERMISSIONS.INVENTORY_CROSS_BRANCH))
   ) {
     return;
   }

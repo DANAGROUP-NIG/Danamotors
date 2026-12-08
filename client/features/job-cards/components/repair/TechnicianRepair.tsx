@@ -10,7 +10,7 @@ import { formatDateTime, formatTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useMoveWorkLine } from "../../hooks/use-job-repair";
 import type { JobFileTab } from "../../lib/job-frame.logic";
-import { FINDING_STATE_BADGE, PAYER_TAG, WORK_PARTS_BADGE, canPauseForParts, lineButton, partsSummary, timeWorkedText, workLineStatusBadge } from "../../lib/repair.logic";
+import { FINDING_STATE_BADGE, PAYER_TAG, lineButton, partsSummary, timeWorkedText, workLinePartsBadge, workLineStatusBadge } from "../../lib/repair.logic";
 import type { FindingItem } from "../../types/job-diagnosis.types";
 import type { JobCard } from "../../types/job-card.types";
 import type { JobRepairStep, WorkLine, WorkLineAction } from "../../types/job-repair.types";
@@ -56,6 +56,7 @@ export function TechnicianRepair({
   const declined = step.findings.filter((item) => item.state === "DECLINED");
   const readyRows = step.parts.rows.filter((row) => row.status === "READY");
   const waitingRows = step.parts.rows.filter((row) => row.status === "REQUESTED" || row.status === "PARTLY_COLLECTED");
+  const collectedRows = step.parts.rows.filter((row) => row.status === "COLLECTED");
 
   function run(line: WorkLine, action: WorkLineAction) {
     if (move.isPending) return;
@@ -157,7 +158,7 @@ export function TechnicianRepair({
           ) : (
             <p className="text-sm text-muted-foreground">Only the technician assigned to this job can sign for the parts.</p>
           ))}
-        {(readyRows.length > 0 || waitingRows.length > 0) && (
+        {(readyRows.length > 0 || waitingRows.length > 0 || collectedRows.length > 0) && (
           <ul className="divide-y divide-border border-t border-border text-sm">
             {readyRows.map((row) => (
               <li key={row.sparePartId} className="flex items-center gap-2 py-2">
@@ -171,6 +172,15 @@ export function TechnicianRepair({
               <li key={row.sparePartId} className="flex items-center gap-2 py-2 text-muted-foreground">
                 <Clock className="size-4 shrink-0" aria-hidden="true" />
                 <span className="min-w-0 break-words">{row.description}: requested from the store, not ready yet</span>
+              </li>
+            ))}
+            {collectedRows.map((row) => (
+              <li key={row.sparePartId} className="flex items-center gap-2 py-2 text-muted-foreground">
+                <CheckCircle2 className="size-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                <span className="min-w-0 break-words">
+                  {row.description}: collected{row.collectedAt ? ` ${formatTime(row.collectedAt)}` : ""}
+                  {row.collectedBy ? ` by ${row.collectedBy}` : ""}
+                </span>
               </li>
             ))}
           </ul>
@@ -239,7 +249,7 @@ function WorkLineRow({
   const badge = workLineStatusBadge(line);
   // Shown under the Start button while the work is not paused (a paused line shows it as its status).
   const done = line.status === "DONE";
-  const partsBadge = line.parts && !done && line.status !== "WAITING_PARTS" ? WORK_PARTS_BADGE[line.parts] : null;
+  const partsBadge = line.parts && !done && line.status !== "WAITING_PARTS" ? workLinePartsBadge({ parts: line.parts, partItems: line.partItems }) : null;
   const reasonId = `line-${line.id}-reason`;
   const Icon = done ? CheckCircle2 : Wrench;
   return (
@@ -282,15 +292,10 @@ function WorkLineRow({
           {button.disabledReason}
         </p>
       )}
-      {(partsBadge || (canWork && !step.paused && canPauseForParts(line))) && (
+      {/* Where this work's parts are: waiting, issued (collect at store) or collected. The whole job pauses with Pause job. */}
+      {partsBadge && (
         <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
-          {partsBadge && <StatusBadge status={partsBadge.label} tone={partsBadge.tone} className="text-xs normal-case" />}
-          {canWork && !step.paused && canPauseForParts(line) && (
-            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => onRun(line, "WAIT_PARTS")}>
-              <Clock aria-hidden="true" />
-              Waiting parts
-            </Button>
-          )}
+          <StatusBadge status={partsBadge.label} tone={partsBadge.tone} className="text-xs normal-case" />
         </div>
       )}
       {failure && (

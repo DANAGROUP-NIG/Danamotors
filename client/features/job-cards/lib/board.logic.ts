@@ -12,6 +12,7 @@ import { ownerRoleLabel } from "./job-stage.logic";
 export const BOARD_COLUMN_KEYS = [
   "CHECK_IN",
   "DIAGNOSIS",
+  "PARTS_CHECK",
   "WARRANTY",
   "AWAITING_APPROVAL",
   "IN_REPAIR",
@@ -27,6 +28,7 @@ export const BOARD_COLUMNS: Record<
 > = {
   CHECK_IN: { label: "Check-in", tone: "amber" },
   DIAGNOSIS: { label: "Diagnosis", tone: "blue" },
+  PARTS_CHECK: { label: "Parts check", tone: "purple" },
   WARRANTY: { label: "Warranty check", tone: "purple" },
   AWAITING_APPROVAL: { label: "Awaiting approval", tone: "amber" },
   IN_REPAIR: { label: "In repair", tone: "blue" },

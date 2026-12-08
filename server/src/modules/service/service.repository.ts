@@ -417,6 +417,15 @@ export class ServiceRepository {
           select: { id: true, complaintId: true, causeAndDefect: true, possibleWarranty: true },
           orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         },
+        partsCheck: {
+          select: {
+            sentAt: true,
+            sentBy: { select: { firstName: true, lastName: true } },
+            answeredAt: true,
+            answeredBy: { select: { firstName: true, lastName: true } },
+            storeNote: true,
+          },
+        },
         diagnosis: {
           select: {
             confirmedAt: true,
