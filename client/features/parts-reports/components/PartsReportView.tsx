@@ -81,13 +81,20 @@ const EXTRA_FILTERS: (keyof ReportParams)[] = [
 ];
 const extraFilters = (p: ReportParams) => EXTRA_FILTERS.filter((k) => p[k]).length;
 
-/** `initial` prefills filters from a link, e.g. a stock taking's batch number. */
+/**
+ * `initial` prefills filters from a link, e.g. a stock taking's batch number. `title` and `defaultOption`
+ * let a menu entry open a report under its legacy screen name (Part Purchase → Re-order Calculation).
+ */
 export function PartsReportView({
   kind,
   initial,
+  title,
+  defaultOption,
 }: {
   kind: string;
   initial?: { search?: string; branchId?: string; partId?: string; partLabel?: string };
+  title?: string;
+  defaultOption?: string;
 }) {
   const { user, isSuperAdmin, hasPermission } = useAuth();
   const router = useRouter();
@@ -115,7 +122,7 @@ export function PartsReportView({
   const [filtersOpen, setFiltersOpen] = useState(true);
   const [exporting, setExporting] = useState(false);
   const set = (patch: Partial<ReportParams>) => setParams((p) => ({ ...p, ...patch }));
-  const option = params.option ?? definition?.options?.[0]?.value;
+  const option = params.option ?? defaultOption ?? definition?.options?.[0]?.value;
   // Headings name the option the report was run with, not one picked since.
   const appliedOption = definition?.options?.find((o) => o.value === applied?.option)?.label;
 
@@ -251,7 +258,7 @@ export function PartsReportView({
       </div>
       <div className="print:hidden">
         <PageHeader
-          title={definition.title}
+          title={title ?? definition.title}
           description={definition.description}
           actions={
             result && (

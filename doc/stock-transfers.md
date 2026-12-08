@@ -192,7 +192,8 @@ Legacy let only users with **Can Approve Shortage/Excess in MIT/BIT** approve th
   not hold the goods. Receipts cannot exceed what was invoiced or sent, so there is no excess to approve.
   Vendor receipts are not included.
 - Users with `stock:discrepancy:approve` for the receiving branch (or with `inventory:cross-branch`) are notified.
-  They approve from the MRN card on the MIT page or the SRN card on the STN page, or from **Inventory → Shortage Approvals**, with an
+  They approve from the MRN card on the MIT page or the SRN card on the STN page, or from the **Shortage Approvals** queue (`/inventory/discrepancies`, reached from the notice on the MIT and STN
+  lists, not the sidebar), with an
   optional remark. The receipt then shows who approved it and when. Audited as `STOCK_DISCREPANCY_APPROVED`.
 - Granted by default to Admin and General Store Manager (and every SuperAdmin).
 - `GET /api/inventory/discrepancies` lists pending receipts; `PATCH /api/inventory/mrn/:id/approve-discrepancy`

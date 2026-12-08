@@ -62,6 +62,7 @@ const ROUTE_PERMISSIONS: Record<string, string[]> = {
   "/inventory/mit/new": [INVENTORY_PERMISSIONS.STOCK_UPDATE],
   "/inventory/mit": [INVENTORY_PERMISSIONS.STOCK_READ],
   "/inventory/mrn-returns": [INVENTORY_PERMISSIONS.STOCK_READ],
+  "/inventory/reorder": [INVENTORY_PERMISSIONS.STOCK_READ],
   "/inventory/mrn/new": [INVENTORY_PERMISSIONS.STOCK_UPDATE],
   "/inventory/mrn": [INVENTORY_PERMISSIONS.STOCK_READ],
   "/inventory/stock-taking": [STOCK_TAKE_PERMISSIONS.READ],

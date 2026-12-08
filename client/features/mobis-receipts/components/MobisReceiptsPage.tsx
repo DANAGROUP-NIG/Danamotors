@@ -7,6 +7,7 @@ import { Eye, FileSpreadsheet, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/headers/page-header";
+import { PendingShortagesNotice } from "@/features/stock-discrepancy/components/PendingShortagesNotice";
 import { DataTable, Column } from "@/components/ui/table-components/DataTable";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
 import { DataTableFilterChips } from "@/components/ui/table-components/DataTableFilterChips";
@@ -156,6 +157,8 @@ export function MobisReceiptsPage() {
           )
         }
       />
+
+      <PendingShortagesNotice source="MOBIS" />
 
       {isError ? (
         <Card>
