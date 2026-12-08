@@ -43,10 +43,9 @@ import type { PartStockItem } from "../types/inventory.types";
 import { PartRoleBadge, PartStatusBadge, fmtNaira } from "./PartStatusBadge";
 import type { PartMaster } from "../types/inventory.types";
 import { codeLabel, PART_FLAG_LABELS, PART_TYPE_LABELS, partSourceLabel } from "../lib/part-codes";
+import { formatDateTime } from "@/lib/format";
 
-function fmtDateTime(iso: string) {
-  return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-}
+const fmtDateTime = (iso: string) => formatDateTime(iso);
 
 function SectionCard({ icon, title, action, children }: { icon: ReactNode; title: string; action?: ReactNode; children: ReactNode }) {
   return (

@@ -26,6 +26,37 @@ import {
 import type { MitStatus, MobisMitListItem } from "../types/mobis.types";
 
 const PAGE_SIZE = 10;
+
+const EXPORT_COLUMNS = [
+  { key: "mitNumber", label: "MIT #" },
+  { key: "invoiceNumber", label: "Mobis invoice" },
+  { key: "received", label: "Received" },
+  { key: "mode", label: "Mode" },
+  { key: "lines", label: "Lines" },
+  { key: "quantity", label: "Qty" },
+  { key: "cases", label: "Cases" },
+  { key: "invoiceValue", label: "Invoice value (invoice currency)" },
+  { key: "conversionRate", label: "Conversion rate" },
+  { key: "valueNaira", label: "Value (NGN)" },
+  { key: "mrnNumber", label: "MRN #" },
+  { key: "status", label: "Status" },
+];
+
+const exportRows = (items: MobisMitListItem[]) =>
+  items.map((m) => ({
+    mitNumber: m.mitNumber,
+    invoiceNumber: m.invoiceNumber,
+    received: m.physicalReceiptDate ? fmtDate(m.physicalReceiptDate) : "",
+    mode: m.receivedMode ? RECEIVED_MODE_LABELS[m.receivedMode] : "",
+    lines: m._count.lines,
+    quantity: m.totalQuantity,
+    cases: m.totalCases ?? "",
+    invoiceValue: m.totalAmount,
+    conversionRate: m.conversionRate,
+    valueNaira: Math.round(m.totalAmount * m.conversionRate * 100) / 100,
+    mrnNumber: m.mrn?.mrnNumber ?? "",
+    status: MIT_STATUS_LABELS[m.status],
+  }));
 const FILTERS = [
   { label: "All", value: "" },
   { label: "Awaiting MRN", value: "IN_TRANSIT" },
@@ -134,6 +165,12 @@ export function MobisReceiptsPage() {
             committed || status ? "No Mobis invoices match." : "No Mobis invoices yet. Use Upload MIT to import one."
           }
           rowKey={(m) => m.id}
+          bulk={{
+            noun: "MIT",
+            filename: () => `mits-${new Date().toISOString().split("T")[0]}`,
+            columns: EXPORT_COLUMNS,
+            rows: exportRows,
+          }}
           page={page}
           pageSize={PAGE_SIZE}
           total={items.length}

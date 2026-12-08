@@ -14,7 +14,6 @@ import {
   Check,
   X,
   Eye,
-  FileSpreadsheet,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -22,12 +21,10 @@ import ModalFame from "@/components/modals/ModalFame";
 import { ConfirmDeleteModal } from "@/components/modals/ConfirmDeleteModal";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
 import { DataTable, type Column } from "@/components/ui/table-components/DataTable";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
 import { useDataTableSelection } from "@/hooks/use-data-table-selection";
 import {
   downloadCsv,
-  downloadExcel,
   shareItems,
   openMailto,
   openWhatsApp,
@@ -209,43 +206,6 @@ export function BranchesTable() {
     setPage(1);
   }
 
-  function exportSelected(items: Branch[]) {
-    downloadCsv(
-      `branches-${new Date().toISOString().split("T")[0]}`,
-      items as unknown as Record<string, string | number | boolean | null | undefined>[],
-      exportColumns(),
-    );
-  }
-
-  function exportSelectedExcel(items: Branch[]) {
-    downloadExcel(
-      `branches-${new Date().toISOString().split("T")[0]}`,
-      items as unknown as Record<string, string | number | boolean | null | undefined>[],
-      exportColumns(),
-    );
-  }
-
-  function shareSelected(items: Branch[]) {
-    const text = items.map(formatBranchText).join("\n\n---\n\n");
-    shareItems({
-      title: `${items.length} Dana Motors Branches`,
-      text,
-    });
-  }
-
-  function emailSelected(items: Branch[]) {
-    const body = items.map(formatBranchText).join("\n\n---\n\n");
-    openMailto({
-      subject: `${items.length} Branch${items.length === 1 ? "" : "es"} from Dana Motors`,
-      body,
-    });
-  }
-
-  function whatsappSelected(items: Branch[]) {
-    const message = items.map(formatBranchText).join("\n\n---\n\n");
-    openWhatsApp({ message });
-  }
-
   function activateSelected(items: Branch[]) {
     bulkUpdate.mutate({
       branches: items.filter((b) => !b.isActive),
@@ -383,6 +343,37 @@ export function BranchesTable() {
             : "No branches yet. Add one above."
         }
         rowKey={(b) => b.id}
+        bulk={{
+          noun: "branch",
+          nounPlural: "branches",
+          filename: () => `branches-${new Date().toISOString().split("T")[0]}`,
+          columns: exportColumns(),
+          rows: (items) => items as unknown as Record<string, string | number | boolean | null | undefined>[],
+          formatText: formatBranchText,
+          actions: [
+            canEdit && {
+              id: "activate",
+              label: "Activate",
+              icon: <Check className="size-3.5" />,
+              variant: "outline",
+              onClick: activateSelected,
+            },
+            canEdit && {
+              id: "deactivate",
+              label: "Deactivate",
+              icon: <X className="size-3.5" />,
+              variant: "outline",
+              onClick: deactivateSelected,
+            },
+            canDelete && {
+              id: "delete",
+              label: "Delete",
+              icon: <Trash2 className="size-3.5" />,
+              variant: "destructive",
+              onClick: confirmDeleteSelected,
+            },
+          ],
+        }}
         page={page}
         pageSize={PAGE_SIZE}
         total={total}
@@ -401,70 +392,6 @@ export function BranchesTable() {
             isFetching={isFetching}
           />
 
-          <DataTableBulkToolbar
-            selectedCount={selection.selectedIds.size}
-            totalCount={total}
-            selectedItems={selection.selectedItems}
-            onClear={selection.clear}
-            actions={[
-              {
-                id: "export",
-                label: "CSV",
-                icon: <Download className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelected,
-              },
-              {
-                id: "excel",
-                label: "Excel",
-                icon: <FileSpreadsheet className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelectedExcel,
-              },
-              {
-                id: "share",
-                label: "Share",
-                icon: <Share2 className="size-3.5" />,
-                variant: "ghost",
-                onClick: shareSelected,
-              },
-              {
-                id: "email",
-                label: "Email",
-                icon: <Mail className="size-3.5" />,
-                variant: "ghost",
-                onClick: emailSelected,
-              },
-              {
-                id: "whatsapp",
-                label: "WhatsApp",
-                icon: <MessageCircle className="size-3.5" />,
-                variant: "ghost",
-                onClick: whatsappSelected,
-              },
-              canEdit && {
-                id: "activate",
-                label: "Activate",
-                icon: <Check className="size-3.5" />,
-                variant: "outline",
-                onClick: activateSelected,
-              },
-              canEdit && {
-                id: "deactivate",
-                label: "Deactivate",
-                icon: <X className="size-3.5" />,
-                variant: "outline",
-                onClick: deactivateSelected,
-              },
-              canDelete && {
-                id: "delete",
-                label: "Delete",
-                icon: <Trash2 className="size-3.5" />,
-                variant: "destructive",
-                onClick: confirmDeleteSelected,
-              },
-            ]}
-          />
         </div>
       </DataTable>
 

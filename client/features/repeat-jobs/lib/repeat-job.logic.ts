@@ -1,3 +1,4 @@
+import { formatDate as sharedFormatDate, formatDateTime as sharedFormatDateTime } from "@/lib/format";
 import type { StatusTone } from "@/components/ui/table-components/StatusBadge";
 import type { RepeatReason, RepeatSource, RepeatStatus, RepeatWindow } from "../types/repeat-job.types";
 
@@ -21,11 +22,11 @@ export const REPEAT_STATUS: Record<RepeatStatus, { label: string; short: string;
 export const REPEAT_SOURCE: Record<RepeatSource, string> = { AUTOMATIC: "Automatic", MANUAL: "Manual" };
 
 export function formatDate(value?: string | null) {
-  return value ? new Date(value).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "Africa/Lagos" }) : "—";
+  return value ? sharedFormatDate(value) : "—";
 }
 
 export function formatDateTime(value?: string | null) {
-  return value ? new Date(value).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }) : "—";
+  return value ? sharedFormatDateTime(value) : "—";
 }
 
 export const formatKm = (value: number | null | undefined) => (value === null || value === undefined ? "—" : `${value.toLocaleString("en-GB")} km`);

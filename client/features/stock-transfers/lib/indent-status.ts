@@ -1,4 +1,5 @@
 import type { StatusTone } from "@/components/ui/table-components/StatusBadge";
+import { formatDate, formatDateTime } from "@/lib/format";
 import type { IndentStatus, MobisOrderMode, TransportMode } from "../types/indent.types";
 
 export const INDENT_STATUS_LABELS: Record<IndentStatus, string> = {
@@ -99,12 +100,14 @@ export const STN_STATUS_TONES = {
   CANCELLED: "gray",
 } as const;
 
+/** The app's shared date format ("30 Nov 2026", Lagos time); "—" when there is no date. */
 export function fmtDate(iso?: string | null) {
-  return iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" }) : "—";
+  return iso ? formatDate(iso) : "—";
 }
 
+/** "30 Nov 2026, 16:20", Lagos time; "—" when there is no date. */
 export function fmtDateTime(iso?: string | null) {
-  return iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—";
+  return iso ? formatDateTime(iso) : "—";
 }
 
 export function fmtCurrency(n: number) {

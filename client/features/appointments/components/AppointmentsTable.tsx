@@ -12,13 +12,12 @@ import {
   Link2,
   Trash2,
   Eye,
-  FileSpreadsheet,
   LogIn,
   Wrench,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { NOT_PROVIDED, formatBookingNumber } from "@/lib/format";
+import { NOT_PROVIDED, formatBookingNumber, formatDateTime } from "@/lib/format";
 import { BOOKING_STATUS_LABELS, bookingStatusLabel, type BookingStatus } from "../lib/booking-labels";
 import { ConfirmDeleteModal } from "@/components/modals/ConfirmDeleteModal";
 import { useBranchStore } from "@/store/branch.store";
@@ -29,12 +28,10 @@ import {
 } from "@/components/ui/table-components/DataTable";
 import { DataTableFilterChips } from "@/components/ui/table-components/DataTableFilterChips";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
 import { useDataTableSelection } from "@/hooks/use-data-table-selection";
 import {
   downloadCsv,
-  downloadExcel,
   shareItems,
   openMailto,
   openWhatsApp,
@@ -117,11 +114,7 @@ function vehicleReg(a: Appointment) {
 }
 
 function scheduledLabel(a: Appointment) {
-  return new Date(a.scheduledAt).toLocaleString("en-GB", {
-    timeZone: "Africa/Lagos",
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  return formatDateTime(a.scheduledAt);
 }
 
 function formatAppointmentText(a: Appointment) {
@@ -237,35 +230,6 @@ export function AppointmentsTable() {
       items.map(toExportRow),
       exportColumns(),
     );
-  }
-
-  function exportSelectedExcel(items: Appointment[]) {
-    downloadExcel(
-      `appointments-${new Date().toISOString().split("T")[0]}`,
-      items.map(toExportRow),
-      exportColumns(),
-    );
-  }
-
-  function shareSelected(items: Appointment[]) {
-    const text = items.map(formatAppointmentText).join("\n\n---\n\n");
-    shareItems({
-      title: `${items.length} Dana Motors Appointments`,
-      text,
-    });
-  }
-
-  function emailSelected(items: Appointment[]) {
-    const body = items.map(formatAppointmentText).join("\n\n---\n\n");
-    openMailto({
-      subject: `${items.length} Appointment${items.length === 1 ? "" : "s"} from Dana Motors`,
-      body,
-    });
-  }
-
-  function whatsappSelected(items: Appointment[]) {
-    const message = items.map(formatAppointmentText).join("\n\n---\n\n");
-    openWhatsApp({ message });
   }
 
   function confirmDeleteSelected(items: Appointment[]) {
@@ -486,6 +450,22 @@ export function AppointmentsTable() {
             : "No appointments yet. Book one above."
         }
         rowKey={(a) => a.id}
+        bulk={{
+          noun: "appointment",
+          filename: () => `appointments-${new Date().toISOString().split("T")[0]}`,
+          columns: exportColumns(),
+          rows: (items) => items.map(toExportRow),
+          formatText: formatAppointmentText,
+          actions: [
+            canDelete && {
+              id: "delete",
+              label: "Delete",
+              icon: <Trash2 className="size-3.5" />,
+              variant: "destructive",
+              onClick: confirmDeleteSelected,
+            },
+          ],
+        }}
         page={page}
         pageSize={PAGE_SIZE}
         total={total}
@@ -533,56 +513,6 @@ export function AppointmentsTable() {
             }
           />
 
-          <DataTableBulkToolbar
-            selectedCount={selection.selectedIds.size}
-            totalCount={total}
-            selectedItems={selection.selectedItems}
-            onClear={selection.clear}
-            actions={[
-              {
-                id: "export",
-                label: "CSV",
-                icon: <Download className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelected,
-              },
-              {
-                id: "excel",
-                label: "Excel",
-                icon: <FileSpreadsheet className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelectedExcel,
-              },
-              {
-                id: "share",
-                label: "Share",
-                icon: <Share2 className="size-3.5" />,
-                variant: "ghost",
-                onClick: shareSelected,
-              },
-              {
-                id: "email",
-                label: "Email",
-                icon: <Mail className="size-3.5" />,
-                variant: "ghost",
-                onClick: emailSelected,
-              },
-              {
-                id: "whatsapp",
-                label: "WhatsApp",
-                icon: <MessageCircle className="size-3.5" />,
-                variant: "ghost",
-                onClick: whatsappSelected,
-              },
-              canDelete && {
-                id: "delete",
-                label: "Delete",
-                icon: <Trash2 className="size-3.5" />,
-                variant: "destructive",
-                onClick: confirmDeleteSelected,
-              },
-            ]}
-          />
         </div>
       </DataTable>
 

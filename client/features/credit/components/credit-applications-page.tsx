@@ -12,6 +12,7 @@ import { useAuth } from "@/features/auth/hooks/use-auth";
 import { useCreditApplications } from "../hooks/use-credit";
 import type { CreditApplication } from "../types/credit.types";
 import { CreateCreditApplicationModal } from "./CreateCreditApplicationModal";
+import { formatDate as sharedFormatDate } from "@/lib/format";
 
 const STATUS_TABS = ["All", "Pending", "Approved", "Declined"] as const;
 
@@ -27,7 +28,7 @@ function formatCurrency(amount: number) {
 
 function formatDate(dateStr?: string | null) {
   if (!dateStr) return "—";
-  return new Date(dateStr).toLocaleDateString("en-NG", { day: "2-digit", month: "short", year: "numeric" });
+  return sharedFormatDate(dateStr);
 }
 
 export function CreditApplicationsPage() {

@@ -3,12 +3,11 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { Download, Eye, FileSpreadsheet, Link2, Mail, MessageCircle, Pencil, Plus, Share2 } from "lucide-react";
+import { Download, Eye, Link2, Mail, MessageCircle, Pencil, Plus, Share2 } from "lucide-react";
 import { apiGet } from "@/lib/api/apiClient";
 import { PageHeader } from "@/components/headers/page-header";
 import { DataTable } from "@/components/ui/table-components/DataTable";
 import { DataTableSearch } from "@/components/ui/table-components/DataTableSearch";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
 import { StatusBadge } from "@/components/ui/table-components/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -38,7 +37,6 @@ const STATUS_OPTIONS = [
 ];
 
 const fileName = () => `dana-motors-employees-${new Date().toISOString().slice(0, 10)}`;
-const joinTexts = (items: Employee[]) => items.map(formatEmployeeText).join("\n\n---\n\n");
 
 function EmployeeRowActions({ employee, canManage, onEdit }: { employee: Employee; canManage: boolean; onEdit: (row: Employee) => void }) {
   const router = useRouter();
@@ -169,6 +167,13 @@ export function EmployeesPage() {
         <DataTable
           data={employees}
           rowKey={row => row.id}
+          bulk={{
+            noun: "employee",
+            filename: fileName,
+            columns: employeeExportColumns,
+            rows: items => items.map(employeeExportRow),
+            formatText: formatEmployeeText,
+          }}
           isLoading={query.isLoading}
           isFetching={query.isFetching}
           emptyMessage={filtered ? "No employees match these filters." : "No employees yet."}
@@ -245,48 +250,6 @@ export function EmployeesPage() {
               </div>
             </div>
 
-            <DataTableBulkToolbar
-              selectedCount={selection.selectedIds.size}
-              totalCount={total ?? 0}
-              selectedItems={selection.selectedItems}
-              onClear={selection.clear}
-              actions={[
-                {
-                  id: "csv",
-                  label: "CSV",
-                  icon: <Download className="size-3.5" />,
-                  variant: "ghost",
-                  onClick: items => downloadCsv(fileName(), items.map(employeeExportRow), employeeExportColumns),
-                },
-                {
-                  id: "excel",
-                  label: "Excel",
-                  icon: <FileSpreadsheet className="size-3.5" />,
-                  variant: "ghost",
-                  onClick: items => downloadExcel(fileName(), items.map(employeeExportRow), employeeExportColumns),
-                },
-                {
-                  id: "share",
-                  label: "Share",
-                  icon: <Share2 className="size-3.5" />,
-                  variant: "ghost",
-                  onClick: items => shareItems({ title: `${items.length} Dana Motors employees`, text: joinTexts(items) }),
-                },
-                {
-                  id: "email",
-                  label: "Email",
-                  icon: <Mail className="size-3.5" />,
-                  variant: "ghost",
-                  onClick: items => openMailto({ subject: `${items.length} employee${items.length === 1 ? "" : "s"}`, body: joinTexts(items) }),
-                },
-                {
-                  id: "whatsapp",
-                  label: "WhatsApp",
-                  icon: <MessageCircle className="size-3.5" />,
-                  variant: "ghost",
-                  onClick: items => openWhatsApp({ message: joinTexts(items) }),
-                },
-              ]} />
           </div>
         </DataTable>
       )}

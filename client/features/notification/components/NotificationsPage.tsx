@@ -19,6 +19,7 @@ import {
   formatRelativeTime,
 } from "../lib/notification-style";
 import type { AppNotification } from "../types/notification.types";
+import { formatDateTime } from "@/lib/format";
 
 const PAGE_SIZE = 10;
 
@@ -180,10 +181,7 @@ export function NotificationsPage() {
                       </span>
                       <span className="mt-1 block text-sm text-slate-400">
                         {formatRelativeTime(notification.createdAt)} ·{" "}
-                        {new Date(notification.createdAt).toLocaleString(undefined, {
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                        })}
+                        {formatDateTime(notification.createdAt)}
                       </span>
                     </span>
                   </button>

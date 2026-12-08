@@ -19,9 +19,7 @@ import { DataTable, Column } from "@/components/ui/table-components/DataTable";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
 import { DataTableFilterChips } from "@/components/ui/table-components/DataTableFilterChips";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { PageHeader } from "@/components/headers/page-header";
-import { useDataTableSelection } from "@/hooks/use-data-table-selection";
 import {
   downloadCsv,
   downloadExcel,
@@ -162,38 +160,9 @@ export function InspectionsPage() {
   const total = data?.meta?.total ?? 0;
   const totalPages = data?.meta?.totalPages ?? 1;
 
-  const selection = useDataTableSelection<Inspection>({
-    data: inspections,
-    rowKey: (i) => i.id,
-  });
 
   function exportSelected(items: Inspection[]) {
     downloadCsv(exportFilename(), exportRows(items), exportColumns());
-  }
-
-  function exportSelectedExcel(items: Inspection[]) {
-    downloadExcel(exportFilename(), exportRows(items), exportColumns());
-  }
-
-  function shareSelected(items: Inspection[]) {
-    const text = items.map(formatInspectionText).join("\n\n---\n\n");
-    shareItems({
-      title: `${items.length} Dana Motors quality check${items.length === 1 ? "" : "s"}`,
-      text,
-    });
-  }
-
-  function emailSelected(items: Inspection[]) {
-    const body = items.map(formatInspectionText).join("\n\n---\n\n");
-    openMailto({
-      subject: `${items.length} quality check${items.length === 1 ? "" : "s"} from Dana Motors`,
-      body,
-    });
-  }
-
-  function whatsappSelected(items: Inspection[]) {
-    const message = items.map(formatInspectionText).join("\n\n---\n\n");
-    openWhatsApp({ message });
   }
 
   const columns: Column<Inspection>[] = [
@@ -309,13 +278,19 @@ export function InspectionsPage() {
             : "No quality checks yet. They appear here when a supervisor passes or fails a job at the quality check."
         }
         rowKey={(i) => i.id}
+        bulk={{
+          noun: "quality check",
+          filename: () => exportFilename(),
+          columns: exportColumns(),
+          rows: (items) => exportRows(items),
+          formatText: formatInspectionText,
+        }}
         skeletonRowCount={5}
         page={page}
         pageSize={PAGE_SIZE}
         total={total}
         totalPages={totalPages}
         onPageChange={setPage}
-        selection={selection}
       >
         <div className="flex flex-col gap-4">
           <DataTableToolbar
@@ -329,49 +304,6 @@ export function InspectionsPage() {
             filters={<DataTableFilterChips options={RESULT_FILTER_OPTIONS} selected={resultFilter} onChange={setResultFilter} />}
           />
 
-          <DataTableBulkToolbar
-            selectedCount={selection.selectedIds.size}
-            totalCount={total}
-            selectedItems={selection.selectedItems}
-            onClear={selection.clear}
-            actions={[
-              {
-                id: "export",
-                label: "CSV",
-                icon: <Download className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelected,
-              },
-              {
-                id: "excel",
-                label: "Excel",
-                icon: <FileSpreadsheet className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelectedExcel,
-              },
-              {
-                id: "share",
-                label: "Share",
-                icon: <Share2 className="size-3.5" />,
-                variant: "ghost",
-                onClick: shareSelected,
-              },
-              {
-                id: "email",
-                label: "Email",
-                icon: <Mail className="size-3.5" />,
-                variant: "ghost",
-                onClick: emailSelected,
-              },
-              {
-                id: "whatsapp",
-                label: "WhatsApp",
-                icon: <MessageCircle className="size-3.5" />,
-                variant: "ghost",
-                onClick: whatsappSelected,
-              },
-            ]}
-          />
         </div>
       </DataTable>
     </div>

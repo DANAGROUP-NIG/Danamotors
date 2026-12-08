@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "./StatusBadge";
 import { useEstimateApproval } from "../hooks/use-portal-mutations";
 import type { PortalEstimate } from "../types/portal.types";
+import { formatDate } from "@/lib/format";
 
 export function EstimateApprovalActions({ estimate }: { estimate: PortalEstimate }) {
   const approval = useEstimateApproval();
@@ -21,11 +22,7 @@ export function EstimateApprovalActions({ estimate }: { estimate: PortalEstimate
         {latestDecision?.decisionDate && (
           <span className="text-sm text-muted-foreground">
             Decided{" "}
-            {new Date(latestDecision.decisionDate).toLocaleDateString(undefined, {
-              day: "numeric",
-              month: "short",
-              year: "numeric",
-            })}
+            {formatDate(latestDecision.decisionDate)}
           </span>
         )}
         {latestDecision?.comments && (

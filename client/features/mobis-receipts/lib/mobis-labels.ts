@@ -1,4 +1,5 @@
 import type { StatusTone } from "@/components/ui/table-components/StatusBadge";
+import { formatDate } from "@/lib/format";
 import type { MitStatus, ReceivedMode } from "../types/mobis.types";
 
 export const MIT_STATUS_LABELS: Record<MitStatus, string> = {
@@ -28,8 +29,8 @@ export const RECEIVED_MODE_LABELS: Record<ReceivedMode, string> = {
 /** Vendor price with two decimals (the invoice currency). */
 export const fmtPrice = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const fmtNaira = (n: number) => `₦${fmtPrice(n)}`;
-export const fmtDate = (iso?: string | null) =>
-  iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" }) : "—";
+/** The app's shared date format ("30 Nov 2026", Lagos time); "—" when there is no date. */
+export const fmtDate = (iso?: string | null) => (iso ? formatDate(iso) : "—");
 
 /** The Central Parts Department receives Mobis stock (legacy store location DH). */
 export function isCpd(branch: { name: string; code?: string | null }) {

@@ -16,6 +16,7 @@ import { partErrorMessage } from "../hooks/use-part-mutations";
 import { parsePriceListFile, type ParsedPriceList } from "../lib/parse-price-list";
 import { fmtNaira } from "./PartStatusBadge";
 import type { PriceListRow } from "../types/inventory.types";
+import { formatDateTime } from "@/lib/format";
 
 const thCls = "px-3 py-2 text-left text-sm font-medium uppercase tracking-wider text-slate-400 whitespace-nowrap";
 const tdCls = "px-3 py-2 whitespace-nowrap";
@@ -119,7 +120,7 @@ export function PartCataloguePage() {
     queryClient.invalidateQueries({ queryKey: inventoryKeys.all });
   }
 
-  const lastUpdated = summary.data?.lastUpdatedAt ? new Date(summary.data.lastUpdatedAt).toLocaleString() : null;
+  const lastUpdated = summary.data?.lastUpdatedAt ? formatDateTime(summary.data.lastUpdatedAt) : null;
   const pct = progress ? Math.round((progress.done / Math.max(progress.total, 1)) * 100) : 0;
 
   return (

@@ -19,10 +19,8 @@ import { ActionMenuItem } from "@/components/ui/ActionMenuItem";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
 import { DataTableFilterChips } from "@/components/ui/table-components/DataTableFilterChips";
 import { DataTable, type Column } from "@/components/ui/table-components/DataTable";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
 import { PageHeader } from "@/components/headers/page-header";
-import { useDataTableSelection } from "@/hooks/use-data-table-selection";
 import {
   copyToClipboard,
   downloadCsv,
@@ -36,6 +34,7 @@ import { useUpdatePurchaseRequestStatus } from "../hooks/use-update-purchase-req
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { INVENTORY_PERMISSIONS } from "@/features/auth/roles";
 import type { PurchaseRequest } from "../types/purchase-request.types";
+import { formatDate } from "@/lib/format";
 
 const PAGE_SIZE = 10;
 
@@ -71,14 +70,14 @@ function toExportRow(pr: PurchaseRequest): PurchaseRequestExportRow {
     partNumber: pr.sparePart.partNumber,
     quantity: pr.quantity,
     requestedBy: `${pr.requestedBy.firstName} ${pr.requestedBy.lastName}`,
-    requestDate: new Date(pr.requestDate).toLocaleDateString(),
+    requestDate: formatDate(pr.requestDate),
     status: pr.status,
     approvalNotes: pr.approvalNotes,
   };
 }
 
 function formatPurchaseRequestText(pr: PurchaseRequest) {
-  return `*${pr.sparePart.name}*\nPart #: ${pr.sparePart.partNumber}\nQuantity: ${pr.quantity}\nRequested by: ${pr.requestedBy.firstName} ${pr.requestedBy.lastName}\nDate: ${new Date(pr.requestDate).toLocaleDateString()}\nStatus: ${pr.status}${pr.approvalNotes ? `\nNotes: ${pr.approvalNotes}` : ""}`;
+  return `*${pr.sparePart.name}*\nPart #: ${pr.sparePart.partNumber}\nQuantity: ${pr.quantity}\nRequested by: ${pr.requestedBy.firstName} ${pr.requestedBy.lastName}\nDate: ${formatDate(pr.requestDate)}\nStatus: ${pr.status}${pr.approvalNotes ? `\nNotes: ${pr.approvalNotes}` : ""}`;
 }
 
 function filename() {
@@ -122,10 +121,6 @@ export function PurchaseRequestsPage() {
   );
   const total = filtered.length;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const selection = useDataTableSelection<PurchaseRequest>({
-    data: filtered,
-    rowKey: (purchaseRequest) => purchaseRequest.id,
-  });
 
   function exportCsv(items: PurchaseRequest[]) {
     downloadCsv(filename(), items.map(toExportRow), exportColumns());
@@ -194,7 +189,7 @@ export function PurchaseRequestsPage() {
     },
     {
       header: "Date",
-      render: (pr) => <span className="text-muted-foreground">{new Date(pr.createdAt).toLocaleDateString()}</span>,
+      render: (pr) => <span className="text-muted-foreground">{formatDate(pr.createdAt)}</span>,
     },
     {
       header: "Status",
@@ -330,13 +325,19 @@ export function PurchaseRequestsPage() {
             : undefined
         }
         rowKey={(pr) => pr.id}
+        bulk={{
+          noun: "purchase request",
+          filename,
+          columns: exportColumns(),
+          rows: (items) => items.map(toExportRow),
+          formatText: formatPurchaseRequestText,
+        }}
         skeletonRowCount={5}
         page={page}
         pageSize={PAGE_SIZE}
         total={total}
         totalPages={totalPages}
         onPageChange={setPage}
-        selection={selection}
       >
         <div className="flex flex-col gap-4">
           <DataTableToolbar
@@ -346,19 +347,6 @@ export function PurchaseRequestsPage() {
             onClearSearch={clearSearch}
             placeholder="Search by part name or number…"
             filters={<DataTableFilterChips options={STATUS_FILTER_OPTIONS} selected={statusFilter} onChange={setStatusFilter} />}
-          />
-          <DataTableBulkToolbar
-            selectedCount={selection.selectedIds.size}
-            totalCount={total}
-            selectedItems={selection.selectedItems}
-            onClear={selection.clear}
-            actions={[
-              { id: "export", label: "CSV", icon: <Download className="size-3.5" />, onClick: exportCsv },
-              { id: "excel", label: "Excel", icon: <FileSpreadsheet className="size-3.5" />, onClick: exportExcel },
-              { id: "share", label: "Share", icon: <Share2 className="size-3.5" />, onClick: shareSelected },
-              { id: "email", label: "Email", icon: <Mail className="size-3.5" />, onClick: emailSelected },
-              { id: "whatsapp", label: "WhatsApp", icon: <MessageCircle className="size-3.5" />, onClick: whatsappSelected },
-            ]}
           />
         </div>
       </DataTable>

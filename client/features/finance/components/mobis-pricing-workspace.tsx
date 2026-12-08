@@ -27,13 +27,14 @@ import {
   type PriceAdjustment,
 } from "../api/mobis-pricing.api";
 import { NumberInput } from "@/components/forms/NumberInput";
+import { formatDate } from "@/lib/format";
 
 const RUNS_KEY = ["mobis-pricing", "adjustments"] as const;
 const thCls = "px-3 py-2 text-left text-xs font-medium uppercase tracking-wider text-slate-500 whitespace-nowrap";
 const tdCls = "px-3 py-1.5 whitespace-nowrap";
 const naira = (n: number | null | undefined) => (n == null ? "—" : `₦${n.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const day = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—");
+const day = (d: string | null) => (d ? formatDate(d) : "—");
 const errorMessage = (error: unknown, fallback: string) =>
   (error as { response?: { data?: { message?: string; errors?: { message: string }[] } } })?.response?.data?.errors?.[0]?.message ??
   (error as { response?: { data?: { message?: string } } })?.response?.data?.message ??

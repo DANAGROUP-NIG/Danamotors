@@ -15,12 +15,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { DataTable, Column } from "@/components/ui/table-components/DataTable";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { ActionMenuItem } from "@/components/ui/ActionMenuItem";
 import { PageHeader } from "@/components/headers/page-header";
-import { useDataTableSelection } from "@/hooks/use-data-table-selection";
 import {
   downloadCsv,
   downloadExcel,
@@ -31,6 +29,7 @@ import {
 } from "@/lib/table-actions";
 import { useTechnicians } from "../hooks/use-technicians";
 import type { Technician } from "../types/technician.types";
+import { formatDate } from "@/lib/format";
 
 const PAGE_SIZE = 10;
 
@@ -66,7 +65,7 @@ function toExportRows(items: Technician[]): ExportRow[] {
     branchName: t.branch?.name ?? null,
     activeJobs: t._count.technicianAssignments,
     isActive: t.isActive,
-    createdAt: t.createdAt,
+    createdAt: formatDate(t.createdAt),
   }));
 }
 
@@ -134,10 +133,6 @@ export function TechniciansPage() {
 
   const technicians = data?.technicians ?? [];
 
-  const selection = useDataTableSelection<Technician>({
-    data: technicians,
-    rowKey: (t) => t.id,
-  });
 
   function exportSelected(items: Technician[]) {
     downloadCsv(
@@ -145,35 +140,6 @@ export function TechniciansPage() {
       toExportRows(items),
       exportColumns(),
     );
-  }
-
-  function exportSelectedExcel(items: Technician[]) {
-    downloadExcel(
-      `technicians-${new Date().toISOString().split("T")[0]}`,
-      toExportRows(items),
-      exportColumns(),
-    );
-  }
-
-  function shareSelected(items: Technician[]) {
-    const text = items.map(formatTechnicianText).join("\n\n---\n\n");
-    shareItems({
-      title: `${items.length} Dana Motors Technicians`,
-      text,
-    });
-  }
-
-  function emailSelected(items: Technician[]) {
-    const body = items.map(formatTechnicianText).join("\n\n---\n\n");
-    openMailto({
-      subject: `${items.length} Technician${items.length === 1 ? "" : "s"} from Dana Motors`,
-      body,
-    });
-  }
-
-  function whatsappSelected(items: Technician[]) {
-    const message = items.map(formatTechnicianText).join("\n\n---\n\n");
-    openWhatsApp({ message });
   }
 
   const columns: Column<Technician>[] = [
@@ -211,7 +177,7 @@ export function TechniciansPage() {
     },
     {
       header: "Joined",
-      render: (t) => <span className="text-muted-foreground">{new Date(t.createdAt).toLocaleDateString()}</span>,
+      render: (t) => <span className="text-muted-foreground">{formatDate(t.createdAt)}</span>,
     },
     {
       header: "Actions",
@@ -306,13 +272,19 @@ export function TechniciansPage() {
             : "No technicians yet."
         }
         rowKey={(t) => t.id}
+        bulk={{
+          noun: "technician",
+          filename: () => `technicians-${new Date().toISOString().split("T")[0]}`,
+          columns: exportColumns(),
+          rows: (items) => toExportRows(items),
+          formatText: formatTechnicianText,
+        }}
         skeletonRowCount={5}
         page={page}
         pageSize={PAGE_SIZE}
         total={data?.meta?.total ?? 0}
         totalPages={data?.meta?.totalPages ?? 1}
         onPageChange={setPage}
-        selection={selection}
       >
         <div className="flex flex-col gap-4">
           <DataTableToolbar
@@ -323,49 +295,6 @@ export function TechniciansPage() {
             placeholder="Search by name or email…"
           />
 
-          <DataTableBulkToolbar
-            selectedCount={selection.selectedIds.size}
-            totalCount={data?.meta?.total ?? 0}
-            selectedItems={selection.selectedItems}
-            onClear={selection.clear}
-            actions={[
-              {
-                id: "export",
-                label: "CSV",
-                icon: <Download className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelected,
-              },
-              {
-                id: "excel",
-                label: "Excel",
-                icon: <FileSpreadsheet className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelectedExcel,
-              },
-              {
-                id: "share",
-                label: "Share",
-                icon: <Share2 className="size-3.5" />,
-                variant: "ghost",
-                onClick: shareSelected,
-              },
-              {
-                id: "email",
-                label: "Email",
-                icon: <Mail className="size-3.5" />,
-                variant: "ghost",
-                onClick: emailSelected,
-              },
-              {
-                id: "whatsapp",
-                label: "WhatsApp",
-                icon: <MessageCircle className="size-3.5" />,
-                variant: "ghost",
-                onClick: whatsappSelected,
-              },
-            ]}
-          />
         </div>
       </DataTable>
     </div>

@@ -21,7 +21,7 @@ import { EnquiryReviewModal } from "@/features/enquiry/components/EnquiryReviewM
 import type { EnquiryStatus } from "@/features/enquiry/types/enquiry.types";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { ENQUIRY_REVIEW_ROLES } from "@/features/auth/roles";
-import { NOT_PROVIDED } from "@/lib/format";
+import { NOT_PROVIDED, formatDate } from "@/lib/format";
 import { bookingHref } from "@/features/appointments/lib/booking-actions";
 
 const STATUS_BADGE: Record<EnquiryStatus, string> = {
@@ -184,7 +184,7 @@ export default function EnquiryPage() {
               />
               <DetailField
                 label="Submitted"
-                value={new Date(enquiry.createdAt).toLocaleDateString()}
+                value={formatDate(enquiry.createdAt)}
               />
             </div>
           </div>
@@ -210,7 +210,7 @@ export default function EnquiryPage() {
                 ? `${enquiry.reviewedBy.firstName} ${enquiry.reviewedBy.lastName}`
                 : "staff"}
             </span>{" "}
-            on {new Date(enquiry.reviewedAt).toLocaleDateString()}
+            on {formatDate(enquiry.reviewedAt)}
             {enquiry.reviewNotes && (
               <p className="mt-1 text-slate-600">{enquiry.reviewNotes}</p>
             )}

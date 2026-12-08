@@ -18,9 +18,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { DataTable, Column } from "@/components/ui/table-components/DataTable";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
 import { DataTableFilterChips } from "@/components/ui/table-components/DataTableFilterChips";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
-import { useDataTableSelection } from "@/hooks/use-data-table-selection";
 import {
   downloadCsv,
   downloadExcel,
@@ -34,6 +32,7 @@ import { ActionMenuItem } from "@/components/ui/ActionMenuItem";
 import { PageHeader } from "@/components/headers/page-header";
 import { usePurchasing } from "../hooks/use-purchasing";
 import type { PurchaseRequest } from "@/features/purchase-requests";
+import { formatDate } from "@/lib/format";
 
 const PAGE_SIZE = 10;
 
@@ -60,7 +59,7 @@ function formatCurrency(amount: number) {
 }
 
 function formatRequestDate(pr: PurchaseRequest) {
-  return new Date(pr.requestDate ?? pr.createdAt).toLocaleDateString();
+  return formatDate(pr.requestDate ?? pr.createdAt);
 }
 
 function formatPurchaseRequestText(pr: PurchaseRequest) {
@@ -134,41 +133,12 @@ export function PurchasingPage() {
     );
   }, [purchaseRequests, debouncedSearch]);
 
-  const selection = useDataTableSelection<PurchaseRequest>({
-    data: filtered,
-    rowKey: (pr) => pr.id,
-  });
 
   const today = useMemo(() => new Date().toISOString().split("T")[0], []);
   const filename = `purchase-orders-${today}`;
 
   function exportSelected(items: PurchaseRequest[]) {
     downloadCsv(filename, items.map(toExportRow), exportColumns());
-  }
-
-  function exportSelectedExcel(items: PurchaseRequest[]) {
-    downloadExcel(filename, items.map(toExportRow), exportColumns());
-  }
-
-  function shareSelected(items: PurchaseRequest[]) {
-    const text = items.map(formatPurchaseRequestText).join("\n\n---\n\n");
-    shareItems({
-      title: `${items.length} Dana Motors Purchase Order${items.length === 1 ? "" : "s"}`,
-      text,
-    });
-  }
-
-  function emailSelected(items: PurchaseRequest[]) {
-    const body = items.map(formatPurchaseRequestText).join("\n\n---\n\n");
-    openMailto({
-      subject: `${items.length} Purchase Order${items.length === 1 ? "" : "s"} from Dana Motors`,
-      body,
-    });
-  }
-
-  function whatsappSelected(items: PurchaseRequest[]) {
-    const message = items.map(formatPurchaseRequestText).join("\n\n---\n\n");
-    openWhatsApp({ message });
   }
 
   function exportAll() {
@@ -340,13 +310,19 @@ export function PurchasingPage() {
             : "No purchase requests yet."
         }
         rowKey={(pr) => pr.id}
+        bulk={{
+          noun: "purchase order",
+          filename: () => filename,
+          columns: exportColumns(),
+          rows: (items) => items.map(toExportRow),
+          formatText: formatPurchaseRequestText,
+        }}
         skeletonRowCount={5}
         page={page}
         pageSize={PAGE_SIZE}
         total={filtered.length}
         totalPages={Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))}
         onPageChange={setPage}
-        selection={selection}
       >
         <div className="flex flex-col gap-4">
           <DataTableToolbar
@@ -358,49 +334,6 @@ export function PurchasingPage() {
             filters={<DataTableFilterChips options={STATUS_FILTER_OPTIONS} selected={statusFilter} onChange={setStatusFilter} />}
           />
 
-          <DataTableBulkToolbar
-            selectedCount={selection.selectedIds.size}
-            totalCount={filtered.length}
-            selectedItems={selection.selectedItems}
-            onClear={selection.clear}
-            actions={[
-              {
-                id: "export",
-                label: "CSV",
-                icon: <Download className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelected,
-              },
-              {
-                id: "excel",
-                label: "Excel",
-                icon: <FileSpreadsheet className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelectedExcel,
-              },
-              {
-                id: "share",
-                label: "Share",
-                icon: <Share2 className="size-3.5" />,
-                variant: "ghost",
-                onClick: shareSelected,
-              },
-              {
-                id: "email",
-                label: "Email",
-                icon: <Mail className="size-3.5" />,
-                variant: "ghost",
-                onClick: emailSelected,
-              },
-              {
-                id: "whatsapp",
-                label: "WhatsApp",
-                icon: <MessageCircle className="size-3.5" />,
-                variant: "ghost",
-                onClick: whatsappSelected,
-              },
-            ]}
-          />
         </div>
       </DataTable>
     </div>

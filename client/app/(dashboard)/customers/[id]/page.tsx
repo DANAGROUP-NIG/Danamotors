@@ -17,7 +17,7 @@ import { useAppointments } from "@/features/appointments/hooks/use-appointments"
 import { useJobCards } from "@/features/job-cards/hooks/use-job-cards";
 import { useInvoices } from "@/features/invoices/hooks/use-invoices";
 import { useBranchStore } from "@/store/branch.store";
-import { NOT_PROVIDED } from "@/lib/format";
+import { NOT_PROVIDED, formatDate } from "@/lib/format";
 import { StatusBadge } from "@/components/ui/table-components/StatusBadge";
 import { JOB_CARD_STATUS_LABELS, JOB_CARD_STATUS_TONES } from "@/features/job-cards/types/job-card-status";
 import { jobStepBadge } from "@/features/job-cards/lib/job-stage.logic";
@@ -158,7 +158,7 @@ export default function CustomerDetailPage() {
                 {appointments.map((a) => (
                   <tr key={a.id} className="border-b last:border-0">
                     <td className="py-2 pr-4 text-slate-700">
-                      {new Date(a.scheduledAt).toLocaleDateString()}
+                      {formatDate(a.scheduledAt)}
                     </td>
                     <td className="py-2 pr-4">
                       <span
@@ -232,7 +232,7 @@ export default function CustomerDetailPage() {
                       {v.color ?? NOT_PROVIDED}
                     </td>
                     <td className="py-2 pr-4 text-slate-700">
-                      {v.saleDate ? new Date(v.saleDate).toLocaleDateString("en-GB") : NOT_PROVIDED}
+                      {v.saleDate ? formatDate(v.saleDate) : NOT_PROVIDED}
                     </td>
                     <td className="py-2 pr-4">
                       <Link
@@ -334,11 +334,11 @@ export default function CustomerDetailPage() {
                         {inv.invoiceNumber}
                       </td>
                       <td className="py-2 pr-4 text-slate-700">
-                        {new Date(inv.issuedDate).toLocaleDateString()}
+                        {formatDate(inv.issuedDate)}
                       </td>
                       <td className="py-2 pr-4 text-slate-700">
                         {inv.dueDate
-                          ? new Date(inv.dueDate).toLocaleDateString()
+                          ? formatDate(inv.dueDate)
                           : NOT_PROVIDED}
                       </td>
                       <td className="py-2 pr-4 text-slate-700">

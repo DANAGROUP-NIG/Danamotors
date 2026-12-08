@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { apiGet, apiPost } from "@/lib/api/apiClient";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/features/auth/hooks/use-auth";
+import { formatDate } from "@/lib/format";
 
 /** Mirrors duplicateGroups() and the merge-batch route in server customer-merge-extras.ts / customer.routes.ts. */
 type Member = {
@@ -189,7 +190,7 @@ export function DuplicateCustomersPage() {
                         </td>
                         <td className="px-2 py-2 text-slate-600">{[m.phone, m.email].filter(Boolean).join(" · ") || "—"}</td>
                         <td className="px-2 py-2 text-slate-600">{m.branch ?? "—"}</td>
-                        <td className="px-2 py-2 text-slate-600">{new Date(m.createdAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</td>
+                        <td className="px-2 py-2 text-slate-600">{formatDate(m.createdAt)}</td>
                         <td className="px-2 py-2 text-right tabular-nums">{m.vehicles}</td>
                         <td className="px-2 py-2 text-right tabular-nums">{m.jobCards}</td>
                         <td className="px-4 py-2 text-right tabular-nums">{m.invoices}</td>

@@ -1,4 +1,5 @@
 import type { ChangeAction, ChangeLogEntry, FieldChange } from "../types/change-log.types";
+import { formatDate, formatDateTime, formatTimestamp } from "@/lib/format";
 
 /** Legacy User Activity words: Add / Modify / Delete. */
 export const ACTION_LABELS: Record<ChangeAction, string> = { INSERT: "Add", UPDATE: "Modify", DELETE: "Delete" };
@@ -23,7 +24,7 @@ export function formatValue(value: unknown): string {
   if (typeof value === "string" && ISO_DATE.test(value)) {
     const date = new Date(value);
     const midnight = date.getUTCHours() === 0 && date.getUTCMinutes() === 0 && date.getUTCSeconds() === 0;
-    return midnight ? date.toLocaleDateString(undefined, { dateStyle: "medium" }) : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    return midnight ? formatDate(date) : formatDateTime(date);
   }
   if (Array.isArray(value)) return value.length ? value.map(formatValue).join(", ") : "—";
   if (typeof value === "object") return JSON.stringify(value);
@@ -42,7 +43,7 @@ export function changedBy(entry: ChangeLogEntry): string {
 }
 
 export function formatAt(at: string): string {
-  return new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
+  return formatTimestamp(at);
 }
 
 /** One export row per changed field, like legacy's detail print. */

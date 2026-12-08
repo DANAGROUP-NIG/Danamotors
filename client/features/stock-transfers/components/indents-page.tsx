@@ -26,13 +26,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import { DataTable, Column } from "@/components/ui/table-components/DataTable";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
 import { DataTableFilterChips } from "@/components/ui/table-components/DataTableFilterChips";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
 import { StatusBadge } from "@/components/ui/table-components/StatusBadge";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { ActionMenuItem } from "@/components/ui/ActionMenuItem";
 import { PageHeader } from "@/components/headers/page-header";
-import { useDataTableSelection } from "@/hooks/use-data-table-selection";
 import { copyToClipboard, downloadCsv, downloadExcel } from "@/lib/table-actions";
 import { useIndents } from "../hooks/use-indents";
 import { useSubmitIndent } from "../hooks/use-indent-mutations";
@@ -43,9 +41,9 @@ import {
   INDENT_FILTER_STATUSES,
   INDENT_STATUS_LABELS,
   INDENT_STATUS_TONES,
-  fmtDate,
   personName,
 } from "../lib/indent-status";
+import { formatDateTime } from "@/lib/format";
 import type { IndentListItem, IndentStatus } from "../types/indent.types";
 
 const PAGE_SIZE = 10;
@@ -82,14 +80,16 @@ const EXPORT_COLUMNS = [
   { key: "status", label: "Status" },
 ];
 
+const indentsFilename = () => `indents-${new Date().toISOString().split("T")[0]}`;
+
 function exportRows(items: IndentListItem[]) {
   return items.map((i) => ({
     indentNumber: i.indentNumber,
-    orderDate: fmtDate(i.orderDate),
+    orderDate: formatDateTime(i.orderDate),
     requestingBranch: i.requestingBranch.name,
     sourceBranch: i.sourceBranch.name,
     lines: i._count.lines,
-    stnNumber: i.stns.map((s) => s.stnNumber).join(", "),
+    stnNumber: i.stns.map((s) => (s.status === "CANCELLED" ? `${s.stnNumber} (cancelled)` : s.stnNumber)).join(", "),
     requestedBy: personName(i.requestedBy),
     status: INDENT_STATUS_LABELS[i.status],
   }));
@@ -128,7 +128,6 @@ export function IndentsPage({ initialDirection = "" }: { initialDirection?: "" |
   /** Submitted to this branch (or, for cross-branch users, to anyone) and not yet approved or rejected. */
   const awaitingUs = (i: IndentListItem) => i.status === "SUBMITTED" && (crossBranch || i.sourceBranchId === myBranchId);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const selection = useDataTableSelection<IndentListItem>({ data: items, rowKey: (i) => i.id });
 
   function changeStatus(value: string) {
     setStatusFilter(value);
@@ -147,7 +146,7 @@ export function IndentsPage({ initialDirection = "" }: { initialDirection?: "" |
   }
 
   function exportIndents(list: IndentListItem[], format: "csv" | "excel") {
-    const filename = `indents-${new Date().toISOString().split("T")[0]}`;
+    const filename = indentsFilename();
     const rows = exportRows(list);
     if (format === "csv") downloadCsv(filename, rows, EXPORT_COLUMNS);
     else downloadExcel(filename, rows, EXPORT_COLUMNS);
@@ -198,7 +197,27 @@ export function IndentsPage({ initialDirection = "" }: { initialDirection?: "" |
     },
     {
       header: "STN #",
-      render: (i) => <span className="font-mono text-sm text-muted-foreground">{i.stns.map((s) => s.stnNumber).join(", ") || "—"}</span>,
+      // Cancelled STNs stay visible (a printed copy may be out there) but struck through, so they never read as a live shipment.
+      render: (i) =>
+        i.stns.length === 0 ? (
+          <span className="text-muted-foreground">—</span>
+        ) : (
+          <span className="font-mono text-sm text-muted-foreground">
+            {i.stns.map((s, n) => (
+              <span key={s.id}>
+                {n > 0 && ", "}
+                {s.status === "CANCELLED" ? (
+                  <span className="text-muted-foreground/60 line-through" title={`STN ${s.stnNumber} was cancelled`}>
+                    {s.stnNumber}
+                    <span className="sr-only"> (cancelled)</span>
+                  </span>
+                ) : (
+                  s.stnNumber
+                )}
+              </span>
+            ))}
+          </span>
+        ),
     },
     {
       header: "Requested By",
@@ -207,7 +226,7 @@ export function IndentsPage({ initialDirection = "" }: { initialDirection?: "" |
     {
       header: "Order Date",
       className: "whitespace-nowrap",
-      render: (i) => <span className="text-muted-foreground">{fmtDate(i.orderDate)}</span>,
+      render: (i) => <span className="text-muted-foreground">{formatDateTime(i.orderDate)}</span>,
     },
     {
       header: "Status",
@@ -404,13 +423,18 @@ export function IndentsPage({ initialDirection = "" }: { initialDirection?: "" |
               : "No indents yet. Create one to request stock from CPD or another branch."
         }
         rowKey={(i) => i.id}
+        bulk={{
+          noun: "indent",
+          filename: indentsFilename,
+          columns: EXPORT_COLUMNS,
+          rows: exportRows,
+        }}
         skeletonRowCount={5}
         page={page}
         pageSize={PAGE_SIZE}
         total={total}
         totalPages={totalPages}
         onPageChange={setPage}
-        selection={selection}
       >
         <div className="flex flex-col gap-4">
           <DataTableToolbar
@@ -434,16 +458,6 @@ export function IndentsPage({ initialDirection = "" }: { initialDirection?: "" |
                 <DataTableFilterChips options={STATUS_FILTER_OPTIONS} selected={statusFilter} onChange={changeStatus} />
               </div>
             }
-          />
-          <DataTableBulkToolbar
-            selectedCount={selection.selectedIds.size}
-            totalCount={total}
-            selectedItems={selection.selectedItems}
-            onClear={selection.clear}
-            actions={[
-              { id: "export", label: "CSV", icon: <Download />, onClick: (list) => exportIndents(list, "csv") },
-              { id: "excel", label: "Excel", icon: <FileSpreadsheet />, onClick: (list) => exportIndents(list, "excel") },
-            ]}
           />
         </div>
       </DataTable>

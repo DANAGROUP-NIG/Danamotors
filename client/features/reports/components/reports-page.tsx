@@ -19,6 +19,7 @@ import { ReceiptManageModal } from "@/features/invoices/components/ReceiptManage
 import type { ReceiptRegisterRow } from "@/features/invoices/api/invoice.api";
 import { useBranchStore } from "@/store/branch.store";
 import { useAuth } from "@/features/auth/hooks/use-auth";
+import { formatDate } from "@/lib/format";
 
 const COLUMNS = [
   { key: "receiptNumber", label: "Receipt #" },
@@ -86,7 +87,7 @@ export function ReportsPage() {
       `dana-motors-receipt-register-${new Date().toISOString().slice(0, 10)}`,
       receipts.map((receipt) => ({
         receiptNumber: receipt.receiptNumber,
-        date: new Date(receipt.issuedAt).toLocaleDateString("en-NG"),
+        date: formatDate(receipt.issuedAt),
         customer:
           receipt.customer.companyName ||
           `${receipt.customer.firstName} ${receipt.customer.lastName}`,
@@ -302,7 +303,7 @@ export function ReportsPage() {
                     </Link>
                   </td>
                   <td className="px-3 py-3">
-                    {new Date(receipt.issuedAt).toLocaleDateString("en-NG")}
+                    {formatDate(receipt.issuedAt)}
                   </td>
                   <td className="px-3 py-3">
                     {receipt.customer.companyName ||
