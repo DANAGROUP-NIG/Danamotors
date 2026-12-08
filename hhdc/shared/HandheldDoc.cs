@@ -14,10 +14,16 @@ namespace Danamotors.Hhdc
 
         public static bool IsPicking(string type) { return type == IndentPick || type == CpoPick; }
 
-        /// <summary>Short name for the device screen and lists.</summary>
+        /// <summary>Short name, for tight places (the picking screen's header, messages, logs).</summary>
         public static string Short(string type)
         {
             return type == IndentPick ? "Indent" : type == CpoPick ? "CPO" : type == MitReceive ? "MIT" : type;
+        }
+
+        /// <summary>The legacy HHDC's full name (user, 2026-12-07), wherever the screen has room for it.</summary>
+        public static string Long(string type)
+        {
+            return type == IndentPick ? "Branch Indent" : type == CpoPick ? "Customer Purchase Order" : type == MitReceive ? "Material In Transit" : type;
         }
     }
 

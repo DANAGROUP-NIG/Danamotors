@@ -21,8 +21,9 @@ namespace Danamotors.Hhdc.Device
         static readonly Color Good = Theme.Good;
 
         /// <summary>The kinds of job, in the order of the home screen (number keys 1-4).</summary>
-        static readonly string[] Kinds = { "Stock count", "Branch indent picking", "CPO picking", "MIT receiving" };
-        static readonly string[] KindNouns = { "count sheet", "indent", "CPO", "MIT" };
+        // Home menu: the legacy HHDC's names and order (user, 2026-12-07), so storekeepers find their way at once.
+        static readonly string[] Kinds = { "Customer Purchase Order", "Branch Indent", "Material In Transit", "Stock Count" };
+        static readonly string[] KindNouns = { "customer purchase order", "branch indent", "material in transit", "count sheet" };
         const int Unreadable = 4;
 
         readonly SheetRepository repo;
@@ -246,10 +247,11 @@ namespace Danamotors.Hhdc.Device
 
         static int KindOf(SheetListItem it)
         {
-            if (!it.IsDoc) return 0;
+            // Indexes into Kinds: 1 Customer Purchase Order, 2 Branch Indent, 3 Material In Transit, 4 Stock Count.
+            if (!it.IsDoc) return 3;
+            if (it.DocType == DocTypes.CpoPick) return 0;
             if (it.DocType == DocTypes.IndentPick) return 1;
-            if (it.DocType == DocTypes.CpoPick) return 2;
-            if (it.DocType == DocTypes.MitReceive) return 3;
+            if (it.DocType == DocTypes.MitReceive) return 2;
             return Unreadable;
         }
 
@@ -376,8 +378,9 @@ namespace Danamotors.Hhdc.Device
             ListItem r;
             if (it.IsDoc)
             {
-                r = new ListItem(DocTypes.Short(it.DocType) + " " + it.Reference);
-                r.Detail = (it.Branch.Length > 0 ? it.Branch + " \u00B7 " : "") + it.Lines + (it.Lines == 1 ? " line" : " lines");
+                // As the count sheets: the number, then the full legacy name of the document on the line below.
+                r = new ListItem(it.Reference);
+                r.Detail = DocTypes.Long(it.DocType) + " \u00B7 " + (it.Branch.Length > 0 ? it.Branch + " \u00B7 " : "") + it.Lines + (it.Lines == 1 ? " line" : " lines");
                 r.Progress = it.Lines > 0 ? (float)it.Entries / it.Lines : -1f;
                 if (!it.Finished && it.Entries > 0) { r.Badge = it.Entries + "/" + it.Lines; r.BadgeColor = Theme.Busy; }
             }

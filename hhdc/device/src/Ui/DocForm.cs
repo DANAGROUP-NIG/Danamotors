@@ -56,7 +56,8 @@ namespace Danamotors.Hhdc.Device
         public DocForm(DocSession session)
         {
             this.session = session;
-            Theme.SetUp(this, DocTypes.Short(session.Doc.Type) + " " + session.Doc.Reference);
+            // The title bar has the width for the full name; the header below keeps the short one beside the party.
+            Theme.SetUp(this, DocTypes.Long(session.Doc.Type) + " " + session.Doc.Reference);
             Controls.Add(header);
             keys.Tapped = delegate(Keys k) { if (k == Keys.None) return; if (showingLines) LinesKey(k); else WorkKey(k); };
             Controls.Add(keys);

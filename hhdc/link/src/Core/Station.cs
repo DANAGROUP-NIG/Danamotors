@@ -510,17 +510,32 @@ namespace Danamotors.Hhdc.Link
             }
         }
 
-        /// <summary>Installs the bundled app when the handheld's copy is missing or differs. OK, UPDATED or INSTALL_FAILED.</summary>
+        /// <summary>
+        /// Installs the bundled app when the handheld's copy is missing or differs, but never over a newer build: a
+        /// station that was not updated would otherwise put its old app back on every handheld. OK, UPDATED or
+        /// INSTALL_FAILED (a newer app left in place is OK, so servers that know only these values accept it).
+        /// </summary>
         string EnsureApp(out string error)
         {
             error = "";
             string target = root + "\\" + DeviceLayout.AppFileName;
-            if (dev.FileExists(target) && Hash(dev.ReadFile(target)) == Hash(BundledApp))
+            byte[] onDevice = dev.FileExists(target) ? dev.ReadFile(target) : null;
+            if (onDevice != null && Hash(onDevice) == Hash(BundledApp))
             {
                 // The old app was open at the install: try its leftovers again.
                 try { string old = new DeviceSheets(dev).RemoveOldNames(); if (old.Length > 0) log.Write(old); }
                 catch (IOException) { }
                 return "OK";
+            }
+            if (onDevice != null)
+            {
+                Version have = AppBuild.VersionOf(onDevice), mine = AppBuild.VersionOf(BundledApp);
+                if (have != null && mine != null && have > mine)
+                {
+                    log.Write("The handheld has a newer app (" + have + ") than this station hands out (" + mine +
+                              "), so it was left as it is. Update HHDC Link on this PC.");
+                    return "OK";
+                }
             }
             try
             {
@@ -537,11 +552,14 @@ namespace Danamotors.Hhdc.Link
             }
         }
 
-        /// <summary>The handheld app's version: the first characters of its file hash ("" if missing).</summary>
+        /// <summary>The handheld app's version: its build stamp, else the first characters of its file hash ("" if missing).</summary>
         string AppVersion()
         {
             string target = root + "\\" + DeviceLayout.AppFileName;
-            return dev.FileExists(target) ? "sha-" + Hash(dev.ReadFile(target)).Substring(0, 8) : "";
+            if (!dev.FileExists(target)) return "";
+            byte[] exe = dev.ReadFile(target);
+            Version v = AppBuild.VersionOf(exe);
+            return v != null ? v.ToString() : "sha-" + Hash(exe).Substring(0, 8);
         }
 
         public static string Hash(byte[] data)
@@ -586,7 +604,8 @@ namespace Danamotors.Hhdc.Link
             this.openDevice = openDevice;
             this.clock = clock;
             this.log = log;
-            this.linkVersion = linkVersion;
+            // Reported on every heartbeat with the app this station hands out, e.g. "2026.12.07.1630 app 2026.12.7.1630".
+            this.linkVersion = AppBuild.StationVersion(linkVersion, bundledApp);
             this.bundledApp = bundledApp;
         }
 
