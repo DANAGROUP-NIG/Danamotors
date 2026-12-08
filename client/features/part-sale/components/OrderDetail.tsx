@@ -255,6 +255,13 @@ export function OrderDetail({ id }: { id: string }) {
           filter={{ sourceId: order.id }}
           canWrite={hasPermission(PART_SALE_PERMISSIONS.ORDER)}
           send={active && unchecked > 0 ? { type: "CPO_PICK", sourceId: order.id, branchId: order.branchId, label: `CPO ${order.cpoNumber}` } : null}
+          sendHint={
+            active && open > 0 && unchecked === 0
+              ? pickable
+                ? "Click Pick free stock at the top first. The handheld picks only stock reserved for this CPO."
+                : "No free stock to pick for the open lines, so there is nothing to send to the handheld."
+              : null
+          }
         />
         <DocumentTermsBlock documentType="PARTS_QUOTATION" branchId={order.branchId} />
       </div>

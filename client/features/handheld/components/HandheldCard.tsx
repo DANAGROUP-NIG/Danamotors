@@ -440,12 +440,15 @@ export function HandheldCard({
   filter,
   canWrite,
   send,
+  sendHint,
   onPosted,
 }: {
   filter: HandheldSourceFilter;
   canWrite: boolean;
   /** What can be sent now; null when the document cannot go to a handheld in its state. */
   send?: SendTarget | null;
+  /** Shown to a user who may send when nothing can be sent yet, saying what to do first. */
+  sendHint?: string | null;
   onPosted?: (doc: HandheldDocument) => void;
 }) {
   const { data: documents } = useHandheldDocuments(filter);
@@ -455,7 +458,8 @@ export function HandheldCard({
   const docs = documents ?? [];
   const active = docs.some(isActiveJob);
   const canSend = canWrite && !!send && !active;
-  if (!docs.length && !canSend) return null;
+  const hint = canWrite && !send && !active ? sendHint : null;
+  if (!docs.length && !canSend && !hint) return null;
   const [latest, ...older] = docs;
   const recent = !latest ? [] : latest.status === "CANCELLED" ? docs : [latest, ...older.filter((d) => d.status !== "CANCELLED")];
 
@@ -471,6 +475,7 @@ export function HandheldCard({
           </Button>
         )}
       </div>
+      {hint && <p className="mb-3 text-sm text-amber-700">{hint}</p>}
       {!docs.length && <p className="text-sm text-slate-500">Not sent to a handheld yet.</p>}
       <div className="space-y-5">
         {recent.slice(0, 5).map((doc) => (
