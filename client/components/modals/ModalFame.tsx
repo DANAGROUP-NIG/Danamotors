@@ -11,6 +11,7 @@ interface ModalProps {
   description?: string;
   size?: "default" | "wide";
   flush?: boolean;
+  /** Also ignore Esc. (Clicking outside never closes any modal.) */
   preventAccidentalClose?: boolean;
   /** "sheet" rises from the bottom on phones (a bottom sheet) and is centred from the small breakpoint up. */
   placement?: "center" | "sheet";
@@ -41,12 +42,8 @@ export default function ModalFame({
       aria-modal="true"
       aria-labelledby={title ? titleId : undefined}
     >
-      {}
-      <div
-        className="fixed inset-0 bg-black/40 backdrop-blur-md"
-        onClick={preventAccidentalClose ? undefined : onClose}
-        aria-hidden="true"
-      />
+      {/* Clicking outside never closes a modal: only its close button (or Esc) does, so work is not lost. */}
+      <div className="fixed inset-0 bg-black/40 backdrop-blur-md" aria-hidden="true" />
 
       {}
       <div
