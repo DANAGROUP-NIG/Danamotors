@@ -83,9 +83,14 @@ export class BranchRepository {
     code: string | null;
     shortName: string | null;
     roundMrnTotal: boolean;
+    isCentralStore: boolean;
     parentBranchId: string | null;
   }>): Promise<Branch> {
     return prisma.branch.update({ where: { id }, data });
+  }
+
+  async findCentralStore(): Promise<{ id: string; name: string } | null> {
+    return prisma.branch.findFirst({ where: { isCentralStore: true }, select: { id: true, name: true } });
   }
 
   async deleteBranch(id: string): Promise<{ id: string; name: string }> {

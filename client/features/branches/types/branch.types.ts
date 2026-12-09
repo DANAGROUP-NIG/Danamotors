@@ -20,6 +20,8 @@ export type Branch = {
   parentBranch?: { id: string; name: string; code: string | null } | null;
   /** Vendor MRN and MRN return totals are rounded to the naira (legacy control1.roundmrn). */
   roundMrnTotal?: boolean;
+  /** The Central Parts Department (legacy DH); only one branch is marked. */
+  isCentralStore?: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -54,6 +56,7 @@ export type UpdateBranchPayload = Partial<
     shortName: string | null;
     isActive?: boolean;
     roundMrnTotal?: boolean;
+    isCentralStore?: boolean;
     /** null clears the code. */
     code: string | null;
     /** null makes the branch top-level again. */

@@ -49,6 +49,9 @@ model Branch {
   // Legacy control1.roundmrn: vendor MRN and MRN return totals are rounded to the naira
   // (on at CPD and Abuja, off at Kia Plaza). A location follows its parent branch.
   roundMrnTotal          Boolean                @default(false)
+  // The Central Parts Department (legacy store location DH): receives Mobis stock and supplies the
+  // branches. At most one branch is marked (partial unique index Branch_one_central_store).
+  isCentralStore         Boolean                @default(false)
   createdAt              DateTime               @default(now())
   updatedAt              DateTime               @updatedAt
 

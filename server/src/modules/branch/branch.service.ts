@@ -31,6 +31,7 @@ export class BranchService {
         code: branch.code,
         shortName: branch.shortName,
         roundMrnTotal: branch.roundMrnTotal,
+        isCentralStore: branch.isCentralStore,
         parentBranchId: branch.parentBranchId,
         parentBranch: branch.parentBranch,
         isActive: branch.isActive,
@@ -67,6 +68,7 @@ export class BranchService {
       code: branch.code,
       shortName: branch.shortName,
       roundMrnTotal: branch.roundMrnTotal,
+      isCentralStore: branch.isCentralStore,
       parentBranchId: branch.parentBranchId,
       parentBranch: branch.parentBranch,
       subLocations: branch.subLocations,
@@ -116,6 +118,7 @@ export class BranchService {
       code: branch.code,
       shortName: branch.shortName,
       roundMrnTotal: branch.roundMrnTotal,
+      isCentralStore: branch.isCentralStore,
       parentBranchId: branch.parentBranchId,
       isActive: branch.isActive,
       createdAt: branch.createdAt,
@@ -136,6 +139,7 @@ export class BranchService {
     code?: string | null;
     shortName?: string | null;
     roundMrnTotal?: boolean;
+    isCentralStore?: boolean;
     parentBranchId?: string | null;
   }) {
     const branch = await this.branchRepository.findBranchById(id);
@@ -144,6 +148,7 @@ export class BranchService {
     }
     if (data.code && data.code !== branch.code) await this.assertCodeFree(data.code);
     if (data.parentBranchId !== undefined) await this.assertValidParent(id, data.parentBranchId);
+    if (data.isCentralStore && !branch.isCentralStore) await this.assertNoOtherCentralStore(id);
 
     if (data.name && data.name !== branch.name) {
       const existingBranch = await this.branchRepository.findBranchByName(data.name);
@@ -168,11 +173,20 @@ export class BranchService {
       code: updatedBranch.code,
       shortName: updatedBranch.shortName,
       roundMrnTotal: updatedBranch.roundMrnTotal,
+      isCentralStore: updatedBranch.isCentralStore,
       parentBranchId: updatedBranch.parentBranchId,
       isActive: updatedBranch.isActive,
       createdAt: updatedBranch.createdAt,
       updatedAt: updatedBranch.updatedAt,
     };
+  }
+
+  /** Only one branch is the central store; the current one must be unticked first. */
+  private async assertNoOtherCentralStore(branchId: string) {
+    const current = await this.branchRepository.findCentralStore();
+    if (current && current.id !== branchId) {
+      throw new ConflictError(`${current.name} is already the central store; untick it there first`);
+    }
   }
 
   private async assertCodeFree(code?: string | null) {

@@ -36,7 +36,7 @@ export const fmtNaira = (n?: number | null) => (n == null || !Number.isFinite(n)
 /** The app's shared date format ("30 Nov 2026", Lagos time); "—" when there is no date. */
 export const fmtDate = (iso?: string | null) => (iso ? formatDate(iso) : "—");
 
-/** The Central Parts Department receives Mobis stock (legacy store location DH). */
-export function isCpd(branch: { name: string; code?: string | null }) {
-  return branch.code === "DH" || /\bcpd\b|central parts/i.test(branch.name);
+/** The Central Parts Department receives Mobis stock; it is ticked as the central store in Branch Master. */
+export function isCpd(branch: { isCentralStore?: boolean }) {
+  return !!branch.isCentralStore;
 }

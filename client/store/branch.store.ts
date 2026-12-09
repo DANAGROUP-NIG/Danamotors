@@ -22,6 +22,8 @@ export interface Branch {
   /** Set when this branch is a sub-location (store, godown) at another branch's premises. */
   parentBranchId?: string | null;
   parentBranch?: { id: string; name: string; code: string | null } | null;
+  /** The Central Parts Department (legacy DH); only one branch is marked. */
+  isCentralStore?: boolean;
 }
 
 type BranchState = {
