@@ -9,6 +9,7 @@
  * records what physically arrived and posts accepted stock exactly once.
  */
 import { discrepancyStatusFor, notifyDiscrepancyPending } from '../inventory/stockDiscrepancy';
+import { cancelReason, lockReceipt, markReceiptCancelled, takeReceiptStockBack } from "../inventory/receiptCancel";
 import { MitStatus, MrnSource, TransportMode } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { BadRequestError, ConflictError, NotFoundError } from "../../shared/errors/appError";
@@ -192,6 +193,10 @@ export class MobisPurchaseService {
           },
         },
         mrn: { include: { receivedBy: userSelect, discrepancyApprovedBy: userSelect, lines: true } },
+        cancelledMrns: {
+          orderBy: { createdAt: "asc" },
+          include: { receivedBy: userSelect, cancelledBy: userSelect, lines: true },
+        },
       },
     });
     if (!mit) throw new NotFoundError("Mobis MIT not found");
@@ -372,6 +377,52 @@ export class MobisPurchaseService {
     return this.getMobisMit(mitId);
   }
 
+  /**
+   * Cancels a Mobis MRN posted in error (legacy MRN status C). Its stock comes back out, the MIT lines give back what
+   * the MRN recorded and the MIT goes back in transit, so the invoice can be received again on a new MRN. The MRN keeps
+   * its number and points at the MIT it released. Only while every received unit is still in stock.
+   */
+  async cancelMrn(id: string, actorId: string, rawReason: string) {
+    const reason = cancelReason(rawReason);
+    const head = await prisma.materialReceiptNote.findUnique({ where: { id }, select: { source: true, mitId: true, cancelledMitId: true } });
+    if (!head || head.source !== MrnSource.MOBIS) throw new NotFoundError("MRN not found");
+    const mitId = head.mitId ?? head.cancelledMitId!;
+
+    await prisma.$transaction(async (tx) => {
+      // MIT first, then the MRN: the order createMrn locks them in.
+      await tx.$queryRaw`SELECT id FROM "MaterialInTransit" WHERE id = ${mitId} FOR UPDATE`;
+      await lockReceipt(tx, id);
+      const mrn = await tx.materialReceiptNote.findUniqueOrThrow({
+        where: { id },
+        include: { lines: { include: { part: { select: { partNumber: true } } } }, mit: { select: { id: true, mitNumber: true, remarks: true } } },
+      });
+      if (mrn.cancelledAt || !mrn.mit) throw new ConflictError(`MRN ${mrn.mrnNumber} is already cancelled`);
+      const label = `MRN ${mrn.mrnNumber}`;
+      await takeReceiptStockBack(tx, mrn, { type: "RECEIVED", label, reason, actorId });
+      for (const line of mrn.lines) {
+        if (!line.mitLineId) continue;
+        await tx.materialInTransitLine.update({
+          where: { id: line.mitLineId },
+          data: {
+            receivedQuantity: { decrement: line.receivedQuantity },
+            damagedQuantity: { decrement: line.damagedQuantity },
+            shortQuantity: { decrement: line.shortQuantity },
+          },
+        });
+      }
+      await markReceiptCancelled(tx, mrn, reason, actorId, { mitId: null, cancelledMitId: mrn.mit.id });
+      await tx.materialInTransit.update({
+        where: { id: mrn.mit.id },
+        data: {
+          status: MitStatus.IN_TRANSIT,
+          remarks: `${mrn.mit.remarks ? `${mrn.mit.remarks}\n` : ""}${label} cancelled: ${reason}`,
+        },
+      });
+    }, TX_OPTIONS);
+
+    return this.getMobisMit(mitId);
+  }
+
   async listMrns(branchId?: string) {
     // Transfer MRNs share the table; this register lists Mobis receipts only.
     return prisma.materialReceiptNote.findMany({
@@ -381,6 +432,7 @@ export class MobisPurchaseService {
         receivingBranch: branchSelect,
         receivedBy: userSelect,
         mit: { select: { id: true, mitNumber: true } },
+        cancelledMit: { select: { id: true, mitNumber: true } },
       },
       take: 300,
     });
@@ -393,6 +445,8 @@ export class MobisPurchaseService {
         receivingBranch: branchSelect,
         receivedBy: userSelect,
         mit: { select: { id: true, mitNumber: true, invoiceNumber: true } },
+        cancelledMit: { select: { id: true, mitNumber: true, invoiceNumber: true } },
+        cancelledBy: userSelect,
         lines: {
           include: {
             part: { select: { id: true, partNumber: true, name: true } },

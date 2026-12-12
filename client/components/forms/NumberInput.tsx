@@ -36,6 +36,8 @@ export const dropLeadingZeros = (text: string) => text.replace(/^(-?)0+(?=\d)/, 
  * A plain number input shows "0434" when the user types after a 0, and one bound to a number turns an
  * emptied field back into 0. Here focusing selects the contents, leading zeros are dropped as the user
  * types, and in number mode an emptied field stays empty (reported as null).
+ * Without a step the browser accepts decimals (step "any"): quantities of litres and kilograms carry them, and
+ * whole-number fields keep their own checks.
  */
 export function NumberInput(props: NumberInputProps) {
   return typeof props.onValueChange === "function" ? (
@@ -56,6 +58,7 @@ function TextModeInput({ onChange, onFocus, ...props }: TextModeProps) {
   return (
     // eslint-disable-next-line no-restricted-syntax -- the one place a raw number input is allowed
     <input
+      step="any"
       {...props}
       type="number"
       onFocus={selectOnFocus(onFocus)}
@@ -84,6 +87,7 @@ function NumberModeInput({ value, onValueChange, onFocus, ...props }: NumberMode
   return (
     // eslint-disable-next-line no-restricted-syntax -- the one place a raw number input is allowed
     <input
+      step="any"
       {...props}
       type="number"
       value={text}

@@ -228,18 +228,29 @@ export class StockTransferController {
 
   getCase = handle(async (req, res) => {
     const doc = await this.service.getCase(req.params.id);
-    assertEitherBranch(req, doc.stn.sourceBranchId, doc.stn.destinationBranchId);
+    // A counter sale's case or packing list: only the selling branch sees it.
+    if (doc.stn) assertEitherBranch(req, doc.stn.sourceBranchId, doc.stn.destinationBranchId);
+    else assertInventoryBranchAccess(req, [doc.branchId]);
     ok(res, { case: doc });
   });
 
   getPackingList = handle(async (req, res) => {
     const doc = await this.service.getPackingList(req.params.id);
-    assertEitherBranch(req, doc.stn.sourceBranchId, doc.stn.destinationBranchId);
+    // A counter sale's case or packing list: only the selling branch sees it.
+    if (doc.stn) assertEitherBranch(req, doc.stn.sourceBranchId, doc.stn.destinationBranchId);
+    else assertInventoryBranchAccess(req, [doc.branchId]);
     ok(res, { packingList: doc });
   });
 
   listTransferMrns = handle(async (req, res) => {
     ok(res, { mrns: await this.service.listTransferMrns(listScope(req)) });
+  });
+
+  cancelSrn = handle(async (req, res) => {
+    const current = await this.service.getTransferMrn(req.params.id);
+    assertInventoryBranchAccess(req, [current.receivingBranchId]);
+    const mrn = await this.service.cancelSrn(req.params.id, req.user!.userId, req.body.reason);
+    ok(res, { mrn }, `SRN ${mrn.mrnNumber} cancelled; its stock has been taken back out`);
   });
 
   getTransferMrn = handle(async (req, res) => {

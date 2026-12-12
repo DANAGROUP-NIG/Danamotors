@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Loader2, Pencil, Printer, Tags, Undo2 } from "lucide-react";
+import { ArrowLeft, Ban, Loader2, Pencil, Printer, Tags, Undo2 } from "lucide-react";
+import ModalFame from "@/components/modals/ModalFame";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { INVENTORY_PERMISSIONS } from "@/features/auth/roles";
 import { fmtDate, fmtNaira } from "@/features/mobis-receipts/lib/mobis-labels";
 import { MRN_TAX_FORM_LABELS } from "../lib/mrn-calc";
-import { useVendorReceipt } from "../hooks/use-vendor-receipts";
+import { useCancelVendorReceipt, useVendorReceipt } from "../hooks/use-vendor-receipts";
 import type { VendorReceipt, VendorReceiptLine } from "../types/vendor-receipt.types";
 
 type LabelMode = "unit" | "line";
@@ -41,7 +42,14 @@ function ReceiptLabels({ receipt, mode }: { receipt: VendorReceipt; mode: LabelM
 export function VendorReceiptDetail({ id }: { id: string }) {
   const { data: receipt, isLoading, isError } = useVendorReceipt(id);
   const { hasPermission } = useAuth();
-  const canChange = hasPermission(INVENTORY_PERMISSIONS.STOCK_UPDATE);
+  const cancelled = !!receipt?.cancelledAt;
+  const canChange = hasPermission(INVENTORY_PERMISSIONS.STOCK_UPDATE) && !cancelled;
+  // Cancelling needs its own permission, and only while nothing was returned to the vendor.
+  const canCancel =
+    hasPermission(INVENTORY_PERMISSIONS.MRN_CANCEL) && !cancelled && !!receipt && receipt.returns.length === 0 && receipt.lines.every((l) => !l.returnedQuantity);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
+  const cancelMrn = useCancelVendorReceipt(id);
   const [labels, setLabels] = useState<LabelMode | null>(null);
   const [printing, setPrinting] = useState(false);
 
@@ -83,6 +91,11 @@ export function VendorReceiptDetail({ id }: { id: string }) {
               )}
             </>
           )}
+          {canCancel && (
+            <Button size="sm" variant="outline" className="gap-1.5 text-red-600 hover:text-red-700" onClick={() => setCancelOpen(true)}>
+              <Ban className="size-4" /> Cancel MRN
+            </Button>
+          )}
           <Button size="sm" variant="outline" className="gap-1.5" onClick={() => { setLabels(null); setPrinting(true); }}>
             <Printer className="size-4" /> Print MRN
           </Button>
@@ -99,7 +112,10 @@ export function VendorReceiptDetail({ id }: { id: string }) {
         <div className="grid gap-4 rounded-xl border bg-white p-5 print:border-0">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h1 className="text-lg font-semibold">MRN {receipt.mrnNumber}</h1>
+              <h1 className="text-lg font-semibold">
+                MRN {receipt.mrnNumber}
+                {cancelled && <span className="ml-2 rounded bg-red-50 px-2 py-0.5 align-middle text-sm font-medium text-red-700">Cancelled</span>}
+              </h1>
               <p className="text-sm text-muted-foreground">Vendor receipt · {receipt.receivingBranch.name}</p>
             </div>
             <p className="text-right text-sm">
@@ -136,6 +152,13 @@ export function VendorReceiptDetail({ id }: { id: string }) {
               </p>
             )}
           </div>
+          {cancelled && (
+            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+              Cancelled {fmtDate(receipt.cancelledAt)}
+              {receipt.cancelledBy ? ` by ${receipt.cancelledBy.firstName} ${receipt.cancelledBy.lastName}` : ""}: {receipt.cancelReason}. This MRN is
+              left out of the registers and totals.
+            </p>
+          )}
           {receipt.remarks && <p className="text-sm text-slate-600">{receipt.remarks}</p>}
           {receipt.duplicateReason && (
             <p className="text-sm text-amber-700">Invoice received again: {receipt.duplicateReason}</p>
@@ -235,6 +258,44 @@ export function VendorReceiptDetail({ id }: { id: string }) {
           </div>
         )}
       </div>
+
+      <ModalFame
+        isOpen={cancelOpen}
+        onClose={() => setCancelOpen(false)}
+        title={`Cancel MRN ${receipt.mrnNumber}?`}
+        description="Use this when the receipt should never have been posted. The MRN keeps its number and is marked cancelled; every part on it is taken back out of stock. Part prices it set are not rolled back."
+        preventAccidentalClose={cancelMrn.isPending}
+      >
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            cancelMrn.mutate(cancelReason.trim(), { onSuccess: () => { setCancelOpen(false); setCancelReason(""); } });
+          }}
+        >
+          <label className="grid gap-1 text-sm">
+            <span className="font-medium">Reason</span>
+            <textarea
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              rows={3}
+              maxLength={300}
+              required
+              minLength={3}
+              placeholder="e.g. Posted against the wrong vendor"
+              className="rounded-md border px-3 py-2"
+            />
+          </label>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setCancelOpen(false)} disabled={cancelMrn.isPending}>
+              Keep MRN
+            </Button>
+            <Button type="submit" variant="destructive" disabled={cancelMrn.isPending || cancelReason.trim().length < 3} className="gap-1.5">
+              {cancelMrn.isPending && <Loader2 className="size-4 animate-spin" />} Cancel MRN
+            </Button>
+          </div>
+        </form>
+      </ModalFame>
 
       <div className={labels ? "grid gap-2" : "hidden"}>
         <p className="text-sm text-muted-foreground print:hidden">Label preview ({labels === "unit" ? "one per unit" : "one per line"}).</p>

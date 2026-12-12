@@ -39,6 +39,30 @@ Each record also has a **short description** (legacy `shortdesc`). Extra legacy 
 
 Catalogue parents (product, model, variant, colour) are fixed once saved because vehicles and rates point at them.
 
+**Decimal quantities (Unit of Measurement).** Stock and document quantities can have up to two decimals, as in
+legacy, where oils, coolant and fuel are kept in litres (for example 0.67 L of gear oil). Whether a part can take a
+decimal depends on its unit: the unit's **Decimal quantities allowed** (attribute `decimalAllowed`, legacy
+`unitmast.decimalallow`). The part's UOM is matched to the unit code, ignoring case and spaces.
+
+- A part whose unit allows decimals can be received, issued, sold, transferred, adjusted and counted in decimals.
+- Any other part, or a part with no unit or an unknown unit, stays in whole units. A fractional movement is refused
+  with "Part X is counted in whole units (PCS). Enter a whole quantity, not 1.5." (HTTP 400, code `WHOLE_UNITS`).
+- The rule sits in the database, on every stock movement (`StockTransaction` trigger `stock_whole_units`), so every
+  module follows it. Document lines that never move stock (indent and CPO lines, for example) take two decimals
+  without the unit check. The movement is checked when the document posts.
+- Every quantity is rounded to two decimals when it is saved (trigger `round_quantities`), so repeated adds like
+  0.1 + 0.2 cannot leave a balance at 0.30000000000000004.
+- Screens: quantity inputs step by 0.01 (`QTY_STEP` in `client/lib/quantity.ts`); the server checks the same limit
+  (`qtyNumber()` / `isQty` in `server/src/shared/quantity.ts`).
+- The handheld counts whole units only (see [handheld.md](handheld.md)).
+- Re-order quantities are rounded up to a whole unit unless the unit allows decimals
+  ([parts-reports.md](parts-reports.md)).
+- Data migration loads legacy's fractional stock and history as they are. The migration sets `app.legacy_load` to
+  skip the whole-unit check, and it loads legacy `unitmast`. A unit allows decimals if any legacy database allows it
+  (CM is decimal at Kia Plaza and whole at CPD).
+- Migration `20261210090000_decimal_stock_quantities` changed about 70 quantity columns from integer to double
+  precision.
+
 **One vehicle master.** Make, product, model, variant and colour are the only vehicle master. A vehicle is a variant
 and a colour. A model links to its Kia catalogue model and its warranty policy (`VehicleModel`); a variant links to a
 generation and engine of that catalogue model. Vehicles take their catalogue model, generation, engine and warranty

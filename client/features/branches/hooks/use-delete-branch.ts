@@ -14,7 +14,7 @@ export function useDeleteBranch() {
     onSuccess: async () => {
       queryClient.invalidateQueries({ queryKey: branchKeys.lists() });
       try {
-        const data = await apiGet<{ branches: Branch[] }>("/branches");
+        const data = await apiGet<{ branches: Branch[] }>("/branches?limit=100");
         setBranches(data.branches);
       } catch {}
       toast.success("Branch deleted");

@@ -20,6 +20,7 @@ import { TaxFormSelect } from "./StnDespatchFields";
 import { CaseSplitter, NO_SPLIT, StaffNameInput, caseSplitPlan } from "./CaseSplitter";
 import type { DispatchIndentPayload, Indent, IndentLine, Stn, TransportMode } from "../types/indent.types";
 import { NumberInput } from "@/components/forms/NumberInput";
+import { isQty } from "@/lib/quantity";
 
 const textareaCls =
   "min-h-20 w-full resize-none rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring";
@@ -29,7 +30,7 @@ const tdCls = "px-3 py-2 align-top";
 
 const toInt = (v: string) => {
   const n = Number(v);
-  return Number.isInteger(n) && n >= 0 ? n : NaN;
+  return isQty(n) && n >= 0 ? n : NaN;
 };
 
 interface DialogProps {

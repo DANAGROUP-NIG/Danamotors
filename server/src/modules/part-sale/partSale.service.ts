@@ -10,12 +10,14 @@
  * against the bill's outstanding first; anything left stays as party credit.
  */
 import { randomUUID } from "crypto";
-import { CustomerOrderStatus, PartStatus, Prisma, SaleTaxForm, TransportMode } from "@prisma/client";
+import { CustomerOrderStatus, PackingListStatus, PartStatus, Prisma, SaleTaxForm, TransferCaseStatus, TransportMode } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { config } from "../../config";
 import { BadRequestError, ConflictError, NotFoundError } from "../../shared/errors/appError";
-import { lockStock, nextDocumentNumber, StockTransferService } from "../stock-transfer/stockTransfer.service";
-import { DOC_TYPES } from "../stock-transfer/stockTransfer.logic";
+import { createPacking, lockStock, nextDocumentNumber, StockTransferService } from "../stock-transfer/stockTransfer.service";
+import { DOC_TYPES, planCases } from "../stock-transfer/stockTransfer.logic";
+import { roundQty } from "../../shared/quantity";
+import type { PackCounterSaleInput } from "./partSale.validation";
 import { nextDocumentNumber as nextFinanceNumber } from "../finance/document-number";
 import { creditDueDate, defaultCreditDays } from "../finance/credit-terms";
 import { lockParty, PartyAccountService, withPartyTransaction } from "../finance/party-account.service";
@@ -884,6 +886,8 @@ export class PartSaleService {
             lines: { include: { part: partSelect } },
           },
         },
+        packingList: { include: { createdBy: userSelect } },
+        cases: { orderBy: { caseNumber: "asc" }, include: { lines: true } },
       },
     });
     if (!sale) throw new NotFoundError("Counter sale not found");
@@ -955,7 +959,67 @@ export class PartSaleService {
         where: { id: invoice.id },
         data: { status: "Cancelled", cancelledAt: new Date(), cancelledById: actorId, cancelRemark: remark },
       });
+      // Its cases and packing list go with it: the gate pass is void (as when an STN is cancelled).
+      await tx.transferCase.updateMany({ where: { counterSaleId: id }, data: { status: TransferCaseStatus.CANCELLED } });
+      await tx.packingList.updateMany({ where: { counterSaleId: id }, data: { status: PackingListStatus.CANCELLED } });
       await this.refreshOrderStatuses(tx, orderIds.filter((o) => !cancelledOrders.has(o)));
+    }, TX_OPTIONS);
+    return this.getCounterSale(id);
+  }
+
+  // ── Cases and packing list ────────────────────────────────────────────────
+
+  /**
+   * Legacy Case Creation / Packing List Cum Gate Pass for Counter Sale (CPD CaseHeader CC / PC): a billed sale is
+   * packed into cases, on the bill day or later, and gets one packing list with its own gate pass from the series
+   * STNs use. Every unit still on the bill (billed less returned) goes into exactly one case; with no cases given,
+   * everything goes into one. Stock is not touched: it left when the bill was made.
+   */
+  async packCounterSale(id: string, input: PackCounterSaleInput, actorId: string) {
+    await prisma.$transaction(async (tx) => {
+      const head = await tx.counterSale.findUnique({ where: { id }, select: { invoiceId: true, branchId: true } });
+      if (!head) throw new NotFoundError("Counter sale not found");
+      await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${head.invoiceId} FOR UPDATE`;
+      const sale = await tx.counterSale.findUniqueOrThrow({
+        where: { id },
+        include: {
+          packingList: { select: { packingNumber: true } },
+          invoice: { select: { invoiceNumber: true, cancelledAt: true, lines: { include: { part: { select: { partNumber: true } } } } } },
+        },
+      });
+      if (sale.invoice.cancelledAt) throw new ConflictError("A cancelled bill cannot be packed");
+      if (sale.packingList) {
+        throw new ConflictError(`Bill ${sale.invoice.invoiceNumber} is already packed (packing list ${sale.packingList.packingNumber})`);
+      }
+      const toPack = new Map<string, number>();
+      const names = new Map<string, string>();
+      for (const line of sale.invoice.lines) {
+        const left = roundQty(line.quantity - line.returnedQuantity);
+        if (!line.partId || left <= 0) continue;
+        toPack.set(line.id, left);
+        names.set(line.id, `part ${line.part?.partNumber ?? line.description}`);
+      }
+      if (toPack.size === 0) throw new BadRequestError("Nothing to pack: every part on this bill has been returned");
+      const plans = planCases(
+        toPack,
+        input.cases?.map((c) => ({ ...c, lines: c.lines.map((l) => ({ pickingLineId: l.invoiceLineId, quantity: l.quantity })) })),
+        input.packerName,
+        (key) => names.get(key) ?? `bill line ${key}`,
+      );
+      await createPacking(tx, {
+        document: { counterSaleId: id },
+        branchId: sale.branchId,
+        now: new Date(),
+        actorId,
+        input,
+        cases: plans.map((p) => ({
+          packerName: p.packerName,
+          weight: p.weight,
+          lines: p.lines.map((l) => ({ invoiceLineId: l.pickingLineId, quantity: l.quantity })),
+        })),
+      });
+      // The bill's "No. of cases" follows the cases actually packed.
+      await tx.counterSale.update({ where: { id }, data: { numberOfCases: plans.length } });
     }, TX_OPTIONS);
     return this.getCounterSale(id);
   }

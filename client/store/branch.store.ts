@@ -24,6 +24,8 @@ export interface Branch {
   parentBranch?: { id: string; name: string; code: string | null } | null;
   /** The Central Parts Department (legacy DH); only one branch is marked. */
   isCentralStore?: boolean;
+  /** Listed in the sidebar branch switcher. */
+  showInSwitcher?: boolean;
 }
 
 type BranchState = {
@@ -52,6 +54,11 @@ const initialState = {
   error: null,
 };
 
+/** The branches the sidebar switcher lists: not store locations inside a branch (Branch → Show in branch switcher). */
+export function switcherBranches<B extends { showInSwitcher?: boolean }>(branches: B[]): B[] {
+  return branches.filter((b) => b.showInSwitcher !== false);
+}
+
 export const useBranchStore = create<BranchState>()(
   persist(
     (set) => ({
@@ -68,9 +75,9 @@ export const useBranchStore = create<BranchState>()(
             state.isFetched && state.activeBranch === null
               ? null
               : state.activeBranch &&
-                  branches.some((b) => b.id === state.activeBranch!.id)
+                  switcherBranches(branches).some((b) => b.id === state.activeBranch!.id)
                 ? state.activeBranch
-                : (branches[0] ?? null),
+                : (switcherBranches(branches)[0] ?? null),
         })),
 
       setActiveBranch: (branch) => set({ activeBranch: branch }),

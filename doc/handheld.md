@@ -59,6 +59,10 @@ What posting does:
 | CPO pick (`CPO_PICK`) | Each reservation drops to what was picked. The short goes back to free stock. What was found becomes the line's `handheldCheckedQuantity`; a later send carries only picked units not yet checked (e.g. picked after the post), so Send to handheld is not offered while every picked unit is checked. Billing uses checked units first; releasing the pick clears them. |
 | MIT check (`MIT_RECEIVE`) | The MIT becomes **Verified**. Nothing goes into stock. The store checks and posts the MRN, filled in from the device counts. Lines the checker never reached start at the invoice quantity. |
 
+The handheld counts whole units only: a scan is one unit, and the device's quantity field takes whole numbers. A part
+whose unit allows decimals (litres, for example; see [masters.md](masters.md#simple-code-lists)) is counted, picked or
+received on the web screens when a fraction is needed.
+
 A picker who scans a part that does not match the line is asked, as in legacy ("picked part does not match the required
 part, continue?"): **pick it in its place**, or only note that it was found. Picked in its place, scans of that part
 count on the line and posting moves the line's reservation to it: an indent's picking line supplies it as an alternate

@@ -30,6 +30,7 @@ const EXPORT_COLUMNS = [
   { key: "taxForm", label: "Tax form" },
   { key: "netAmount", label: "Net amount (NGN)" },
   { key: "returns", label: "Returns" },
+  { key: "status", label: "Status" },
 ];
 
 const exportRows = (items: VendorReceiptListItem[]) =>
@@ -45,6 +46,7 @@ const exportRows = (items: VendorReceiptListItem[]) =>
     taxForm: r.taxForm ?? "",
     netAmount: r.netAmount,
     returns: r._count.returns,
+    status: r.cancelledAt ? "Cancelled" : "Posted",
   }));
 
 /** Local, used and repaired parts (and CPD's non-Mobis purchases) received from vendors on an MRN. */
@@ -64,9 +66,12 @@ export function VendorReceiptsPage() {
     {
       header: "MRN #",
       render: (r) => (
-        <Link href={`/inventory/mrn/${r.id}`} className="font-mono text-sm font-medium hover:underline">
-          {r.mrnNumber}
-        </Link>
+        <span className="whitespace-nowrap">
+          <Link href={`/inventory/mrn/${r.id}`} className={`font-mono text-sm font-medium hover:underline ${r.cancelledAt ? "text-muted-foreground line-through" : ""}`}>
+            {r.mrnNumber}
+          </Link>
+          {r.cancelledAt && <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 text-xs font-medium text-red-700">Cancelled</span>}
+        </span>
       ),
     },
     { header: "Vendor", render: (r) => <span>{r.vendor}</span> },

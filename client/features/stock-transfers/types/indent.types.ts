@@ -223,6 +223,9 @@ export type Mrn = {
   /** Absent for users without sparepart:cost:read. */
   totalValue: number;
   receivedBy?: PersonRef | null;
+  cancelledAt?: string | null;
+  cancelReason?: string | null;
+  cancelledBy?: PersonRef | null;
   lines: MrnLine[];
 } & DiscrepancyFields;
 

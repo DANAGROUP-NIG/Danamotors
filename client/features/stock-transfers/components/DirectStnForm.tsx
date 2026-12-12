@@ -19,10 +19,11 @@ import { useDirectStn } from "../hooks/use-stns";
 import { STN_VAT_FORMS, fmtCurrency } from "../lib/indent-status";
 import type { PartSearchResult } from "../types/indent.types";
 import { NumberInput } from "@/components/forms/NumberInput";
+import { isQty } from "@/lib/quantity";
 
 const toInt = (v: string) => {
   const n = Number(v);
-  return Number.isInteger(n) && n > 0 ? n : 0;
+  return isQty(n) && n > 0 ? n : 0;
 };
 
 /** Legacy STN with no indent behind it, e.g. the monthly Microcat Live recharge to each branch. */

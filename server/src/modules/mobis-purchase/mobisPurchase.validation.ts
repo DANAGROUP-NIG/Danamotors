@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MitStatus, TransportMode } from "@prisma/client";
+import { qtyNumber } from "../../shared/quantity";
 
 const uuid = (label: string) => z.string().uuid(`Invalid ${label}`);
 const optionalText = (max: number) => z.string().trim().max(max).optional();
@@ -28,7 +29,7 @@ export const importMitSchema = z.object({
           lineNumber: z.union([z.number().int(), z.string().trim().max(10)]).optional(),
           partNumber: z.string().trim().min(1, "Part number is required").max(40),
           partName: optionalText(200),
-          quantity: z.number().int("Quantity must be a whole number").positive("Quantity must be above zero"),
+          quantity: qtyNumber().positive("Quantity must be above zero"),
           unitPrice: z.number().nonnegative("Unit price must be zero or more"),
           amount: z.number().nonnegative().optional(),
           caseNumber: optionalText(40),
@@ -59,8 +60,8 @@ export const createMrnSchema = z.object({
         .array(
           z.object({
             mitLineId: uuid("MIT line ID"),
-            receivedQuantity: z.number().int().nonnegative(),
-            damagedQuantity: z.number().int().nonnegative().optional(),
+            receivedQuantity: qtyNumber().nonnegative(),
+            damagedQuantity: qtyNumber().nonnegative().optional(),
             remarks: optionalText(200),
           }),
         )
@@ -72,6 +73,11 @@ export const createMrnSchema = z.object({
 export const cancelMitSchema = z.object({
   params: z.object({ id: uuid("MIT ID") }),
   body: z.object({ reason: optionalText(500) }).default({}),
+});
+
+export const cancelMrnSchema = z.object({
+  params: z.object({ id: uuid("MRN ID") }),
+  body: z.object({ reason: z.string().trim().min(1, "Give a reason for cancelling").max(500) }),
 });
 
 export const idParamSchema = z.object({ params: z.object({ id: uuid("ID") }) });

@@ -8,6 +8,7 @@ import { fmtNaira } from "@/features/mobis-receipts/lib/mobis-labels";
 import { useReceivableParts } from "../hooks/use-vendor-receipts";
 import { MRN_TAX_FORM_LABELS, mrnTotals, round2 } from "../lib/mrn-calc";
 import type { MrnTaxForm, ReceivablePart } from "../types/vendor-receipt.types";
+import { QTY_STEP } from "@/lib/quantity";
 
 /** What a line needs to know about its part record. */
 export type EditorPart = Pick<ReceivablePart, "id" | "partNumber" | "name" | "partFlag" | "sourceLabel" | "taxable" | "unitPrice">;
@@ -141,8 +142,8 @@ export function ReceiptLinesEditor({
                     <td className="px-3 py-2 text-slate-600">{line.part.sourceLabel}</td>
                     <td className="px-3 py-2">
                       <NumberInput
-                        min={String(Math.max(line.returned ?? 0, 1))}
-                        step="1"
+                        min={String(Math.max(line.returned ?? 0, QTY_STEP))}
+                        step={QTY_STEP}
                         aria-label={`Quantity of ${line.part.partNumber}`}
                         className={`${inputCls} h-8 w-20`}
                         value={line.quantity}

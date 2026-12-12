@@ -1,4 +1,5 @@
 import type { JobPartsToIssue, PartToIssue } from "../types/parts-issue.types";
+import { isQty } from "@/lib/quantity";
 
 /** What the store issues by default: what is still to issue, as far as the stock at the branch allows. */
 export function defaultIssueQuantity(part: Pick<PartToIssue, "outstanding" | "available">): number {
@@ -8,7 +9,7 @@ export function defaultIssueQuantity(part: Pick<PartToIssue, "outstanding" | "av
 /** Why a quantity cannot be issued, naming the fix; null when it can. */
 export function issueQuantityProblem(part: Pick<PartToIssue, "outstanding" | "available">, quantity: number | null): string | null {
   if (quantity === null || quantity === 0) return null;
-  if (!Number.isInteger(quantity) || quantity < 0) return "Enter a whole number of 0 or more.";
+  if (!isQty(quantity) || quantity < 0) return "Enter 0 or more (at most 2 decimals).";
   if (quantity > part.available) return part.available ? `Only ${part.available} in stock at this branch. Issue ${part.available} or fewer.` : "None in stock at this branch. Receive the part first.";
   if (quantity > Math.ceil(part.outstanding)) return `The job needs ${Math.ceil(part.outstanding)}. Issue that many or fewer.`;
   return null;

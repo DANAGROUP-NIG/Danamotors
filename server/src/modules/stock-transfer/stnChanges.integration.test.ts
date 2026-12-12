@@ -163,6 +163,61 @@ describeDb("STN changes (database)", () => {
     await expect(service.cancelStn(stn.id, manager.id, "late")).rejects.toThrow(/partially received/);
   });
 
+  it("cancels an SRN (legacy cancel = Y): stock back out, STN reopened and received again on a new SRN", async () => {
+    const indent = await pickedIndent([{ partId: filter.id, urgentQuantity: 5 }]);
+    const dispatched = await service.dispatchIndent(indent.id, manager.id);
+    const stn = dispatched.stns[0];
+    const first = await service.receiveStn(stn.id, requester.id);
+    expect(first.status).toBe("RECEIVED");
+    expect(first.cases.every((c) => c.status === "RECEIVED")).toBe(true);
+    expect(await stockOf(branch.id, filter.id)).toMatchObject({ quantity: 5 });
+    const srn = first.mrns[0];
+
+    const cancelled = await service.cancelSrn(srn.id, requester.id, "Wrong store selected");
+    expect(cancelled).toMatchObject({ cancelReason: "Wrong store selected", cancelledById: requester.id });
+    expect(await stockOf(branch.id, filter.id)).toMatchObject({ quantity: 0 });
+    const moves = await prisma.stockTransaction.findMany({ where: { referenceId: srn.id, type: "TRANSFER_IN" } });
+    expect(moves.map((m) => m.quantity).sort()).toEqual([-5, 5]);
+    await expect(service.cancelSrn(srn.id, requester.id, "again")).rejects.toThrow(/already cancelled/);
+
+    const reopened = await service.getStn(stn.id);
+    expect(reopened.status).toBe("DISPATCHED");
+    expect(reopened.lines[0]).toMatchObject({ receivedQuantity: 0, damagedQuantity: 0, shortQuantity: 0 });
+    expect(reopened.cases.every((c) => c.status === "DISPATCHED")).toBe(true);
+    const mid = await service.getIndent(indent.id);
+    expect(mid.status).toBe("IN_TRANSIT");
+    expect(mid.statusHistory.at(-1)?.remarks).toContain("cancelled: Wrong store selected");
+
+    // The same STN is received again on a new SRN number.
+    const again = await service.receiveStn(stn.id, requester.id);
+    expect(again.status).toBe("RECEIVED");
+    const fresh = again.mrns.find((m) => !m.cancelledAt)!;
+    expect(fresh.mrnNumber).not.toBe(srn.mrnNumber);
+    expect(await stockOf(branch.id, filter.id)).toMatchObject({ quantity: 5 });
+    expect((await service.getIndent(indent.id)).status).toBe("COMPLETED");
+  });
+
+  it("refuses to cancel an SRN once its stock has been used; a partial SRN cancel leaves the STN partly received", async () => {
+    const indent = await pickedIndent([{ partId: filter.id, urgentQuantity: 4 }]);
+    const stn = (await service.dispatchIndent(indent.id, manager.id)).stns[0];
+    const one = await service.receiveStn(stn.id, requester.id, { lines: [{ stnLineId: stn.lines[0].id, receivedQuantity: 1 }] });
+    const two = await service.receiveStn(stn.id, requester.id, { lines: [{ stnLineId: stn.lines[0].id, receivedQuantity: 2 }] });
+    const [srnA, srnB] = two.mrns;
+    expect(one.status).toBe("PARTIALLY_RECEIVED");
+
+    await setStock(branch.id, filter.id, 1);
+    await expect(service.cancelSrn(srnB.id, requester.id, "Recorded twice")).rejects.toThrow(/fewer than 2 are left in stock/);
+    await setStock(branch.id, filter.id, 3);
+    await service.cancelSrn(srnB.id, requester.id, "Recorded twice");
+    const after = await service.getStn(stn.id);
+    expect(after.status).toBe("PARTIALLY_RECEIVED");
+    expect(after.lines[0]).toMatchObject({ receivedQuantity: 1 });
+    // A cancelled SRN does not hold the STN; an STN with all its SRNs cancelled could be cancelled by the sender again.
+    await service.cancelSrn(srnA.id, requester.id, "Recorded twice");
+    expect((await service.getStn(stn.id)).status).toBe("DISPATCHED");
+    await expect(service.cancelStn(stn.id, manager.id, "Sent to the wrong branch")).resolves.toMatchObject({ status: "CANCELLED" });
+  });
+
   it("edits issued quantities across split cases and keeps the indent's back order in step", async () => {
     const indent = await pickedIndent([{ partId: filter.id, urgentQuantity: 6 }]);
     const pickLine = indent.openPickingList!.lines[0];

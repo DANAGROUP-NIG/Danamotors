@@ -44,7 +44,7 @@ Express 4 + Prisma 6 + PostgreSQL + TypeScript. All routes are mounted under `/a
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| GET | `/` | public | List branches (used by the frontend before login) |
+| GET | `/` | public | List branches (used by the frontend before login). Active branches only by default, so every branch drop-down shows only those; the sidebar branch switcher also leaves out branches with `showInSwitcher` off (store locations inside a branch, such as Virtual Godown: off by default when created with a parent, set on the branch's edit form; their stock still shows in stock views); `status=inactive` or `status=all` is for the Branches page, which has an All / Active / Inactive filter and Activate / Deactivate actions |
 | GET | `/:id` | JWT + `branch:read` | Get branch |
 | POST | `/` | `branch:create` | Create branch |
 | PUT | `/:id` | `branch:update` | Update branch |

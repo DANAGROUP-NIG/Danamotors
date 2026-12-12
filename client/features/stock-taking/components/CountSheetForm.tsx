@@ -331,7 +331,7 @@ export function CountSheetForm({ id, sheetId, kind = "COUNT" }: { id: string; sh
         {editable && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 print:hidden">
             <p className="text-sm text-slate-600">
-              {invalid ? <span className="text-red-600">Quantities must be whole numbers, and each added part needs a count.</span> : `${blanks} part(s) left blank`}
+              {invalid ? <span className="text-red-600">Quantities can have at most 2 decimals, and each added part needs a count.</span> : `${blanks} part(s) left blank`}
             </p>
             <Button className="gap-1.5" disabled={invalid || upload.isPending} onClick={() => (blanks ? setAsking(true) : submit("RELEASE"))}>
               <Upload className="size-4" /> {upload.isPending ? "Uploading…" : "Upload counts"}

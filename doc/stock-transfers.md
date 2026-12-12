@@ -76,6 +76,22 @@ both are refused once the receiving branch has generated any SRN.
   reopens); the units written off when the back order was closed stay closed.
 - An edit and a handheld pick of the same indent lock the indent row and run one after the other.
 
+## Cancel an SRN
+
+Legacy SRN cancel (`countersale` trantype R, cancel = Y): CPD 12 (last August 2024), KP 34 (last 2020), always by the
+supervisor login within a few days, with the reason stamped in the remark ("Wrong Store Selected", "Recorded Twice",
+"Double Entry"). The record stayed, its stock left, and a new SRN was posted.
+
+`POST /api/inventory/transfer-mrns/:id/cancel`, `{ reason }`, the Cancel SRN button on the STN; permission
+`stock:mrn:cancel` (Admin, General Store Manager, SuperAdmin) at the receiving branch. The SRN keeps its number and is
+marked cancelled with who, when and why; its received stock is taken back out by dated `TRANSFER_IN` reversals; the
+STN lines give back the received, damaged and short quantities; the STN reopens (Dispatched, or Partly Received if
+other SRNs stand) with its cases back to Dispatched; and the indents are re-derived (In Transit, or Partly Received),
+with the reason in their history. The STN is then received again on a new SRN. A pending shortage approval is
+dropped. Refused once any received unit has left stock. A cancelled SRN does not block the sender from cancelling or
+changing the STN. A migrated SRN with no STN just has its stock taken back out. Cancelled SRNs are left out of the SRN
+register and shortage report.
+
 ## Printed documents
 
 The STN page prints the **STN** (the paper that travels at Kia Plaza and Abuja: both branches with addresses,
@@ -218,6 +234,7 @@ with `inventory:cross-branch` and super admins can act on any branch.
 | HHDC `BI` picking downloads (one indent each; picker recorded) | `PickingList` with `pickerName`; picking on the handheld: [handheld.md](./handheld.md) |
 | `CaseHeader` and `CaseDetail` with trantype `CB` | `TransferCase`, `TransferCaseLine` |
 | `CaseHeader` with trantype `PB` (PackId, WayBillNo, CourierName, ConsignmentWeight) | `PackingList` |
+| `CaseHeader` / `CaseDetail` with trantype `CC` / `PC` (counter-sale cases and packing lists) | The same `TransferCase` / `PackingList` tables with `counterSaleId` instead of `stnId`; see [part-sale.md](./part-sale.md#cases-and-packing-list) |
 | `branchInTransithead`, `branchInTransitDetail` (PartOrdered vs PARTNO, QTYRECIEVED, QtyRejected) | The STN and its lines: the received, damaged and short totals on `StockTransferNoteLine` |
 | SRN number on the BIT tables | `MaterialReceiptNote` with `source = BRANCH_TRANSFER`: an SRN with its own number series (legacy `countersale` trantype `R`, "Stock Rec. No.") |
 

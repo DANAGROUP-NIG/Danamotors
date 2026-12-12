@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Building2, ChevronDown, Check, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useBranchStore } from "@/store/branch.store";
+import { switcherBranches, useBranchStore } from "@/store/branch.store";
 import { useFetchBranches } from "../hooks/useFetchBranches";
 
 export default function BranchSwitcher({
@@ -11,8 +11,10 @@ export default function BranchSwitcher({
 }: {
   enabled?: boolean;
 }) {
-  const { branches, activeBranch, setActiveBranch, isLoading, error } =
+  const { branches: allBranches, activeBranch, setActiveBranch, isLoading, error } =
     useBranchStore();
+  // Store locations inside a branch keep their stock and stay in store pickers, but are not branches to work at.
+  const branches = switcherBranches(allBranches);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 

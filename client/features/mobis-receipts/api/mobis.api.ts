@@ -51,3 +51,9 @@ export async function cancelMitRequest(id: string, reason?: string) {
   const data = await apiPatch<{ mit: MobisMit }>(`${BASE}/${id}/cancel`, { reason });
   return data.mit;
 }
+
+/** Cancels a Mobis MRN: its stock comes back out and the MIT goes back in transit. Returns the MIT. */
+export async function cancelMobisMrnRequest(mrnId: string, reason: string) {
+  const data = await apiPost<{ mit: MobisMit }>(`/inventory/mrn/${mrnId}/cancel`, { reason });
+  return data.mit;
+}

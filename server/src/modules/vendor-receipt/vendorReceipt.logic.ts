@@ -2,6 +2,7 @@
  * Vendor receipts: local, used and repaired parts (and CPD's direct non-Mobis purchases) bought
  * from a vendor and posted to branch stock on an MRN. Pure helpers, kept apart for unit tests.
  */
+import { isQty } from "../../shared/quantity";
 import { BadRequestError } from "../../shared/errors/appError";
 import { round2 } from "../mobis-purchase/mobisPurchase.logic";
 import { BRANCH_BOUGHT_SOURCES } from "../inventory/partSource";
@@ -56,7 +57,7 @@ export function checkReceiptLines(lines: VendorReceiptLineInput[], conversionRat
   for (const line of lines) {
     if (seen.has(line.partId)) throw new BadRequestError("Each part can appear only once on a receipt; add the quantities together");
     seen.add(line.partId);
-    if (!Number.isInteger(line.quantity) || line.quantity <= 0) throw new BadRequestError("Quantities must be whole numbers above zero");
+    if (!isQty(line.quantity) || line.quantity <= 0) throw new BadRequestError("Quantities must be above zero, with at most 2 decimals");
     if (!(line.unitPrice > 0)) throw new BadRequestError("Unit price must be greater than zero");
   }
   return lines.map((line) => {
@@ -167,7 +168,7 @@ export function planReturn(
     .map((line) => {
       const left = returnableQuantity(line);
       const quantity = request.fullReturn ? left : asked.get(line.id) ?? 0;
-      if (!Number.isInteger(quantity) || quantity < 0) throw new BadRequestError(`${line.partNumber}: the quantity must be a whole number`);
+      if (!isQty(quantity) || quantity < 0) throw new BadRequestError(`${line.partNumber}: the quantity must be 0 or more, with at most 2 decimals`);
       if (quantity > left) throw new BadRequestError(`${line.partNumber}: only ${left} can still be returned on this MRN`);
       const amount = round2(line.unitCost * quantity);
       return { mrnLineId: line.id, partId: line.partId, partNumber: line.partNumber, quantity, unitCost: line.unitCost, amount, vatPercent: line.vatPercent, taxAmount: round2((amount * line.vatPercent) / 100) };

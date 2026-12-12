@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MRN_TAX_FORM_CODES } from "./vendorReceipt.logic";
+import { qtyNumber } from "../../shared/quantity";
 
 const uuid = (label: string) => z.string().uuid(`Invalid ${label}`);
 const optionalText = (max: number) => z.string().trim().max(max).optional();
@@ -10,7 +11,7 @@ const conversionRate = z.number().finite().positive("The conversion rate must be
 const receiptLine = z
   .object({
     partId: uuid("part ID"),
-    quantity: z.number().int("Quantity must be a whole number").positive("Quantity must be above zero"),
+    quantity: qtyNumber().positive("Quantity must be above zero"),
     // Price on the vendor invoice, in the invoice currency (naira unless a conversion rate is given).
     unitPrice: z.number().finite().positive("Unit price must be greater than zero"),
     remarks: optionalText(200),
@@ -51,6 +52,11 @@ export const editVendorReceiptSchema = z.object({
     .strict(),
 });
 
+export const cancelVendorReceiptSchema = z.object({
+  params: z.object({ id: uuid("ID") }),
+  body: z.object({ reason: z.string().trim().min(3, "Give a reason for cancelling").max(300) }).strict(),
+});
+
 export const createVendorReturnSchema = z.object({
   params: z.object({ id: uuid("MRN ID") }),
   body: z
@@ -60,7 +66,7 @@ export const createVendorReturnSchema = z.object({
       fullReturn: z.boolean().optional(),
       remarks: optionalText(500),
       lines: z
-        .array(z.object({ mrnLineId: uuid("MRN line ID"), quantity: z.number().int("Quantity must be a whole number").nonnegative() }).strict())
+        .array(z.object({ mrnLineId: uuid("MRN line ID"), quantity: qtyNumber().nonnegative() }).strict())
         .max(500)
         .optional(),
     })

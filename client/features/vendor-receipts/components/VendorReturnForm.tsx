@@ -12,6 +12,7 @@ import { useCreateVendorReturn, useMrnSettings, useVendorReceipt } from "../hook
 import { MRN_TAX_FORM_LABELS, round2 } from "../lib/mrn-calc";
 import type { Vendor, VendorReceipt } from "../types/vendor-receipt.types";
 import { VendorPicker } from "./VendorReceiptForm";
+import { isQty, QTY_STEP } from "@/lib/quantity";
 
 function ReturnForm({ receipt }: { receipt: VendorReceipt }) {
   const router = useRouter();
@@ -36,7 +37,7 @@ function ReturnForm({ receipt }: { receipt: VendorReceipt }) {
 
   const errors: string[] = [];
   if (!lines.some((l) => l.quantity > 0)) errors.push("Enter a quantity to return, or tick Full return");
-  if (lines.some((l) => !Number.isInteger(l.quantity) || l.quantity < 0 || l.quantity > l.left)) errors.push("Each quantity must be a whole number up to what is left to return");
+  if (lines.some((l) => !isQty(l.quantity) || l.quantity < 0 || l.quantity > l.left)) errors.push("Each quantity must be up to what is left to return (at most 2 decimals)");
   if (lines.some((l) => l.quantity > l.line.stock)) errors.push("A part has fewer units in stock than you are returning");
   if (changeVendor && !otherVendor) errors.push("Choose the vendor the parts go back to");
 
@@ -125,7 +126,7 @@ function ReturnForm({ receipt }: { receipt: VendorReceipt }) {
                       <NumberInput
                         min="0"
                         max={String(left)}
-                        step="1"
+                        step={QTY_STEP}
                         disabled={fullReturn}
                         aria-label={`Return quantity of ${line.part.partNumber}`}
                         className={`${inputCls} h-8 w-20`}

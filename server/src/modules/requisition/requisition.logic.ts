@@ -1,6 +1,7 @@
 import { ChargeType, Prisma } from '@prisma/client';
 import { BadRequestError, ForbiddenError } from '../../shared/errors/appError';
 import { lineAmount, money, sumMoney } from '../finance/money';
+import { isQty } from "../../shared/quantity";
 
 export interface RequisitionActor {
   userId: string;
@@ -37,7 +38,7 @@ export function requisitionWorkUpdate(status: string, userId: string, label = 'R
 }
 
 export function requisitionAmounts(type: ChargeType, quantity: number, rate: number, approval?: number, customer?: number) {
-  if (!Number.isInteger(quantity) || quantity < 0) throw new BadRequestError('Issued quantity must be a non-negative integer');
+  if (!isQty(quantity) || quantity < 0) throw new BadRequestError('Issued quantity must be 0 or more, with at most 2 decimals');
   const amount = quantity === 0 ? 0 : lineAmount(quantity, rate);
   if (!Number.isFinite(rate) || rate < 0) throw new BadRequestError('Set a valid part rate');
   const split = type === ChargeType.WARRANTY || type === ChargeType.GOODWILL;

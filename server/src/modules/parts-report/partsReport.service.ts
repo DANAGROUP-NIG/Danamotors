@@ -618,6 +618,7 @@ export class PartsReportService {
         part: partWhere(f),
         mrn: {
           source: { not: MrnSource.BRANCH_TRANSFER },
+          cancelledAt: null,
           receiptDate: dateRange(f),
           ...(f.branchId && { receivingBranchId: f.branchId }),
           ...(f.vendor && { vendor: f.vendor }),
@@ -720,7 +721,7 @@ export class PartsReportService {
       where: {
         receivedQuantity: { gt: 0 },
         part: partWhere(f),
-        mrn: { receiptDate: dateRange(f), ...(f.branchId && { receivingBranchId: f.branchId }) },
+        mrn: { cancelledAt: null, receiptDate: dateRange(f), ...(f.branchId && { receivingBranchId: f.branchId }) },
       },
       include: {
         part: partSelect,
@@ -759,6 +760,7 @@ export class PartsReportService {
         part: partWhere(f),
         mrn: {
           source: srn ? MrnSource.BRANCH_TRANSFER : { not: MrnSource.BRANCH_TRANSFER },
+          cancelledAt: null,
           receiptDate: dateRange(f),
           ...(f.branchId && { receivingBranchId: f.branchId }),
           ...(f.otherBranchId && { sourceBranchId: f.otherBranchId }),
@@ -784,6 +786,7 @@ export class PartsReportService {
             invoiceNumber: true,
             mit: { select: { mitNumber: true } },
             sourceBranch: { select: { name: true } },
+            stnReference: true,
             stn: { select: { stnNumber: true, packingList: { select: { packingNumber: true } } } },
           },
         },
@@ -796,7 +799,7 @@ export class PartsReportService {
       from: (srn ? l.mrn.sourceBranch?.name : l.mrn.vendor) ?? "",
       ...(srn
         ? {
-            stnNumber: l.mrn.stn?.stnNumber ?? "",
+            stnNumber: l.mrn.stn?.stnNumber ?? l.mrn.stnReference ?? "",
             packingNumber: l.mrn.stn?.packingList?.packingNumber ?? "",
             caseNumber: (l.stnLine?.caseLines ?? []).map((c) => c.case.caseNumber).join(", "),
           }
@@ -908,7 +911,7 @@ export class PartsReportService {
     const lines = await prisma.materialReceiptLine.findMany({
       where: {
         part: partWhere(f),
-        mrn: { source: "BRANCH_TRANSFER", receiptDate: dateRange(f), ...(f.branchId && { receivingBranchId: f.branchId }) },
+        mrn: { source: "BRANCH_TRANSFER", cancelledAt: null, receiptDate: dateRange(f), ...(f.branchId && { receivingBranchId: f.branchId }) },
       },
       include: {
         part: partSelect,

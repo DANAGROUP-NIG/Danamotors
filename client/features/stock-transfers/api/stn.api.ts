@@ -48,3 +48,9 @@ export async function editStnRequest(id: string, payload: EditStnPayload) {
 export async function receiveStnRequest(id: string, payload: ReceiveIndentPayload) {
   return (await apiPost<{ stn: StnDetail }>(`${BASE}/${id}/receive`, payload)).stn;
 }
+
+/** Cancels an SRN: its stock comes back out and the STN reopens to be received again. Returns the STN, refreshed. */
+export async function cancelSrnRequest(stnId: string, srnId: string, reason: string) {
+  await apiPost(`/inventory/transfer-mrns/${srnId}/cancel`, { reason });
+  return getStnRequest(stnId);
+}
