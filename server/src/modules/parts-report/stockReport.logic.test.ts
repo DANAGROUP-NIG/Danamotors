@@ -1,4 +1,4 @@
-import { bandLabels, bandOf, reorderPlan, StockValuation, untrackedOpening } from "./stockReport.logic";
+import { bandLabels, bandOf, dealerRateOn, reorderPlan, StockValuation, untrackedOpening } from "./stockReport.logic";
 
 const day = (d: string) => new Date(`${d}T10:00:00+01:00`);
 
@@ -122,5 +122,19 @@ describe("bandOf", () => {
     // A whole unit with the same figures is rounded up; an entered level ignores the unavailable qty.
     expect(reorderPlan(2, 90, null, 0, 0, { unavailable: 6 })).toMatchObject({ orderQty: 3 });
     expect(reorderPlan(0, 90, 10, 3, 0, { unavailable: 6 })).toEqual({ average: 2, minLevel: 10, reorderLevel: 10, orderQty: 7 });
+  });
+});
+
+describe("dealerRateOn", () => {
+  it("is today's rate when the rate has not changed since the date", () => {
+    expect(dealerRateOn(2210282.64, [])).toBe(2210282.64);
+  });
+
+  it("is the rate the first later change replaced (legacy froze 96160Q6030FHV at 2,196,022.75)", () => {
+    expect(dealerRateOn(2300000, [{ oldDealerRate: 2196022.75 }, { oldDealerRate: 2210282.64 }])).toBe(2196022.75);
+  });
+
+  it("keeps today's rate for a part added after the date", () => {
+    expect(dealerRateOn(500, [{ oldDealerRate: null }])).toBe(500);
   });
 });

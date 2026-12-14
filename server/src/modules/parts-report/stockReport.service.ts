@@ -5,13 +5,16 @@
  * Stock on hand that no movement explains (migrated or seeded stock) is taken to have been there
  * before the first movement, at dealer rate. On FIFO, vendor MRNs and SRNs come in at their receipt
  * rate and every other receipt (returns, additions, opening stock) at the dealer rate.
+ *
+ * Reports on a date or period use the dealer rate in force at its end (PartRateHistory), not today's,
+ * so a report as on 31 December keeps the value legacy Year End froze as next year's opening.
  */
 import { CustomerOrderStatus, IndentStatus, PickingListStatus, Prisma } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { ageBucket, daysOld, reportEnd, reportStart } from "../finance/party-report";
 import { money } from "../finance/money";
 import { dateRange, partWhere, partyName, ReportFilters, Row } from "./partsReport.common";
-import { Basis, DEFAULT_AGE_LIMITS, ISSUE_MOVEMENTS, Piece, STOCK_MOVEMENTS, StockValuation, untrackedOpening } from "./stockReport.logic";
+import { Basis, dealerRateOn, DEFAULT_AGE_LIMITS, ISSUE_MOVEMENTS, Piece, STOCK_MOVEMENTS, StockValuation, untrackedOpening } from "./stockReport.logic";
 
 const partSelect = {
   select: {
@@ -123,7 +126,7 @@ export class StockReportService {
   async holdings(f: ReportFilters, withMovements = true): Promise<Holding[]> {
     const part = await this.partFilter(f);
     const branch = f.branchId ? { branchId: f.branchId } : {};
-    const [stocks, movements] = await Promise.all([
+    const [stocks, movements, rateChanges] = await Promise.all([
       prisma.inventoryStock.findMany({
         where: { ...branch, part },
         select: {
@@ -145,6 +148,8 @@ export class StockReportService {
             orderBy: [{ createdAt: "asc" }, { id: "asc" }],
           })
         : [],
+      // Reports on stock now (withMovements false) keep today's rates.
+      withMovements ? this.rateChangesSince(reportEnd(f.to)) : new Map<string, { oldDealerRate: number | null }[]>(),
     ]);
     const byHolding = new Map<string, Movement[]>();
     for (const m of movements) {
@@ -155,7 +160,7 @@ export class StockReportService {
       .map((s) => ({
         branchId: s.branchId,
         branch: s.branch.name,
-        part: s.part,
+        part: { ...s.part, unitPrice: dealerRateOn(s.part.unitPrice, rateChanges.get(s.part.id) ?? []) },
         quantity: s.quantity,
         reserved: s.reservedQuantity,
         minimumStock: s.minimumStock,
@@ -165,6 +170,22 @@ export class StockReportService {
         movements: byHolding.get(`${s.branchId}:${s.part.id}`) ?? [],
       }))
       .sort(byBranchThenPart);
+  }
+
+  /** Each part's dealer rate changes from `end` on, oldest first (only parts changed since). */
+  private async rateChangesSince(end: Date) {
+    const changes = await prisma.partRateHistory.findMany({
+      where: { changedAt: { gte: end }, partId: { not: null } },
+      select: { partId: true, oldDealerRate: true },
+      orderBy: [{ changedAt: "asc" }, { id: "asc" }],
+    });
+    const byPart = new Map<string, { oldDealerRate: number | null }[]>();
+    for (const c of changes) {
+      const list = byPart.get(c.partId!) ?? [];
+      list.push(c);
+      byPart.set(c.partId!, list);
+    }
+    return byPart;
   }
 
   /** FIFO receipt rates: what each vendor MRN or SRN line cost, by MRN and part. */

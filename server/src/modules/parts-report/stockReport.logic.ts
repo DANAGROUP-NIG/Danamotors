@@ -94,6 +94,16 @@ export class StockValuation {
 }
 
 /**
+ * The dealer rate in force on a date, from the part's rate changes made after it, oldest first: the
+ * rate the first of them replaced. With no later change, today's rate. A part added after the date
+ * (no old rate) keeps today's rate. Legacy Year End froze the opening value at the dealer rate of
+ * the day it ran, so a report as on 31 December gives the same value whenever it is run.
+ */
+export function dealerRateOn(current: number, laterChanges: { oldDealerRate: number | null }[]) {
+  return laterChanges[0]?.oldDealerRate ?? current;
+}
+
+/**
  * Stock held before the first movement on record (migrated or seeded stock): what the current
  * quantity cannot be explained by the movements.
  */

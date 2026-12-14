@@ -115,7 +115,12 @@ Stock reports merged or left out, so that no report repeats another:
 
 - **Stock Value (On FIFO Basis)** has the same columns as the Stock Summary, so it is the Stock Summary on FIFO.
 - **List of Opening Balances** is the Current Stock Balance as on 31 December. The legacy year-end
-  opening (`PARTBAL.opnstock`/`opnamt`) is the closing stock carried forward, so the two match.
+  opening (`PARTBAL.opnstock`/`opnamt`) is the closing stock carried forward at the dealer rate of the
+  day Year End ran (checked on the 2026-27 openings, December 2026), so the two match.
+- **Dealer rate on a date.** Reports on a date or period value at dealer rate using the rate in force at
+  the end of it, from Part Rate History (the rate the first later change replaced), not today's rate. A
+  report as on 31 December therefore gives the same value whenever it is run, after any price bulletin.
+  Reports on stock now (Branch Wise Stock, BIN Location) use today's rate.
 - **Branch Wise Stock Report** and **Store Location Wise Current Stock** were two copies of one list: the
   first read branch stock uploaded to CPD (`BranchStock`), the second the godowns in the same database.
   With one database, both are the Branch Wise Stock report.
