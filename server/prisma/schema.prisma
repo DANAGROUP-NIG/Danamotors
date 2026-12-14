@@ -3684,13 +3684,13 @@ model MaterialReceiptNote {
   edits   MaterialReceiptNoteEdit[]
   returns VendorReturn[]
 
+  // MRN and SRN numbers are separate series (legacy kept them in separate tables), so one number may be both.
+  @@unique([source, mrnNumber])
   @@index([receivingBranchId])
   @@index([discrepancyStatus])
   @@index([stnId])
   @@index([source])
   @@index([vendorId])
-  // MRN and SRN numbers are separate series (legacy kept them in separate tables), so one number may be both.
-  @@unique([source, mrnNumber])
 }
 
 model MaterialReceiptLine {
@@ -6391,4 +6391,24 @@ model CreditDocumentFile {
   documentId String           @id
   document   CustomerDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
   pdf        Bytes
+}
+
+/// A frozen copy of the year-end figures, taken when the books are closed (doc/books-closed.md): closing
+/// stock at dealer rate and on FIFO, and party outstanding, as on the closed date. Legacy Year End wrote
+/// them into next year's PARTBAL / PartyBalance openings; here they are kept for the auditors. A database
+/// trigger refuses UPDATE and DELETE (migration 20261209150000_year_end_snapshot). Names are copied so the
+/// record stands on its own.
+model YearEndSnapshot {
+  id          String   @id @default(uuid())
+  closedUpTo  DateTime @db.Date
+  /// null: every branch (company close); otherwise the one branch closed.
+  branchId    String?
+  branchName  String?
+  /// [{ key, title, columns: [{ key, label }], rows, totals, truncated }]
+  sections    Json
+  takenById   String?
+  takenByName String
+  takenAt     DateTime @default(now())
+
+  @@index([closedUpTo])
 }

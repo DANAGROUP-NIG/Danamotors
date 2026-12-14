@@ -3,22 +3,44 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, Lock, LockOpen } from "lucide-react";
+import { AlertTriangle, Camera, Download, Lock, LockOpen } from "lucide-react";
 import { PageHeader } from "@/components/headers/page-header";
 import { DataTable } from "@/components/ui/table-components/DataTable";
 import ModalFame from "@/components/modals/ModalFame";
 import { Button } from "@/components/ui/button";
 import { Field, inputCls } from "@/components/forms/FormField";
-import { apiGet, apiPut } from "@/lib/api/apiClient";
+import { apiGet, apiPost, apiPut } from "@/lib/api/apiClient";
 import { useAuth } from "@/features/auth/hooks/use-auth";
+import { downloadSnapshotExcel, type SnapshotDetail } from "./year-end-snapshot-excel";
 
 /** Mirrors server/src/modules/books-closed (mounted at /books-closed). */
 type BranchRow = { branchId: string; code: string; name: string; isActive: boolean; closedUpTo: string | null; effective: string | null };
 type BooksClosed = { closedUpTo: string | null; today: string; branches: BranchRow[] };
 type Check = { date: string; open: { key: string; label: string; count: number }[] };
+type SnapshotSummary = {
+  id: string;
+  closedUpTo: string;
+  branchId: string | null;
+  branchName: string | null;
+  takenByName: string;
+  takenAt: string;
+  sections: { key: string; title: string; rowCount: number; totals: Record<string, number>; truncated: boolean }[];
+};
 
 export const BOOKS_CLOSE = "books:close";
+const FINANCE_REPORT_READ = "financereport:read";
 const KEY = ["books-closed"] as const;
+const SNAPSHOTS = ["books-closed", "snapshots"] as const;
+const naira = (n: number | undefined) => (n === undefined ? "—" : `₦${n.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+
+/** Saves the closing stock and party outstanding as on a closed date (POST /books-closed/snapshots). */
+function useTakeSnapshot() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { date: string; branchId?: string }) => apiPost<SnapshotSummary>("/books-closed/snapshots", body),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: SNAPSHOTS }),
+  });
+}
 
 const show = (d: string | null) =>
   d ? new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }) : "Open";
@@ -40,6 +62,7 @@ function errorMessage(error: unknown, fallback: string) {
 export function BooksClosedPage() {
   const { hasPermission } = useAuth();
   const canClose = hasPermission(BOOKS_CLOSE);
+  const canReadSnapshots = canClose || hasPermission(FINANCE_REPORT_READ);
   const query = useQuery({ queryKey: KEY, queryFn: () => apiGet<BooksClosed>("/books-closed") });
   const [editing, setEditing] = useState<null | { scope: "company" } | { scope: "branch"; branch: BranchRow }>(null);
   const data = query.data;
@@ -99,6 +122,8 @@ export function BooksClosedPage() {
         />
       </section>
 
+      {data && canReadSnapshots && <SnapshotsSection data={data} canTake={canClose} />}
+
       {data && editing && (
         <CloseDateModal
           key={editing.scope === "branch" ? editing.branch.branchId : "company"}
@@ -121,6 +146,7 @@ function CloseDateModal({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const snapshot = useTakeSnapshot();
   const current = target.scope === "company" ? data.closedUpTo : target.branch.closedUpTo;
   const [date, setDate] = useState(current ?? (target.scope === "company" ? lastYearEnd(data.today) : ""));
   const [clear, setClear] = useState(false);
@@ -144,6 +170,14 @@ function CloseDateModal({
     onSuccess: (result) => {
       queryClient.setQueryData(KEY, result);
       toast.success(reopens ? "Books reopened" : "Books closed");
+      // Closing is followed by the year-end snapshot of the closed date, for the auditors.
+      if (!reopens && next) {
+        toast.promise(snapshot.mutateAsync({ date: next, branchId }), {
+          loading: "Saving the year-end snapshot…",
+          success: "Year-end snapshot saved",
+          error: (e) => `${errorMessage(e, "The year-end snapshot could not be saved")}. Take it from Year-end snapshots.`,
+        });
+      }
       onClose();
     },
     onError: (error) => toast.error(errorMessage(error, "Could not change the closed date")),
@@ -202,5 +236,86 @@ function CloseDateModal({
         </div>
       </div>
     </ModalFame>
+  );
+}
+
+/**
+ * Year-end snapshots: the closing stock (dealer rate and FIFO) and party outstanding saved when the books
+ * were closed. They never change, even if the books are reopened; closing again takes a new one.
+ */
+function SnapshotsSection({ data, canTake }: { data: BooksClosed; canTake: boolean }) {
+  const list = useQuery({ queryKey: SNAPSHOTS, queryFn: () => apiGet<SnapshotSummary[]>("/books-closed/snapshots") });
+  const take = useTakeSnapshot();
+  const [downloading, setDownloading] = useState<string | null>(null);
+  const snapshots = list.data ?? [];
+  const missing = data.closedUpTo !== null && !list.isLoading && !snapshots.some((s) => s.branchId === null && s.closedUpTo === data.closedUpTo);
+  const total = (s: SnapshotSummary, key: string, column: string) => s.sections.find((x) => x.key === key)?.totals[column];
+
+  const download = async (id: string) => {
+    setDownloading(id);
+    try {
+      await downloadSnapshotExcel(await apiGet<SnapshotDetail>(`/books-closed/snapshots/${id}`));
+    } catch (error) {
+      toast.error(errorMessage(error, "Could not download the snapshot"));
+    } finally {
+      setDownloading(null);
+    }
+  };
+  const takeNow = () =>
+    toast.promise(take.mutateAsync({ date: data.closedUpTo! }), {
+      loading: "Saving the year-end snapshot…",
+      success: "Year-end snapshot saved",
+      error: (e) => errorMessage(e, "The year-end snapshot could not be saved"),
+    });
+
+  return (
+    <section className="grid gap-3">
+      <div>
+        <h2 className="text-base font-semibold text-slate-800">Year-end snapshots</h2>
+        <p className="text-sm text-slate-500">
+          Closing stock at dealer rate and on FIFO, and party outstanding, saved as they stood on the closed date. A snapshot never changes; download it for the auditors.
+        </p>
+      </div>
+      {missing && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <span className="flex items-center gap-1.5"><AlertTriangle className="size-4" /> No snapshot yet for the books closed up to {show(data.closedUpTo)}.</span>
+          {canTake && (
+            <Button size="sm" onClick={takeNow} disabled={take.isPending}>
+              <Camera className="size-4" /> {take.isPending ? "Saving…" : "Take snapshot"}
+            </Button>
+          )}
+        </div>
+      )}
+      <DataTable
+        data={snapshots}
+        rowKey={(s) => s.id}
+        isLoading={list.isLoading}
+        emptyMessage="No year-end snapshots yet. One is saved each time the books are closed."
+        columns={[
+          { header: "As on", render: (s) => <span className="font-medium">{show(s.closedUpTo)}</span> },
+          { header: "Branches", render: (s) => s.branchName ?? "All branches" },
+          { header: "Stock (dealer rate)", render: (s) => naira(total(s, "stock-dealer", "value")) },
+          { header: "Stock (FIFO)", render: (s) => naira(total(s, "stock-fifo", "value")) },
+          { header: "Party net outstanding", render: (s) => naira(total(s, "party-outstanding", "net")) },
+          {
+            header: "Taken",
+            render: (s) => (
+              <span className="text-sm">
+                {new Date(s.takenAt).toLocaleString("en-GB", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" })}
+                <span className="block text-xs text-muted-foreground">{s.takenByName}</span>
+              </span>
+            ),
+          },
+          {
+            header: "",
+            render: (s) => (
+              <Button size="sm" variant="outline" onClick={() => download(s.id)} disabled={downloading === s.id}>
+                <Download className="size-4" /> {downloading === s.id ? "Preparing…" : "Excel"}
+              </Button>
+            ),
+          },
+        ]}
+      />
+    </section>
   );
 }
