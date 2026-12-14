@@ -230,6 +230,9 @@ MIS reports merged or left out, so that no report repeats another:
   Query does.
 - **Blocked stock** is stock picked for a CPO or an indent (`InventoryStock.reservedQuantity`). Indent
   back orders and unpicked CPO quantities are the unavailable demand.
+- **Quantities** can have up to two decimals (litres and other units that allow decimals; see
+  [masters.md](masters.md#simple-code-lists)). Reports show them as stored, and totals add them as decimals, as
+  legacy does.
 
 
 ### MIS reports

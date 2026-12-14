@@ -72,7 +72,8 @@ export async function approveDiscrepancy(mrnId: string, actorId: string, remark?
   const approvedAt = new Date();
   return prisma.$transaction(async tx => {
     const updated = await tx.materialReceiptNote.updateMany({
-      where: { id: mrnId, discrepancyStatus: MrnDiscrepancyStatus.PENDING },
+      // A cancelled receipt drops its pending approval, so it cannot be approved either.
+      where: { id: mrnId, discrepancyStatus: MrnDiscrepancyStatus.PENDING, cancelledAt: null },
       data: {
         discrepancyStatus: MrnDiscrepancyStatus.APPROVED,
         discrepancyApprovedById: actorId,

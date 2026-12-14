@@ -236,6 +236,7 @@ export class StockReportService {
           invoiceNumber: true,
           mit: { select: { invoiceDate: true } },
           sourceBranch: { select: { name: true } },
+          stnReference: true,
           stn: { select: { stnNumber: true, documentDate: true } },
         },
       }),
@@ -271,7 +272,7 @@ export class StockReportService {
       const sr = saleReturn.get(ref);
       const job = issuance.get(ref)?.jobCard;
       if (m.type === "RECEIVED" && r) return doc("MRN", r.mrnNumber, r.vendor, r.invoiceNumber, r.mit?.invoiceDate ?? null);
-      if (m.type === "TRANSFER_IN" && r) return doc("SRN", r.mrnNumber, r.sourceBranch?.name ?? null, r.stn?.stnNumber ?? null, r.stn?.documentDate ?? null);
+      if (m.type === "TRANSFER_IN" && r) return doc("SRN", r.mrnNumber, r.sourceBranch?.name ?? null, r.stn?.stnNumber ?? r.stnReference ?? null, r.stn?.documentDate ?? null);
       if (m.type === "TRANSFER_OUT" && s) return doc("STN", s.stnNumber, s.destinationBranch.name);
       const vr = m.type === "VENDOR_RETURN" ? vendorReturn.get(ref) : undefined;
       if (vr) return doc("MRN return", vr.returnNumber, partyName(vr.vendor), vr.mrn.mrnNumber, vr.mrn.receiptDate);

@@ -6,6 +6,7 @@ import { PERMISSIONS } from "../../shared/constants/roles";
 import { VendorReceiptController } from "./vendorReceipt.controller";
 import {
   branchSettingsSchema,
+  cancelVendorReceiptSchema,
   createVendorReceiptSchema,
   createVendorReturnSchema,
   editVendorReceiptSchema,
@@ -114,6 +115,27 @@ router.get("/vendor-receipts/:id", read, validateRequest(idParamSchema), control
  *       409: { description: The units to take off have been used, or the books are closed. }
  */
 router.patch("/vendor-receipts/:id", write, validateRequest(editVendorReceiptSchema), controller.editReceipt);
+
+/**
+ * @openapi
+ * /inventory/vendor-receipts/{id}/cancel:
+ *   post:
+ *     tags: [Vendor Receipts]
+ *     summary: Cancel a vendor MRN posted in error
+ *     description: >
+ *       Keeps the MRN and its number, marked cancelled with the reason, who and when. Every line's stock is taken
+ *       back out by a dated reversal movement; the MRN drops out of registers and totals. Refused once any unit has
+ *       been returned to the vendor or has left stock (correct the MRN or return the parts instead). Part prices the
+ *       MRN set are not rolled back. Needs stock:mrn:cancel.
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           example: { reason: "Posted against the wrong vendor" }
+ *     responses:
+ *       200: { description: The cancelled MRN. }
+ *       409: { description: Already cancelled, parts returned, units used, or the books are closed. }
+ */
+router.post("/vendor-receipts/:id/cancel", requirePermission(PERMISSIONS.MRN_CANCEL), validateRequest(cancelVendorReceiptSchema), controller.cancelReceipt);
 
 /**
  * @openapi

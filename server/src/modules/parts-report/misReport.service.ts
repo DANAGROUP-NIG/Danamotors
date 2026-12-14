@@ -526,8 +526,10 @@ export class MisReportService {
 
   /** Packing List Cum Gate Pass for STN: each case line, or one line per packing list. */
   private async packingLists(f: ReportFilters): Promise<Row[]> {
-    const lists = await prisma.packingList.findMany({
+    const found = await prisma.packingList.findMany({
       where: {
+        // Legacy "for STN": a counter sale's packing list is printed from the sale.
+        stnId: { not: null },
         packingDate: dateRange(f),
         ...(f.branchId && { branchId: f.branchId }),
         ...(f.otherBranchId && { stn: { destinationBranchId: f.otherBranchId } }),
@@ -550,6 +552,7 @@ export class MisReportService {
       },
       orderBy: [{ packingDate: "asc" }, { packingNumber: "asc" }],
     });
+    const lists = found.flatMap(({ stn, ...p }) => (stn ? [{ ...p, stn }] : []));
     type List = (typeof lists)[number];
     // Group heading and its sort key for the arrangement asked for.
     const arrange = (p: List): [string | null, string] => {
@@ -571,14 +574,18 @@ export class MisReportService {
         toBranch: p.stn.destinationBranch.name,
       };
       const lines = p.cases.flatMap((c) =>
-        c.lines.map((l) => ({
-          caseNumber: c.caseNumber,
-          partNumber: l.stnLine.part.partNumber,
-          description: l.stnLine.part.name,
-          quantity: l.quantity,
-          rate: l.stnLine.unitRate,
-          value: money(l.quantity * l.stnLine.unitRate),
-        })),
+        c.lines.flatMap(({ stnLine, quantity }) =>
+          stnLine
+            ? [{
+                caseNumber: c.caseNumber,
+                partNumber: stnLine.part.partNumber,
+                description: stnLine.part.name,
+                quantity,
+                rate: stnLine.unitRate,
+                value: money(quantity * stnLine.unitRate),
+              }]
+            : [],
+        ),
       );
       if (!f.summary) return lines.map((l) => ({ ...head, ...l }));
       return [

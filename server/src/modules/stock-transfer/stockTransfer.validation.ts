@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { IndentStatus, MobisOrderMode, PickingListStatus, StnStatus, TransportMode } from "@prisma/client";
 import { STN_TAX_FORM_CODES } from "./stockTransfer.logic";
+import { qtyNumber } from "../../shared/quantity";
 
 const uuid = (label: string) => z.string().uuid(`Invalid ${label}`);
-const qty = z.number().int("Quantity must be a whole number");
+const qty = qtyNumber();
 const optionalText = (max: number) => z.string().trim().max(max).optional();
 
 export const idParamSchema = z.object({
@@ -209,6 +210,12 @@ const receiptBody = z
 export const cancelStnSchema = z.object({
   params: z.object({ id: uuid("STN ID") }),
   body: z.object({ reason: z.string().trim().min(3, "Say why the STN is cancelled").max(500) }),
+});
+
+/** Legacy SRN cancel (cancel = Y, stamped reason). */
+export const cancelSrnSchema = z.object({
+  params: z.object({ id: uuid("SRN ID") }),
+  body: z.object({ reason: z.string().trim().min(3, "Say why the SRN is cancelled").max(500) }),
 });
 
 /** Legacy STN edit (CSSTNEditLog): issued quantities and the tax form, only before any MRN. */

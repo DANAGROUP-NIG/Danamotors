@@ -19,6 +19,7 @@ import type { CustomerSearchResult } from "@/features/part-sale/types/part-sale.
 import { cn } from "@/lib/utils";
 import { challanKeys, searchChallanPartsRequest, searchCostCentresRequest } from "../api/challan.api";
 import { useCreateChallan } from "../hooks/use-challans";
+import { isQty, QTY_STEP } from "@/lib/quantity";
 
 type DraftLine = { part: PartSearchResult; quantity: number | null };
 
@@ -77,7 +78,7 @@ export function ChallanCreateForm() {
     if (lines.length === 0) e.lines = "Add at least one part";
     for (const l of lines) {
       const q = l.quantity ?? 0;
-      if (!Number.isInteger(q) || q <= 0) e[l.part.id] = "Enter a whole quantity above zero";
+      if (!isQty(q) || q <= 0) e[l.part.id] = "Enter a quantity above zero (at most 2 decimals)";
       else if (q > l.part.sourceAvailable) e[l.part.id] = `Only ${Math.max(0, l.part.sourceAvailable)} free in stock`;
       if (l.part.retailRate == null) e[l.part.id] = "This part has no retail rate. Set it in Part Master first.";
     }
@@ -205,7 +206,7 @@ export function ChallanCreateForm() {
                       <td className="px-3 py-2 text-right">
                         <NumberInput
                           min={1}
-                          step={1}
+                          step={QTY_STEP}
                           autoFocus
                           aria-label={`Quantity of ${l.part.partNumber}`}
                           className={cn(inputCls, "ml-auto h-9 w-24 text-right")}

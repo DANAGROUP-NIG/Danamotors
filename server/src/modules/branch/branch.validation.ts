@@ -45,6 +45,8 @@ export const updateBranchSchema = z.object({
     roundMrnTotal: z.boolean().optional(),
     // The Central Parts Department; only one branch can be marked.
     isCentralStore: z.boolean().optional(),
+    // Listed in the sidebar branch switcher (off for store locations inside a branch).
+    showInSwitcher: z.boolean().optional(),
   }),
   params: z.object({
     id: z.string().uuid('Invalid branch ID'),

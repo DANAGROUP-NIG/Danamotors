@@ -18,6 +18,7 @@ import { useIndentAbilities } from "../hooks/use-indent-abilities";
 import { MOBIS_ORDER_MODE_LABELS, fmtCurrency } from "../lib/indent-status";
 import type { CreateIndentPayload, PartSearchResult } from "../types/indent.types";
 import { NumberInput } from "@/components/forms/NumberInput";
+import { isQty } from "@/lib/quantity";
 
 type DraftLine = {
   key: string;
@@ -38,7 +39,7 @@ type DraftLine = {
 
 const toInt = (v: string) => {
   const n = Number(v);
-  return Number.isInteger(n) && n > 0 ? n : 0;
+  return isQty(n) && n > 0 ? n : 0;
 };
 
 const lineQty = (l: DraftLine) => toInt(l.urgentQuantity) + toInt(l.stockQuantity) + toInt(l.stockOrderQuantity);

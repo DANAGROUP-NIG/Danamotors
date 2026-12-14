@@ -10,6 +10,7 @@ import { useCancelStn, useEditStn } from "../hooks/use-stns";
 import { DEFAULT_STN_TAX_FORM, STN_VAT_FORMS, fmtCurrency } from "../lib/indent-status";
 import { TaxFormSelect } from "./StnDespatchFields";
 import type { StnDetail } from "../types/indent.types";
+import { isQty } from "@/lib/quantity";
 
 const textareaCls =
   "min-h-20 w-full resize-none rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring";
@@ -18,7 +19,7 @@ const tdCls = "px-3 py-2 align-top";
 
 const toQty = (v: string) => {
   const n = Number(v);
-  return v.trim() !== "" && Number.isInteger(n) && n >= 0 ? n : NaN;
+  return v.trim() !== "" && isQty(n) && n >= 0 ? n : NaN;
 };
 
 /** Legacy STN cancel: before any SRN, the stock goes back to the sender. */

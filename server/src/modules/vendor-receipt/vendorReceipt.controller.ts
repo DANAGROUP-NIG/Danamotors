@@ -72,6 +72,13 @@ export class VendorReceiptController {
     ok(res, { receipt }, `MRN ${receipt.mrnNumber} corrected`);
   });
 
+  cancelReceipt = handle(async (req, res) => {
+    const current = await this.service.getReceipt(req.params.id);
+    assertInventoryBranchAccess(req, [current.receivingBranchId]);
+    const receipt = await this.service.cancelReceipt(req.params.id, req.body, req.user!.userId);
+    ok(res, { receipt }, `MRN ${receipt.mrnNumber} cancelled`);
+  });
+
   createReturn = handle(async (req, res) => {
     const mrn = await this.service.getReceipt(req.params.id);
     assertInventoryBranchAccess(req, [mrn.receivingBranchId]);

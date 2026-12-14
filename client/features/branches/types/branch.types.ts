@@ -22,6 +22,8 @@ export type Branch = {
   roundMrnTotal?: boolean;
   /** The Central Parts Department (legacy DH); only one branch is marked. */
   isCentralStore?: boolean;
+  /** Listed in the sidebar branch switcher. */
+  showInSwitcher?: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -57,6 +59,7 @@ export type UpdateBranchPayload = Partial<
     isActive?: boolean;
     roundMrnTotal?: boolean;
     isCentralStore?: boolean;
+    showInSwitcher?: boolean;
     /** null clears the code. */
     code: string | null;
     /** null makes the branch top-level again. */

@@ -134,4 +134,63 @@ describeDb("Vendor MRNs and MRN returns (database)", () => {
     const listed = await returns.listReturns({ branchId: store.id });
     expect(listed.map((r) => r.returnNumber).sort()).toEqual([ret.returnNumber, full.returnNumber].sort());
   });
+
+  it("cancels a vendor MRN posted in error: record kept, stock reversed, out of the register", async () => {
+    const branch = await prisma.branch.create({ data: { name: `vr-cancel-${run}` } });
+    const role = await prisma.role.upsert({ where: { name: "StoreOfficer" }, update: {}, create: { name: "StoreOfficer" } });
+    const user = await prisma.user.create({
+      data: { email: `vr.cancel.${run}@example.test`, firstName: "Store", lastName: "Manager", passwordHash: "x", roleId: role.id, branchId: branch.id },
+    });
+    const vendor = await prisma.customer.create({ data: { firstName: "Wrong", lastName: "Vendor", companyName: `WRONG VENDOR ${run}`, type: "VENDOR", branchId: branch.id } });
+    const part = (no: string) => prisma.sparePart.create({ data: { partNumber: `${no}-${run}`, name: no, partFlag: "O", unitPrice: 5000, retailRate: 16650 } });
+    const filter = await part("CX-FILTER");
+    const plug = await part("CX-PLUG");
+    const stockOf = async (id: string) => (await prisma.inventoryStock.findUnique({ where: { branchId_partId: { branchId: branch.id, partId: id } } }))?.quantity;
+    const input = (invoice: string) => ({
+      receivingBranchId: branch.id,
+      vendorId: vendor.id,
+      invoiceNumber: invoice,
+      invoiceDate: new Date(),
+      lines: [
+        { partId: filter.id, quantity: 3, unitPrice: 4000 },
+        { partId: plug.id, quantity: 2, unitPrice: 1500 },
+      ],
+    });
+
+    // 1. Cancel while everything is still on the shelf.
+    const mrn = await receipts.createReceipt(input(`CX-${run}`), user.id);
+    expect([await stockOf(filter.id), await stockOf(plug.id)]).toEqual([3, 2]);
+    await expect(receipts.cancelReceipt(mrn.id, { reason: " " }, user.id)).rejects.toThrow("Give a reason");
+    const cancelled = await receipts.cancelReceipt(mrn.id, { reason: "Posted against the wrong vendor" }, user.id);
+    expect(cancelled).toMatchObject({ mrnNumber: mrn.mrnNumber, cancelReason: "Posted against the wrong vendor", cancelledBy: { id: user.id } });
+    expect(cancelled.cancelledAt).toBeTruthy();
+    expect([await stockOf(filter.id), await stockOf(plug.id)]).toEqual([0, 0]);
+    // The receipt and its reversal both stay on the stock card.
+    const moves = await prisma.stockTransaction.findMany({ where: { referenceId: mrn.id }, orderBy: { createdAt: "asc" } });
+    expect(moves.map((m) => m.quantity).sort((a, b) => a - b)).toEqual([-3, -2, 2, 3]);
+    expect(cancelled.edits.map((e) => [e.field, e.oldValue, e.newValue])).toEqual([["status", "Posted", "Cancelled"]]);
+
+    // Nothing more can happen to it, and its invoice can be received again without a reason.
+    await expect(receipts.cancelReceipt(mrn.id, { reason: "again" }, user.id)).rejects.toThrow("already cancelled");
+    await expect(receipts.editReceipt(mrn.id, { reason: "fix", remarks: "x" }, user.id)).rejects.toThrow("cancelled");
+    await expect(returns.createReturn(mrn.id, { fullReturn: true }, user.id)).rejects.toThrow("cancelled");
+    const redo = await receipts.createReceipt(input(`CX-${run}`), user.id);
+    expect(redo.duplicateReason).toBeNull();
+
+    // 2. Units used: refused, and nothing changes.
+    await prisma.inventoryStock.update({ where: { branchId_partId: { branchId: branch.id, partId: filter.id } }, data: { quantity: 1 } });
+    await expect(receipts.cancelReceipt(redo.id, { reason: "Wrong vendor" }, user.id)).rejects.toThrow("cannot be cancelled");
+    expect([await stockOf(filter.id), await stockOf(plug.id)]).toEqual([1, 2]);
+    expect((await prisma.materialReceiptNote.findUniqueOrThrow({ where: { id: redo.id } })).cancelledAt).toBeNull();
+
+    // 3. Parts returned to the vendor: refused.
+    await prisma.inventoryStock.update({ where: { branchId_partId: { branchId: branch.id, partId: filter.id } }, data: { quantity: 3 } });
+    const plugLine = redo.lines.find((l) => l.partId === plug.id)!;
+    await returns.createReturn(redo.id, { lines: [{ mrnLineId: plugLine.id, quantity: 1 }] }, user.id);
+    await expect(receipts.cancelReceipt(redo.id, { reason: "Wrong vendor" }, user.id)).rejects.toThrow("returned to the vendor");
+
+    // The list keeps the cancelled MRN (no gap in the numbers).
+    const listed = await receipts.listReceipts({ branchId: branch.id });
+    expect(listed.map((r) => [r.mrnNumber, !!r.cancelledAt]).sort()).toEqual([[mrn.mrnNumber, true], [redo.mrnNumber, false]].sort());
+  });
 });

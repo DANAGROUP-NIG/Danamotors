@@ -21,7 +21,9 @@
  * UPDATE, so a double click or two users acting at once can never deduct or
  * post stock twice. Notifications are sent after the transaction commits.
  */
+import { isQty, roundQty } from "../../shared/quantity";
 import { discrepancyStatusFor, notifyDiscrepancyPending } from "../inventory/stockDiscrepancy";
+import { cancelReason, lockReceipt, markReceiptCancelled, takeReceiptStockBack } from "../inventory/receiptCancel";
 import {
   IndentStatus,
   MobisOrderMode,
@@ -145,7 +147,7 @@ const indentDetailInclude = {
       packingList: true,
       mrns: {
         orderBy: { createdAt: "asc" },
-        include: { receivedBy: userSelect, discrepancyApprovedBy: userSelect, lines: { include: { part: partSelect } } },
+        include: { receivedBy: userSelect, discrepancyApprovedBy: userSelect, cancelledBy: userSelect, lines: { include: { part: partSelect } } },
       },
     },
   },
@@ -296,6 +298,74 @@ export async function nextDocumentNumber(tx: Tx, docType: DocType, at = new Date
     update: { value: { increment: 1 } },
   });
   return formatDocumentNumber(year, sequence.value);
+}
+
+/** A case line holds part of an STN line or of a counter-sale bill line. */
+export type PackedLine = { stnLineId: string; quantity: number } | { invoiceLineId: string; quantity: number };
+
+export interface PackingArgs {
+  /** The document packed: an STN at dispatch, or a billed counter sale (legacy CaseHeader CB/PB or CC/PC). */
+  document: { stnId: string } | { counterSaleId: string };
+  branchId: string;
+  now: Date;
+  actorId: string;
+  input: {
+    transportMode?: TransportMode;
+    waybillNumber?: string;
+    courierName?: string;
+    consignmentWeight?: number;
+    courierDate?: Date;
+    remarks?: string;
+  };
+  cases: { packerName?: string; weight?: number; lines: PackedLine[] }[];
+}
+
+/**
+ * Creates the packing list cum gate pass and its cases. Packing, case and gate pass numbers come from the same
+ * series for STNs and counter sales, as in legacy.
+ */
+export async function createPacking(tx: Tx, args: PackingArgs) {
+  const { now, input } = args;
+  const packingNumber = await nextDocumentNumber(tx, DOC_TYPES.PACKING, now);
+  // Gate passes share one series, whichever document they are printed on.
+  const gatePassNumber = await nextDocumentNumber(tx, DOC_TYPES.GATE_PASS, now);
+  const caseWeights = args.cases.map((c) => c.weight ?? 0);
+  const packing = await tx.packingList.create({
+    data: {
+      packingNumber,
+      gatePassNumber,
+      ...args.document,
+      branchId: args.branchId,
+      status: PackingListStatus.DISPATCHED,
+      dispatchMode: input.transportMode,
+      waybillNumber: input.waybillNumber,
+      courierName: input.courierName,
+      courierDate: input.courierDate ?? now,
+      consignmentWeight:
+        input.consignmentWeight ?? (caseWeights.some((w) => w > 0) ? caseWeights.reduce((a, b) => a + b, 0) : null),
+      packingDate: now,
+      dispatchedAt: now,
+      remarks: input.remarks,
+      createdById: args.actorId,
+    },
+  });
+  for (const plan of args.cases) {
+    await tx.transferCase.create({
+      data: {
+        caseNumber: await nextDocumentNumber(tx, DOC_TYPES.CASE, now),
+        ...args.document,
+        packingListId: packing.id,
+        branchId: args.branchId,
+        status: TransferCaseStatus.DISPATCHED,
+        packerName: plan.packerName,
+        weight: plan.weight,
+        totalQuantity: roundQty(plan.lines.reduce((sum, l) => sum + l.quantity, 0)),
+        createdById: args.actorId,
+        lines: { create: plan.lines },
+      },
+    });
+  }
+  return { packingId: packing.id, packingNumber, gatePassNumber, waybillNumber: input.waybillNumber ?? null };
 }
 
 /** Atomically move an indent from one of the allowed statuses to a new one. */
@@ -812,7 +882,7 @@ export class StockTransferService {
         // A line cancelled before approval can only be approved for what is left of it.
         const approvable = line.requestedQuantity - line.cancelledQuantity;
         const approved = overrides.get(line.id)?.approvedQuantity ?? approvable;
-        if (!Number.isInteger(approved) || approved < 0 || approved > approvable) {
+        if (!isQty(approved) || approved < 0 || approved > approvable) {
           throw new BadRequestError(`Line ${line.lineNumber}: approved quantity must be between 0 and ${approvable}`);
         }
         await tx.branchIndentLine.update({ where: { id: line.id }, data: { approvedQuantity: approved } });
@@ -1547,8 +1617,8 @@ export class StockTransferService {
       if (!part) throw new NotFoundError(`Part ${line.partId} not found`);
       if (part.partStatus !== PartStatus.ACTIVE) throw new BadRequestError(`Part ${part.partNumber} is blocked`);
       // Any source can go on a direct STN: Kia Plaza sends its local (L) stock to VI, QS and UG this way.
-      if (!Number.isInteger(line.quantity) || line.quantity <= 0) {
-        throw new BadRequestError(`${part.partNumber}: quantity must be a whole number above zero`);
+      if (!isQty(line.quantity) || line.quantity <= 0) {
+        throw new BadRequestError(`${part.partNumber}: quantity must be above zero, with at most 2 decimals`);
       }
     }
 
@@ -1651,66 +1721,14 @@ export class StockTransferService {
     return this.getStn(result.stnId);
   }
 
-  /** Creates the packing list cum gate pass and the cases for a dispatched STN. */
-  private async packAndDispatch(
+  private packAndDispatch(
     tx: Tx,
-    args: {
+    args: Omit<PackingArgs, "document" | "cases"> & {
       stnId: string;
-      branchId: string;
-      now: Date;
-      actorId: string;
-      input: {
-        transportMode?: TransportMode;
-        waybillNumber?: string;
-        courierName?: string;
-        consignmentWeight?: number;
-        courierDate?: Date;
-        remarks?: string;
-      };
       cases: { packerName?: string; weight?: number; lines: { stnLineId: string; quantity: number }[] }[];
     },
   ) {
-    const { now, input } = args;
-    const packingNumber = await nextDocumentNumber(tx, DOC_TYPES.PACKING, now);
-    // Gate passes share one series, whichever document they are printed on.
-    const gatePassNumber = await nextDocumentNumber(tx, DOC_TYPES.GATE_PASS, now);
-    const caseWeights = args.cases.map((c) => c.weight ?? 0);
-    const packing = await tx.packingList.create({
-      data: {
-        packingNumber,
-        gatePassNumber,
-        stnId: args.stnId,
-        branchId: args.branchId,
-        status: PackingListStatus.DISPATCHED,
-        dispatchMode: input.transportMode,
-        waybillNumber: input.waybillNumber,
-        courierName: input.courierName,
-        courierDate: input.courierDate ?? now,
-        consignmentWeight:
-          input.consignmentWeight ?? (caseWeights.some((w) => w > 0) ? caseWeights.reduce((a, b) => a + b, 0) : null),
-        packingDate: now,
-        dispatchedAt: now,
-        remarks: input.remarks,
-        createdById: args.actorId,
-      },
-    });
-    for (const plan of args.cases) {
-      await tx.transferCase.create({
-        data: {
-          caseNumber: await nextDocumentNumber(tx, DOC_TYPES.CASE, now),
-          stnId: args.stnId,
-          packingListId: packing.id,
-          branchId: args.branchId,
-          status: TransferCaseStatus.DISPATCHED,
-          packerName: plan.packerName,
-          weight: plan.weight,
-          totalQuantity: plan.lines.reduce((sum, l) => sum + l.quantity, 0),
-          createdById: args.actorId,
-          lines: { create: plan.lines },
-        },
-      });
-    }
-    return { packingNumber, gatePassNumber, waybillNumber: input.waybillNumber ?? null };
+    return createPacking(tx, { ...args, document: { stnId: args.stnId } });
   }
 
   // ── 4b. Cancel or edit an STN before anything is received (legacy STN Cancel / Edit) ──
@@ -1732,7 +1750,8 @@ export class StockTransferService {
         cases: { orderBy: { caseNumber: "asc" }, include: { lines: true } },
         packingList: { select: { id: true } },
         indents: { select: { id: true, indentNumber: true, requestedById: true } },
-        _count: { select: { mrns: true } },
+        // A cancelled SRN no longer holds the STN: it was reopened to be received again.
+        _count: { select: { mrns: { where: { cancelledAt: null } } } },
       },
     });
     if (stn._count.mrns > 0 || stn.lines.some((l) => l.receivedQuantity + l.damagedQuantity + l.shortQuantity > 0)) {
@@ -2115,6 +2134,66 @@ export class StockTransferService {
     return this.getStn(stnId);
   }
 
+  /**
+   * Cancels an SRN posted in error (legacy SRN cancel = Y: wrong store, recorded twice). Its stock comes back out of
+   * the receiving branch, the STN lines give back what it recorded and the STN reopens (dispatched, or partly received
+   * if other SRNs stand), so the goods can be received again on a new SRN. The SRN keeps its number. Only while every
+   * received unit is still in stock. A migrated SRN with no STN just has its stock taken back out.
+   */
+  async cancelSrn(id: string, actorId: string, rawReason: string) {
+    const reason = cancelReason(rawReason);
+    const head = await prisma.materialReceiptNote.findUnique({ where: { id }, select: { source: true, stnId: true } });
+    if (!head || head.source !== MrnSource.BRANCH_TRANSFER) throw new NotFoundError("SRN not found");
+
+    await prisma.$transaction(async (tx) => {
+      // STN first, then the SRN, then its indents: the order receiveStn locks them in.
+      if (head.stnId) await tx.$queryRaw`SELECT id FROM "StockTransferNote" WHERE id = ${head.stnId} FOR UPDATE`;
+      await lockReceipt(tx, id);
+      const srn = await tx.materialReceiptNote.findUniqueOrThrow({
+        where: { id },
+        include: {
+          lines: { include: { part: { select: { partNumber: true } } } },
+          stn: { select: { id: true, stnNumber: true, indents: { select: { id: true } } } },
+        },
+      });
+      const label = `SRN ${srn.mrnNumber}`;
+      await takeReceiptStockBack(tx, srn, { type: "TRANSFER_IN", label, reason, actorId });
+      await markReceiptCancelled(tx, srn, reason, actorId);
+      if (!srn.stn) return;
+
+      for (const line of srn.lines) {
+        if (!line.stnLineId) continue;
+        await tx.stockTransferNoteLine.update({
+          where: { id: line.stnLineId },
+          data: {
+            receivedQuantity: { decrement: line.receivedQuantity },
+            damagedQuantity: { decrement: line.damagedQuantity },
+            shortQuantity: { decrement: line.shortQuantity },
+          },
+        });
+      }
+      const left = await tx.stockTransferNoteLine.findMany({
+        where: { stnId: srn.stn.id },
+        select: { receivedQuantity: true, damagedQuantity: true, shortQuantity: true },
+      });
+      const stillAccounted = left.some((l) => l.receivedQuantity + l.damagedQuantity + l.shortQuantity > 0);
+      await tx.stockTransferNote.update({
+        where: { id: srn.stn.id },
+        data: { status: stillAccounted ? StnStatus.PARTIALLY_RECEIVED : StnStatus.DISPATCHED },
+      });
+      // The cases are in the receiving branch's hands again, waiting to be received.
+      await tx.transferCase.updateMany({
+        where: { stnId: srn.stn.id, status: TransferCaseStatus.RECEIVED },
+        data: { status: TransferCaseStatus.DISPATCHED },
+      });
+      for (const indent of [...srn.stn.indents].sort((a, b) => a.id.localeCompare(b.id))) {
+        await refreshIndentStatus(tx, indent.id, actorId, [], `${label} against STN ${srn.stn.stnNumber} cancelled: ${reason}. To be received again.`);
+      }
+    }, TX_OPTIONS);
+
+    return this.getTransferMrn(id);
+  }
+
   // ── Document views ─────────────────────────────────────────────────────────
 
   private scopeEither(scopeBranchId: string | undefined, a: string, b: string) {
@@ -2191,7 +2270,12 @@ export class StockTransferService {
         packingList: true,
         mrns: {
           orderBy: { createdAt: "asc" },
-          include: { receivedBy: userSelect, discrepancyApprovedBy: userSelect, lines: { include: { part: partSelect } } },
+          include: {
+            receivedBy: userSelect,
+            discrepancyApprovedBy: userSelect,
+            cancelledBy: userSelect,
+            lines: { include: { part: partSelect } },
+          },
         },
         cancelledBy: userSelect,
         edits: { orderBy: { createdAt: "asc" }, include: { editedBy: userSelect } },
@@ -2207,8 +2291,14 @@ export class StockTransferService {
       include: {
         branch: branchSelect,
         stn: { select: { id: true, stnNumber: true, sourceBranchId: true, destinationBranchId: true } },
+        counterSale: { select: { id: true, branchId: true, invoice: { select: { invoiceNumber: true } } } },
         packingList: { select: { id: true, packingNumber: true } },
-        lines: { include: { stnLine: { include: { part: partSelect, requestedPart: partSelect } } } },
+        lines: {
+          include: {
+            stnLine: { include: { part: partSelect, requestedPart: partSelect } },
+            invoiceLine: { select: { id: true, quantity: true, part: partSelect } },
+          },
+        },
       },
     });
     if (!doc) throw new NotFoundError("Case not found");
@@ -2222,7 +2312,11 @@ export class StockTransferService {
         branch: branchSelect,
         createdBy: userSelect,
         stn: { select: { id: true, stnNumber: true, sourceBranchId: true, destinationBranchId: true } },
-        cases: { include: { lines: { include: { stnLine: { include: { part: partSelect } } } } } },
+        counterSale: { select: { id: true, branchId: true, invoice: { select: { invoiceNumber: true } } } },
+        cases: {
+          orderBy: { caseNumber: "asc" },
+          include: { lines: { include: { stnLine: { include: { part: partSelect } }, invoiceLine: { select: { id: true, part: partSelect } } } } },
+        },
       },
     });
     if (!doc) throw new NotFoundError("Packing list not found");
@@ -2253,6 +2347,7 @@ export class StockTransferService {
         receivingBranch: branchSelect,
         sourceBranch: branchSelect,
         receivedBy: userSelect,
+        cancelledBy: userSelect,
         stn: { select: { id: true, stnNumber: true, indents: { select: { id: true, indentNumber: true } } } },
         lines: { include: { part: partSelect, stnLine: true } },
       },

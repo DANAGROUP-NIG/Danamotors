@@ -39,7 +39,7 @@ describe('Approving a shortage', () => {
 
     expect(result.discrepancyStatus).toBe('APPROVED');
     const update = tx.materialReceiptNote.updateMany.mock.calls[0][0];
-    expect(update.where).toEqual({ id: 'm1', discrepancyStatus: 'PENDING' });
+    expect(update.where).toEqual({ id: 'm1', discrepancyStatus: 'PENDING', cancelledAt: null });
     expect(update.data).toMatchObject({ discrepancyStatus: 'APPROVED', discrepancyApprovedById: 'gsm', discrepancyRemark: 'Carrier confirmed loss' });
     const audit = tx.auditLog.create.mock.calls[0][0].data;
     expect(audit).toMatchObject({ userId: 'gsm', action: 'STOCK_DISCREPANCY_APPROVED' });

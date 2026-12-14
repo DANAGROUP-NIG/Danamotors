@@ -10,6 +10,7 @@
  * their header names, so extra or reordered columns do not matter.
  */
 import * as XLSX from "xlsx";
+import { isQty } from "@/lib/quantity";
 
 export type MitFileLine = {
   row: number;
@@ -100,7 +101,7 @@ export function parseMitRows(rawRows: unknown[][]): ParsedMitFile {
     const unitPrice = num(get(r, "unitPrice"));
     const amountText = get(r, "amount");
     const amount = amountText ? num(amountText) : Math.round(quantity * unitPrice * 100) / 100;
-    if (!Number.isInteger(quantity) || quantity <= 0 || Number.isNaN(unitPrice) || Number.isNaN(amount)) {
+    if (!isQty(quantity) || quantity <= 0 || Number.isNaN(unitPrice) || Number.isNaN(amount)) {
       problems.push(`Row ${rowNumber} (${partNumber}): quantity, unit price or amount could not be read`);
       return;
     }

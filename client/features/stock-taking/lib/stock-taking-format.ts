@@ -1,6 +1,7 @@
 import type { StatusTone } from "@/components/ui/table-components/StatusBadge";
 import { STOCK_AUDIT_PERMISSIONS, STOCK_TAKE_PERMISSIONS } from "@/features/auth/roles";
 import type { CountSheet, Kind, StockAuditLevel, StockTakeStatus, StockTakeType } from "../types/stock-taking.types";
+import { isQty } from "@/lib/quantity";
 
 export { fmtCurrency, fmtDate, fmtDateTime } from "@/features/stock-transfers/lib/indent-status";
 
@@ -87,7 +88,7 @@ export function sheetStatus(s: Pick<CountSheet, "uploadedAt" | "cancelledAt">): 
 export function toCount(v: string): number | null {
   if (v.trim() === "") return null;
   const n = Number(v);
-  return Number.isInteger(n) && n >= 0 ? n : null;
+  return isQty(n) && n >= 0 ? n : null;
 }
 
 /** Discrepancy text: "+3", "−39", "0". */

@@ -9,6 +9,7 @@ import { useCancelRequisition, useCreateRequisition } from "../hooks/use-pdi";
 import { CHARGE_TYPES, formatDateTime, personName, returnable } from "../lib/pdi.logic";
 import type { ChargeType, PdiJob, PdiRequisition } from "../types/pdi.types";
 import { ChargePill, EmptyNote, MoneyText, PdiField, Segmented, TotalsStrip, pdiInput, pdiNumberInput, tdCls, thCls } from "./pdi-ui";
+import { isQty } from "@/lib/quantity";
 
 type Draft = { sparePartId: string; partNumber: string; description: string; quantityRequired: number; quantityIssued: number; approvalPercent: number };
 
@@ -28,8 +29,8 @@ export function RequisitionForm({ job }: { job: PdiJob }) {
     const issued = Number(entry.quantityIssued);
     const approval = Number(entry.approvalPercent);
     if (!entry.part) return setEntryError("Choose a part");
-    if (!Number.isInteger(required) || required < 1) return setEntryError("Quantity required must be a whole number of at least 1");
-    if (!Number.isInteger(issued) || issued < 0 || issued > required) return setEntryError("Quantity issued must be between 0 and the quantity required");
+    if (!isQty(required) || required <= 0) return setEntryError("Quantity required must be above zero (at most 2 decimals)");
+    if (!isQty(issued) || issued < 0 || issued > required) return setEntryError("Quantity issued must be between 0 and the quantity required");
     if (goodwill && !(approval >= 0 && approval <= 100)) return setEntryError("Approval percent must be between 0 and 100");
     if (lines.some(line => line.sparePartId === entry.part!.id)) return setEntryError("This part is already on the requisition");
     setLines(current => [...current, { sparePartId: entry.part!.id, partNumber: entry.part!.partNumber ?? entry.part!.code ?? "", description: entry.part!.name ?? entry.part!.description ?? "", quantityRequired: required, quantityIssued: issued, approvalPercent: approval }]);

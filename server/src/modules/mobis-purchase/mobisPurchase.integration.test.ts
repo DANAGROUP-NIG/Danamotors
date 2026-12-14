@@ -130,4 +130,61 @@ describeDb("Mobis purchase receiving (database)", () => {
     const again = await service.importMit(invoice("C"), user.id);
     expect(again.status).toBe("IN_TRANSIT");
   });
+
+  it("cancels an MRN: stock back out, MIT back in transit, received again on a new MRN (legacy status C)", async () => {
+    const mit = await service.importMit(invoice("M"), user.id);
+    const [crashPad, fender, lamp] = mit.lines;
+    const stockOf = async (partId: string) =>
+      (await prisma.inventoryStock.findUnique({ where: { branchId_partId: { branchId: cpd.id, partId } } }))?.quantity ?? 0;
+    const startLamp = await stockOf(lamp.partId);
+
+    // Keyed wrongly: one lamp short, fender damaged.
+    const first = await service.createMrn(mit.id, user.id, {
+      lines: [
+        { mitLineId: crashPad.id, receivedQuantity: 2 },
+        { mitLineId: fender.id, receivedQuantity: 0, damagedQuantity: 1 },
+        { mitLineId: lamp.id, receivedQuantity: 2 },
+      ],
+    });
+    const wrong = first.mrn!;
+    expect(wrong.discrepancyStatus).toBe("PENDING");
+
+    await expect(service.cancelMrn(wrong.id, user.id, "  ")).rejects.toThrow(/reason/);
+    const back = await service.cancelMrn(wrong.id, user.id, "Quantities keyed wrongly");
+    expect(back.status).toBe("IN_TRANSIT");
+    expect(back.mrn).toBeNull();
+    expect(back.lines.every((l) => l.receivedQuantity === 0 && l.damagedQuantity === 0 && l.shortQuantity === 0)).toBe(true);
+    expect(back.cancelledMrns).toHaveLength(1);
+    expect(back.cancelledMrns[0]).toMatchObject({
+      mrnNumber: wrong.mrnNumber,
+      cancelReason: "Quantities keyed wrongly",
+      cancelledById: user.id,
+      mitId: null,
+      cancelledMitId: mit.id,
+      discrepancyStatus: null,
+    });
+    expect(await stockOf(lamp.partId)).toBe(startLamp);
+    const reversals = await prisma.stockTransaction.findMany({ where: { referenceId: wrong.id } });
+    expect(reversals.map((t) => t.quantity).sort()).toEqual([-2, -2, 2, 2]);
+    await expect(service.cancelMrn(wrong.id, user.id, "again")).rejects.toThrow(/already cancelled/);
+
+    // Received again, correctly, on a new MRN.
+    const second = await service.createMrn(mit.id, user.id);
+    expect(second.status).toBe("RECEIVED");
+    expect(second.mrn!.mrnNumber).not.toBe(wrong.mrnNumber);
+    expect(second.mrn).toMatchObject({ totalReceived: 6, totalDamaged: 0, totalShort: 0 });
+    expect(await stockOf(lamp.partId)).toBe(startLamp + 3);
+  });
+
+  it("refuses to cancel an MRN once part of its stock has been used", async () => {
+    const mit = await service.importMit(invoice("U"), user.id);
+    const done = await service.createMrn(mit.id, user.id);
+    const lamp = mit.lines[2];
+    // Everything of this part left at CPD goes out, so the MRN's 3 are no longer all there.
+    await prisma.inventoryStock.update({ where: { branchId_partId: { branchId: cpd.id, partId: lamp.partId } }, data: { quantity: 1 } });
+    await expect(service.cancelMrn(done.mrn!.id, user.id, "Too late")).rejects.toThrow(/fewer than 3 are left in stock/);
+    const still = await service.getMobisMit(mit.id);
+    expect(still.status).toBe("RECEIVED");
+    expect(still.mrn?.cancelledAt).toBeNull();
+  });
 });

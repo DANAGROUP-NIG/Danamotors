@@ -1,6 +1,7 @@
 import { PartRole } from "@prisma/client/wasm";
 import { z } from "zod";
 import { PART_SOURCE_CODES } from "./partSource";
+import { qtyNumber, QTY_STEP, QTY_DECIMALS_MESSAGE } from "../../shared/quantity";
 
 export const purchaseRequestIdParamSchema = z.object({
   params: z.object({
@@ -35,8 +36,8 @@ export const createSparePartSchema = z.object({
       .array(
         z.object({
           branchId: z.string().uuid("Invalid branch ID"),
-          quantity: z.number().int().nonnegative("Quantity must be 0 or more"),
-          minimumStock: z.number().int().nonnegative().optional(),
+          quantity: qtyNumber().nonnegative("Quantity must be 0 or more"),
+          minimumStock: qtyNumber().nonnegative().optional(),
           rackLocation: z.string().max(100).optional(),
         }),
       )
@@ -243,7 +244,7 @@ export const createPurchaseRequestSchema = z.object({
   body: z.object({
     sparePartId: z.string().uuid("Invalid spare part ID"),
     requestedById: z.string().uuid("Invalid requester ID"),
-    quantity: z.number().int().positive("Quantity must be positive"),
+    quantity: qtyNumber().positive("Quantity must be positive"),
     status: z.string().optional(),
     approvalNotes: z.string().optional(),
   }),
@@ -265,7 +266,7 @@ export const createPartIssuanceSchema = z.object({
     branchId: z.string().uuid("Invalid branch ID"),
     jobCardId: z.string().uuid("Invalid job card ID").optional(),
     issuedById: z.string().uuid("Invalid issuer ID"),
-    quantity: z.number().int().positive("Quantity must be positive"),
+    quantity: qtyNumber().positive("Quantity must be positive"),
     notes: z.string().optional(),
   }),
 });
@@ -276,7 +277,7 @@ export const createPartReturnSchema = z.object({
     branchId: z.string().uuid("Invalid branch ID"),
     // The controller always derives the actor from the authenticated session.
     returnedById: z.string().uuid("Invalid returner ID").optional(),
-    quantity: z.number().int().positive("Quantity must be positive"),
+    quantity: qtyNumber().positive("Quantity must be positive"),
     reason: z.string().optional(),
     status: z.string().optional(),
   }),
@@ -292,7 +293,7 @@ export const adjustStockSchema = z.object({
     partId: z.string().uuid("Invalid part ID"),
     quantity: z
       .number()
-      .int("Quantity must be an integer")
+      .multipleOf(QTY_STEP, QTY_DECIMALS_MESSAGE)
       .refine((q) => q !== 0, "Quantity cannot be 0"),
     type: z.enum(STOCK_ADJUST_TYPES, { message: "Type must be STOCKED (opening stock) or ADJUSTMENT" }),
     notes: z.string().max(500).optional(),
@@ -308,9 +309,7 @@ export const createTransferSchema = z.object({
       .array(
         z.object({
           partId: z.string().uuid("Invalid part ID"),
-          requestedQuantity: z
-            .number()
-            .int()
+          requestedQuantity: qtyNumber()
             .positive("Quantity must be positive"),
         }),
       )
@@ -325,8 +324,8 @@ export const updateTransferStatusSchema = z.object({
       .array(
         z.object({
           id: z.string().uuid("Invalid item ID"),
-          dispatchedQuantity: z.number().int().nonnegative().optional(),
-          receivedQuantity: z.number().int().nonnegative().optional(),
+          dispatchedQuantity: qtyNumber().nonnegative().optional(),
+          receivedQuantity: qtyNumber().nonnegative().optional(),
         }),
       )
       .optional(),
@@ -407,14 +406,10 @@ export const updateStockLocationSchema = z.object({
     .object({
       rackLocation: optionalLocationText(40),
       binCard: optionalLocationText(20),
-      minimumStock: z
-        .number()
-        .int()
+      minimumStock: qtyNumber()
         .nonnegative("Minimum stock must be 0 or more")
         .optional(),
-      maximumStock: z
-        .number()
-        .int()
+      maximumStock: qtyNumber()
         .nonnegative("Maximum stock must be 0 or more")
         .nullable()
         .optional(),

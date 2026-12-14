@@ -30,6 +30,7 @@ export const updateBranchSchema = z.object({
   parentBranchId: z.string().optional(),
   roundMrnTotal: z.boolean().optional(),
   isCentralStore: z.boolean().optional(),
+  showInSwitcher: z.boolean().optional(),
 });
 
 export type CreateBranchFormValues = z.infer<typeof createBranchSchema>;

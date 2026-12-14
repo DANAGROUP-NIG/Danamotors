@@ -26,6 +26,7 @@ import {
   dispatchStnSchema,
   receiveStnSchema,
   cancelStnSchema,
+  cancelSrnSchema,
   editStnSchema,
 } from "./stockTransfer.validation";
 
@@ -493,6 +494,19 @@ router.patch("/indents/:id/receive", requirePermission(PERMISSIONS.TRANSFER_RECE
  *     summary: Get an SRN with received, damaged and short quantities per STN line
  *     parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
  *     responses: { 200: { description: SRN } }
+ * /inventory/transfer-mrns/{id}/cancel:
+ *   post:
+ *     tags: [Stock Transfers]
+ *     summary: Cancel an SRN
+ *     description: |
+ *       Legacy SRN cancel (cancel = Y). Needs stock:mrn:cancel and a reason, at the receiving branch. The SRN's
+ *       received stock is taken back out (refused if any of it has been used), the STN lines give back what it
+ *       recorded and the STN reopens, so the goods can be received again on a new SRN. The SRN keeps its number.
+ *     parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+ *     requestBody:
+ *       required: true
+ *       content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string } } } } }
+ *     responses: { 200: { description: The cancelled SRN }, 409: { description: Already cancelled or stock used } }
  */
 router.get("/picking-lists", read, validateRequest(listPickingListsSchema), controller.listPickingLists);
 router.get("/picking-lists/:id", read, validateRequest(idParamSchema), controller.getPickingList);
@@ -574,6 +588,7 @@ router.get("/stn/:id", read, validateRequest(idParamSchema), controller.getStn);
 router.get("/cases/:id", read, validateRequest(idParamSchema), controller.getCase);
 router.get("/packing-lists/:id", read, validateRequest(idParamSchema), controller.getPackingList);
 router.get("/transfer-mrns", read, validateRequest(emptyQuerySchema), controller.listTransferMrns);
+router.post("/transfer-mrns/:id/cancel", requirePermission(PERMISSIONS.MRN_CANCEL), validateRequest(cancelSrnSchema), controller.cancelSrn);
 router.get("/transfer-mrns/:id", read, validateRequest(idParamSchema), controller.getTransferMrn);
 
 export default router;

@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { qtyNumber } from "../../shared/quantity";
 
 const uuid = (label: string) => z.string().uuid(`Invalid ${label}`);
-const quantity = z.number().int("Quantity must be a whole number").positive("Quantity must be above zero");
+const quantity = qtyNumber().positive("Quantity must be above zero");
 const day = z.string().date("Use a YYYY-MM-DD date");
 
 export const idParamSchema = z.object({ params: z.object({ id: uuid("challan ID") }) });

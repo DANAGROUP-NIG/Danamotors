@@ -33,6 +33,7 @@ import {
 } from "@/lib/table-actions";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { useBranches } from "../hooks/use-branches";
+import type { BranchListStatus } from "../api/branch.api";
 import { useUpdateBranch } from "../hooks/use-update-branch";
 import { useBulkUpdateBranches } from "../hooks/use-bulk-update-branches";
 import { useBulkDeleteBranches } from "../hooks/use-bulk-delete-branches";
@@ -169,6 +170,8 @@ export function BranchesTable() {
   const [search, setSearch] = useState("");
   const [committedSearch, setCommittedSearch] = useState("");
   const [page, setPage] = useState(1);
+  // Only active branches appear in dropdowns across the app; here all of them can be managed.
+  const [status, setStatus] = useState<BranchListStatus>("all");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteCandidates, setDeleteCandidates] = useState<Branch[] | null>(null);
 
@@ -180,6 +183,7 @@ export function BranchesTable() {
     page,
     limit: PAGE_SIZE,
     search: committedSearch || undefined,
+    status,
   });
   const branches = useMemo(() => data?.branches ?? [], [data?.branches]);
   const meta = data?.meta;
@@ -340,7 +344,9 @@ export function BranchesTable() {
         emptyMessage={
           committedSearch
             ? `No branches matching "${committedSearch}"`
-            : "No branches yet. Add one above."
+            : status === "inactive"
+              ? "No inactive branches."
+              : "No branches yet. Add one above."
         }
         rowKey={(b) => b.id}
         bulk={{
@@ -390,6 +396,25 @@ export function BranchesTable() {
             placeholder="Search by name, city, or state…"
             isLoading={isLoading}
             isFetching={isFetching}
+            filters={
+              <div className="flex items-center gap-1 rounded-md border p-0.5" role="group" aria-label="Show branches">
+                {(["all", "active", "inactive"] as const).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    aria-pressed={status === s}
+                    onClick={() => {
+                      setStatus(s);
+                      setPage(1);
+                      selection.clear();
+                    }}
+                    className={`rounded px-2.5 py-1 text-sm capitalize ${status === s ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            }
           />
 
         </div>

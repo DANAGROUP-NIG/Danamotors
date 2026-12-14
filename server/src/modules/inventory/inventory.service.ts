@@ -23,6 +23,7 @@ import { recordBinChange, recordPartChange } from "./partHistory";
 import { assertNotSimilarPart, cleanPartNumber, findSimilarParts } from "./partNumber";
 import type { LegacyPartFields, StockAdjustType } from "./inventory.validation";
 import { JobCardLineService } from "../job-card-line/jobCardLine.service";
+import { isQty } from "../../shared/quantity";
 
 const INHERITABLE_FIELDS = [
   "uom",
@@ -792,8 +793,8 @@ export class InventoryService {
     notes?: string;
     recordedById?: string;
   }) {
-    if (!Number.isInteger(data.quantity) || data.quantity === 0) {
-      throw new BadRequestError("Quantity must be a whole number other than 0");
+    if (!isQty(data.quantity) || data.quantity === 0) {
+      throw new BadRequestError("Quantity must be a number other than 0, with at most 2 decimals");
     }
     const part = await this.inventoryRepository.findSparePartById(data.partId);
     if (!part) {
@@ -1252,8 +1253,8 @@ export class InventoryService {
     reason?: string;
     status?: string;
   }) {
-    if (!Number.isInteger(data.quantity) || data.quantity <= 0)
-      throw new BadRequestError("Returned quantity must be a positive integer");
+    if (!isQty(data.quantity) || data.quantity <= 0)
+      throw new BadRequestError("Returned quantity must be above zero, with at most 2 decimals");
     return prisma.$transaction(async (tx) => {
       const initial = await tx.partIssuance.findUnique({
         where: { id: data.partIssuanceId },

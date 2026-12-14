@@ -11,6 +11,7 @@
  * stock; for branch-bought records (L/U/R) it also sets the dealer rate to the cost and recalculates
  * retail. Mobis records keep Finance's price. Lines can be corrected after posting, with a reason.
  */
+import { cancelReason, lockReceipt, markReceiptCancelled, takeReceiptStockBack } from "../inventory/receiptCancel";
 import { MrnSource, PartStatus, Prisma } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { config } from "../../config";
@@ -193,7 +194,7 @@ export class VendorReceiptService {
     // Legacy never received a vendor invoice twice since 2024; a second delivery on the same invoice needs a reason.
     const duplicateReason = input.duplicateReason?.trim() || null;
     const duplicate = await prisma.materialReceiptNote.findFirst({
-      where: { source: MrnSource.VENDOR, vendorId: vendor.id, invoiceNumber: { equals: invoiceNumber, mode: "insensitive" } },
+      where: { source: MrnSource.VENDOR, vendorId: vendor.id, invoiceNumber: { equals: invoiceNumber, mode: "insensitive" }, cancelledAt: null },
       select: { mrnNumber: true },
     });
     if (duplicate && !duplicateReason) {
@@ -280,6 +281,7 @@ export class VendorReceiptService {
         include: { lines: { include: { part: { select: { partNumber: true, taxable: true } } } } },
       });
       if (!mrn || mrn.source !== MrnSource.VENDOR) throw new NotFoundError("Vendor receipt not found");
+      if (mrn.cancelledAt) throw new ConflictError(`MRN ${mrn.mrnNumber} is cancelled and cannot be corrected`);
 
       const edits: Omit<Prisma.MaterialReceiptNoteEditCreateManyInput, "mrnId">[] = [];
       const log = (field: string, oldValue: unknown, newValue: unknown, partNumber?: string) =>
@@ -374,6 +376,33 @@ export class VendorReceiptService {
     return this.getReceipt(id);
   }
 
+  /**
+   * Cancels a vendor MRN posted in error. The record and its number stay; every line's stock is taken back out by a
+   * dated reversal movement, and the MRN drops out of registers and totals. Allowed only while nothing depends on it:
+   * no unit returned to the vendor and every received unit still in stock at the branch. Part prices the MRN set
+   * are not rolled back (the next receipt sets them again).
+   */
+  async cancelReceipt(id: string, input: { reason: string }, actorId: string) {
+    const reason = cancelReason(input.reason);
+
+    await prisma.$transaction(async (tx) => {
+      await lockReceipt(tx, id);
+      const mrn = await tx.materialReceiptNote.findUnique({
+        where: { id },
+        include: { lines: { include: { part: { select: { partNumber: true } } } }, _count: { select: { returns: true } } },
+      });
+      if (!mrn || mrn.source !== MrnSource.VENDOR) throw new NotFoundError("Vendor receipt not found");
+      if (mrn.cancelledAt) throw new ConflictError(`MRN ${mrn.mrnNumber} is already cancelled`);
+      if (mrn._count.returns > 0 || mrn.lines.some((l) => l.returnedQuantity > 0)) {
+        throw new ConflictError(`MRN ${mrn.mrnNumber} has parts returned to the vendor and cannot be cancelled; correct it instead`);
+      }
+      await takeReceiptStockBack(tx, mrn, { type: "RECEIVED", label: `MRN ${mrn.mrnNumber}`, reason, actorId });
+      await markReceiptCancelled(tx, mrn, reason, actorId);
+    }, TX_OPTIONS);
+
+    return this.getReceipt(id);
+  }
+
   async listReceipts(filters: { branchId?: string; search?: string }) {
     const search = filters.search?.trim();
     return prisma.materialReceiptNote.findMany({
@@ -402,6 +431,7 @@ export class VendorReceiptService {
       include: {
         receivingBranch: branchSelect,
         receivedBy: userSelect,
+        cancelledBy: userSelect,
         vendorParty: vendorSelect,
         lines: { include: { part: partSelect }, orderBy: { part: { partNumber: "asc" } } },
         edits: { include: { editedBy: userSelect }, orderBy: { createdAt: "asc" } },

@@ -43,6 +43,7 @@ export class VendorReturnService {
         include: { lines: { include: { part: { select: { partNumber: true } } } } },
       });
       if (!mrn || mrn.source !== MrnSource.VENDOR) throw new NotFoundError("Vendor receipt not found");
+      if (mrn.cancelledAt) throw new ConflictError(`MRN ${mrn.mrnNumber} is cancelled: nothing on it can be returned`);
 
       const vendorId = input.vendorId ?? mrn.vendorId;
       if (!vendorId) throw new BadRequestError("Choose the vendor the parts go back to");

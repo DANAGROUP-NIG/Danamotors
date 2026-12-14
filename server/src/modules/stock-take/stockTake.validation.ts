@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { StockAuditLevel, StockTakeStatus, StockTakeType } from "@prisma/client";
 import { BIN_LIMIT } from "./stockTake.logic";
+import { qtyNumber } from "../../shared/quantity";
 
 const uuid = (label: string) => z.string().uuid(`Invalid ${label}`);
 const optionalText = (max: number) => z.string().trim().max(max).optional();
-const count = z.number().int("Quantities must be whole numbers").nonnegative("Quantities cannot be negative");
+const count = qtyNumber().nonnegative("Quantities cannot be negative");
 const basis = z.enum(["PART", "BIN"]);
 
 export const idParamSchema = z.object({ params: z.object({ id: uuid("stock taking ID") }) });

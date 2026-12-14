@@ -4,6 +4,7 @@ import { inventoryKeys } from "@/features/inventory/api/inventory.keys";
 import { notificationKeys } from "@/features/notification/api/notification.keys";
 import { indentKeys } from "../api/indent.keys";
 import {
+  cancelSrnRequest,
   cancelStnRequest,
   editStnRequest,
   directStnRequest,
@@ -60,6 +61,13 @@ export const useDirectStn = () =>
     (payload: DirectStnPayload) => directStnRequest(payload),
     (stn) => `Direct STN ${stn.stnNumber} dispatched`,
     "Failed to send the direct STN",
+  );
+
+export const useCancelSrn = () =>
+  useStnMutation(
+    ({ stnId, srnId, reason }: { stnId: string; srnId: string; reason: string }) => cancelSrnRequest(stnId, srnId, reason),
+    (stn) => `SRN cancelled. STN ${stn.stnNumber} is open to be received again`,
+    "Failed to cancel the SRN",
   );
 
 export const useCancelStn = () =>

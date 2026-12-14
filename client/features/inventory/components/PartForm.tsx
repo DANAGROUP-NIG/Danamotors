@@ -19,6 +19,7 @@ import { codeLabel, PART_FLAG_LABELS, PART_TYPE_LABELS } from "../lib/part-codes
 import { NumberInput } from "@/components/forms/NumberInput";
 import { cn } from "@/lib/utils";
 import { SimilarPartsWarning, useSimilarPartsBlocking } from "./SimilarPartsWarning";
+import { isQty } from "@/lib/quantity";
 
 export const UOM_OPTIONS = ["UNIT", "PCS", "SET", "PAIR", "LITRE", "KG", "METRE", "BOX", "KIT"];
 
@@ -175,7 +176,7 @@ export function PartForm({ part, onSuccess, onCancel }: PartFormProps) {
       onSuccess: (saved) => {
         const entries = Object.entries(stock)
           .map(([branchId, qty]) => ({ branchId, partId: saved.id, quantity: Number(qty) }))
-          .filter((e) => Number.isInteger(e.quantity) && e.quantity > 0);
+          .filter((e) => isQty(e.quantity) && e.quantity > 0);
         const done = () => {
           reset(toDefaults());
           setStock({});
