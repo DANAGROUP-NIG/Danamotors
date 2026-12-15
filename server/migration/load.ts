@@ -2296,11 +2296,12 @@ async function main() {
     const keys = new Set([...bookStock.keys(), ...net.keys(), ...preNet.keys()]);
     const opening: R[] = [];
     let neg = 0, negQ = 0, zero = 0;
+    const negatives: { branchId: string; partId: string; q: number; book: number; net: number }[] = [];
     for (const k of keys) {
       const [branchId, partId_] = k.split("|");
       const q = rq((bookStock.get(k) ?? 0) - (net.get(k) ?? 0));
       if (q === 0) { zero++; continue; }
-      if (q < 0) { neg++; negQ += q; }
+      if (q < 0) { neg++; negQ += q; negatives.push({ branchId, partId: partId_, q, book: bookStock.get(k) ?? 0, net: net.get(k) ?? 0 }); }
       opening.push({ id: randomUUID(), branchId, partId: partId_, type: "STOCKED", quantity: q, referenceId: `MIGRATION-OPENING-${cutover}`, createdAt: moveSince,
         notes: null });
     }
@@ -2310,7 +2311,15 @@ async function main() {
     counts.push(["Stock movements (last 24 months)", dbs, "", moves.length,
       `${moveSince.toISOString().slice(0, 10)} to ${cutover}: ${[...moveStats].map(([t, x]) => `${label[t] ?? t} ${x.n} (${x.q > 0 ? "+" : ""}${x.q} units${x.fractions ? `, ${x.fractions} fractional rounded` : ""})`).join("; ")}`]);
     counts.push(["Opening entries (STOCKED, at the window start)", dbs, keys.size, opening.length,
-      `one per stock holding so its movements add up to the book stock at ${cutover}; ${zero} need none; ${neg} negative (${negQ} units: the legacy movements took out more than the stock the window started with)`]);
+      `one per stock holding so its movements add up to the book stock at ${cutover}; ${zero} need none; ${neg} negative (${rq(negQ)} units, listed: legacy's book stock is lower than its own movements imply)`]);
+    // Legacy never lets stock go below zero, so a negative opening means legacy's book disagrees with its own
+    // documents (seen: a year end that carried 0.0 forward from a closing 0.0999). Loaded as legacy has it.
+    if (negatives.length) {
+      const parts = new Map((await prisma.sparePart.findMany({ where: { id: { in: negatives.map((x) => x.partId) } }, select: { id: true, partNumber: true, name: true } })).map((x) => [x.id, x]));
+      const branches = new Map((await prisma.branch.findMany({ where: { id: { in: negatives.map((x) => x.branchId) } }, select: { id: true, code: true } })).map((x) => [x.id, x.code]));
+      for (const x of negatives.sort((a, b) => a.q - b.q))
+        add("Opening stock — negative at the window start (loaded as legacy has it)", `| ${branches.get(x.branchId) ?? ""} | ${parts.get(x.partId)?.partNumber ?? ""} | ${parts.get(x.partId)?.name ?? ""} | ${rq(x.book)} | ${rq(x.net)} | ${x.q} |`);
+    }
   }
 
   const estAll = [...estHow.values()].reduce((a, n) => a + n, 0);
@@ -2427,6 +2436,7 @@ function writeReport(ms: number) {
     "MITs — line not loaded": "| Database | MIT | Part | Flag | Reason |\n|---|---|---|---|---|",
     "Transfers by route": "| Sender's database | From | To | STNs (year) | Cancelled | Received (matched) | In transit (loaded) | Note |\n|---|---|---|---|---|---|---|---|",
     "Transfers — received, but check the match": "| Route | STN | Date | Amount (₦) | SRN | Date | Amount (₦) | Note | SRN remarks |\n|---|---|---|---|---|---|---|---|---|",
+    "Opening stock — negative at the window start (loaded as legacy has it)": "| Store | Part | Name | Legacy book stock at the cutover | Net of the window's movements | Opening |\n|---|---|---|---|---|---|",
     "Transfers — in transit at the cutover (loaded as dispatched)": "| Route | STN | Date | Days in transit (over 30 in bold: probably never received, check) | Amount (₦) | Lines | Remarks |\n|---|---|---|---|---|---|---|",
     "Transfers — in transit, fractional quantities rounded": "| Route | STN | Part | Flag | Legacy qty | Loaded qty | Value difference (₦) |\n|---|---|---|---|---|---|---|",
     "Transfers — in transit, not loaded":"| Route | STN | Date | Amount (₦) | Reason |\n|---|---|---|---|---|",
