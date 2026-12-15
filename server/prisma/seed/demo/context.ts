@@ -200,7 +200,7 @@ export async function ensureReference(ctx: DemoContext): Promise<Reference> {
     // Parts have no category, description or part-level location any more; the stock row holds the rack.
     const { stock, warrantyRate, category: _category, ...fields } = p as (typeof PARTS)[PartKey] & { warrantyRate?: number };
     const part =
-      (await prisma.sparePart.findUnique({ where: { partNumber: p.partNumber } })) ??
+      (await prisma.sparePart.findFirst({ where: { partNumber: p.partNumber, sourceOfPartId: null } })) ??
       (await prisma.sparePart.create({
         data: { ...fields, warrantyRate: warrantyRate ?? null, taxable: true },
       }));
