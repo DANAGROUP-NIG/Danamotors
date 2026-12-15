@@ -5,6 +5,8 @@ export type PrinterStatus = "READY" | "PAUSED" | "PAPER_OUT" | "HEAD_OPEN" | "ER
 export interface LabelPart {
   id: string;
   partNumber: string;
+  /** Source of the part (internal; the label itself prints the number only). */
+  partFlag?: string;
   name: string;
   priceCategoryCode: string | null;
   bin: string | null;

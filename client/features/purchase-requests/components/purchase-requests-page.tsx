@@ -35,6 +35,7 @@ import { useAuth } from "@/features/auth/hooks/use-auth";
 import { INVENTORY_PERMISSIONS } from "@/features/auth/roles";
 import type { PurchaseRequest } from "../types/purchase-request.types";
 import { formatDate } from "@/lib/format";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 const PAGE_SIZE = 10;
 
@@ -171,7 +172,12 @@ export function PurchaseRequestsPage() {
     },
     {
       header: "Part #",
-      render: (pr) => <span className="text-muted-foreground">{pr.sparePart.partNumber}</span>,
+      render: (pr) => (
+        <span className="text-muted-foreground">
+          {pr.sparePart.partNumber}
+          <PartSourceBadge flag={pr.sparePart.partFlag} />
+        </span>
+      ),
     },
     {
       header: "Qty",

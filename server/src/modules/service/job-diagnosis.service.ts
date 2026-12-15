@@ -450,12 +450,13 @@ export class JobDiagnosisService {
       where: { partStatus: "ACTIVE", ...search },
       orderBy: [{ name: "asc" }, { partNumber: "asc" }],
       take: 20,
-      select: { id: true, partNumber: true, name: true, uom: true, taxCategory: true, reportTaxCategoryCode: true },
+      select: { id: true, partNumber: true, partFlag: true, name: true, uom: true, taxCategory: true, reportTaxCategoryCode: true },
     });
     return {
       options: parts.map((part) => ({
         id: part.id,
         partNumber: part.partNumber,
+        partFlag: part.partFlag,
         name: part.name,
         uom: part.uom,
         kind: categoryOf(part) === "OIL" ? "OIL" : "PART",

@@ -121,8 +121,9 @@ export async function getPriceCategoriesRequest(): Promise<PriceCategory[]> {
  * Legacy Part Query: premises locations, alternates and other branches for one part number; a part not
  * in Part Master comes back from the Mobis catalogue (legacy Part Enquiry).
  */
-export function partQueryRequest(partNumber: string, branchId?: string) {
-  return apiGet<PartQueryResponse>(`${API_ROUTES.inventory.parts.query}${qs({ partNumber, branchId })}`);
+export function partQueryRequest(partNumber: string, branchId?: string, source?: string) {
+  // A bare number means the main part; `source` (a part flag) picks one of its source records, which share the number.
+  return apiGet<PartQueryResponse>(`${API_ROUTES.inventory.parts.query}${qs({ partNumber, branchId, source })}`);
 }
 
 /** Parts whose number differs from `partNumber` only by spaces, hyphens, case or hidden characters. */

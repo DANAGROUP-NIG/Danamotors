@@ -17,7 +17,7 @@ import { Holding, Movement, partColumns, StockReportService } from "./stockRepor
 
 const DAY_MS = 86_400_000;
 const LAGOS_DATE = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos" });
-const partSelect = { select: { id: true, partNumber: true, name: true, unitPrice: true, priceCategoryCode: true } } as const;
+const partSelect = { select: { id: true, partNumber: true, partFlag: true, name: true, unitPrice: true, priceCategoryCode: true } } as const;
 const userSelect = { select: { firstName: true, lastName: true } } as const;
 
 /** Movements the profitability statement prices: sales, jobs, STNs and adjustments, and their returns. */
@@ -547,7 +547,7 @@ export class MisReportService {
         stn: { select: { stnNumber: true, destinationBranch: { select: { name: true } } } },
         cases: {
           orderBy: { caseNumber: "asc" },
-          select: { caseNumber: true, lines: { select: { quantity: true, stnLine: { select: { unitRate: true, part: { select: { partNumber: true, name: true } } } } } } },
+          select: { caseNumber: true, lines: { select: { quantity: true, stnLine: { select: { unitRate: true, part: { select: { partNumber: true, partFlag: true, name: true } } } } } } },
         },
       },
       orderBy: [{ packingDate: "asc" }, { packingNumber: "asc" }],

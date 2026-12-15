@@ -4,6 +4,8 @@ import type { JobStage } from "./job-workspace.types";
 export interface PartToIssue {
   sparePartId: string;
   partNumber: string | null;
+  /** Source of the part (internal): a source record shares its main part's number. */
+  partFlag?: string | null;
   description: string;
   requested: number;
   issued: number;

@@ -24,6 +24,7 @@ import {
 import type { CustomerOrder } from "../types/part-sale.types";
 import { DocumentTermsBlock } from "@/components/DocumentTermsBlock";
 import { HandheldCard } from "@/features/handheld";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 const thCls = "px-3 py-2 text-left text-sm font-medium uppercase tracking-wider text-slate-400 whitespace-nowrap";
 const tdCls = "px-3 py-2 whitespace-nowrap";
@@ -224,7 +225,7 @@ export function OrderDetail({ id }: { id: string }) {
                     <tr key={l.id} className="border-t border-slate-100">
                       <td className={cn(tdCls, "font-mono font-medium")}>
                         <Link href={`/part-master/${l.partId}`} className="hover:underline">
-                          {l.part.partNumber}
+                          {l.part.partNumber}<PartSourceBadge flag={l.part.partFlag} />
                         </Link>
                       </td>
                       <td className={cn(tdCls, "max-w-64 truncate")}>{l.part.name}</td>

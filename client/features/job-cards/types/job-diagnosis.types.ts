@@ -103,6 +103,8 @@ export interface LabourOption {
 export interface PartOption {
   id: string;
   partNumber: string;
+  /** Source of the part (internal): a source record shares its main part's number. */
+  partFlag?: string;
   name: string;
   uom: string;
   kind: "PART" | "OIL";

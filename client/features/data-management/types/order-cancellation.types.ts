@@ -2,6 +2,8 @@
 export type PendingLine = {
   id: string;
   partNumber: string;
+  /** Source of the part (internal): a source record shares its main part's number. Absent on indent lines. */
+  partFlag?: string;
   description: string;
   ordered: number;
   /** What cancelling the line would take off: still to bill (CPO) or to supply (indent). */

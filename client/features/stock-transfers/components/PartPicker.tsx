@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { searchIndentPartsRequest } from "../api/indent.api";
 import { indentKeys } from "../api/indent.keys";
 import type { PartSearchResult } from "../types/indent.types";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 export type PartSearchQuery = (search: string) => {
   queryKey: readonly unknown[];
@@ -106,7 +107,10 @@ export function PartPicker({
                 }}
               >
                 <span className="min-w-0">
-                  <span className="block font-mono text-sm font-medium">{part.partNumber}</span>
+                  <span className="block font-mono text-sm font-medium">
+                    {part.partNumber}
+                    <PartSourceBadge flag={part.partFlag} />
+                  </span>
                   <span className="block truncate text-muted-foreground">
                     {part.name}
                     {part.priceCategoryCode ? ` · Cat. ${part.priceCategoryCode}` : ""}

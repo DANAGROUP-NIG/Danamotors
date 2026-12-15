@@ -243,7 +243,7 @@ export class PartsReportService {
         invoice: { select: { invoiceNumber: true, issuedDate: true, partsDiscountPercent: true, customer: customerSelect } },
         customerOrderLine: { select: { order: { select: { cpoNumber: true } } } },
       },
-      orderBy: [{ invoice: { issuedDate: "asc" } }, { invoice: { invoiceNumber: "asc" } }, { part: { partNumber: "asc" } }],
+      orderBy: [{ invoice: { issuedDate: "asc" } }, { invoice: { invoiceNumber: "asc" } }, { part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
     });
     return lines.map((l) => ({
       billNumber: l.invoice.invoiceNumber,
@@ -541,7 +541,7 @@ export class PartsReportService {
         },
       },
       include: { part: partSelect, order: { select: { cpoNumber: true, orderDate: true, status: true, customerRefNo: true, customer: customerSelect } } },
-      orderBy: [{ order: { orderDate: "asc" } }, { order: { cpoNumber: "asc" } }, { part: { partNumber: "asc" } }],
+      orderBy: [{ order: { orderDate: "asc" } }, { order: { cpoNumber: "asc" } }, { part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
     });
     return lines
       .map((l) => ({ l, pending: l.orderedQuantity - l.billedQuantity - l.cancelledQuantity }))
@@ -591,7 +591,7 @@ export class PartsReportService {
         part: partSelect,
         challan: { select: { challanNumber: true, challanDate: true, gatePassNumber: true, customer: customerSelect } },
       },
-      orderBy: [{ challan: { challanDate: "asc" } }, { challan: { challanNumber: "asc" } }, { part: { partNumber: "asc" } }],
+      orderBy: [{ challan: { challanDate: "asc" } }, { challan: { challanNumber: "asc" } }, { part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
     });
     return lines.map((l) => {
       const [y, m, d] = LAGOS_DAY.format(l.challan.challanDate).split("-");
@@ -629,7 +629,7 @@ export class PartsReportService {
         part: partSelect,
         mrn: { select: { id: true, mrnNumber: true, receiptDate: true, vendor: true, invoiceNumber: true, invoiceDate: true, mit: { select: { mitNumber: true, invoiceDate: true } } } },
       },
-      orderBy: [{ mrn: { vendor: "asc" } }, { mrn: { receiptDate: "asc" } }, { mrn: { mrnNumber: "asc" } }, { part: { partNumber: "asc" } }],
+      orderBy: [{ mrn: { vendor: "asc" } }, { mrn: { receiptDate: "asc" } }, { mrn: { mrnNumber: "asc" } }, { part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
     });
     if (f.option !== "SUMMARY") {
       return lines.map((l) => ({
@@ -691,7 +691,7 @@ export class PartsReportService {
         part: partSelect,
         mit: { select: { mitNumber: true, transitDate: true, invoiceNumber: true, conversionRate: true, status: true } },
       },
-      orderBy: [{ mit: { transitDate: "asc" } }, { mit: { mitNumber: "asc" } }, { lineNumber: "asc" }, { part: { partNumber: "asc" } }],
+      orderBy: [{ mit: { transitDate: "asc" } }, { mit: { mitNumber: "asc" } }, { lineNumber: "asc" }, { part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
     });
     return lines.map((l) => {
       const cancelled = l.mit.status === MitStatus.CANCELLED;
@@ -791,7 +791,7 @@ export class PartsReportService {
           },
         },
       },
-      orderBy: [{ mrn: { receiptDate: "asc" } }, { mrn: { mrnNumber: "asc" } }, { part: { partNumber: "asc" } }],
+      orderBy: [{ mrn: { receiptDate: "asc" } }, { mrn: { mrnNumber: "asc" } }, { part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
     });
     return lines.map((l) => ({
       mrnNumber: l.mrn.mrnNumber,
@@ -825,7 +825,7 @@ export class PartsReportService {
       },
       include: {
         part: partSelect,
-        requestedPart: { select: { partNumber: true } },
+        requestedPart: { select: { partNumber: true, partFlag: true } },
         pickingList: {
           select: {
             pickingNumber: true,
@@ -886,7 +886,7 @@ export class PartsReportService {
           },
         },
       },
-      orderBy: [{ stn: { documentDate: "asc" } }, { stn: { stnNumber: "asc" } }, { part: { partNumber: "asc" } }],
+      orderBy: [{ stn: { documentDate: "asc" } }, { stn: { stnNumber: "asc" } }, { part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
     });
     const rows = lines.map((l) => ({
       group: documentHeading(l.stn.stnNumber, l.stn.documentDate, (byStore ? l.stn.sourceBranch : l.stn.destinationBranch).name),
@@ -917,7 +917,7 @@ export class PartsReportService {
         part: partSelect,
         mrn: { select: { mrnNumber: true, receiptDate: true, sourceBranch: { select: { name: true } } } },
       },
-      orderBy: [{ mrn: { receiptDate: "asc" } }, { mrn: { mrnNumber: "asc" } }, { part: { partNumber: "asc" } }],
+      orderBy: [{ mrn: { receiptDate: "asc" } }, { mrn: { mrnNumber: "asc" } }, { part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
     });
     return lines.map((l) => {
       const store = l.mrn.sourceBranch?.name ?? "";
@@ -955,7 +955,7 @@ export class PartsReportService {
         part: partSelect,
         stn: { select: { stnNumber: true, documentDate: true, status: true, sourceBranch: { select: { name: true } }, packingList: { select: { packingNumber: true } } } },
       },
-      orderBy: [{ stn: { documentDate: "asc" } }, { stn: { stnNumber: "asc" } }, { part: { partNumber: "asc" } }],
+      orderBy: [{ stn: { documentDate: "asc" } }, { stn: { stnNumber: "asc" } }, { part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
     });
     return lines
       .map((l) => ({ l, pending: l.quantity - l.receivedQuantity - l.damagedQuantity - l.shortQuantity }))

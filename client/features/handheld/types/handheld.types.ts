@@ -16,6 +16,8 @@ export interface HandheldDocumentLine {
   mitLineId: string | null;
   partId: string | null;
   partNumber: string;
+  /** The line's part record: its source (flag) tells a source record from its main part, which share the number. */
+  part?: { partFlag: string } | null;
   partName: string | null;
   binLocation: string | null;
   caseNumber: string | null;
@@ -25,6 +27,8 @@ export interface HandheldDocumentLine {
   damagedQuantity: number;
   shortReason: HandheldShortReason | null;
   scannedPartNumber: string | null;
+  /** The source the picker chose with "Pick another flag" (source records share their main part's number). */
+  scannedPartFlag?: string | null;
   note: string | null;
 }
 
@@ -42,6 +46,8 @@ export interface DocumentReviewLine {
   damagedQuantity: number;
   shortReason: HandheldShortReason | null;
   scannedPartNumber: string | null;
+  /** The source the picker chose with "Pick another flag" (source records share their main part's number). */
+  scannedPartFlag?: string | null;
   note: string | null;
 }
 

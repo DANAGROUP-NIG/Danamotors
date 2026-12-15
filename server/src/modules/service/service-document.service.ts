@@ -261,7 +261,7 @@ export class ServiceDocumentService {
                 ),
             },
           },
-          select: { id: true, partNumber: true, uom: true },
+          select: { id: true, partNumber: true, partFlag: true, uom: true },
         });
         const branch = await tx.branch.findUnique({
           where: { id: document.branchId! },

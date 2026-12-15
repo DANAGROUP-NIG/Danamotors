@@ -111,7 +111,7 @@ export async function unclassifiedBillingParts(db: Prisma.TransactionClient) {
     // Any part with a retail rate can enter a future customer estimate or bill.
     const parts = await db.sparePart.findMany({
         where: { retailRate: { not: null } },
-        select: { id: true, partNumber: true, name: true, taxCategory: true, reportTaxCategoryCode: true },
+        select: { id: true, partNumber: true, partFlag: true, name: true, taxCategory: true, reportTaxCategoryCode: true },
         orderBy: { partNumber: 'asc' },
     });
     return parts.filter(part => !Object.hasOwn(defaultPartsVatRates, categoryOf(part)))

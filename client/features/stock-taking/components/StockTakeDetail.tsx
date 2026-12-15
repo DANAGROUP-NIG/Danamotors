@@ -44,6 +44,7 @@ import {
   RemoveLinesDialog,
 } from "./StockTakeDialogs";
 import type { CountSheet, Kind, LineFilter, StockTakeLine } from "../types/stock-taking.types";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 const thCls = "px-3 py-2 text-left text-sm font-medium uppercase tracking-wider text-slate-400 whitespace-nowrap";
 const tdCls = "px-3 py-2 whitespace-nowrap";
@@ -164,9 +165,12 @@ export function StockTakeDetail({ id, kind = "COUNT" }: { id: string; kind?: Kin
       render: (l) => (
         <span>
           {l.partId ? (
-            <Link href={`/part-master/${l.partId}`} className="font-mono font-medium hover:underline">
-              {l.partNumber}
-            </Link>
+            <>
+              <Link href={`/part-master/${l.partId}`} className="font-mono font-medium hover:underline">
+                {l.partNumber}
+              </Link>
+              <PartSourceBadge flag={l.part?.partFlag} print />
+            </>
           ) : (
             <span className="font-mono font-medium text-red-700">{l.partNumber}</span>
           )}

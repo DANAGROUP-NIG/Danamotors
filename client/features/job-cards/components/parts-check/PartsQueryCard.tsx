@@ -23,6 +23,7 @@ import { optionSource, priceText, queryLineAnswer, queryableLines, savingPerUnit
 import type { EstimateLine } from "../../types/job-estimate.types";
 import type { PartsQuery, PartsQueryLine, QueryOption } from "../../types/job-parts-check.types";
 import { StageCard } from "../workspace/StageCard";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 const MAX_OPTIONS = 5;
 
@@ -223,7 +224,11 @@ function OptionSummary({ option }: { option: QueryOption }) {
   return (
     <span className="min-w-0 flex-1 space-y-0.5">
       <span className="block font-medium">
-        <span className="font-mono text-xs">{option.partNumber}</span> {option.name}
+        <span className="font-mono text-xs">
+          {option.partNumber}
+          <PartSourceBadge flag={option.partFlag} />
+        </span>{" "}
+        {option.name}
       </span>
       <span className="block text-xs text-muted-foreground">
         {optionSource(option)}. {stockLine(option)}.
@@ -419,7 +424,11 @@ function QueryLineAnswer({
   return (
     <fieldset className={cn("grid gap-3 rounded-lg border p-3", problem ? "border-red-300" : "border-border")} aria-describedby={problem ? `${id}-error` : undefined}>
       <legend className="px-1 text-sm font-semibold">
-        <span className="font-mono text-xs">{line.partNumber ?? NOT_PROVIDED}</span> {line.description}
+        <span className="font-mono text-xs">
+          {line.partNumber ?? NOT_PROVIDED}
+          <PartSourceBadge flag={line.partFlag} />
+        </span>{" "}
+        {line.description}
       </legend>
       <p className="text-xs text-muted-foreground">
         On the estimate at {formatMoney(line.rate)} each, quantity {formatQuantity(line.quantity)}. {stockLine({ available: line.available, rack: null })}.

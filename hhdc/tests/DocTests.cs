@@ -232,6 +232,57 @@ public static class DocTests
         Check.Equal("", s.Substitute(0), "choosing the ordered part again clears the substitute");
     }
 
+    public static void TestAnotherFlagOfTheSameNumberIsASubstitute()
+    {
+        // A source record carries its main part's real number: only the flag tells the local horn from the Mobis one.
+        string log;
+        HandheldDoc doc = Indent();
+        doc.Lines[0].Flag = "O";
+        doc.Lines[0].FlagPartsText = "L=96611P2700;U=96611P2700";
+        DocSession s = Session(doc, out log);
+        s.SetSubstitute(0, "96611P2700", "L");
+        Check.Equal("96611P2700", s.Substitute(0), "the same number is a substitute when another flag is picked");
+        Check.Equal("L", s.SubstituteFlag(0), "with its flag");
+        Check.Equal("96611P2700 flag L", s.SubstituteText(0), "shown with the flag");
+        s.ScanPart(0, "96611p2700", 1, false);
+        Check.Equal(1, s.Quantity(0), "the label's number counts for the local record");
+        Check.Equal("L", s.SubstituteFlag(0), "and the line stays on the local record");
+
+        DocSession again = new DocSession(doc, new CountStore(log), Now);
+        Check.Equal("L", again.SubstituteFlag(0), "the flag is saved to the results file");
+        Check.Equal(1, again.Quantity(0), "with the count");
+        PickState st = PickLog.Replay(File.ReadAllLines(log));
+        List<Dictionary<string, object>> rows = (List<Dictionary<string, object>>)DocUploadBuilder.Build(doc, st)["lines"];
+        Check.Equal("96611P2700", (string)rows[0]["scannedPartNumber"], "uploaded number");
+        Check.Equal("L", (string)rows[0]["scannedPartFlag"], "uploaded with the flag");
+
+        Rule(delegate { s.SetSubstitute(0, "96611P2700", "U"); }, "already picked", "one part per line");
+        s.Scan(0, -1, false);
+        s.SetSubstitute(0, "96611P2700", "O");
+        Check.Equal("", s.Substitute(0), "the ordered flag puts the line back on the ordered part");
+        Check.Equal("", s.SubstituteFlag(0), "no flag left behind");
+        s.SetSubstitute(0, "96611P2710");
+        Check.Equal("", s.SubstituteFlag(0), "a scanned substitute is its main part");
+    }
+
+    public static void TestPickLogReadsLinesFromTheEarlierApp()
+    {
+        LineResult r = new LineResult();
+        r.LineId = "l1"; r.Quantity = 2; r.Scanned = "96611P2700"; r.ScannedFlag = "L";
+        r.AtUtc = new DateTime(2026, 12, 15, 9, 0, 0, DateTimeKind.Utc);
+        string line = PickLog.Line(r);
+        Check.Equal(10, line.Split('\t').Length, "ten fields, the flag before the end mark");
+        Check.Equal("L", PickLog.Replay(new string[] { line }).Result("l1").ScannedFlag, "flag read back");
+
+        // The earlier app wrote nine fields: no flag.
+        string[] f = line.Split('\t');
+        string earlier = string.Join("\t", f, 0, 8) + "\t.";
+        PickState old = PickLog.Replay(new string[] { earlier });
+        Check.Equal(0, old.Skipped, "the earlier line is read");
+        Check.Equal(2, old.Result("l1").Quantity, "with its count");
+        Check.Equal("", old.Result("l1").ScannedFlag, "and no flag");
+    }
+
     public static void TestUnknownCodeIsPartNotFoundNeverASubstitute()
     {
         string log;

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { HandheldDocumentStatus, HandheldDocumentType, HandheldShortReason } from "@prisma/client";
 import { countEntrySchema } from "../stock-take/stockTake.validation";
 import { printerSchema } from "../labels/labels.validation";
+import { PART_SOURCE_CODES } from "../inventory/partSource";
 
 const uuid = (label: string) => z.string().uuid(`Invalid ${label}`);
 const optionalText = (max: number) => z.string().trim().max(max).optional();
@@ -52,6 +53,8 @@ const documentResult = z.object({
         damagedQuantity: count.optional(),
         shortReason: z.nativeEnum(HandheldShortReason).optional(),
         scannedPartNumber: optionalText(40),
+        // The source the picker chose with "Pick another flag" (a main part and its source records share a number).
+        scannedPartFlag: z.enum(PART_SOURCE_CODES).optional(),
         note: optionalText(200),
       }),
     )

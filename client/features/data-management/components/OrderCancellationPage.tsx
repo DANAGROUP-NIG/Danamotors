@@ -18,6 +18,7 @@ import type { CustomerSearchResult } from "@/features/part-sale/types/part-sale.
 import { useCancelLines, usePendingOrders } from "../hooks/use-order-cancellation";
 import { CANCELLATION_KINDS, type CancellationKind } from "../lib/order-cancellation";
 import type { PendingOrder, PendingOrderFilters } from "../types/order-cancellation.types";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 const thCls = "px-3 py-2 text-left text-sm font-medium uppercase tracking-wider text-slate-400 whitespace-nowrap";
 const tdCls = "px-3 py-2 whitespace-nowrap";
@@ -223,7 +224,10 @@ export function OrderCancellationPage({ kind }: { kind: CancellationKind }) {
                               aria-label={`Cancel ${l.partNumber} on ${o.number}`}
                             />
                           </td>
-                          <td className={cn(tdCls, "font-mono text-slate-800")}>{l.partNumber}</td>
+                          <td className={cn(tdCls, "font-mono text-slate-800")}>
+                            {l.partNumber}
+                            <PartSourceBadge flag={l.partFlag} />
+                          </td>
                           <td className={cn(tdCls, "text-slate-500")}>{l.description}</td>
                           <td className={cn(tdCls, "text-right")}>{l.ordered}</td>
                           <td className={cn(tdCls, "text-right font-medium text-amber-700")}>{l.pending}</td>

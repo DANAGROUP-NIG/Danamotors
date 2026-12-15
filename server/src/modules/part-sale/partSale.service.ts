@@ -9,6 +9,8 @@
  * several CPOs of the same customer. A return raises a credit note that is set off
  * against the bill's outstanding first; anything left stays as party credit.
  */
+import { findPartIdByNumber } from "../inventory/partNumber";
+import { isOtherRecord, sourceLabel } from "../inventory/partSource";
 import { randomUUID } from "crypto";
 import { CustomerOrderStatus, PackingListStatus, PartStatus, Prisma, SaleTaxForm, TransferCaseStatus, TransportMode } from "@prisma/client";
 import prisma from "../../prisma/client";
@@ -194,7 +196,7 @@ export class PartSaleService {
 
     const parts = await prisma.sparePart.findMany({
       where: { id: { in: input.lines.map((l) => l.partId) } },
-      select: { id: true, partNumber: true, partStatus: true, retailRate: true },
+      select: { id: true, partNumber: true, partFlag: true, partStatus: true, retailRate: true },
     });
     const lines = input.lines.map((line) => {
       const part = parts.find((p) => p.id === line.partId);
@@ -270,7 +272,7 @@ export class PartSaleService {
         customer: customerSelect,
         createdBy: userSelect,
         lines: {
-          orderBy: { part: { partNumber: "asc" } },
+          orderBy: [{ part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
           include: {
             part: partSelect,
             invoiceLines: {
@@ -336,10 +338,10 @@ export class PartSaleService {
    * checked; what it found joins the checked units, and the short goes back to free stock. Runs
    * inside the caller's transaction.
    */
-  async applyHandheldPickInTx(tx: Tx, orderId: string, picked: { lineId: string; quantity: number; supplyPartNumber?: string | null }[]) {
+  async applyHandheldPickInTx(tx: Tx, orderId: string, picked: { lineId: string; quantity: number; supplyPartNumber?: string | null; supplyPartFlag?: string | null }[]) {
     const order = await this.lockOrder(tx, orderId);
     let short = 0;
-    const substitutes: { line: (typeof order.lines)[number]; quantity: number; partNumber: string }[] = [];
+    const substitutes: { line: (typeof order.lines)[number]; quantity: number; partNumber: string; partFlag: string | null }[] = [];
     for (const line of [...order.lines].sort((a, b) => a.partId.localeCompare(b.partId))) {
       const entry = picked.find((p) => p.lineId === line.id);
       if (!entry) continue;
@@ -348,9 +350,9 @@ export class PartSaleService {
         throw new ConflictError(`${line.part.partNumber}: ${entry.quantity} picked but only ${Math.max(0, sent)} reserved and unchecked now`);
       }
       const supplyNumber = entry.supplyPartNumber?.trim();
-      if (entry.quantity > 0 && supplyNumber && supplyNumber.toUpperCase() !== line.part.partNumber.toUpperCase()) {
+      if (entry.quantity > 0 && supplyNumber && isOtherRecord(line.part, supplyNumber, entry.supplyPartFlag)) {
         // Applied after the other lines, so a line of the order for the substitute part is read fresh.
-        substitutes.push({ line, quantity: entry.quantity, partNumber: supplyNumber });
+        substitutes.push({ line, quantity: entry.quantity, partNumber: supplyNumber, partFlag: entry.supplyPartFlag ?? null });
         continue;
       }
       const nowPicked = line.handheldCheckedQuantity + entry.quantity;
@@ -365,7 +367,7 @@ export class PartSaleService {
       }
       await tx.customerOrderLine.update({ where: { id: line.id }, data: { pickedQuantity: nowPicked, handheldCheckedQuantity: nowPicked } });
     }
-    for (const sub of substitutes) short += await this.applyHandheldSubstituteInTx(tx, order, sub.line, sub.quantity, sub.partNumber);
+    for (const sub of substitutes) short += await this.applyHandheldSubstituteInTx(tx, order, sub.line, sub.quantity, sub.partNumber, sub.partFlag);
     return { short, substituted: substitutes.length };
   }
 
@@ -381,12 +383,16 @@ export class PartSaleService {
     line: { id: string; partId: string; orderedQuantity: number; pickedQuantity: number; handheldCheckedQuantity: number; retailRate: number; amount: number; part: { partNumber: string } },
     quantity: number,
     partNumber: string,
+    partFlag: string | null = null,
   ): Promise<number> {
-    const label = `${line.part.partNumber}: the picker picked ${partNumber} in its place`;
-    const alt = await tx.sparePart.findFirst({
-      where: { partNumber: { equals: partNumber, mode: "insensitive" } },
-      select: { id: true, partNumber: true, partStatus: true, retailRate: true },
-    });
+    const picked = partFlag ? `${partNumber} (${sourceLabel(partFlag)})` : partNumber;
+    const label = `${line.part.partNumber}: the picker picked ${picked} in its place`;
+    // A scanned number means the main part of that number (source records share it), unless the picker chose
+    // another source with "Pick another flag".
+    const altId = await findPartIdByNumber(tx, partNumber, partFlag);
+    const alt = altId
+      ? await tx.sparePart.findUnique({ where: { id: altId }, select: { id: true, partNumber: true, partFlag: true, partStatus: true, retailRate: true } })
+      : null;
     if (!alt) throw new BadRequestError(`${label}, which is not in Part Master. Add it first, or cancel this job and pick again.`);
     if (alt.partStatus !== PartStatus.ACTIVE) throw new BadRequestError(`${label}, which is blocked in Part Master`);
     if (alt.retailRate == null) throw new BadRequestError(`${label}; set the retail rate for ${alt.partNumber} in Part Master first`);
@@ -476,7 +482,7 @@ export class PartSaleService {
       take: 500,
       include: {
         customer: customerSelect,
-        lines: { orderBy: { part: { partNumber: "asc" } }, include: { part: { select: { partNumber: true, name: true } } } },
+        lines: { orderBy: [{ part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }], include: { part: { select: { partNumber: true, partFlag: true, name: true } } } },
       },
     });
     return orders
@@ -490,6 +496,7 @@ export class PartSaleService {
           .map((l) => ({
             id: l.id,
             partNumber: l.part.partNumber,
+            partFlag: l.part.partFlag,
             description: l.part.name,
             ordered: l.orderedQuantity,
             pending: billableQuantity(l),
@@ -591,7 +598,7 @@ export class PartSaleService {
     }
     return tx.customerOrder.findUniqueOrThrow({
       where: { id },
-      include: { lines: { include: { part: { select: { partNumber: true } } } } },
+      include: { lines: { include: { part: { select: { partNumber: true, partFlag: true } } } } },
     });
   }
 
@@ -870,7 +877,7 @@ export class PartSaleService {
             customer: customerSelect,
             cancelledBy: userSelect,
             lines: {
-              orderBy: { part: { partNumber: "asc" } },
+              orderBy: [{ part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
               include: {
                 part: partSelect,
                 customerOrderLine: { select: { order: { select: { id: true, cpoNumber: true, customerRefNo: true } } } },

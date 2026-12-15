@@ -216,12 +216,18 @@ L local purchase, plus two new ones, **U second-hand / used** and **R repaired**
 
 The system matches the physical stock: a used shock absorber and a new Mobis one are different items on the
 shelf. So a local, used or repaired version of a part is its own Part Master record, a **source record**, linked
-to its main part (`sourceOfPartId`). It has its own part number, stock, dealer rate, retail rate, bin and history;
-its source is its part flag. This link is separate from alternates (supersession and replacement options).
+to its main part (`sourceOfPartId`). It carries the main part's **real part number** (the number on the part and
+its label) and has its own stock, dealer rate, retail rate, bin and history; its source is its part flag. Number +
+source is unique, and only one main part may hold a number. Internal screens show the number with a source label
+("Local", "Used"…); customer documents (bills, estimates, invoices, quotations, job card prints, the portal) show
+the number only. A number typed or scanned without a source means the main part; screens that need another
+source let the user pick it (Part Query, estimates, the handheld's "Pick another flag"). Its internal part code
+stays `<number>-<source>`. Before 15 Dec 2026 source records got a made-up number (`54651-U`); the migration
+`20261215120000_part_source_real_numbers` gave them the main part's number and listed any it left alone.
+This link is separate from alternates (supersession and replacement options).
 
 - **Sources card.** The part page lists the main part and its source records with the stock at the current branch,
-  the dealer rate and the retail rate. **Add source record** (`sparepart:create`) takes the source, the part number
-  (suggested as main part number + `-` + code, e.g. `54651-U`), the dealer rate and a part category, and copies the
+  the dealer rate and the retail rate. **Add source record** (`sparepart:create`) takes the source, the dealer rate and a part category, and copies the
   name, UOM, tax and classification from the main part. A source record's page shows the part it is a source of.
   API: `GET`/`POST /api/inventory/parts/:id/sources`.
 - **Price.** Retail = dealer rate × part category multiplier, as for Mobis parts. New local, used and repaired
@@ -231,7 +237,7 @@ its source is its part flag. This link is separate from alternates (supersession
   [mobis-receiving.md](./mobis-receiving.md#vendor-receipts-non-mobis-purchases)).
 - **Rules.** One record per source per main part; a source record's flag differs from its main part's; source
   records have no source records, are not alternates and are never warranty-applicable. A main part with source
-  records, or a source record, cannot change its part flag. The database enforces the structural rules too.
+  records, or a source record, cannot change its part flag; renaming a main part renames its source records. The database enforces the structural rules too.
 - **Estimates** offer only records that exist. After a part is picked, the line's source dropdown lists the main
   part and its source records with price and branch stock; changing the source swaps the line's part. Each record
   may appear once per estimate. For example: a workshop manager quotes all Mobis parts; the customer finds it too

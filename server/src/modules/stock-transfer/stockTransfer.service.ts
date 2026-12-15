@@ -22,6 +22,7 @@
  * post stock twice. Notifications are sent after the transaction commits.
  */
 import { isQty, roundQty } from "../../shared/quantity";
+import { findPartIdByNumber } from "../inventory/partNumber";
 import { discrepancyStatusFor, notifyDiscrepancyPending } from "../inventory/stockDiscrepancy";
 import { cancelReason, lockReceipt, markReceiptCancelled, takeReceiptStockBack } from "../inventory/receiptCancel";
 import {
@@ -43,7 +44,7 @@ import { storeStaffIds, usersForAudiences, type PermissionAudience } from "../..
 import { NotificationPayload, NotificationService } from "../notification/notification.service";
 import { reportEnd, reportStart } from "../finance/party-report";
 import { cancelSentHandheldDocuments } from "../handheld/handheld.hooks";
-import { indentablePartWhere, indentProblem } from "../inventory/partSource";
+import { indentablePartWhere, indentProblem, isOtherRecord, sourceLabel } from "../inventory/partSource";
 import { config } from "../../config";
 import {
   DEFAULT_STN_TAX_FORM,
@@ -626,10 +627,9 @@ export class StockTransferService {
     requestingBranchId?: string;
     sourceBranchId?: string;
   }) {
-    const part = await prisma.sparePart.findFirst({
-      where: params.partId ? { id: params.partId } : { partNumber: params.partNumber },
-      ...partSelect,
-    });
+    // A typed number means its main part: CPD supplies main (Mobis) parts, never a branch's source records.
+    const partId = params.partId ?? (params.partNumber ? await findPartIdByNumber(prisma, params.partNumber) : null);
+    const part = partId ? await prisma.sparePart.findFirst({ where: { id: partId }, ...partSelect }) : null;
     if (!part) throw new NotFoundError("Part not found");
     // CPD supplies Mobis parts; local, used and repaired records are bought by the branch.
     const problem = indentProblem(part);
@@ -696,7 +696,8 @@ export class StockTransferService {
           { name: { contains: params.search, mode: "insensitive" } },
         ],
       },
-      orderBy: { partNumber: "asc" },
+      // A main part and its source records share a number: the main part first, then its sources.
+      orderBy: [{ partNumber: "asc" }, { sourceOfPartId: { sort: "asc", nulls: "first" } }, { partFlag: "asc" }],
       take: params.limit ?? 15,
       ...partSelect,
     });
@@ -1187,7 +1188,7 @@ export class StockTransferService {
   async applyHandheldPickInTx(
     tx: Tx,
     pickingListId: string,
-    picked: { pickingLineId: string; quantity: number; supplyPartNumber?: string | null }[],
+    picked: { pickingLineId: string; quantity: number; supplyPartNumber?: string | null; supplyPartFlag?: string | null }[],
     pickerName: string,
     actorId: string,
   ): Promise<{ short: number; cancelled: boolean; substituted: number }> {
@@ -1196,7 +1197,7 @@ export class StockTransferService {
     const from = await lockIndent(tx, head.indentId);
     const picking = await tx.pickingList.findUniqueOrThrow({
       where: { id: pickingListId },
-      include: { lines: { include: { part: { select: { partNumber: true } } } }, indent: { select: { indentNumber: true } } },
+      include: { lines: { include: { part: { select: { partNumber: true, partFlag: true } } } }, indent: { select: { indentNumber: true } } },
     });
     if (picking.status !== PickingListStatus.OPEN) {
       throw new ConflictError(`Picking list ${picking.pickingNumber} is ${picking.status.toLowerCase()}; the handheld result cannot be applied`);
@@ -1211,11 +1212,15 @@ export class StockTransferService {
         throw new ConflictError(`${line.part.partNumber}: ${entry.quantity} picked but only ${line.pickedQuantity} reserved now`);
       }
       const supplyNumber = entry.supplyPartNumber?.trim();
-      if (entry.quantity > 0 && supplyNumber && supplyNumber.toUpperCase() !== line.part.partNumber.toUpperCase()) {
+      if (entry.quantity > 0 && supplyNumber && isOtherRecord(line.part, supplyNumber, entry.supplyPartFlag)) {
         // Legacy HHDC: a different part picked after the "does not match, continue?" prompt is what ships
         // (TICKETDETAIL.part, with the ordered part kept in partordered). Its reservation moves to it.
-        const alt = await tx.sparePart.findFirst({ where: { partNumber: { equals: supplyNumber, mode: "insensitive" } } });
-        const label = `${line.part.partNumber}: the picker picked ${supplyNumber} in its place`;
+        // A scanned number means the main part of that number (source records share it), unless the picker chose
+        // another source with "Pick another flag".
+        const altId = await findPartIdByNumber(tx, supplyNumber, entry.supplyPartFlag);
+        const alt = altId ? await tx.sparePart.findUnique({ where: { id: altId } }) : null;
+        const picked = entry.supplyPartFlag ? `${supplyNumber} (${sourceLabel(entry.supplyPartFlag)})` : supplyNumber;
+        const label = `${line.part.partNumber}: the picker picked ${picked} in its place`;
         if (!alt) throw new BadRequestError(`${label}, which is not in Part Master. Add it first, or cancel this job and pick again.`);
         if (alt.partStatus !== PartStatus.ACTIVE) throw new BadRequestError(`${label}, which is blocked in Part Master`);
         const problem = indentProblem(alt);
@@ -1244,7 +1249,11 @@ export class StockTransferService {
         const left = line.pickedQuantity - entry.quantity;
         if (left > 0) await tx.branchIndentLine.update({ where: { id: line.indentLineId }, data: { backOrderQuantity: { increment: left } } });
         short += left;
-        substitutions.push(`${alt.partNumber} for ${line.part.partNumber}`);
+        substitutions.push(
+          alt.partNumber === line.part.partNumber
+            ? `${alt.partNumber} ${sourceLabel(alt.partFlag)} for ${sourceLabel(line.part.partFlag)}`
+            : `${alt.partNumber} for ${line.part.partNumber}`,
+        );
         continue;
       }
       const released = line.pickedQuantity - entry.quantity;
@@ -1328,7 +1337,7 @@ export class StockTransferService {
       include: {
         requestingBranch: branchSelect,
         sourceBranch: branchSelect,
-        lines: { orderBy: { lineNumber: "asc" }, include: { part: { select: { partNumber: true, name: true } } } },
+        lines: { orderBy: { lineNumber: "asc" }, include: { part: { select: { partNumber: true, partFlag: true, name: true } } } },
         pickingLists: {
           where: { status: PickingListStatus.OPEN },
           select: { lines: { select: { indentLineId: true, pickedQuantity: true } } },
@@ -1746,7 +1755,7 @@ export class StockTransferService {
     const stn = await tx.stockTransferNote.findUniqueOrThrow({
       where: { id: stnId },
       include: {
-        lines: { include: { part: { select: { id: true, partNumber: true, taxable: true } } } },
+        lines: { include: { part: { select: { id: true, partNumber: true, partFlag: true, taxable: true } } } },
         cases: { orderBy: { caseNumber: "asc" }, include: { lines: true } },
         packingList: { select: { id: true } },
         indents: { select: { id: true, indentNumber: true, requestedById: true } },
@@ -2569,7 +2578,7 @@ export class StockTransferService {
         indent: { sourceBranchId: branchId, status: { in: [IndentStatus.APPROVED, IndentStatus.PARTLY_DISPATCHED] } },
       },
       include: {
-        part: { select: { partNumber: true } },
+        part: { select: { partNumber: true, partFlag: true } },
         indent: { select: { id: true, indentNumber: true, requestingBranch: { select: { name: true } } } },
       },
     });

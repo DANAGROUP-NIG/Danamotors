@@ -40,7 +40,7 @@ export class VendorReturnService {
       await tx.$queryRaw`SELECT id FROM "MaterialReceiptNote" WHERE id = ${mrnId} FOR UPDATE`;
       const mrn = await tx.materialReceiptNote.findUnique({
         where: { id: mrnId },
-        include: { lines: { include: { part: { select: { partNumber: true } } } } },
+        include: { lines: { include: { part: { select: { partNumber: true, partFlag: true } } } } },
       });
       if (!mrn || mrn.source !== MrnSource.VENDOR) throw new NotFoundError("Vendor receipt not found");
       if (mrn.cancelledAt) throw new ConflictError(`MRN ${mrn.mrnNumber} is cancelled: nothing on it can be returned`);
@@ -142,7 +142,7 @@ export class VendorReturnService {
         vendor: vendorSelect,
         createdBy: userSelect,
         mrn: { select: { id: true, mrnNumber: true, receiptDate: true, invoiceNumber: true, invoiceDate: true, vendor: true, taxForm: true } },
-        lines: { include: { part: { select: { id: true, partNumber: true, name: true, uom: true, partFlag: true } } }, orderBy: { part: { partNumber: "asc" } } },
+        lines: { include: { part: { select: { id: true, partNumber: true, name: true, uom: true, partFlag: true } } }, orderBy: [{ part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }] },
       },
     });
     if (!ret) throw new NotFoundError("MRN return not found");

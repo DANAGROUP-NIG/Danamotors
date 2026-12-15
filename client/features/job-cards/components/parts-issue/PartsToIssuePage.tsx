@@ -33,6 +33,7 @@ import {
   issuedToast,
 } from "../../lib/parts-issue.logic";
 import type { JobPartsToIssue } from "../../types/parts-issue.types";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 /**
  * The store's queue: parts customers approved on estimates, waiting to be issued to the job.
@@ -283,6 +284,7 @@ export function JobCardParts({
                 >
                   <td className="py-2 pr-3 font-mono text-xs">
                     {part.partNumber ?? NOT_PROVIDED}
+                    <PartSourceBadge flag={part.partFlag} />
                   </td>
                   <td className="py-2 pr-3">{part.description}</td>
                   <td className="py-2 pr-3 text-right tabular-nums">

@@ -9,8 +9,8 @@ export const inventoryKeys = {
   sources: (id: string, branchId?: string | null) => [...inventoryKeys.all, "sources", id, branchId ?? ""] as const,
   partStock: (id: string) => [...inventoryKeys.all, "partStock", id] as const,
   priceCategories: () => [...inventoryKeys.all, "priceCategories"] as const,
-  partQuery: (partNumber: string, branchId?: string) =>
-    [...inventoryKeys.all, "partQuery", partNumber, branchId ?? ""] as const,
+  partQuery: (partNumber: string, branchId?: string, source?: string) =>
+    [...inventoryKeys.all, "partQuery", partNumber, branchId ?? "", source ?? ""] as const,
   branchStock: (branchId: string) => [...inventoryKeys.all, "branchStock", branchId] as const,
   catalogueSummary: () => [...inventoryKeys.all, "catalogueSummary"] as const,
   similar: (partNumber: string, excludeId?: string | null) =>

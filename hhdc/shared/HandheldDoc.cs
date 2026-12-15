@@ -293,6 +293,12 @@ namespace Danamotors.Hhdc
         /// posting ships or bills it in place of the ordered part. With Quantity 0 it is only a note for the store.
         /// </summary>
         public string Scanned = "";
+        /// <summary>
+        /// The source (part flag) the picker chose with "Pick another flag" for Scanned; empty for a scanned part, which
+        /// means that number's main part. A source record carries its main part's number, so the number alone cannot
+        /// tell them apart.
+        /// </summary>
+        public string ScannedFlag = "";
         public string Note = "";
         public DateTime AtUtc;
 
@@ -335,7 +341,7 @@ namespace Danamotors.Hhdc
     /// <summary>
     /// The results file (.hlog) of a document, append-only like the count file: each record ends in "TAB ." so one cut
     /// off by a battery pull is ignored. The latest record for a line or an extra part wins.
-    ///   P lineId qty damaged reason scanned note at .   the line now reads like this
+    ///   P lineId qty damaged reason scanned note at flag .   the line now reads like this (older files have no flag)
     ///   A id part qty damaged note at .                  an extra part (MIT only) now reads like this
     ///   Y id at .                                        the extra part is deleted
     ///   F at .                                           finished (nothing after it counts)
@@ -347,7 +353,7 @@ namespace Danamotors.Hhdc
         public static string Line(LineResult r)
         {
             return "P\t" + Esc.Escape(r.LineId) + "\t" + r.Quantity + "\t" + r.Damaged + "\t" + Esc.Escape(r.Reason) + "\t" +
-                   Esc.Escape(r.Scanned) + "\t" + Esc.Escape(r.Note) + "\t" + Iso.Utc(r.AtUtc) + "\t" + End;
+                   Esc.Escape(r.Scanned) + "\t" + Esc.Escape(r.Note) + "\t" + Iso.Utc(r.AtUtc) + "\t" + Esc.Escape(r.ScannedFlag) + "\t" + End;
         }
 
         public static string Extra(ExtraPart e)
@@ -414,7 +420,7 @@ namespace Danamotors.Hhdc
 
         static LineResult ParseLine(string[] f)
         {
-            if (f.Length != 9) return null;
+            if (f.Length != 9 && f.Length != 10) return null;
             LineResult r = new LineResult();
             r.LineId = Esc.Unescape(f[1]);
             if (r.LineId.Length == 0) return null;
@@ -425,6 +431,7 @@ namespace Danamotors.Hhdc
             r.Scanned = Esc.Unescape(f[5]);
             r.Note = Esc.Unescape(f[6]);
             if (!Iso.TryParse(f[7], out r.AtUtc)) return null;
+            if (f.Length == 10) r.ScannedFlag = Esc.Unescape(f[8]);
             return r;
         }
 

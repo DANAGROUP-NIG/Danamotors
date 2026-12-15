@@ -13,6 +13,7 @@ import { MRN_TAX_FORM_LABELS, round2 } from "../lib/mrn-calc";
 import type { Vendor, VendorReceipt } from "../types/vendor-receipt.types";
 import { VendorPicker } from "./VendorReceiptForm";
 import { isQty, QTY_STEP } from "@/lib/quantity";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 function ReturnForm({ receipt }: { receipt: VendorReceipt }) {
   const router = useRouter();
@@ -112,7 +113,7 @@ function ReturnForm({ receipt }: { receipt: VendorReceipt }) {
               {lines.map(({ line, left, quantity, amount }) => (
                 <tr key={line.id} className="border-t border-slate-100">
                   <td className="px-3 py-2">
-                    <span className="font-mono font-medium">{line.part.partNumber}</span>
+                    <span className="font-mono font-medium">{line.part.partNumber}<PartSourceBadge flag={line.part.partFlag} /></span>
                     <span className="block text-xs text-muted-foreground">
                       {line.part.name} · {line.sourceLabel}
                     </span>

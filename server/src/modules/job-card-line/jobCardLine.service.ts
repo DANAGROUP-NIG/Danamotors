@@ -15,7 +15,7 @@ const VOID_INVOICE = /cancel|void/i;
 const FROZEN_CLAIM_STATUSES = ["SUBMITTED", "APPROVED", "PARTIALLY_APPROVED", "REJECTED", "SETTLED"] as const;
 
 const lineInclude = {
-  sparePart: { select: { id: true, partNumber: true, name: true, warrantyApplicable: true } },
+  sparePart: { select: { id: true, partNumber: true, partFlag: true, name: true, warrantyApplicable: true } },
   campaign: { select: { id: true, code: true, title: true, type: true } },
   chargeTypeChangedBy: { select: { id: true, firstName: true, lastName: true } },
   warrantyCaseLines: { select: { case: { select: { id: true, caseNumber: true, status: true } } } },
