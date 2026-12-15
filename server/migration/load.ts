@@ -21,7 +21,7 @@ import { createHash, randomUUID } from "crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "fs";
 import { basename, join } from "path";
 import { Prisma, PrismaClient } from "@prisma/client";
-import { assertEmptyTarget, migrationTarget } from "./target";
+import { assertEmptyTarget, migrationTarget, pauseSideEffectTriggers, resumeSideEffectTriggers } from "./target";
 
 const [cutover, codesFrom, ...srcArgs] = process.argv.slice(2);
 if (!cutover || !codesFrom || !srcArgs.length || srcArgs.length % 3) throw new Error("Usage: load.ts <cutover> <codes from database> (<data folder> <home store> <stock stores>)...");
@@ -169,6 +169,11 @@ const SWITCHER_BRANCHES = new Set(["KP1", "CPD", "VI", "ABJ", "PHC"]);
 
 async function main() {
   await assertEmptyTarget(prisma, target.name);
+  // Audit-log and notification triggers are off while loading and back on at the end (target.ts).
+  const paused = await pauseSideEffectTriggers(prisma);
+  triggersPaused = true;
+  const pausedTables = [...new Set(paused.map((t) => t.tbl.replace(/"/g, "")))];
+  counts.push(["Triggers paused during the load", dbs, paused.length, paused.length, `audit log and job-card notification triggers, switched off while loading and back on at the end, so the load writes no ChangeLog rows and queues no notifications: ${pausedTables.join(", ")}`]);
   const t0 = Date.now();
 
   // ── 1. Branches, one per BranchCode across all databases. ──
@@ -2456,4 +2461,10 @@ function writeReport(ms: number) {
   console.log(`Report: ${file}`);
 }
 
-main().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => prisma.$disconnect());
+let triggersPaused = false;
+main()
+  .catch((e) => { console.error(e); process.exitCode = 1; })
+  .finally(async () => {
+    if (triggersPaused) await resumeSideEffectTriggers(prisma);
+    await prisma.$disconnect();
+  });

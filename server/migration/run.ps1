@@ -70,6 +70,8 @@ try {
   & $setGuc "ALTER DATABASE `"$dbName`" SET app.legacy_load = 'on'"
   npx ts-node --transpile-only "$here\load.ts" @loadArgs 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -notmatch "^\s*at |NativeCommandError|CategoryInfo|At line|~~~|RemoteException" }
   $loadFailed = $LASTEXITCODE
+  # load.ts switches the audit-log and notification triggers back on itself; this covers a load killed part-way.
+  npx ts-node --transpile-only "$here\resume_triggers.ts" 2>&1 | Select-Object -Last 1
   & $setGuc "ALTER DATABASE `"$dbName`" RESET app.legacy_load"
   if ($loadFailed) { throw "Load failed" }
   "Total time: {0:n0} s" -f $sw.Elapsed.TotalSeconds
