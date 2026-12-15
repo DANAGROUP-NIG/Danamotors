@@ -13,6 +13,7 @@ export async function getVehiclesRequest(params?: {
   search?: string;
   branchId?: string;
   customerId?: string;
+  previousOwnerId?: string;
 }): Promise<VehicleListResponse> {
   const query = new URLSearchParams();
   if (params?.page) query.set("page", String(params.page));
@@ -20,6 +21,7 @@ export async function getVehiclesRequest(params?: {
   if (params?.search) query.set("search", params.search);
   if (params?.branchId) query.set("branchId", params.branchId);
   if (params?.customerId) query.set("customerId", params.customerId);
+  if (params?.previousOwnerId) query.set("previousOwnerId", params.previousOwnerId);
   const qs = query.toString();
   return apiGet<VehicleListResponse>(
     `${API_ROUTES.vehicles.base}${qs ? `?${qs}` : ""}`,

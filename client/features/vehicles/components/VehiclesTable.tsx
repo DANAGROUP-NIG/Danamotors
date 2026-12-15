@@ -172,7 +172,7 @@ export function VehiclesTable() {
     {
       header: "Year",
       render: (v) =>
-        v.year ?? <span className="text-border">—</span>,
+        v.year ?? v.manufactureYear ?? <span className="text-border">—</span>,
       className: "text-muted-foreground",
     },
     {

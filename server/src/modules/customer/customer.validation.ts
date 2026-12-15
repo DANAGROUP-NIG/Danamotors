@@ -153,5 +153,6 @@ export const listCustomerSchema = z.object({
     search: z.string().trim().max(100).optional(),
     category: customerCategory.optional(),
     branchId: z.string().uuid().optional(),
+    deleted: z.enum(["true", "false"]).optional(),
   }),
 });

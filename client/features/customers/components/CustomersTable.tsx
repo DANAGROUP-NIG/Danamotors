@@ -69,6 +69,8 @@ export function CustomersTable() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
   const [category, setCategory] = useState<CustomerCategory | "">("");
+  // Stand-ins the data migration made for customers deleted in legacy (they hold old job cards, bills and receipts).
+  const [showDeleted, setShowDeleted] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteCandidates, setDeleteCandidates] = useState<Customer[] | null>(null);
 
@@ -88,6 +90,7 @@ export function CustomersTable() {
     search: debouncedSearch || undefined,
     category: category || undefined,
     branchId: activeBranch?.id,
+    deleted: showDeleted || undefined,
   });
 
   const customers = useMemo(() => data?.customers ?? [], [data?.customers]);
@@ -287,7 +290,9 @@ export function CustomersTable() {
         isLoading={isLoading}
         isFetching={isFetching}
         emptyMessage={
-          category
+          showDeleted
+            ? "No deleted customers."
+            : category
             ? "No customers match the current filters. Choose All categories to broaden the results."
             : debouncedSearch
             ? `No customers matching "${debouncedSearch}"`
@@ -327,6 +332,13 @@ export function CustomersTable() {
               <option value="">All categories</option>
               {customerCategories.map(value => <option key={value} value={value}>{customerCategoryLabels[value]}</option>)}
             </select>
+          </label>
+          <label className="flex w-fit items-center gap-2 text-sm" title="Customers deleted in the old system. They are kept only because old job cards, bills and receipts name them.">
+            <input type="checkbox" checked={showDeleted} onChange={(event) => {
+              setShowDeleted(event.target.checked);
+              setPage(1);
+            }} />
+            Show deleted customers only
           </label>
           <DataTableToolbar
             search={search}

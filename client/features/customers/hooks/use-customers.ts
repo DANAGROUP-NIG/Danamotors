@@ -9,6 +9,7 @@ type UseCustomersParams = {
   search?: string;
   category?: CustomerCategory;
   branchId?: string;
+  deleted?: boolean;
 };
 
 export function useCustomers(params?: UseCustomersParams) {

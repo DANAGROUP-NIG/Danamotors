@@ -15,7 +15,8 @@ export class VehicleController {
       const limit = Number(req.query.limit) || 10;
       const search = req.query.search as string | undefined;
       const customerId = req.query.customerId as string | undefined;
-      const result = await this.vehicleService.listVehicles({ page, limit, search, customerId, branchId: directoryBranchFilter(req) });
+      const previousOwnerId = req.query.previousOwnerId as string | undefined;
+      const result = await this.vehicleService.listVehicles({ page, limit, search, customerId, previousOwnerId, branchId: directoryBranchFilter(req) });
 
       res.status(200).json({
         status: 'success',

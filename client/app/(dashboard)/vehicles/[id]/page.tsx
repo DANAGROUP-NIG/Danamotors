@@ -85,7 +85,7 @@ export default function VehicleDetailPage() {
                 {vehicle.registrationNumber}
               </span>
             )}
-            {vehicle.year && <span className="text-sm text-slate-500">{vehicle.year}</span>}
+            {(vehicle.year ?? vehicle.manufactureYear) && <span className="text-sm text-slate-500">{vehicle.year ?? vehicle.manufactureYear}</span>}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-6">

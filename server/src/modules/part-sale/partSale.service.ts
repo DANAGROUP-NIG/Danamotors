@@ -14,6 +14,7 @@ import { isOtherRecord, sourceLabel } from "../inventory/partSource";
 import { randomUUID } from "crypto";
 import { CustomerOrderStatus, PackingListStatus, PartStatus, Prisma, SaleTaxForm, TransferCaseStatus, TransportMode } from "@prisma/client";
 import prisma from "../../prisma/client";
+import { NOT_LEGACY_PLACEHOLDER } from "../customer/customer-placeholder";
 import { config } from "../../config";
 import { BadRequestError, ConflictError, NotFoundError } from "../../shared/errors/appError";
 import { createPacking, lockStock, nextDocumentNumber, StockTransferService } from "../stock-transfer/stockTransfer.service";
@@ -134,6 +135,7 @@ export class PartSaleService {
     const customers = await prisma.customer.findMany({
       where: {
         mergedIntoId: null,
+        AND: [NOT_LEGACY_PLACEHOLDER],
         OR: [
           ...(nameParts.length > 1 ? [{ firstName: { contains: nameParts[0], mode: "insensitive" as const }, lastName: { contains: nameParts.slice(1).join(" "), mode: "insensitive" as const } }] : []),
           { code: { contains: search, mode: "insensitive" } },

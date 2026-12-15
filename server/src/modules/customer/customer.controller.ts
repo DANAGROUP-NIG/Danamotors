@@ -64,6 +64,7 @@ export class CustomerController {
         limit,
         search,
         category,
+        deleted: req.query.deleted === "true",
         branchId:
           req.user?.role === ROLES.ACCOUNTANT
             ? (req.user.branchId ?? undefined)

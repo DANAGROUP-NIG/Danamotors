@@ -44,6 +44,11 @@ export default function CustomerDetailPage() {
     customerId: id,
     limit: 50,
   });
+  // Vehicles the customer brought in before and no longer owns (previous ownerships, e.g. from old job cards).
+  const { data: previousVehiclesData, isLoading: loadingPreviousVehicles } = useVehicles({
+    previousOwnerId: id,
+    limit: 50,
+  });
   const { data: appointmentsData, isLoading: loadingAppointments } =
     useAppointments({ customerId: id, limit: 50, branchId });
   const { data: jobCardsData, isLoading: loadingJobCards } = useJobCards({
@@ -75,10 +80,61 @@ export default function CustomerDetailPage() {
   }
 
   const vehicles = vehiclesData?.vehicles ?? [];
+  const previousVehicles = previousVehiclesData?.vehicles ?? [];
   const appointments = appointmentsData?.appointments ?? [];
   const jobCards = jobCardsData?.jobCards ?? [];
   const invoices = invoicesData?.invoices ?? [];
 
+
+  const vehicleTable = (list: typeof vehicles) => (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr className="border-b text-sm font-medium uppercase tracking-wider text-slate-400">
+            <th className="py-2 pr-4">VIN</th>
+            <th className="py-2 pr-4">Make</th>
+            <th className="py-2 pr-4">Model</th>
+            <th className="py-2 pr-4">Year</th>
+            <th className="py-2 pr-4">Color</th>
+            <th className="py-2 pr-4">Sale date</th>
+            <th className="py-2 pr-4"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.map((v) => (
+            <tr key={v.id} className="border-b last:border-0">
+              <td className="py-2 pr-4 font-mono text-sm text-slate-700">
+                {v.vin}
+              </td>
+              <td className="py-2 pr-4 text-slate-700">
+                {v.make ?? NOT_PROVIDED}
+              </td>
+              <td className="py-2 pr-4 text-slate-700">
+                {v.model ?? NOT_PROVIDED}
+              </td>
+              <td className="py-2 pr-4 text-slate-700">
+                {v.year ?? v.manufactureYear ?? NOT_PROVIDED}
+              </td>
+              <td className="py-2 pr-4 text-slate-700">
+                {v.color ?? NOT_PROVIDED}
+              </td>
+              <td className="py-2 pr-4 text-slate-700">
+                {v.saleDate ? formatDate(v.saleDate) : NOT_PROVIDED}
+              </td>
+              <td className="py-2 pr-4">
+                <Link
+                  href={`/vehicles/${v.id}`}
+                  className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+                >
+                  View <ExternalLink className="size-3" />
+                </Link>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
   return (
     <div className="space-y-6 px-4 py-6 lg:px-6">
       <nav aria-label="Customer tabs" className="flex gap-2 border-b pb-3">
@@ -199,55 +255,19 @@ export default function CustomerDetailPage() {
         {vehicles.length === 0 ? (
           <p className="py-4 text-sm text-slate-400">No vehicles registered.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b text-sm font-medium uppercase tracking-wider text-slate-400">
-                  <th className="py-2 pr-4">VIN</th>
-                  <th className="py-2 pr-4">Make</th>
-                  <th className="py-2 pr-4">Model</th>
-                  <th className="py-2 pr-4">Year</th>
-                  <th className="py-2 pr-4">Color</th>
-                  <th className="py-2 pr-4">Sale date</th>
-                  <th className="py-2 pr-4"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {vehicles.map((v) => (
-                  <tr key={v.id} className="border-b last:border-0">
-                    <td className="py-2 pr-4 font-mono text-sm text-slate-700">
-                      {v.vin}
-                    </td>
-                    <td className="py-2 pr-4 text-slate-700">
-                      {v.make ?? NOT_PROVIDED}
-                    </td>
-                    <td className="py-2 pr-4 text-slate-700">
-                      {v.model ?? NOT_PROVIDED}
-                    </td>
-                    <td className="py-2 pr-4 text-slate-700">
-                      {v.year ?? NOT_PROVIDED}
-                    </td>
-                    <td className="py-2 pr-4 text-slate-700">
-                      {v.color ?? NOT_PROVIDED}
-                    </td>
-                    <td className="py-2 pr-4 text-slate-700">
-                      {v.saleDate ? formatDate(v.saleDate) : NOT_PROVIDED}
-                    </td>
-                    <td className="py-2 pr-4">
-                      <Link
-                        href={`/vehicles/${v.id}`}
-                        className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
-                      >
-                        View <ExternalLink className="size-3" />
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          vehicleTable(vehicles)
         )}
       </Section>
+
+      {previousVehicles.length > 0 && (
+        <Section
+          icon={<Car className="size-4" />}
+          title={`Previously owned vehicles (${previousVehicles.length})`}
+          loading={loadingPreviousVehicles}
+        >
+          {vehicleTable(previousVehicles)}
+        </Section>
+      )}
 
       <Section
         icon={<Wrench className="size-4" />}

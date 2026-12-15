@@ -39,6 +39,7 @@ export class CustomerService {
     category?: string;
     branchId?: string;
     createdById?: string;
+    deleted?: boolean;
   }) {
     const skip = (params.page - 1) * params.limit;
 
@@ -49,6 +50,7 @@ export class CustomerService {
       category: params.category,
       branchId: params.branchId,
       createdById: params.createdById,
+      deleted: params.deleted,
     });
 
     return {

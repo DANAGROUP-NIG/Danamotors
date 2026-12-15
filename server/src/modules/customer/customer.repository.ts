@@ -1,9 +1,11 @@
 import prisma from '../../prisma/client';
 import { Customer, CustomerDocument, ServiceHistory, Prisma } from '@prisma/client';
+import { LEGACY_PLACEHOLDER, NOT_LEGACY_PLACEHOLDER } from './customer-placeholder';
 
 export class CustomerRepository {
-  async listCustomers(params: { skip: number; take: number; search?: string; category?: string; branchId?: string; createdById?: string }) {
-    const where: Prisma.CustomerWhereInput = { mergedIntoId: null };
+  async listCustomers(params: { skip: number; take: number; search?: string; category?: string; branchId?: string; createdById?: string; deleted?: boolean }) {
+    // Migration stand-ins for customers deleted in legacy: hidden unless asked for, then shown on their own.
+    const where: Prisma.CustomerWhereInput = { mergedIntoId: null, AND: [params.deleted ? LEGACY_PLACEHOLDER : NOT_LEGACY_PLACEHOLDER] };
     if (params.branchId) where.branchId = params.branchId;
     if (params.category) {
       where.type = params.category;

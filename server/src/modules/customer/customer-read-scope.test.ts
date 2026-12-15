@@ -5,6 +5,7 @@ import { accountantCustomerReadScope } from './customer-read-scope';
 import { CustomerController } from './customer.controller';
 import { CustomerService } from './customer.service';
 import { CustomerRepository } from './customer.repository';
+import { LEGACY_PLACEHOLDER, NOT_LEGACY_PLACEHOLDER } from './customer-placeholder';
 import { ROLES } from '../../shared/constants/roles';
 const id = '00000000-0000-4000-8000-000000000001';
 const request = (path: string, role: string = ROLES.ACCOUNTANT, branchId: string | null = 'own') => ({ method: 'GET', path, user: { role, branchId }, query: {} } as unknown as Request);
@@ -45,6 +46,12 @@ it('narrows the list to the header branch, keeping branch users on their own and
 it('applies the same branch predicate to list rows and count', async () => {
   (prisma.customer.findMany as jest.Mock).mockResolvedValue([]); (prisma.customer.count as jest.Mock).mockResolvedValue(0);
   await new CustomerRepository().listCustomers({ skip: 0, take: 10, branchId: 'own' });
-  expect(prisma.customer.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { branchId: 'own', mergedIntoId: null } }));
-  expect(prisma.customer.count).toHaveBeenCalledWith({ where: { branchId: 'own', mergedIntoId: null } });
+  const where = { branchId: 'own', mergedIntoId: null, AND: [NOT_LEGACY_PLACEHOLDER] };
+  expect(prisma.customer.findMany).toHaveBeenCalledWith(expect.objectContaining({ where }));
+  expect(prisma.customer.count).toHaveBeenCalledWith({ where });
+});
+it('hides the migration stand-ins for deleted legacy customers unless asked, then lists only them', async () => {
+  (prisma.customer.findMany as jest.Mock).mockResolvedValue([]); (prisma.customer.count as jest.Mock).mockResolvedValue(0);
+  await new CustomerRepository().listCustomers({ skip: 0, take: 10, deleted: true });
+  expect(prisma.customer.count).toHaveBeenCalledWith({ where: { mergedIntoId: null, AND: [LEGACY_PLACEHOLDER] } });
 });
