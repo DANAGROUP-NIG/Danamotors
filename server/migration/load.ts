@@ -1239,7 +1239,7 @@ async function main() {
     const charge = (w: any) => ({ N: "CUSTOMER", W: "WARRANTY", Y: "WARRANTY", F: "FREE", G: "GOODWILL" } as Record<string, string>)[String(w ?? "N").trim().toUpperCase()];
     const recentBilled = monthsBefore(cutover, 6);
     const st = { jobs: 0, pdi: 0, cancelled: 0, awaiting: 0, noCustomer: 0, placeholderJobs: 0, noVehicle: 0, complaints: 0, parts: 0, labour: 0, partsCancelled: 0, partsReturned: 0, noPart: 0, oddCharge: 0,
-      openParts: 0, openLabour: 0, openOldIssues: 0, bills: 0, billsCancelled: 0, billsNoJob: 0, billsNoCustomer: 0, secondBill: 0, invoiceLines: 0, billValue: 0, open: 0 };
+      openParts: 0, openLabour: 0, openOldIssues: 0, issueStoreUnknown: 0, bills: 0, billsCancelled: 0, billsNoJob: 0, billsNoCustomer: 0, secondBill: 0, invoiceLines: 0, billValue: 0, open: 0 };
     const missingParts = new Map<string, number>();
     const firstYear = years[0], lastYear = years[years.length - 1];
     for (const y of years) {
@@ -1344,14 +1344,17 @@ async function main() {
         let partIssuanceId: string | null = null;
         if (!j.cancelled && sparePartId && migrationUser) {
           const iid = randomUUID();
-          const moved = move(homeId(src), sparePartId, "ISSUED", -qty, iid, createdAt, `Legacy job issue ${p.t} ${p.job}`);
+          // The store the requisition drew from (QS for Quick Service Bay jobs), not the job's branch.
+          const issueBranch = branchOf(src, p.store) ?? homeId(src);
+          if (!branchOf(src, p.store)) st.issueStoreUnknown++;
+          const moved = move(issueBranch, sparePartId, "ISSUED", -qty, iid, createdAt, `Legacy job issue ${p.t} ${p.job}`);
           // A job still open at the cutover shows its issued parts on the repair stage from its part issues, whatever
           // their age: an issue before the movement window gets the issue record without a stock movement (the stock
           // left before the window's opening balance).
           if (moved || "open" in j) {
             partIssuanceId = iid;
             if (!moved) st.openOldIssues++;
-            issueRows.push({ id: iid, branchId: homeId(src), sparePartId, jobCardId: j.id, issuedById: madeBy(src, p.userid, "Job part issues") ?? migrationUser, quantity: rq(qty), partSource: s(p.partflag), issuedAt: createdAt, notes: null, createdAt });
+            issueRows.push({ id: iid, branchId: issueBranch, sparePartId, jobCardId: j.id, issuedById: madeBy(src, p.userid, "Job part issues") ?? migrationUser, quantity: rq(qty), partSource: s(p.partflag), issuedAt: createdAt, notes: null, createdAt });
           }
         }
         lines.push({ id, jobCardId: j.id, kind: "PART", createdById: madeBy(src, p.userid, "Job card lines (parts, by requisition)"), sparePartId, partIssuanceId, description, partSource: p.partflag, quantity: qty, rate, amount, chargeType: chargeType ?? "CUSTOMER", chargeTypeReason: null, createdAt });
@@ -1381,7 +1384,7 @@ async function main() {
     }
     for (const [k, n] of [...missingParts].sort((a, b) => b[1] - a[1]).slice(0, 200)) add("Workshop history — issued parts not in the part master (line kept, no part link; top 200)", `| ${src.db} | ${k.replace("|", " | ")} | ${n} |`);
     counts.push(["Workshop history: job cards", src.db, st.jobs + st.open, st.jobs, `${firstYear}–${lastYear}: every billed or cancelled job (${st.pdi} PDI, ${st.cancelled} cancelled; ${st.awaiting} billed in the last 6 months and not delivered, left at delivery); ${st.open} open at the cutover are section 9's. ${st.noCustomer} without a customer (${st.placeholderJobs} linked to a placeholder for a customer deleted in legacy), ${st.noVehicle} without a vehicle in our masters. ${st.complaints} complaints`]);
-    counts.push(["Workshop history: parts and labour lines", src.db, st.parts + st.labour + st.partsCancelled + st.partsReturned, st.parts + st.labour, `${st.parts} part lines (issued less returned; ${st.partsCancelled} cancelled and ${st.partsReturned} fully returned left out; ${st.noPart} name a part not in our part master: kept without the link), ${st.labour} labour lines (of them, lines on jobs open at the cutover: ${st.openParts} part, ${st.openLabour} labour; ${st.openOldIssues} of those parts issued before the stock movement window get their issue record without a stock movement, so the repair stage shows them); ${st.oddCharge} with an unknown charge flag loaded as customer. Stock movements for the last 24 months only (section 24)`]);
+    counts.push(["Workshop history: parts and labour lines", src.db, st.parts + st.labour + st.partsCancelled + st.partsReturned, st.parts + st.labour, `${st.parts} part lines (issued less returned; ${st.partsCancelled} cancelled and ${st.partsReturned} fully returned left out; ${st.noPart} name a part not in our part master: kept without the link), ${st.labour} labour lines (of them, lines on jobs open at the cutover: ${st.openParts} part, ${st.openLabour} labour; ${st.openOldIssues} of those parts issued before the stock movement window get their issue record without a stock movement, so the repair stage shows them; part issues come out of the store the requisition drew from, e.g. QS for Quick Service Bay jobs, and ${st.issueStoreUnknown} whose store is not a known store were taken from the job's branch); ${st.oddCharge} with an unknown charge flag loaded as customer. Stock movements for the last 24 months only (section 24)`]);
     counts.push(["Workshop history: job bills", src.db, st.bills + st.billsNoJob + st.billsNoCustomer, st.bills, `${st.bills - st.billsCancelled} active (₦${money(st.billValue)}) + ${st.billsCancelled} cancelled, stored totals, loaded as settled (receivables come from Tally); ${st.invoiceLines} bill lines. ${st.secondBill} second active bills on a job loaded without the job link; ${st.billsNoCustomer} on a job with no customer not loaded (listed)`]);
   }
 
