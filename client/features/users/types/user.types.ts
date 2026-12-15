@@ -47,6 +47,8 @@ export type CreateUserPayload = {
 };
 
 export type UpdateUserPayload = {
+  /** Super admin only, and not their own: the sign-in email. The user is signed out everywhere. */
+  email?: string;
   firstName?: string;
   lastName?: string;
   phoneNumber?: string;

@@ -15,7 +15,7 @@ export const createUserSchema = z.object({
 export const updateUserSchema = z.object({
   firstName: z.string().min(1, "First name is required").optional(),
   lastName: z.string().min(1, "Last name is required").optional(),
-  email: z.string().email("Enter a valid email").optional(),
+  email: z.string().trim().email("Enter a valid email").optional(),
   phoneNumber: z.string().optional(),
   roleId: z.string().optional(),
   branchId: z.string().optional(),

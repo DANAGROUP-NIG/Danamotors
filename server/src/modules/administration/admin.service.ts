@@ -93,9 +93,17 @@ export function assertCanChangeUser(
     branchId?: string;
     isActive?: boolean;
     delete?: boolean;
+    /** True when the sign-in email changes. */
+    email?: boolean;
   },
 ): void {
+  // The email is how a person signs in, so changing it is close to taking over the account: super admins only,
+  // and never their own here (another super admin changes it).
+  if (change.email && actor.role !== ROLES.SUPER_ADMIN)
+    throw new ForbiddenError("Only a super admin can change a user's email");
   if (actor.userId === target.id) {
+    if (change.email)
+      throw new BadRequestError('You cannot change your own email here: ask another super admin');
     if (change.delete || change.isActive === false)
       throw new BadRequestError('You cannot deactivate or delete your own account');
     if (change.roleName && change.roleName !== target.role.name)
@@ -365,6 +373,8 @@ export class AdminService {
     actor: Actor,
     id: string,
     data: {
+      /** New sign-in email (super admin only); the user's sessions are signed out. */
+      email?: string;
       firstName?: string;
       lastName?: string;
       phoneNumber?: string;
@@ -381,6 +391,8 @@ export class AdminService {
     }
 
     const { copyFromUserId, ...fields } = data;
+    const emailChanged = fields.email !== undefined && fields.email !== user.email;
+    if (!emailChanged) delete fields.email;
     const source = copyFromUserId ? await this.copySource(actor, copyFromUserId) : null;
     if (source?.id === id) {
       throw new BadRequestError('Choose another user to copy access from');
@@ -419,7 +431,13 @@ export class AdminService {
       access: !!source,
       branchId: fields.branchId,
       isActive: fields.isActive,
+      email: emailChanged,
     });
+    // One sign-in per address: refuse an email another user has, whatever its letter case.
+    if (emailChanged) {
+      const taken = await prisma.user.findFirst({ where: { email: { equals: fields.email, mode: 'insensitive' }, id: { not: id } }, select: { id: true } });
+      if (taken) throw new ConflictError('A user with this email address already exists');
+    }
     const resolved = accessChanges ? await resolveOverrides(newRole, after) : [];
 
     // What changed, for the audit log: old → new.
@@ -427,6 +445,7 @@ export class AdminService {
     for (const key of ['firstName', 'lastName', 'phoneNumber', 'isActive'] as const) {
       if (fields[key] !== undefined && fields[key] !== user[key]) changes[key] = { from: user[key], to: fields[key] };
     }
+    if (emailChanged) changes.email = { from: user.email, to: fields.email };
     if (role) changes.role = { from: user.role.name, to: role.name };
     if (branch) changes.branch = { from: user.branch?.name ?? null, to: branch.name };
     if (accessChanges) changes.overrides = { from: before, to: after };
@@ -434,6 +453,8 @@ export class AdminService {
 
     const updated = await prisma.$transaction(async tx => {
       const saved = await tx.user.update({ where: { id }, data: fields });
+      // A new sign-in email signs the user out everywhere, as a password reset does.
+      if (emailChanged) await tx.refreshToken.deleteMany({ where: { userId: id } });
       if (accessChanges) {
         const current = user.permissionOverrides.map((o) => ({ permissionId: o.permissionId, effect: o.effect }));
         await saveOverrides(tx, id, current, resolved);
