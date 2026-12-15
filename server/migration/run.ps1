@@ -87,6 +87,9 @@ try {
   npx ts-node --transpile-only (Join-Path $here "resume_triggers.ts") 2>&1 | Select-Object -Last 1
   & $setGuc "ALTER DATABASE `"$dbName`" RESET app.legacy_load"
   if ($loadFailed) { throw "Load failed" }
+  # The mark review_copy.ts looks for: only a finished run may be copied (same text as FINISHED_MARK in target.ts).
+  & $setGuc "COMMENT ON DATABASE `"$dbName`" IS 'Migration run finished $(Get-Date -Format s)'"
+  if ($LASTEXITCODE) { throw "Load done, but could not mark it finished" }
   "Total time: {0:n0} s" -f $sw.Elapsed.TotalSeconds
   if ($dbName -eq $simDb -and -not $NoReview) {
     $builder = New-Object UriBuilder $uri

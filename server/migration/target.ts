@@ -12,6 +12,8 @@
 import { PrismaClient } from "@prisma/client";
 
 export const SIM_DB = "danamotors_migration_sim";
+/** Start of the database comment run.ps1 writes on the simulation once a load succeeds; review_copy.ts copies only that. */
+export const FINISHED_MARK = "Migration run finished";
 /** The simulation database or a test copy of it (danamotors_migration_sim_kp ...): rebuilt freely. */
 export const isSimulationDb = (name: string) => name === SIM_DB || /^danamotors_migration_sim_[a-z0-9_]+$/.test(name);
 

@@ -79,6 +79,9 @@ that copy: later runs rebuild the simulation, but the review copy changes only w
 failed copy leaves the old one as it was). Refreshing it disconnects anything connected to it. Skip it with
 `-NoReview`.
 
+`review_copy.ts` copies only a simulation that `run.ps1` marked finished. Run by hand during a load, it refuses rather
+than cutting the load off and copying half of it.
+
 To look at it in the app, start the API with
 `DATABASE_URL=postgresql://postgres:postgres@localhost:5432/danamotors_migration_review`. If you set
 `MIGRATION_CHECK_PASSWORD`, sign in as `migration@kiaplaza.local` (or `MIGRATION_CHECK_EMAIL`) with that password.
