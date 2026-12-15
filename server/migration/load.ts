@@ -1619,7 +1619,8 @@ async function main() {
           vendor: vName ?? "Unknown vendor", vendorId: mobis ? vendorId : vendorId, invoiceNumber: s(m.invoice), invoiceDate: m.invoicedate ? lagos(m.invoicedate) : null,
           taxForm: s(m.formtype), conversionRate: m.conversion || 1, receiptDate: at, totalReceived: tr, totalDamaged: td, totalShort: ts, totalValue: Math.round(tv * 100) / 100,
           taxAmount: m.tax ?? 0, roundOff: m.roundoff ?? 0, netAmount: m.total ?? 0, createdAt: at, receivedById: madeBy(src, m.userid, "MRNs"),
-          ...(cancelled && { cancelledAt: at, cancelReason: null }),
+          // Legacy keeps no cancel reason or date for a status-C MRN; the schema requires a reason.
+          ...(cancelled && { cancelledAt: at, cancelReason: "Not recorded" }),
           remarks: details(s(m.po) && `PO ${s(m.po)}`, s(m.jobno) && `Job ${s(m.jobno)}`) });
       }
       for (const c of chunk(mrnRows, 1000)) await prisma.materialReceiptNote.createMany({ data: c as any });
