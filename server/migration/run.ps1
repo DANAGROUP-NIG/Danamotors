@@ -44,7 +44,7 @@ $loadArgs = @($Cutover, $CodesFrom)
 foreach ($src in $Sources) {
   $db, $homeStore, $stock = $src -split ":", 3
   $data = Join-Path $DataDir ("{0}_{1}" -f $db, $Cutover)
-  if ($Export -or -not (Test-Path (Join-Path $data "meta.json"))) { & "$here\export.ps1" -Database $db -Cutover $Cutover -AllHistory:$AllHistory -DataDir $DataDir }
+  if ($Export -or -not (Test-Path (Join-Path $data "meta.json"))) { & (Join-Path $here "export.ps1") -Database $db -Cutover $Cutover -AllHistory:$AllHistory -DataDir $DataDir }
   $loadArgs += @($data, $homeStore, $stock)
 }
 
@@ -63,15 +63,15 @@ try {
   $sw = [Diagnostics.Stopwatch]::StartNew()
   npx prisma migrate deploy | Select-Object -Last 1
   if ($LASTEXITCODE) { throw "Migrations failed" }
-  npx ts-node --transpile-only "$here\seed_reference.ts" 2>&1 | Select-Object -Last 3
+  npx ts-node --transpile-only (Join-Path $here "seed_reference.ts") 2>&1 | Select-Object -Last 3
   if ($LASTEXITCODE) { throw "Reference seed failed" }
   # Legacy's own history loads as it is: the whole-units rule (StockTransaction trigger) is off for the load's sessions.
   $setGuc = { param($sql) $env:GUC_SQL = $sql; node -e "const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{await p.`$executeRawUnsafe(process.env.GUC_SQL);await p.`$disconnect()})()" }
   & $setGuc "ALTER DATABASE `"$dbName`" SET app.legacy_load = 'on'"
-  npx ts-node --transpile-only "$here\load.ts" @loadArgs 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -notmatch "^\s*at |NativeCommandError|CategoryInfo|At line|~~~|RemoteException" }
+  npx ts-node --transpile-only (Join-Path $here "load.ts") @loadArgs 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -notmatch "^\s*at |NativeCommandError|CategoryInfo|At line|~~~|RemoteException" }
   $loadFailed = $LASTEXITCODE
   # load.ts switches the audit-log and notification triggers back on itself; this covers a load killed part-way.
-  npx ts-node --transpile-only "$here\resume_triggers.ts" 2>&1 | Select-Object -Last 1
+  npx ts-node --transpile-only (Join-Path $here "resume_triggers.ts") 2>&1 | Select-Object -Last 1
   & $setGuc "ALTER DATABASE `"$dbName`" RESET app.legacy_load"
   if ($loadFailed) { throw "Load failed" }
   "Total time: {0:n0} s" -f $sw.Elapsed.TotalSeconds

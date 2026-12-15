@@ -18,12 +18,44 @@ The exports (`data/`) and the reports (`reports/`) hold real customer, staff and
 git-ignored; keep them on your own machine or a restricted company drive. Never paste report rows into issues or
 pull requests.
 
-## Requirements
+## First-time set-up
 
-- Windows PowerShell, and SQL Server LocalDB holding a restored backup of each legacy database
-  (`AutoEnhancer` = Kia Plaza, `CPDAutoEnhancer` = CPD). The export only reads; it never writes to legacy.
-- A local Postgres (the dev setup in `server/`), with `npm install` and `npx prisma generate` done in `server/`.
-- About 10 GB of free disk for a full run (`-AllHistory`).
+You need the legacy data in one of two forms. Both are real customer data: you get them from the project lead through
+a restricted company drive.
+
+| You have | You need | Platform |
+|---|---|---|
+| **The exports** (the `data` folder from someone who already exported) | PowerShell, Node, Postgres | Windows; Mac and Linux with PowerShell 7 (`pwsh`) |
+| **The legacy backups** (`.bak` files), to export yourself | The above, plus SQL Server LocalDB and `sqlcmd` | Windows only |
+
+Every set-up also needs:
+
+- `npm install` and `npx prisma generate` in `server/`.
+- A Postgres on your machine (the dev set-up in `server/`).
+- About 10 GB of free disk for a full run.
+
+### Restoring a legacy backup into LocalDB (only if you export yourself)
+
+1. Install SQL Server Express LocalDB and `sqlcmd` (both come with the SQL Server Express installer).
+2. Check what the backup holds, to see its logical file names:
+   ```powershell
+   sqlcmd -S "(localdb)\mssqllocaldb" -Q "RESTORE FILELISTONLY FROM DISK = 'C:\backups\AutoEnhancer.bak'"
+   ```
+3. Restore it under the database name the scripts use (`AutoEnhancer` for Kia Plaza, `CPDAutoEnhancer` for CPD),
+   moving each logical file from step 2 to a folder of your own:
+   ```powershell
+   sqlcmd -S "(localdb)\mssqllocaldb" -Q "RESTORE DATABASE AutoEnhancer FROM DISK = 'C:\backups\AutoEnhancer.bak' WITH MOVE '<data logical name>' TO 'C:\legacy\AutoEnhancer.mdf', MOVE '<log logical name>' TO 'C:\legacy\AutoEnhancer_log.ldf'"
+   ```
+4. The export only reads (SELECT, read-only connection); it never writes to the legacy database.
+
+### Your Postgres login
+
+`run.ps1` assumes user `postgres`, password `postgres` on `localhost:5432`. With another login, pass the whole URL.
+The database name must stay `danamotors_migration_sim`:
+
+```powershell
+.\run.ps1 -AllHistory -Target "postgresql://<user>:<password>@localhost:5432/danamotors_migration_sim"
+```
 
 ## Running the simulation
 
@@ -33,14 +65,36 @@ From `server/migration`:
 $env:MIGRATION_CHECK_PASSWORD = "<a password you choose>"   # optional: makes the migration user a login
 .\run.ps1 -AllHistory                                        # every customer, vehicle and transaction; about 50 minutes
 .\run.ps1 -AllHistory -DataDir D:\migration-data             # exports kept in another folder
-.\run.ps1 -Export -AllHistory                                # re-export from legacy first
+.\run.ps1 -Export -AllHistory                                # export from the legacy backups first (adds about 15 minutes)
 ```
 
 `run.ps1` drops and rebuilds `danamotors_migration_sim` on the local Postgres every time, then loads it. The report is
-written to `reports/`. To look at the result in the app, start the API with
+written to `reports/`. A full run is mostly disk writes: other heavy disk users (file sync, torrents, large copies)
+can make it twice as slow.
+
+To look at the result in the app, start the API with
 `DATABASE_URL=postgresql://postgres:postgres@localhost:5432/danamotors_migration_sim`. If you set
 `MIGRATION_CHECK_PASSWORD`, sign in as `migration@kiaplaza.local` (or `MIGRATION_CHECK_EMAIL`) with that password.
 Without it, the migration user is created switched off.
+
+### Kia Plaza only
+
+Name only the Kia Plaza database in `-Sources` (`<database>:<home store>:<stock stores>`). You need only its backup
+or export:
+
+```powershell
+.\run.ps1 -AllHistory -Sources "AutoEnhancer:A:A,QS,AV,RV"
+```
+
+This is enough for workshop work (jobs, estimates, bills, customers, vehicles). It differs from the full run:
+
+- **Part master:** it comes from Kia Plaza's own part list. Normally CPD loads first because it owns the Mobis
+  part master.
+- **CPD:** it exists as a branch, with none of its own data.
+- **Kia Plaza's receipts from CPD:** they load as SRNs without an STN.
+- **Branch switcher:** shows only Kia Plaza.
+
+For parts, stock or transfers between branches, load both databases (the default).
 
 ## Safety
 
