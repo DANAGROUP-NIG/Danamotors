@@ -1,4 +1,5 @@
 "use client";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 import { LoadingSkeleton } from "@/components/ui/loading-skeleton";
 
 import { useState, type ReactNode } from "react";
@@ -226,7 +227,7 @@ export function StnDetail({ id }: { id: string }) {
                       )}
                     </td>
                     <td className={cn(tdCls, "font-mono font-medium")}>
-                      {l.part.partNumber}
+                      {l.part.partNumber}<PartSourceBadge flag={l.part.partFlag} />
                       {l.isAlternate && <span className="block text-xs font-normal text-purple-700">alt. for {l.requestedPart.partNumber}</span>}
                     </td>
                     <td className={cn(tdCls, "max-w-64 truncate")}>{l.part.name}</td>

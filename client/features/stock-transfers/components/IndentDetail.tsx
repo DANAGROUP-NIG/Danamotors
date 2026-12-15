@@ -1,4 +1,5 @@
 "use client";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 import { LoadingSkeleton } from "@/components/ui/loading-skeleton";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -450,7 +451,7 @@ function Documents({ indent }: { indent: Indent }) {
               {pickingList.lines.map((l) => (
                 <li key={l.id} className="flex justify-between gap-2">
                   <span>
-                    <span className="font-mono">{l.part.partNumber}</span>
+                    <span className="font-mono">{l.part.partNumber}</span><PartSourceBadge flag={l.part.partFlag} />
                     {l.isAlternate && <span className="text-purple-700"> (alt. for {l.requestedPart.partNumber})</span>}
                     {l.binLocation && <span className="text-slate-400"> · bin {l.binLocation}</span>}
                   </span>
@@ -518,7 +519,7 @@ function StnDocuments({ stn, indent }: { stn: Indent["stns"][number]; indent: In
         <ul className="space-y-1 border-t border-slate-100 pt-2 text-xs text-slate-600">
           {lines.map((l) => (
             <li key={l.id} className="flex justify-between gap-2">
-              <span className="font-mono">{l.part.partNumber}</span>
+              <span className="font-mono">{l.part.partNumber}<PartSourceBadge flag={l.part.partFlag} /></span>
               <span>
                 {l.receivedQuantity + l.damagedQuantity + l.shortQuantity}/{l.quantity} received on SRN
               </span>
@@ -575,7 +576,7 @@ function StnDocuments({ stn, indent }: { stn: Indent["stns"][number]; indent: In
           <ul className="space-y-1 text-xs text-slate-600">
             {mrn.lines.map((l) => (
               <li key={l.id} className="flex justify-between gap-2">
-                <span className="font-mono">{l.part.partNumber}</span>
+                <span className="font-mono">{l.part.partNumber}<PartSourceBadge flag={l.part.partFlag} /></span>
                 <span>
                   {l.receivedQuantity} good
                   {l.damagedQuantity > 0 && ` · ${l.damagedQuantity} damaged`}

@@ -1,4 +1,5 @@
 "use client";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -38,7 +39,7 @@ export function PackDialog({ sale, onClose }: { sale: CounterSale; onClose: () =
     key: line.id,
     label: (
       <>
-        {line.part?.partNumber}
+        {line.part?.partNumber}<PartSourceBadge flag={line.part?.partFlag} />
         <span className="ml-2 font-sans text-slate-500">{line.description}</span>
       </>
     ),

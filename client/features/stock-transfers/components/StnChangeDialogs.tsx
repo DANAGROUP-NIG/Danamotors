@@ -1,4 +1,5 @@
 "use client";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 import { useState } from "react";
 import ModalFame from "@/components/modals/ModalFame";
@@ -119,7 +120,7 @@ export function EditStnDialog({ stn, onClose }: { stn: StnDetail; onClose: () =>
               {stn.lines.map((l) => (
                 <tr key={l.id} className="border-t border-slate-100">
                   <td className={tdCls}>
-                    <p className="font-mono font-medium">{l.part.partNumber}</p>
+                    <p className="font-mono font-medium">{l.part.partNumber}<PartSourceBadge flag={l.part.partFlag} /></p>
                     <p className="text-slate-500">
                       {l.part.name}
                       {l.indentLine ? ` · indent ${l.indentLine.indent.indentNumber}` : ""}

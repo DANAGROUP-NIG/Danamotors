@@ -1,4 +1,5 @@
 "use client";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -270,7 +271,7 @@ export function IndentCreateForm() {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-sm text-slate-400">Line {index + 1}</p>
-                      <p className="font-mono text-sm font-medium text-slate-800">{l.part.partNumber}</p>
+                      <p className="font-mono text-sm font-medium text-slate-800">{l.part.partNumber}<PartSourceBadge flag={l.part.partFlag} /></p>
                       <p className="text-sm text-slate-500">{l.part.name}</p>
                       <p className="mt-1 text-sm text-slate-400">
                         {l.part.priceCategoryCode ? `Category ${l.part.priceCategoryCode} · ` : ""}

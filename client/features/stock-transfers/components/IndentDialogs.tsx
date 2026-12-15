@@ -1,4 +1,5 @@
 "use client";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 import { useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
@@ -73,7 +74,7 @@ function ApproveRow({
   return (
     <tr className="border-t border-slate-100">
       <td className={tdCls}>
-        <p className="font-mono text-sm font-medium">{line.part.partNumber}</p>
+        <p className="font-mono text-sm font-medium">{line.part.partNumber}<PartSourceBadge flag={line.part.partFlag} /></p>
         <p className="text-sm text-slate-500">{line.part.name}</p>
         {alternates.length > 0 && (
           <select
@@ -277,7 +278,7 @@ export function DispatchIndentDialog({ indent, open, onClose }: DialogProps) {
               {pickLines.map((l) => (
                 <tr key={l.id} className="border-t border-slate-100">
                   <td className={tdCls}>
-                    <p className="font-mono text-sm font-medium">{l.part.partNumber}</p>
+                    <p className="font-mono text-sm font-medium">{l.part.partNumber}<PartSourceBadge flag={l.part.partFlag} /></p>
                     <p className="text-sm text-slate-500">
                       {l.part.name}
                       {l.isAlternate && ` · alternate for ${l.requestedPart.partNumber}`}
@@ -447,7 +448,7 @@ export function ReceiveStnForm({
             {values.map(({ line, ok, left }) => (
               <tr key={line.id} className="border-t border-slate-100">
                 <td className={tdCls}>
-                  <p className="font-mono text-sm font-medium">{line.part.partNumber}</p>
+                  <p className="font-mono text-sm font-medium">{line.part.partNumber}<PartSourceBadge flag={line.part.partFlag} /></p>
                   <p className="text-sm text-slate-500">{line.part.name}</p>
                 </td>
                 <td data-label="Case" className={cn(tdCls, "text-xs text-slate-500")}>
