@@ -1,0 +1,10 @@
+{
+  // The migration scripts: type-checked in CI (npm run migration:typecheck), never built into dist/.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "..",
+    "noEmit": true
+  },
+  "include": ["*.ts"],
+  "exclude": []
+}
