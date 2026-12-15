@@ -146,6 +146,7 @@ export class BranchService {
     roundMrnTotal?: boolean;
     isCentralStore?: boolean;
     showInSwitcher?: boolean;
+    isActive?: boolean;
     parentBranchId?: string | null;
   }) {
     const branch = await this.branchRepository.findBranchById(id);

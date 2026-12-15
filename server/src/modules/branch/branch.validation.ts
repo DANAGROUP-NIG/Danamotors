@@ -47,6 +47,8 @@ export const updateBranchSchema = z.object({
     isCentralStore: z.boolean().optional(),
     // Listed in the sidebar branch switcher (off for store locations inside a branch).
     showInSwitcher: z.boolean().optional(),
+    // Activate / Deactivate on the Branches page. An inactive branch leaves every dropdown and the switcher.
+    isActive: z.boolean().optional(),
   }),
   params: z.object({
     id: z.string().uuid('Invalid branch ID'),

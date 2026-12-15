@@ -17,4 +17,10 @@ describe('updateBranchSchema contact fields', () => {
     expect(updateBranchSchema.parse({ params: { id }, body: { isCentralStore: true } }).body).toEqual({ isCentralStore: true });
     expect(() => updateBranchSchema.parse({ params: { id }, body: { isCentralStore: 'yes' } })).toThrow();
   });
+
+  it('keeps isActive, so Activate / Deactivate on the Branches page are saved', () => {
+    expect(updateBranchSchema.parse({ params: { id }, body: { isActive: true } }).body).toEqual({ isActive: true });
+    expect(updateBranchSchema.parse({ params: { id }, body: { isActive: false } }).body).toEqual({ isActive: false });
+    expect(() => updateBranchSchema.parse({ params: { id }, body: { isActive: 'yes' } })).toThrow();
+  });
 });

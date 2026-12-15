@@ -90,6 +90,7 @@ export class BranchRepository {
     roundMrnTotal: boolean;
     isCentralStore: boolean;
     showInSwitcher: boolean;
+    isActive: boolean;
     parentBranchId: string | null;
   }>): Promise<Branch> {
     return prisma.branch.update({ where: { id }, data });
