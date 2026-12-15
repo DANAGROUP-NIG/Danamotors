@@ -1172,7 +1172,7 @@ async function main() {
       if (!lines.length) { add("Transfers — in transit, not loaded", `| ${pair.from} → ${pair.to} | ${t.bill} | ${t.billdate} | ${money(t.billamount ?? 0)} | every line rounds to quantity 0 |`); continue; }
       // Legacy deducts stock when the STN is made, so the maker also dispatched it.
       const stnBy = madeBy(src, t.userid, "STNs (in transit)");
-      await prisma.stockTransferNote.create({
+      const stn = await prisma.stockTransferNote.create({
         data: {
           stnNumber: number("STN", src, `${src.label}-${t.bill}`), sourceBranchId: gb.get(from)!.id!, destinationBranchId: gb.get(to)!.id!, status: "DISPATCHED", documentDate: lagos(t.billdate), dispatchedAt: lagos(t.billdate), stockDeducted: true,
           createdById: stnBy, dispatchedById: stnBy,
@@ -1180,6 +1180,8 @@ async function main() {
           remarks: s(t.remarks), lines: { create: lines },
         },
       });
+      // The stock left the sender when the STN was made (stockDeducted): its movement out, like a received STN's.
+      for (const l of lines as R[]) move(gb.get(from)!.id!, l.partId, "TRANSFER_OUT", -l.quantity, stn.id, lagos(t.billdate), `Legacy STN ${clean(t.storelocation)} ${t.bill} (in transit)`);
       const age = Math.round(days(cutover, t.billdate));
       add("Transfers — in transit at the cutover (loaded as dispatched)", `| ${pair.from} → ${pair.to} | ${src.label}-${t.bill} | ${t.billdate} | ${age > 30 ? `**${age}**` : age} | ${money(t.billamount ?? 0)} | ${t.lines.length} | ${s(t.remarks) ?? ""} |`);
       pair.loaded++;
