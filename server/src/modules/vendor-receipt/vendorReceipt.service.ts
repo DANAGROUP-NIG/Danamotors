@@ -78,7 +78,7 @@ const partSelect = {
     taxable: true,
     unitPrice: true,
     retailRate: true,
-    sourceOfPart: { select: { id: true, partNumber: true } },
+    sourceOfPart: { select: { id: true, partNumber: true, partFlag: true } },
   },
 } as const;
 
@@ -169,7 +169,7 @@ export class VendorReceiptService {
   }
 
   private async activeParts(partIds: string[]) {
-    const parts = await prisma.sparePart.findMany({ where: { id: { in: partIds } }, select: { id: true, partNumber: true, partStatus: true, taxable: true } });
+    const parts = await prisma.sparePart.findMany({ where: { id: { in: partIds } }, select: { id: true, partNumber: true, partFlag: true, partStatus: true, taxable: true } });
     for (const id of partIds) {
       const part = parts.find((p) => p.id === id);
       if (!part) throw new NotFoundError(`Part ${id} not found`);
@@ -277,7 +277,7 @@ export class VendorReceiptService {
       await tx.$queryRaw`SELECT id FROM "MaterialReceiptNote" WHERE id = ${id} FOR UPDATE`;
       const mrn = await tx.materialReceiptNote.findUnique({
         where: { id },
-        include: { lines: { include: { part: { select: { partNumber: true, taxable: true } } } } },
+        include: { lines: { include: { part: { select: { partNumber: true, partFlag: true, taxable: true } } } } },
       });
       if (!mrn || mrn.source !== MrnSource.VENDOR) throw new NotFoundError("Vendor receipt not found");
 
@@ -308,7 +308,7 @@ export class VendorReceiptService {
       if (!edits.length && !changes.length) throw new BadRequestError("Nothing to change");
 
       for (const change of [...changes].sort((a, b) => a.partId.localeCompare(b.partId))) {
-        const partNumber = change.partNumber ?? (await tx.sparePart.findUniqueOrThrow({ where: { id: change.partId }, select: { partNumber: true } })).partNumber;
+        const partNumber = change.partNumber ?? (await tx.sparePart.findUniqueOrThrow({ where: { id: change.partId }, select: { partNumber: true, partFlag: true } })).partNumber;
         if (change.delta < 0) {
           // Units come off only while still on the shelf: what was sold or issued cannot be un-received.
           const taken = await tx.inventoryStock.updateMany({
@@ -403,7 +403,7 @@ export class VendorReceiptService {
         receivingBranch: branchSelect,
         receivedBy: userSelect,
         vendorParty: vendorSelect,
-        lines: { include: { part: partSelect }, orderBy: { part: { partNumber: "asc" } } },
+        lines: { include: { part: partSelect }, orderBy: [{ part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }] },
         edits: { include: { editedBy: userSelect }, orderBy: { createdAt: "asc" } },
         returns: { select: { id: true, returnNumber: true, returnDate: true, totalQuantity: true, netAmount: true, fullReturn: true }, orderBy: { returnDate: "asc" } },
       },

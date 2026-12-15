@@ -80,7 +80,7 @@ describeDb("Mobis purchase receiving (database)", () => {
     });
     expect(mit.totalAmount).toBeCloseTo(1404.7, 2);
     expect(mit.lines.map((l) => l.filePartNumber)).toEqual([existingPart.partNumber, `66311Q${run}`, `92101Q${run}`]);
-    const lamp = await prisma.sparePart.findUniqueOrThrow({ where: { partNumber: `92101Q${run}` } });
+    const lamp = await prisma.sparePart.findUniqueOrThrow({ where: { partNumber_partFlag: { partNumber: `92101Q${run}`, partFlag: "O" } } });
     expect(Number(lamp.unitPrice)).toBe(1);
   });
 

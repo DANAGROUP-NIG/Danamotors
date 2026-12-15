@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { inputCls } from "@/components/forms/FormField";
 import { useLabourOptions, usePartOptions } from "../../hooks/use-job-diagnosis";
 import type { FindingItem } from "../../types/job-diagnosis.types";
+import { partNumberText } from "@/features/inventory/lib/part-codes";
 
 /**
  * Search for the work (the vehicle model's labour operations) or the part needed. No prices are
@@ -38,7 +39,7 @@ export function ItemPicker({
       : (parts.data?.options ?? []).map((row) => ({
           id: row.id,
           title: row.name,
-          detail: `${row.partNumber}${row.kind === "OIL" ? ", oil" : ""}`,
+          detail: `${partNumberText(row.partNumber, row.partFlag)}${row.kind === "OIL" ? ", oil" : ""}`,
           item: { kind: row.kind, referenceId: row.id, description: row.name, quantity: 1 },
         }));
   const close = () => {

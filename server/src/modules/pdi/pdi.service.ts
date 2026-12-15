@@ -69,12 +69,12 @@ const detailInclude = {
     orderBy: [{ requisitionDate: 'asc' }, { id: 'asc' }],
     include: {
       engineer: person, group: master,
-      lines: { orderBy: { createdAt: 'asc' }, include: { sparePart: { select: { partNumber: true } }, returns: { select: { quantity: true, status: true } } } },
+      lines: { orderBy: { createdAt: 'asc' }, include: { sparePart: { select: { partNumber: true, partFlag: true } }, returns: { select: { quantity: true, status: true } } } },
     },
   },
   returnSlips: {
     orderBy: [{ returnDate: 'asc' }, { id: 'asc' }],
-    include: { requisition: { select: { requisitionNumber: true } }, lines: { include: { partIssuance: { select: { sparePart: { select: { partNumber: true, name: true } } } } } } },
+    include: { requisition: { select: { requisitionNumber: true } }, lines: { include: { partIssuance: { select: { sparePart: { select: { partNumber: true, partFlag: true, name: true } } } } } } },
   },
   labourSlips: {
     orderBy: [{ slipDate: 'asc' }, { id: 'asc' }],

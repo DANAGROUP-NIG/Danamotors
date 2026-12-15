@@ -56,7 +56,7 @@ const challanInclude = {
   branch: branchSelect,
   customer: customerSelect,
   createdBy: userSelect,
-  lines: { include: { part: partSelect }, orderBy: { part: { partNumber: "asc" } } },
+  lines: { include: { part: partSelect }, orderBy: [{ part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }] },
   returns: {
     include: { createdBy: userSelect, lines: { include: { part: partSelect } } },
     orderBy: { returnDate: "asc" },
@@ -75,7 +75,7 @@ export class DispatchChallanService {
 
       const parts = await tx.sparePart.findMany({
         where: { id: { in: input.lines.map((l) => l.partId) } },
-        select: { id: true, partNumber: true, name: true, retailRate: true },
+        select: { id: true, partNumber: true, partFlag: true, name: true, retailRate: true },
       });
       if (parts.length !== input.lines.length) throw new NotFoundError("One or more parts were not found");
       const partOf = new Map(parts.map((p) => [p.id, p]));
@@ -157,7 +157,7 @@ export class DispatchChallanService {
         branch: branchSelect,
         customer: customerSelect,
         createdBy: userSelect,
-        lines: { select: { quantity: true, returnedQuantity: true, part: { select: { partNumber: true, name: true } } } },
+        lines: { select: { quantity: true, returnedQuantity: true, part: { select: { partNumber: true, partFlag: true, name: true } } } },
       },
       orderBy: [{ challanDate: "desc" }, { challanNumber: "desc" }],
       take: 300,

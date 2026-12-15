@@ -12,6 +12,7 @@
  * chosen) is counted as legacy did: the indent ships it and the CPO bills it. Parts not on an MIT are
  * recorded for the store only. The station side (delivery and collection) is in handheld.station.service.ts.
  */
+import { resolveByNumber } from "../inventory/partSource";
 import {
   CustomerOrderStatus,
   HandheldDocumentStatus,
@@ -99,7 +100,7 @@ interface DraftLine {
 }
 
 // The part's flag (source) and its other source records, for the device's Flag choice (legacy flag picked).
-const sourcePart = { select: { partNumber: true, partFlag: true, partStatus: true } } as const;
+const sourcePart = { select: { id: true, partNumber: true, partFlag: true, partStatus: true } } as const;
 
 const documentInclude = {
   lines: {
@@ -173,7 +174,8 @@ export function withDeviceInfo(doc: DocumentRow) {
         ? [{ ...main, sourceOfPartId: null }, ...main.sourceRecords.map((s) => ({ ...s, sourceOfPartId: part.sourceOfPartId }))]
         : part.sourceRecords.map((s) => ({ ...s, sourceOfPartId: line.partId }));
     const flagParts = family
-      .filter((p) => p.partNumber !== line.partNumber && p.partStatus === PartStatus.ACTIVE)
+      // Every other record of the part: a source record carries its main part's number, so compare ids.
+      .filter((p) => p.id !== line.partId && p.partStatus === PartStatus.ACTIVE)
       .filter((p) => doc.type !== INDENT_PICK || !indentProblem(p))
       .map((p) => ({ flag: p.partFlag, partNumber: p.partNumber }))
       .sort((a, b) => FLAG_ORDER.indexOf(a.flag) - FLAG_ORDER.indexOf(b.flag));
@@ -606,6 +608,7 @@ export class HandheldService {
           damagedQuantity: line.damagedQuantity,
           shortReason: line.shortReason,
           scannedPartNumber: line.scannedPartNumber,
+          scannedPartFlag: line.scannedPartFlag,
           note: line.note,
         },
       });
@@ -613,11 +616,12 @@ export class HandheldService {
     if (plan.extras.length) {
       const parts = await tx.sparePart.findMany({
         where: { partNumber: { in: plan.extras.map((e) => e.partNumber) } },
-        select: { id: true, partNumber: true, name: true },
+        select: { id: true, partNumber: true, name: true, partFlag: true, sourceOfPartId: true },
       });
       await tx.handheldDocumentLine.createMany({
         data: plan.extras.map((e, i) => {
-          const part = parts.find((p) => p.partNumber === e.partNumber);
+          // A scanned extra carries no source: it is the main part of that number (MIT parts come from Mobis).
+          const part = resolveByNumber(parts.filter((p) => p.partNumber === e.partNumber));
           return {
             documentId: id,
             lineNumber: doc.lines.length + i + 1,
@@ -639,7 +643,7 @@ export class HandheldService {
       await this.transfers.applyHandheldPickInTx(
         tx,
         doc.pickingListId!,
-        plan.lines.map((l) => ({ pickingLineId: byLine.get(l.lineId)!.pickingListLineId!, quantity: l.quantity ?? 0, supplyPartNumber: l.scannedPartNumber })),
+        plan.lines.map((l) => ({ pickingLineId: byLine.get(l.lineId)!.pickingListLineId!, quantity: l.quantity ?? 0, supplyPartNumber: l.scannedPartNumber, supplyPartFlag: l.scannedPartFlag })),
         doc.pickerName,
         actorId,
       );
@@ -647,7 +651,7 @@ export class HandheldService {
       await this.partSale.applyHandheldPickInTx(
         tx,
         doc.customerOrderId!,
-        plan.lines.map((l) => ({ lineId: byLine.get(l.lineId)!.customerOrderLineId!, quantity: l.quantity ?? 0, supplyPartNumber: l.scannedPartNumber })),
+        plan.lines.map((l) => ({ lineId: byLine.get(l.lineId)!.customerOrderLineId!, quantity: l.quantity ?? 0, supplyPartNumber: l.scannedPartNumber, supplyPartFlag: l.scannedPartFlag })),
       );
     } else {
       await tx.materialInTransit.updateMany({ where: { id: doc.mitId!, status: MitStatus.IN_TRANSIT }, data: { status: MitStatus.VERIFIED } });
@@ -712,6 +716,7 @@ export class HandheldService {
             damagedQuantity: r?.damagedQuantity ?? 0,
             shortReason: r?.shortReason ?? null,
             scannedPartNumber: r?.scannedPartNumber ?? null,
+            scannedPartFlag: r?.scannedPartFlag ?? null,
             note: r?.note ?? null,
           };
         }),
@@ -750,7 +755,7 @@ export class HandheldService {
   }
 
   private async draftLines(tx: Tx, type: HandheldDocumentType, sourceId: string, branchId: string): Promise<DraftLine[]> {
-    const part = { select: { id: true, partNumber: true, name: true } };
+    const part = { select: { id: true, partNumber: true, partFlag: true, name: true } };
     if (type === INDENT_PICK) {
       const list = await tx.pickingList.findUniqueOrThrow({ where: { id: sourceId }, include: { lines: { include: { part } } } });
       if (list.status !== PickingListStatus.OPEN) throw new ConflictError(`Picking list ${list.pickingNumber} is ${list.status.toLowerCase()}`);

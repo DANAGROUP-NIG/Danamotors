@@ -8,6 +8,7 @@ import { fmtNaira } from "@/features/mobis-receipts/lib/mobis-labels";
 import { useReceivableParts } from "../hooks/use-vendor-receipts";
 import { MRN_TAX_FORM_LABELS, mrnTotals, round2 } from "../lib/mrn-calc";
 import type { MrnTaxForm, ReceivablePart } from "../types/vendor-receipt.types";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 /** What a line needs to know about its part record. */
 export type EditorPart = Pick<ReceivablePart, "id" | "partNumber" | "name" | "partFlag" | "sourceLabel" | "taxable" | "unitPrice">;
@@ -64,7 +65,7 @@ function PartSearch({ branchId, exclude, onAdd }: { branchId: string; exclude: s
                 >
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium">
-                      <span className="font-mono">{part.partNumber}</span> · {part.name}
+                      <span className="font-mono">{part.partNumber}<PartSourceBadge flag={part.partFlag} /></span> · {part.name}
                     </span>
                     <span className="block text-xs text-muted-foreground">
                       {part.sourceLabel}
@@ -131,7 +132,7 @@ export function ReceiptLinesEditor({
                 return (
                   <tr key={line.part.id} className="border-t border-slate-100 align-top">
                     <td className="px-3 py-2">
-                      <span className="font-mono font-medium">{line.part.partNumber}</span>
+                      <span className="font-mono font-medium">{line.part.partNumber}<PartSourceBadge flag={line.part.partFlag} /></span>
                       <span className="block text-xs text-muted-foreground">{line.part.name}</span>
                       <span className="block text-xs text-muted-foreground">
                         {repriced(line.part.partFlag) ? "Dealer rate will be set to this cost" : `Keeps its dealer rate ${fmtNaira(line.part.unitPrice)}`}

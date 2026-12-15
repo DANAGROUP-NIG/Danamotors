@@ -33,6 +33,8 @@ export interface PartsCheckItem {
   kind: "PART" | "OIL";
   sparePartId: string;
   partNumber: string | null;
+  /** Source of the part (internal): a source record shares its main part's number. */
+  partFlag?: string | null;
   description: string;
   quantity: string;
   uom: string | null;
@@ -47,7 +49,7 @@ export interface PartsCheckItem {
     by: string | null;
     at: string | null;
   } | null;
-  change: { reason: PartChangeReason | null; partNumber: string | null; description: string; quantity: string } | null;
+  change: { reason: PartChangeReason | null; partNumber: string | null; partFlag?: string | null; description: string; quantity: string } | null;
   related: PartOption[];
 }
 
@@ -94,6 +96,7 @@ export interface PartsQueryLine {
   id: string;
   sparePartId: string;
   partNumber: string | null;
+  partFlag?: string | null;
   description: string;
   quantity: string;
   rate: string;

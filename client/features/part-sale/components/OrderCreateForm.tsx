@@ -19,6 +19,7 @@ import { partSaleKeys, searchSalePartsRequest } from "../api/part-sale.api";
 import { useCreateOrder } from "../hooks/use-part-sale";
 import { fmtCurrency, isCpd } from "../lib/part-sale-format";
 import type { CustomerSearchResult } from "../types/part-sale.types";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 type DraftLine = { part: PartSearchResult; quantity: string };
 
@@ -214,7 +215,7 @@ export function OrderCreateForm() {
                   return (
                     <tr key={l.part.id} className="border-t border-slate-100 align-top">
                       <td className="px-3 py-2">
-                        <p className="font-mono font-medium">{l.part.partNumber}</p>
+                        <p className="font-mono font-medium">{l.part.partNumber}<PartSourceBadge flag={l.part.partFlag} /></p>
                         <p className="text-slate-500">{l.part.name}</p>
                         {errors[l.part.id] && <p className="text-red-500">{errors[l.part.id]}</p>}
                       </td>

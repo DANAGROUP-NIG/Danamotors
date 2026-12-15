@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils";
 import { usePartSearch } from "../../hooks/use-job-parts-check";
 import { optionSource, priceText, stockLine } from "../../lib/parts-check.logic";
 import type { PartOption, PartsCheckItem, StoreChangeReason } from "../../types/job-parts-check.types";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
+import { partNumberText } from "@/features/inventory/lib/part-codes";
 
 const REASONS: { value: StoreChangeReason; label: string; help: string }[] = [
   { value: "ALTERNATE", label: "Alternate part", help: "The requested part is not available; this part does the same job." },
@@ -61,7 +63,7 @@ export function ChangePartDialog({
       preventAccidentalClose
       size="wide"
       title="Change part"
-      description={`In place of ${[item.partNumber, item.description].filter(Boolean).join(" ")}, quantity ${Number(item.quantity)}. The workshop supervisor confirms the change.`}
+      description={`In place of ${[item.partNumber && partNumberText(item.partNumber, item.partFlag), item.description].filter(Boolean).join(" ")}, quantity ${Number(item.quantity)}. The workshop supervisor confirms the change.`}
     >
       <div className="grid gap-4">
         <div role="tablist" aria-label="Where to find the part" className="flex flex-wrap gap-2">
@@ -127,7 +129,11 @@ export function ChangePartDialog({
                     <input type="radio" name="replacement" className="mt-1" checked={selected} onChange={() => setChosen(option)} disabled={pending} />
                     <span className="min-w-0 flex-1 space-y-0.5">
                       <span className="block font-medium">
-                        <span className="font-mono text-xs">{option.partNumber}</span> {option.name}
+                        <span className="font-mono text-xs">
+                          {option.partNumber}
+                          <PartSourceBadge flag={option.partFlag} />
+                        </span>{" "}
+                        {option.name}
                       </span>
                       <span className="block text-xs text-muted-foreground">{optionSource(option)}</span>
                     </span>

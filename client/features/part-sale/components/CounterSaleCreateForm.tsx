@@ -30,6 +30,7 @@ import {
   previewSale,
 } from "../lib/part-sale-format";
 import type { CustomerOrder, CustomerOrderLine, SaleCustomer, SaleTaxForm, TransportMode } from "../types/part-sale.types";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 const thCls = "px-3 py-2 text-left text-sm font-medium uppercase tracking-wider text-slate-400 whitespace-nowrap";
 const tdCls = "px-3 py-2 whitespace-nowrap";
@@ -467,7 +468,7 @@ export function CounterSaleCreateForm() {
                         <span className="block text-xs text-slate-400">{fmtDate(order.orderDate)}</span>
                       </td>
                       <td className={tdCls}>
-                        <p className="font-mono font-medium">{line.part.partNumber}</p>
+                        <p className="font-mono font-medium">{line.part.partNumber}<PartSourceBadge flag={line.part.partFlag} /></p>
                         <p className="max-w-56 truncate text-slate-500">{line.part.name}</p>
                         {problem && <p className="text-red-500">{problem}</p>}
                       </td>
@@ -548,7 +549,7 @@ export function CounterSaleCreateForm() {
                   return (
                     <tr key={d.part.id} className="border-t border-slate-100 align-top">
                       <td className={tdCls}>
-                        <p className="font-mono font-medium">{d.part.partNumber}</p>
+                        <p className="font-mono font-medium">{d.part.partNumber}<PartSourceBadge flag={d.part.partFlag} /></p>
                         <p className="max-w-56 truncate text-slate-500">{d.part.name}</p>
                         {problem && <p className="text-red-500">{problem}</p>}
                       </td>

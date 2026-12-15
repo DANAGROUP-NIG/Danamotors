@@ -34,6 +34,7 @@ import { ActionMenuItem } from "@/components/ui/ActionMenuItem";
 import { PageHeader } from "@/components/headers/page-header";
 import { usePurchasing } from "../hooks/use-purchasing";
 import type { PurchaseRequest } from "@/features/purchase-requests";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 const PAGE_SIZE = 10;
 
@@ -191,7 +192,10 @@ export function PurchasingPage() {
           <Package className="size-4 text-muted-foreground" />
           <div>
             <div className="text-sm font-medium">{pr.sparePart.name}</div>
-            <div className="font-mono text-sm text-muted-foreground">{pr.sparePart.partNumber}</div>
+            <div className="font-mono text-sm text-muted-foreground">
+              {pr.sparePart.partNumber}
+              <PartSourceBadge flag={pr.sparePart.partFlag} />
+            </div>
           </div>
         </div>
       ),

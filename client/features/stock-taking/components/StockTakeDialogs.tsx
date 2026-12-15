@@ -26,6 +26,7 @@ import { BinRangeInputs, CheckerSelect, PartRangeInputs } from "./StockTakePicke
 import { BIN_LIMIT, KINDS, fmtCurrency, kindOf, toCount } from "../lib/stock-taking-format";
 import type { Basis, StockTake, StockTakeLine } from "../types/stock-taking.types";
 import { NumberInput } from "@/components/forms/NumberInput";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 type Close = { onClose: () => void };
 
@@ -226,7 +227,8 @@ export function AddCountDialog({ take, onClose }: Close & { take: StockTake }) {
         {part ? (
           <div className="flex items-center justify-between rounded-lg border border-slate-200 p-3 text-sm">
             <span>
-              <span className="font-mono font-medium">{part.partNumber}</span> · {part.name}
+              <span className="font-mono font-medium">{part.partNumber}</span>
+              <PartSourceBadge flag={part.partFlag} /> · {part.name}
             </span>
             <button type="button" className="text-slate-500 hover:text-slate-700" onClick={() => setPart(null)}>
               Change
@@ -451,6 +453,7 @@ export function BinUpdateDialog({ take, onClose }: Close & { take: StockTake }) 
                     </td>
                     <td className="px-2 py-1.5">
                       <span className="font-mono font-medium">{p.partNumber}</span>
+                      <PartSourceBadge flag={p.partFlag} />
                       <span className="block text-slate-500">{p.name}</span>
                     </td>
                     <td className="px-2 py-1.5 font-mono text-slate-500">{p.currentBin ?? "—"}</td>

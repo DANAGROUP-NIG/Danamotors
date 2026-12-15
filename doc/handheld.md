@@ -70,7 +70,10 @@ not in Part Master, is blocked, cannot be indented from CPD (local, used or repa
 Each picking line shows the ordered part's **flag** (source, legacy `PartFlagOrdered`) beside the bin, and the document
 date is in the header (legacy BI date). Menu > **Pick another flag of this part** lists the part's other source records
 that the document may take (an indent offers only sources CPD supplies); choosing one is the same as picking a
-substitute. Legacy kept the flag picked apart from the flag ordered; it differed on 24 of about 150,000 CPD lines.
+substitute. A source record has its main part's number (since 15 Dec 2026), so the device keeps the flag picked with
+the substitute ("96611P2700 flag L"), scans of the label count for it, and the upload sends `scannedPartFlag`; a
+scanned number without a flag is the main part. A device on the earlier app sends no flag and its flag pick comes
+back as the ordered part, so update every device to this version when the change goes live. Legacy kept the flag picked apart from the flag ordered; it differed on 24 of about 150,000 CPD lines.
 
 **Part not found** (legacy HHDC, since 2026-12-01): a picking scan that is no part in Part Master is refused with
 "Part not found: <code>. Scan again." and a beep; nothing is recorded and no substitute question is asked. A Kia label's

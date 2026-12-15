@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { ConflictError } from "../../shared/errors/appError";
+import { resolveByNumber } from "./partSource";
 
 /**
  * Near-duplicate part numbers. Legacy Part Master took "0K566 12121" beside "0K56612121", "175/70 R 14" beside
@@ -32,7 +33,10 @@ export interface SimilarPart {
 
 type Db = Pick<Prisma.TransactionClient, "$queryRaw">;
 
-/** Parts whose number differs from this one only by spaces, hyphens, punctuation, case or hidden characters. */
+/**
+ * Parts whose number differs from this one only by spaces, hyphens, punctuation, case or hidden characters.
+ * `excludeId` leaves out that part and its source records (they carry its number and follow it).
+ */
 export async function findSimilarParts(db: Db, partNumber: string, excludeId?: string | null): Promise<SimilarPart[]> {
   const exact = cleanPartNumber(partNumber);
   const key = partNumberKey(exact);
@@ -41,7 +45,7 @@ export async function findSimilarParts(db: Db, partNumber: string, excludeId?: s
     SELECT "id", "partNumber", "name", "partFlag" FROM "SparePart"
     WHERE regexp_replace(upper("partNumber"), '[^A-Z0-9]', '', 'g') = ${key}
       AND "partNumber" <> ${exact}
-      ${excludeId ? Prisma.sql`AND "id" <> ${excludeId}` : Prisma.empty}
+      ${excludeId ? Prisma.sql`AND "id" <> ${excludeId} AND "sourceOfPartId" IS DISTINCT FROM ${excludeId}` : Prisma.empty}
     ORDER BY "partNumber"
     LIMIT 10`;
 }
@@ -59,4 +63,23 @@ export async function assertNotSimilarPart(db: Db, partNumber: string, confirmed
     `Part Master already has ${list}, which differs from ${cleanPartNumber(partNumber)} only by spaces, hyphens, case or hidden characters. ` +
       `Use the existing part if it is the same one; if it is a different part, confirm that and save again.`,
   ).withCode(SIMILAR_PART_NUMBER, { similar });
+}
+
+type PartDb = Pick<Prisma.TransactionClient, "sparePart">;
+
+/**
+ * The record a typed, scanned or uploaded part number means. A main part and its source records (local, used,
+ * repaired…) share one number, so a bare number means the main part; with `source` (a part flag the user picked)
+ * it means that source's record. Case is ignored, but a record written exactly as typed wins. Null when no such
+ * record exists. Callers fetch what they need by the returned id.
+ */
+export async function findPartIdByNumber(db: PartDb, partNumber: string, source?: string | null): Promise<string | null> {
+  const number = cleanPartNumber(partNumber);
+  if (!number) return null;
+  const records = await db.sparePart.findMany({
+    where: { partNumber: { equals: number, mode: "insensitive" }, ...(source ? { partFlag: source } : {}) },
+    select: { id: true, partNumber: true, partFlag: true, sourceOfPartId: true },
+  });
+  const exact = records.filter((r) => r.partNumber === number);
+  return (resolveByNumber(exact, source) ?? resolveByNumber(records, source))?.id ?? null;
 }

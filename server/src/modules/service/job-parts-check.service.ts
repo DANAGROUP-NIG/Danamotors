@@ -247,6 +247,7 @@ export class JobPartsCheckService {
           kind: item.kind,
           sparePartId: item.referenceId,
           partNumber: part?.partNumber ?? null,
+          partFlag: part?.partFlag ?? null,
           description: item.description,
           quantity: item.quantity.toFixed(2),
           uom: part?.uom ?? null,
@@ -268,6 +269,7 @@ export class JobPartsCheckService {
               ? {
                   reason: item.changeReason,
                   partNumber: requested?.partNumber ?? null,
+                  partFlag: requested?.partFlag ?? null,
                   description: item.requestedDescription ?? item.description,
                   quantity: (item.requestedQuantity ?? item.quantity).toFixed(2),
                 }
@@ -433,6 +435,7 @@ export class JobPartsCheckService {
             id: line.id,
             sparePartId: line.sparePartId,
             partNumber: current?.partNumber ?? null,
+            partFlag: current?.partFlag ?? null,
             description: line.description,
             quantity: line.quantity.toFixed(2),
             rate: line.rate.toFixed(2),

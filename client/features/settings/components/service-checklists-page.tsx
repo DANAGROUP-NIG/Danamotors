@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { WorkshopPicker, type PickerRecord } from "@/features/job-cards/components/WorkshopPicker";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { NumberInput } from "@/components/forms/NumberInput";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 type MasterRef = { id: string; code: string; description: string };
 type Totals = { part: number; oil: number; labour: number; total: number };
@@ -20,7 +21,7 @@ type Line = {
   variant: MasterRef | null;
   quantity: number;
   amount: number;
-  sparePart: { partNumber: string; name: string; partType: string; unitPrice: number; retailRate: number | null } | null;
+  sparePart: { partNumber: string; partFlag?: string; name: string; partType: string; unitPrice: number; retailRate: number | null } | null;
   labourItem: { code: string; description: string } | null;
 };
 type MileageRow = { id: string; mileage: number; checklist: MasterRef; variant: MasterRef | null; totals: Totals };
@@ -103,7 +104,7 @@ function ChecklistDefinition({ canManage }: { canManage: boolean }) {
       <DataTable data={query.data?.items ?? []} rowKey={row => row.id} isLoading={query.isLoading}
         columns={[
           { header: "Type", render: row => row.kind === "PART" ? row.sparePart?.partType === "O" ? "Oil" : "Part" : "Labour" },
-          { header: "Code", render: row => row.sparePart?.partNumber ?? row.labourItem?.code ?? "" },
+          { header: "Code", render: row => row.sparePart ? <>{row.sparePart.partNumber}<PartSourceBadge flag={row.sparePart.partFlag} /></> : row.labourItem?.code ?? "" },
           { header: "Description", render: row => row.sparePart?.name ?? row.labourItem?.description ?? "" },
           { header: "Variant", render: row => row.variant?.description ?? "All variants" },
           { header: "Rate", render: row => row.sparePart ? money(row.sparePart.retailRate ?? row.sparePart.unitPrice) : "" },

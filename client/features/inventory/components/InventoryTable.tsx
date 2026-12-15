@@ -41,6 +41,8 @@ import { useBulkDeleteParts } from "../hooks/use-bulk-delete-inventory";
 import { normalizePart } from "../api/inventory.api";
 import { PartForm } from "./PartForm";
 import type { BranchStockItem } from "../types/inventory.types";
+import { PartNumber } from "./PartNumber";
+import { partNumberText } from "../lib/part-codes";
 
 const PAGE_SIZE = 10;
 
@@ -51,7 +53,7 @@ function formatCurrency(amount: number) {
 function formatInventoryText(stock: BranchStockItem) {
   const lines = [
     `*${stock.part.name}*`,
-    `Part Number: ${stock.part.partNumber}`,
+    `Part Number: ${partNumberText(stock.part.partNumber, stock.part.partFlag)}`,
     `Part category: ${stock.part.priceCategoryCode ?? "—"}`,
     `Quantity: ${stock.quantity}`,
     `Minimum Stock: ${stock.minimumStock}`,
@@ -66,6 +68,7 @@ function flattenStock(stock: BranchStockItem): Record<string, string | number> {
   return {
     partName: stock.part.name,
     partNumber: stock.part.partNumber,
+    partFlag: stock.part.partFlag,
     partCategory: stock.part.priceCategoryCode ?? "",
     unitPrice: stock.part.unitPrice ?? "",
     quantity: stock.quantity,
@@ -80,6 +83,7 @@ function exportColumns(canSeeCost = true) {
   return [
     { key: "partName", label: "Part Name" },
     { key: "partNumber", label: "Part Number" },
+    { key: "partFlag", label: "Part Flag" },
     { key: "partCategory", label: "Part Category" },
     { key: "unitPrice", label: "Unit Price" },
     { key: "quantity", label: "Quantity" },
@@ -216,7 +220,7 @@ export function InventoryTable() {
       header: "Part number",
       headerClassName: "whitespace-nowrap",
       className: "whitespace-nowrap font-mono font-medium",
-      render: (stock) => stock.part.partNumber,
+      render: (stock) => <PartNumber partNumber={stock.part.partNumber} flag={stock.part.partFlag} />,
     },
     {
       header: "Part description",

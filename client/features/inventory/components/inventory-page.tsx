@@ -25,6 +25,7 @@ function flattenStock(stock: BranchStockItem): Record<string, string | number> {
   return {
     partName: stock.part.name,
     partNumber: stock.part.partNumber,
+    partFlag: stock.part.partFlag,
     partCategory: stock.part.priceCategoryCode ?? "",
     unitPrice: stock.part.unitPrice ?? "",
     quantity: stock.quantity,
@@ -39,6 +40,7 @@ function exportColumns(canSeeCost = true) {
   return [
     { key: "partName", label: "Part Name" },
     { key: "partNumber", label: "Part Number" },
+    { key: "partFlag", label: "Part Flag" },
     { key: "partCategory", label: "Part Category" },
     { key: "unitPrice", label: "Unit Rate" },
     { key: "quantity", label: "Quantity" },

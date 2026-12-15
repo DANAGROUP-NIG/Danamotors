@@ -1298,8 +1298,11 @@ model SparePart {
   reportTaxCategory     PartTaxCategory?       @relation(fields: [reportTaxCategoryCode], references: [code], onDelete: Restrict)
   id                    String                 @id @default(uuid())
 
+  // Internal unique code. A source record keeps "<number>-<source>" here (e.g. 28113-2J000-F).
   partCode   String @unique @default(uuid())
-  partNumber String @unique
+  // The real part number. A main part and its source records share it; the source is partFlag.
+  // Unique per source, and one main part per number (partial index SparePart_main_partNumber_key).
+  partNumber String
   // Legacy partmast.partdesc, shown as "Part description".
   name       String
   // `unitPrice` is the legacy column name; it maps to Part Master `unitRate`.
@@ -1358,7 +1361,7 @@ model SparePart {
   requestedRequisitionLines PartRequisitionLine[] @relation("RequisitionRequestedPart")
 
   // Part source records: a local, used or repaired version of a part is its own record, with its
-  // own part number, stock, rates and bin, linked to its main part. Its source is its part flag.
+  // main part's number, its own stock, rates and bin, linked to its main part. Its source is its part flag.
   // Separate from alternates (supersession); one level deep, one record per source.
   sourceOfPartId String?
   sourceOfPart   SparePart?  @relation("PartSourceRecords", fields: [sourceOfPartId], references: [id], onDelete: Restrict)
@@ -1399,6 +1402,7 @@ model SparePart {
   checklistLines ServiceChecklistLine[]
 
   @@unique([sourceOfPartId, partFlag])
+  @@unique([partNumber, partFlag])
   @@index([mainPartId])
 }
 
@@ -5033,6 +5037,8 @@ model HandheldDocumentLine {
   damagedQuantity   Int                  @default(0)
   shortReason       HandheldShortReason?
   scannedPartNumber String?
+  // The source the picker chose with "Pick another flag" (source records share their main part's number).
+  scannedPartFlag   String?
   note              String?
 
   @@unique([documentId, lineNumber])

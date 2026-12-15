@@ -24,6 +24,8 @@ import { useBulkDeleteParts } from "../hooks/use-bulk-delete-inventory";
 import { PartForm } from "./PartForm";
 import { PartRoleBadge, PartStatusBadge, fmtNaira } from "./PartStatusBadge";
 import type { PartMaster, PartRole, PartStatus } from "../types/inventory.types";
+import { PartSourceBadge } from "./PartNumber";
+import { partNumberText } from "../lib/part-codes";
 
 const PAGE_SIZE = 10;
 
@@ -133,9 +135,12 @@ export function PartMasterTable() {
       headerClassName: "whitespace-nowrap",
       className: "whitespace-nowrap",
       render: (p) => (
-        <Link href={`/part-master/${p.id}`} className="font-mono font-medium text-foreground hover:underline">
-          {p.partNumber}
-        </Link>
+        <>
+          <Link href={`/part-master/${p.id}`} className="font-mono font-medium text-foreground hover:underline">
+            {p.partNumber}
+          </Link>
+          <PartSourceBadge flag={p.partFlag} />
+        </>
       ),
     },
     {
@@ -318,7 +323,7 @@ export function PartMasterTable() {
         />
       </DataTable>
 
-      <ModalFame isOpen={!!editing} onClose={() => setEditing(null)} title={`Edit ${editing?.partNumber ?? "part"}`}>
+      <ModalFame isOpen={!!editing} onClose={() => setEditing(null)} title={`Edit ${editing ? partNumberText(editing.partNumber, editing.partFlag) : "part"}`}>
         {editing && <PartForm part={editing} onSuccess={() => setEditing(null)} />}
       </ModalFame>
 

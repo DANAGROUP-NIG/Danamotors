@@ -156,7 +156,7 @@ export class WarrantySettingsService {
         ...(applicableOnly && { warrantyApplicable: true }),
         OR: [{ partNumber: q }, { name: q }, { partCode: q }],
       },
-      select: { id: true, partNumber: true, name: true, warrantyApplicable: true, warrantyRate: true, retailRate: true, unitPrice: true },
+      select: { id: true, partNumber: true, partFlag: true, name: true, warrantyApplicable: true, warrantyRate: true, retailRate: true, unitPrice: true },
       orderBy: [{ warrantyApplicable: "desc" }, { partNumber: "asc" }],
       take: 20,
     });

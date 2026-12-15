@@ -489,6 +489,7 @@ export class ServiceRepository {
               select: {
                 id: true,
                 partNumber: true,
+                partFlag: true,
                 name: true,
                 unitPrice: true,
                 retailRate: true,

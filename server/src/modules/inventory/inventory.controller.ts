@@ -425,9 +425,10 @@ export class InventoryController {
     next: NextFunction,
   ): Promise<void> => {
     try {
-      const { partNumber, branchId } = req.query as {
+      const { partNumber, branchId, source } = req.query as {
         partNumber: string;
         branchId?: string;
+        source?: string;
       };
       // Branch users always query from their own premises; cross-branch users may choose.
       const crossBranch = this.isCrossBranchUser(req);
@@ -438,6 +439,7 @@ export class InventoryController {
       const result = await this.inventoryService.partQuery(
         partNumber,
         homeBranchId,
+        source,
       );
       res
         .status(200)

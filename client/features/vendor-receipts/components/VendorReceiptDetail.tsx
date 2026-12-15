@@ -10,6 +10,7 @@ import { fmtDate, fmtNaira } from "@/features/mobis-receipts/lib/mobis-labels";
 import { MRN_TAX_FORM_LABELS } from "../lib/mrn-calc";
 import { useVendorReceipt } from "../hooks/use-vendor-receipts";
 import type { VendorReceipt, VendorReceiptLine } from "../types/vendor-receipt.types";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 type LabelMode = "unit" | "line";
 
@@ -160,7 +161,7 @@ export function VendorReceiptDetail({ id }: { id: string }) {
                   <tr key={line.id} className="border-t border-slate-100">
                     <td className="px-3 py-2">
                       <Link href={`/part-master/${line.part.id}`} className="font-mono font-medium text-primary hover:underline print:text-inherit">
-                        {line.part.partNumber}
+                        {line.part.partNumber}<PartSourceBadge flag={line.part.partFlag} />
                       </Link>
                       <span className="block text-xs text-muted-foreground">
                         {line.part.name}

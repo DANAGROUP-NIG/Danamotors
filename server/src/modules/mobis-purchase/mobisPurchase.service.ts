@@ -8,6 +8,7 @@
  * (and, if asked, any parts missing from Part Master). Generating the MRN
  * records what physically arrived and posts accepted stock exactly once.
  */
+import { mainPartWhere } from "../inventory/partSource";
 import { discrepancyStatusFor, notifyDiscrepancyPending } from '../inventory/stockDiscrepancy';
 import { MitStatus, MrnSource, TransportMode } from "@prisma/client";
 import prisma from "../../prisma/client";
@@ -66,9 +67,10 @@ export class MobisPurchaseService {
   /** Which invoice part numbers already exist in Part Master (for the upload preview). */
   async matchParts(partNumbers: string[]) {
     const wanted = [...new Set(partNumbers.map((p) => p.trim().toUpperCase()).filter(Boolean))];
+    // A Mobis invoice number means the main part: its source records (local, used…) share the number.
     const parts = await prisma.sparePart.findMany({
-      where: { partNumber: { in: wanted, mode: "insensitive" } },
-      select: { id: true, partNumber: true, name: true, partStatus: true, unitPrice: true },
+      where: { partNumber: { in: wanted, mode: "insensitive" }, ...mainPartWhere },
+      select: { id: true, partNumber: true, partFlag: true, name: true, partStatus: true, unitPrice: true },
     });
     const byNumber = new Map(parts.map((p) => [p.partNumber.toUpperCase(), p]));
     return wanted.map((partNumber) => ({ partNumber, part: byNumber.get(partNumber) ?? null }));
@@ -98,18 +100,12 @@ export class MobisPurchaseService {
     const allLines = cleanImportLines(input.lines);
 
     const { mit, totals, ignored } = await prisma.$transaction(async (tx) => {
+      // Matching is by part number on main parts only: local, used and repaired records share their main
+      // part's number, and Mobis stock must never land on them.
       const existing = await tx.sparePart.findMany({
-        where: { partNumber: { in: [...new Set(allLines.map((l) => l.partNumber))], mode: "insensitive" } },
-        select: { id: true, partNumber: true, sourceOfPartId: true },
+        where: { partNumber: { in: [...new Set(allLines.map((l) => l.partNumber))], mode: "insensitive" }, ...mainPartWhere },
+        select: { id: true, partNumber: true, partFlag: true, sourceOfPartId: true },
       });
-      // Matching is by part number, so local, used and repaired records (e.g. 54651-U) only match if an
-      // invoice really carries their number; Mobis stock must never land on them.
-      const sourceRecords = existing.filter((p) => p.sourceOfPartId).map((p) => p.partNumber);
-      if (sourceRecords.length) {
-        throw new BadRequestError(
-          `Part number(s) ${sourceRecords.slice(0, 15).join(", ")} belong to local, used or repaired source records, not Mobis parts`,
-        );
-      }
       const partByNumber = new Map(existing.map((p) => [p.partNumber.toUpperCase(), p]));
 
       // Parts are never created from an invoice: the user either adds them to Part Master first or
@@ -188,7 +184,7 @@ export class MobisPurchaseService {
         lines: {
           orderBy: [{ orderNumber: "asc" }, { lineNumber: "asc" }],
           include: {
-            part: { select: { id: true, partNumber: true, name: true, partStatus: true, unitPrice: true, uom: true } },
+            part: { select: { id: true, partNumber: true, partFlag: true, name: true, partStatus: true, unitPrice: true, uom: true } },
           },
         },
         mrn: { include: { receivedBy: userSelect, discrepancyApprovedBy: userSelect, lines: true } },
@@ -253,7 +249,7 @@ export class MobisPurchaseService {
       }
       const mit = await tx.materialInTransit.findUniqueOrThrow({
         where: { id: mitId },
-        include: { lines: { include: { part: { select: { partNumber: true } } } }, mrn: { select: { mrnNumber: true } } },
+        include: { lines: { include: { part: { select: { partNumber: true, partFlag: true } } } }, mrn: { select: { mrnNumber: true } } },
       });
       if (mit.mrn) throw new ConflictError(`MIT ${mit.mitNumber} already has MRN ${mit.mrn.mrnNumber}`);
 
@@ -395,7 +391,7 @@ export class MobisPurchaseService {
         mit: { select: { id: true, mitNumber: true, invoiceNumber: true } },
         lines: {
           include: {
-            part: { select: { id: true, partNumber: true, name: true } },
+            part: { select: { id: true, partNumber: true, partFlag: true, name: true } },
             mitLine: { select: { orderNumber: true, lineNumber: true, caseNumbers: true } },
           },
         },

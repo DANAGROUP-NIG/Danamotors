@@ -12,6 +12,7 @@ import { Pill, SectionCard, tdCls, thCls } from "@/features/warranty/components/
 import { cn } from "@/lib/utils";
 import { useJobCardLines, useUpdateJobCardLine } from "../hooks/use-job-card-lines";
 import type { ChargeType, JobCardLine, JobCardLines } from "../types/job-card-line.types";
+import { PartNumber } from "@/features/inventory/components/PartNumber";
 
 const CHARGE_LABELS: Record<ChargeType, string> = {
   CUSTOMER: "Customer",
@@ -141,7 +142,7 @@ export function JobCardLinesCard({ jobCardId }: { jobCardId: string }) {
                     <td className={tdCls}>
                       <Pill status={line.kind === "PART" ? "Part" : "Labour"} tone={line.kind === "PART" ? "blue" : "purple"} />
                     </td>
-                    <td className={`${tdCls} font-mono text-xs`}>{line.sparePart?.partNumber ?? line.operationCode ?? NOT_PROVIDED}</td>
+                    <td className={`${tdCls} font-mono text-xs`}>{line.sparePart ? <PartNumber partNumber={line.sparePart.partNumber} flag={line.partSource ?? line.sparePart.partFlag} /> : (line.operationCode ?? NOT_PROVIDED)}</td>
                     <td className={tdCls}>{line.description}</td>
                     <td className={`${tdCls} text-right`}>{formatQuantity(line.quantity)}</td>
                     <td className={`${tdCls} text-right`}>{formatMoney(line.rate)}</td>

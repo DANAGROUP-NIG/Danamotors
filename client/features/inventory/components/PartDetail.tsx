@@ -42,7 +42,8 @@ import { useBranchStore } from "@/store/branch.store";
 import type { PartStockItem } from "../types/inventory.types";
 import { PartRoleBadge, PartStatusBadge, fmtNaira } from "./PartStatusBadge";
 import type { PartMaster } from "../types/inventory.types";
-import { codeLabel, PART_FLAG_LABELS, PART_TYPE_LABELS, partSourceLabel } from "../lib/part-codes";
+import { codeLabel, PART_FLAG_LABELS, PART_TYPE_LABELS, partNumberText, partSourceLabel } from "../lib/part-codes";
+import { PartSourceBadge } from "./PartNumber";
 
 function fmtDateTime(iso: string) {
   return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -131,11 +132,17 @@ function FamilyRow({ part, current }: { part: PartMaster; current?: boolean }) {
     <tr className="border-t border-slate-100">
       <td className="px-3 py-2">
         {current ? (
-          <span className="font-mono text-sm font-medium text-slate-800">{part.partNumber} (this part)</span>
-        ) : (
-          <Link href={`/part-master/${part.id}`} className="font-mono text-sm font-medium text-primary hover:underline">
+          <span className="font-mono text-sm font-medium text-slate-800">
             {part.partNumber}
-          </Link>
+            <PartSourceBadge flag={part.partFlag} /> (this part)
+          </span>
+        ) : (
+          <>
+            <Link href={`/part-master/${part.id}`} className="font-mono text-sm font-medium text-primary hover:underline">
+              {part.partNumber}
+            </Link>
+            <PartSourceBadge flag={part.partFlag} />
+          </>
         )}
         <p className="text-sm text-slate-500">{part.name}</p>
       </td>
@@ -211,7 +218,7 @@ export function PartDetail({ id }: { id: string }) {
         <div className="flex flex-wrap gap-2">
           {canReadStock && (
             <Button asChild size="sm" variant="outline" className="gap-1.5">
-              <Link href={`/inventory/part-query?part=${encodeURIComponent(part.partNumber)}`}>
+              <Link href={`/inventory/part-query?part=${encodeURIComponent(part.partNumber)}${part.sourceOfPartId ? `&source=${part.partFlag}` : ""}`}>
                 <Search className="size-4" /> Part query
               </Link>
             </Button>
@@ -262,7 +269,10 @@ export function PartDetail({ id }: { id: string }) {
           <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
             <div>
               <h1 className="text-xl font-semibold text-slate-800">{part.name}</h1>
-              <p className="mt-1 font-mono text-sm text-slate-500">{part.partNumber}</p>
+              <p className="mt-1 font-mono text-sm text-slate-500">
+                {part.partNumber}
+                <PartSourceBadge flag={part.partFlag} />
+              </p>
               {sourceOf && (
                 <p className="mt-1 text-sm text-slate-500">
                   {partSourceLabel(part.partFlag)} source of{" "}
@@ -496,7 +506,7 @@ export function PartDetail({ id }: { id: string }) {
         </p>
       </div>
 
-      <ModalFame isOpen={editing} onClose={() => setEditing(false)} title={`Edit ${part.partNumber}`}>
+      <ModalFame isOpen={editing} onClose={() => setEditing(false)} title={`Edit ${partNumberText(part.partNumber, part.partFlag)}`}>
         {editing && <PartForm part={part} onSuccess={() => setEditing(false)} />}
       </ModalFame>
 
@@ -541,7 +551,7 @@ export function PartDetail({ id }: { id: string }) {
           })
         }
         title="Delete part?"
-        message={`This permanently removes ${part.partNumber} from Part Master. A part that is in use cannot be deleted; block it instead.`}
+        message={`This permanently removes ${partNumberText(part.partNumber, part.partFlag)} from Part Master. A part that is in use cannot be deleted; block it instead.`}
         isPending={del.isPending}
       />
     </div>
