@@ -72,8 +72,15 @@ $env:MIGRATION_CHECK_PASSWORD = "<a password you choose>"   # optional: makes th
 written to `reports/`. A full run is mostly disk writes: other heavy disk users (file sync, torrents, large copies)
 can make it twice as slow.
 
-To look at the result in the app, start the API with
-`DATABASE_URL=postgresql://postgres:postgres@localhost:5432/danamotors_migration_sim`. If you set
+### The review copy
+
+A successful run into `danamotors_migration_sim` ends by copying it to **`danamotors_migration_review`**. Review in
+that copy: later runs rebuild the simulation, but the review copy changes only when another full run succeeds (and a
+failed copy leaves the old one as it was). Refreshing it disconnects anything connected to it. Skip it with
+`-NoReview`.
+
+To look at it in the app, start the API with
+`DATABASE_URL=postgresql://postgres:postgres@localhost:5432/danamotors_migration_review`. If you set
 `MIGRATION_CHECK_PASSWORD`, sign in as `migration@kiaplaza.local` (or `MIGRATION_CHECK_EMAIL`) with that password.
 Without it, the migration user is created switched off.
 
@@ -83,8 +90,11 @@ Name only the Kia Plaza database in `-Sources` (`<database>:<home store>:<stock 
 or export:
 
 ```powershell
-.\run.ps1 -AllHistory -Sources "AutoEnhancer:A:A,QS,AV,RV"
+.\run.ps1 -AllHistory -Sources "AutoEnhancer:A:A,QS,AV,RV" -Database danamotors_migration_sim_kp
 ```
+
+`-Database danamotors_migration_sim_<name>` runs into a test copy of its own, so the full simulation and the review
+copy stay as they are.
 
 This is enough for workshop work (jobs, estimates, bills, customers, vehicles). It differs from the full run:
 

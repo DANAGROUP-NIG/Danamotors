@@ -3,11 +3,13 @@
 #   .\run.ps1                                   # simulation: CPD + Kia Plaza, cutover 2026-06-05
 #   .\run.ps1 -AllHistory                       # every customer and vehicle plus the transaction history
 #   .\run.ps1 -Export                           # re-extract from the legacy databases first
-#   .\run.ps1 -Sources "AutoEnhancer:A:A,QS"    # Kia Plaza only
+#   .\run.ps1 -Sources "AutoEnhancer:A:A,QS" -Database danamotors_migration_sim_kp   # Kia Plaza only, in a test copy
 #   .\run.ps1 -DataDir D:\migration-data        # exports kept outside the repo
 # Each source is <database>:<home store>:<stock stores>. Branches keep the store codes of -CodesFrom (A = Kia Plaza, DH = CPD).
 #
 # Target: the simulation database danamotors_migration_sim on the local Postgres, dropped and rebuilt on every run.
+# A successful run into it is then copied to danamotors_migration_review, the database people review in the app;
+# test runs go to danamotors_migration_sim_<name> (-Database) and never touch the review copy.
 # Any other database (go-live) needs -Target <url> -ConfirmTarget <its database name>: it is never dropped, and
 # load.ts refuses it unless it is empty.
 param(
@@ -20,6 +22,10 @@ param(
   # Where export.ps1 writes and load.ts reads the legacy exports. Real customer data: never inside git.
   [string]$DataDir = (Join-Path $PSScriptRoot "data"),
   [string]$Target = $(if ($env:MIGRATION_TARGET_URL) { $env:MIGRATION_TARGET_URL } else { "postgresql://postgres:postgres@localhost:5432/danamotors_migration_sim" }),
+  # Another database on the same server, by name: e.g. danamotors_migration_sim_kp for a test run.
+  [string]$Database = "",
+  # Skip refreshing the review copy after a successful run into danamotors_migration_sim.
+  [switch]$NoReview,
   # Required for any target other than the simulation database: its database name, typed again.
   [string]$ConfirmTarget = ""
 )
@@ -28,10 +34,17 @@ $here = $PSScriptRoot
 $server = Resolve-Path (Join-Path $here "..")
 $simDb = "danamotors_migration_sim"
 
+if ($Database) {
+  $builder = New-Object UriBuilder ([Uri]$Target)
+  $builder.Path = "/$Database"
+  $Target = $builder.Uri.AbsoluteUri
+}
 $uri = [Uri]$Target
 $dbName = $uri.AbsolutePath.TrimStart("/")
 if (-not $dbName) { throw "The target URL names no database" }
-$simulation = $dbName -eq $simDb
+if ($dbName -eq "danamotors_migration_review") { throw "danamotors_migration_review is the review copy: it is made from a finished run, never loaded into" }
+# The simulation or a test copy of it (same rule as target.ts): rebuilt freely.
+$simulation = $dbName -cmatch "^danamotors_migration_sim(_[a-z0-9_]+)?$"
 if (-not $simulation) {
   if ($ConfirmTarget -ne $dbName) { throw "Refusing to load into database '$dbName' on $($uri.Host): pass -ConfirmTarget $dbName to confirm it" }
   $env:MIGRATION_CONFIRM_TARGET = $dbName
@@ -56,8 +69,8 @@ try {
     $builder = New-Object UriBuilder $uri
     $builder.Path = "/postgres"
     $env:DATABASE_URL = $builder.Uri.AbsoluteUri
-    node -e "const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{await p.`$executeRawUnsafe('DROP DATABASE IF EXISTS $simDb WITH (FORCE)');await p.`$executeRawUnsafe('CREATE DATABASE $simDb');await p.`$disconnect()})()"
-    if ($LASTEXITCODE) { throw "Could not recreate $simDb" }
+    node -e "const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{await p.`$executeRawUnsafe('DROP DATABASE IF EXISTS $dbName WITH (FORCE)');await p.`$executeRawUnsafe('CREATE DATABASE $dbName');await p.`$disconnect()})()"
+    if ($LASTEXITCODE) { throw "Could not recreate $dbName" }
   }
   $env:DATABASE_URL = $Target
   $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -75,6 +88,13 @@ try {
   & $setGuc "ALTER DATABASE `"$dbName`" RESET app.legacy_load"
   if ($loadFailed) { throw "Load failed" }
   "Total time: {0:n0} s" -f $sw.Elapsed.TotalSeconds
+  if ($dbName -eq $simDb -and -not $NoReview) {
+    $builder = New-Object UriBuilder $uri
+    $builder.Path = "/postgres"
+    $env:DATABASE_URL = $builder.Uri.AbsoluteUri
+    npx ts-node --transpile-only (Join-Path $here "review_copy.ts") 2>&1 | Select-Object -Last 1
+    if ($LASTEXITCODE) { throw "Load done, but the review copy failed: danamotors_migration_review is unchanged" }
+  }
 } finally {
   Pop-Location
 }

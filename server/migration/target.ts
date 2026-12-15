@@ -1,7 +1,9 @@
 /**
  * Which database the migration may write to (load.ts and seed_reference.ts check it before writing anything).
  *
- * - The simulation database (danamotors_migration_sim) is always allowed: run.ps1 drops and rebuilds it each run.
+ * - The simulation database (danamotors_migration_sim) and test copies named danamotors_migration_sim_<name>
+ *   (e.g. _kp for a Kia Plaza-only run) are always allowed: run.ps1 drops and rebuilds them each run.
+ * - The review copy (danamotors_migration_review) is never a target: only review_copy.ts writes it.
  * - Any other database (the go-live target) must be named a second time in MIGRATION_CONFIRM_TARGET, so a
  *   mistyped or leftover DATABASE_URL cannot load into it. load.ts also refuses a database that already holds data.
  *
@@ -10,6 +12,8 @@
 import { PrismaClient } from "@prisma/client";
 
 export const SIM_DB = "danamotors_migration_sim";
+/** The simulation database or a test copy of it (danamotors_migration_sim_kp ...): rebuilt freely. */
+export const isSimulationDb = (name: string) => name === SIM_DB || /^danamotors_migration_sim_[a-z0-9_]+$/.test(name);
 
 export function migrationTarget(databaseUrl = process.env.DATABASE_URL ?? "") {
   let host: string, name: string;
@@ -21,10 +25,10 @@ export function migrationTarget(databaseUrl = process.env.DATABASE_URL ?? "") {
     throw new Error("DATABASE_URL is missing or is not a postgresql:// URL");
   }
   if (!name) throw new Error(`DATABASE_URL names no database (host ${host})`);
-  const simulation = name === SIM_DB;
+  const simulation = isSimulationDb(name);
   if (!simulation && process.env.MIGRATION_CONFIRM_TARGET !== name)
     throw new Error(
-      `Refusing to write to database "${name}" on ${host}. Only ${SIM_DB} is allowed without confirmation; ` +
+      `Refusing to write to database "${name}" on ${host}. Only ${SIM_DB} (or a test copy ${SIM_DB}_<name>) is allowed without confirmation; ` +
         `to load into "${name}", set MIGRATION_CONFIRM_TARGET=${name} (run.ps1 -Target ... -ConfirmTarget ${name}).`,
     );
   return { host, name, simulation };
@@ -44,7 +48,7 @@ export async function assertEmptyTarget(prisma: PrismaClient, name: string) {
   if (found.length)
     throw new Error(
       `Database "${name}" already holds data (${found.map(([k, n]) => `${n} ${k}`).join(", ")}): the migration loads into an empty database only. ` +
-        (name === SIM_DB ? "Use run.ps1, which rebuilds it." : "Check you have the right target; never load twice."),
+        (isSimulationDb(name) ? "Use run.ps1, which rebuilds it." : "Check you have the right target; never load twice."),
     );
 }
 
