@@ -17,7 +17,12 @@ export const REPEAT_STATUS: Record<RepeatStatus, { label: string; short: string;
   PENDING_REVIEW: { label: "Pending review", short: "Repeat · pending", tone: "amber" },
   CONFIRMED: { label: "Confirmed repeat", short: "Repeat · confirmed", tone: "red" },
   NOT_REPEAT: { label: "Not a repeat", short: "Not a repeat", tone: "gray" },
+  // Flagged in legacy and never reviewed (migration). Counts as a repeat, stays out of the review queue.
+  NOT_REVIEWED: { label: "Not reviewed (legacy)", short: "Repeat · not reviewed", tone: "gray" },
 };
+
+/** Statuses with no review yet: a reviewer can still record reasons. */
+export const awaitingReview = (status: RepeatStatus) => status === "PENDING_REVIEW" || status === "NOT_REVIEWED";
 
 export const REPEAT_SOURCE: Record<RepeatSource, string> = { AUTOMATIC: "Automatic", MANUAL: "Manual" };
 

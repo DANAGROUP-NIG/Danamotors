@@ -5441,6 +5441,9 @@ enum RepeatJobStatus {
   PENDING_REVIEW
   CONFIRMED
   NOT_REPEAT
+  /// Flagged in legacy and never reviewed (migration, older than 90 days at the cutover). Counts as a repeat; kept
+  /// out of the review queue; a reviewer can still review it.
+  NOT_REVIEWED
 }
 
 model RepeatJob {

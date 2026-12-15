@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { cn } from "@/lib/utils";
 import { useJobRepeat } from "../hooks/use-repeat-jobs";
-import { formatDate, formatDays, formatKm, REPEAT_PERMISSIONS, reasonText, windowText, withinWindow } from "../lib/repeat-job.logic";
+import { awaitingReview, formatDate, formatDays, formatKm, REPEAT_PERMISSIONS, reasonText, windowText, withinWindow } from "../lib/repeat-job.logic";
 import { ReasonChips, RepeatStatusBadge, SourceTag } from "./repeat-ui";
 
 /**
@@ -40,9 +40,9 @@ export function JobCardRepeatPanel({ jobCardId, enabled = true }: { jobCardId: s
           <SourceTag source={repeat.source} />
         </div>
         {canOpen && (
-          <Button asChild size="sm" variant={canReview && repeat.status === "PENDING_REVIEW" ? "default" : "outline"} className="gap-1.5 print:hidden">
+          <Button asChild size="sm" variant={canReview && awaitingReview(repeat.status) ? "default" : "outline"} className="gap-1.5 print:hidden">
             <Link href={`/repeat-jobs/${repeat.id}`}>
-              <ClipboardCheck className="size-4" /> {canReview && repeat.status === "PENDING_REVIEW" ? "Review repeat" : "Open review"}
+              <ClipboardCheck className="size-4" /> {canReview && awaitingReview(repeat.status) ? "Review repeat" : "Open review"}
             </Link>
           </Button>
         )}
