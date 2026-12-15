@@ -90,7 +90,8 @@ Export "units" "SELECT uom, description, decimalallow FROM unitmast"
 Export "parts" @"
 SELECT make, part, partflag, partdesc, parttype, taxable, partcategory, taxcategory, uom, dlrrate, rtlrate, warrrate, WTYAPPLICABLE wty,
        basicrate, vehiclesystem, vehiclegroup, MOQ moq, MINQTY minqty, MAXQTY maxqty, REORDERQTY reorderqty, NSPDATE nspdate,
-       blockreserve, UnderAMC underamc, ConversionFactor conversionfactor
+       blockreserve, UnderAMC underamc, ConversionFactor conversionfactor,
+       partmodel, allmodelpart, topnparts, TOP350 top350, CONVERT(char(10), CreationDate, 23) created
 FROM partmast
 "@
 # Alternate parts: AlterPart links a part to a "root". The links are undirected (pairs often point at each other) and
@@ -125,11 +126,12 @@ UNION ALL
 -- no longer in Customer, so that history keeps its customer. One row per code.
 SELECT customer, salutation, custname, custnamefirst, custnamemiddle, custnamelast, organization, company, corporate, govt, owncomp, vip, block,
        street, city, district, state, zone, pincode, std, custphone1, custphone2, mobileno, offphone1, offphone2, fax, email, birthdate, annidate,
-       contact, creditlimit, segment, comptype, NULL, fupday, fuptime, 1
+       contact, creditlimit, segment, comptype, NULL, fupday, fuptime, 1, userid, custcat
 FROM (SELECT o.customer, o.salutation, o.CustName custname, o.custnamefirst, o.custnamemiddle, o.custnamelast, o.Organization organization,
              o.company, o.corporate, o.govt_vehicle govt, o.own_comp_vehicle owncomp, o.vip, o.block, o.street, o.city, o.district, o.state, o.Zone zone,
              o.pincode, o.std, o.custphone1, o.custphone2, o.mobileno, o.offphone1, o.offphone2, o.fax, o.email, o.birthdate, o.annidate,
              o.contact, o.CreditLimit creditlimit, o.Segment segment, o.comptype, o.PrefFUpDay fupday, o.PrefFUpTime fuptime,
+             o.UserID userid, o.CustomerCategory custcat,
              ROW_NUMBER() OVER (PARTITION BY o.customer ORDER BY o.customer) rn
       FROM customerold o WHERE o.custtype = 'I'
         AND o.customer IN (SELECT customer FROM Job WHERE custtype = 'I' UNION SELECT customer FROM countersale WHERE CustType = 'I')
@@ -140,7 +142,8 @@ Export "customers" @"
 SELECT c.customer, c.salutation, c.CustName custname, c.custnamefirst, c.custnamemiddle, c.custnamelast, c.Organization organization,
        c.company, c.corporate, c.govt_vehicle govt, c.own_comp_vehicle owncomp, c.vip, c.block, c.street, c.city, c.district, c.state, c.Zone zone,
        c.pincode, c.std, c.custphone1, c.custphone2, c.mobileno, c.offphone1, c.offphone2, c.fax, c.email, c.birthdate, c.annidate,
-       c.contact, c.CreditLimit creditlimit, c.Segment segment, c.comptype, c.TALLYPARTYCODE tallycode, c.PrefFUpDay fupday, c.PrefFUpTime fuptime, 0 archived
+       c.contact, c.CreditLimit creditlimit, c.Segment segment, c.comptype, c.TALLYPARTYCODE tallycode, c.PrefFUpDay fupday, c.PrefFUpTime fuptime, 0 archived,
+       c.UserID userid, c.CustomerCategory custcat
 FROM Customer c WHERE c.custtype = 'I' AND ($(if ($AllHistory) { "1 = 1" } else { "1 = 0" }) OR c.customer IN ($inScope))
 $oldCust
 "@
@@ -179,7 +182,7 @@ SELECT s.chassis, COALESCE(j.RegistrationNo, b.RegistrationNo, e.RegistrationNo,
        COALESCE(j.Mileage, b.mileage, e.mileage) mileage, COALESCE(j.jobdate, b.bookingdate, e.estimatedate) lastjob,
        j.saledealer, j.purchasedate, v.custcode mastercustomer, v.COLOR color, v.Assembly1 engineno, v.Keyno keyno, v.SaleDate saledate,
        v.invno, v.invdate, v.SaleAmount saleamount, v.PDIDone pdidone, v.PDIDate pdidate, v.manufacturingyear mfgyear, v.Manufacturingmonth mfgmonth,
-       v.BatteryMake batterymake, v.batteryno, v.theft
+       v.BatteryMake batterymake, v.batteryno, v.theft, v.UserID userid
 FROM scope s
 LEFT JOIN jl j ON j.k = s.chassis AND j.rn = 1
 LEFT JOIN bl b ON b.k = s.chassis AND b.rn = 1
@@ -230,7 +233,8 @@ FROM Employee e
 # receiving store's code in this database) and SRNs in (trantype R; customer = the sending store's code).
 # load.ts matches each STN to the receiving database's SRNs (the SRN remarks carry the STN number, typed by hand).
 Export "stns_out" @"
-SELECT h.storelocation, h.bill, h.billdate, h.customer, h.billamount, h.cancel, h.Remarks remarks, h.UserID userid, i.part, i.partflag, i.qtyissued, i.dealerrate, i.retailrate
+SELECT h.storelocation, h.bill, h.billdate, h.customer, h.billamount, h.cancel, h.Remarks remarks, h.UserID userid, h.ModeofTransport transport, i.part, i.partflag, i.qtyissued, i.dealerrate, i.retailrate,
+       $(& $clean 'i.partordered') partordered, i.partflagordered flagordered
 FROM countersale h JOIN csissue i ON i.trantype = h.trantype AND i.storelocation = h.storelocation AND i.bill = h.bill
 WHERE h.trantype = 'M' AND h.billdate >= @yearago AND h.billdate < DATEADD(day, 1, @cutover)
 "@
@@ -270,18 +274,19 @@ h.STATUS = 'A' AND h.TRANSITDATE < DATEADD(day, 1, @cutover) AND EXISTS (SELECT 
 Export "mits" @"
 SELECT h.TRANSITDOCNO mit, h.TRANSITDATE transitdate, COALESCE(h.VENDORCODE, h.VEDORCODE) vendor, h.INVOICENO invoice, h.INVOICEDATE invoicedate, h.STORELOCATION storelocation,
        h.conversionfactor conversion, h.TotalCases cases, h.DispatchMode dispatchmode, h.PhysicalyRecDate physicaldate, h.REMARKS remarks, h.USERNAME userid,
+       h.AgentName agent, h.WayBillNo waybill,
        CASE WHEN EXISTS (SELECT 1 FROM MATERIALINTRANSITDETAIL x WHERE x.TRANSITDOCNO = h.TRANSITDOCNO AND ISNULL(x.MRNNo, '') <> '') THEN 1 ELSE 0 END hasmrn
 FROM MATERIALINTRANSITHEAD h WHERE $openMit
 "@
 Export "mit_lines" @"
 SELECT d.TRANSITDOCNO mit, d.CASENO caseno, d.PARTNO part, d.PARTFLAG partflag, d.INVQTY qty, d.RATE rate, d.AMOUNTEXTENDED amount, d.[INT] intref, d.WEIGHT weight, d.HSCODE hscode,
-       d.ORDERNO orderno, d.LI li, d.ORDERQTY orderqty, d.RCVDQTY rcvd, d.DMGDQTY dmgd, d.MRNNo mrn
+       d.ORDERNO orderno, d.LI li, d.ORDERQTY orderqty, d.RCVDQTY rcvd, d.DMGDQTY dmgd, d.MRNNo mrn, d.Newpart newpart
 FROM MATERIALINTRANSITDETAIL d JOIN MATERIALINTRANSITHEAD h ON h.TRANSITDOCNO = d.TRANSITDOCNO WHERE d.STATUS = 'A' AND $openMit
 "@
 # Job cards still open at the cutover: not billed, not cancelled.
 Export "open_jobs" @"
-SELECT trantype, job, jobdate, service, customer, custtype, $chassis chassis, RegistrationNo regno, Mileage mileage, promisedt, CONVERT(varchar(5), promisetime, 108) promisehm,
-       supervisoratt, mainmechanic, supervisordel, bay, empgroup, COALESCE(NULLIF(LTRIM(RTRIM(EstimateNo)), ''), NULLIF(LTRIM(RTRIM(estimate)), '')) est, vehicleready, estpartamt, estlabamt, EstOilAmt estoilamt, acfitted, RepeatJob repeatjob, UserID userid, work1 remarks
+SELECT trantype, job, jobdate, CONVERT(varchar(5), jobtime, 108) jobhm, CONVERT(varchar(5), vehicleready, 108) readyhm, service, customer, custtype, $chassis chassis, RegistrationNo regno, Mileage mileage, promisedt, CONVERT(varchar(5), promisetime, 108) promisehm,
+       supervisoratt, mainmechanic, supervisordel, bay, empgroup, COALESCE(NULLIF(LTRIM(RTRIM(EstimateNo)), ''), NULLIF(LTRIM(RTRIM(estimate)), '')) est, vehicleready, estpartamt, estlabamt, EstOilAmt estoilamt, acfitted, RepeatJob repeatjob, UserID userid, work1 remarks, booking
 FROM Job WHERE ISNULL(billno, '') = '' AND ISNULL(Cancelled, 0) = 0 AND jobdate < DATEADD(day, 1, @cutover)
 "@
 Export "open_job_complaints" @"
@@ -335,7 +340,8 @@ if ($AllHistory) {
     foreach ($y in $first..$last) {
       $inYear = "j.jobdate >= '$y-01-01' AND j.jobdate < '$($y + 1)-01-01' AND j.jobdate < DATEADD(day, 1, @cutover)"
       ExportJson (Join-Path $hist "jobs_$y.json") @"
-SELECT j.trantype t, j.job, $(& $d 'j.jobdate') jobdate, j.service, $(& $clean 'j.ChassisNo') chassis, j.RegistrationNo regno, j.Mileage mileage,
+SELECT j.trantype t, j.job, $(& $d 'j.jobdate') jobdate, CONVERT(varchar(5), j.jobtime, 108) jobhm, CONVERT(varchar(5), j.promisetime, 108) promisehm,
+       CONVERT(varchar(5), j.vehicleready, 108) readyhm, CONVERT(varchar(5), j.deliverytime, 108) delhm, j.service, $(& $clean 'j.ChassisNo') chassis, j.RegistrationNo regno, j.Mileage mileage,
        j.customer, j.custtype, $(& $d 'j.promisedt') promisedt, j.supervisoratt advisor, j.mainmechanic mechanic, j.supervisordel deladvisor, j.bay, j.empgroup team, COALESCE(NULLIF(LTRIM(RTRIM(j.EstimateNo)), ''), NULLIF(LTRIM(RTRIM(j.estimate)), '')) est, $(& $d 'j.vehicleready') ready,
        $(& $d 'j.billdt') billdt, j.gatepass, j.servicecharge, $(& $d 'j.deliverydate') delivered, $(& $bit 'j.JobInHouse') inhouse,
        $(& $bit 'j.Jobcomplete') complete, $(& $bit 'j.RepeatJob') rep, $(& $bit 'j.Cancelled') cancelled, j.acfitted, j.booking, j.UserID userid, j.work1 remarks
@@ -368,6 +374,22 @@ FROM jobbill b JOIN Job j ON j.trantype = b.trantype AND j.job = b.job WHERE $in
       "  history $y"
     }
   }
+  # Repeat jobs (legacy repeat): the earlier job each repeat names, the mechanic of that job, reason codes 1-6
+  # (WorkshopMaster REPEAT_REASON 0-6; 0 = not a repeat) and the reviewer's remarks. Loaded as RepeatJob records.
+  ExportJson (Join-Path $hist "repeats.json") @"
+SELECT r.trantype t, r.job, r.prevtrantype prevt, r.previousjob prevjob, r.prevmech, r.repeatreason1 r1, r.repeatreason2 r2, r.repeatreason3 r3,
+       r.repeatreason4 r4, r.repeatreason5 r5, r.repeatreason6 r6, r.repeatremarks remarks, r.UserID userid
+FROM [repeat] r JOIN Job j ON j.trantype = r.trantype AND j.job = r.job WHERE j.jobdate < DATEADD(day, 1, @cutover)
+"@
+  # Service bookings before the cutover (the open ones are exported with the masters): converted (C), cancelled, or
+  # neither (the customer did not come). Loaded as appointment history; a converted one links to its job card.
+  ExportJson (Join-Path $hist "bookings_hist.json") @"
+SELECT booking, $(& $d 'bookingdate') bookingdate, $(& $d 'bookedfordate') bookedfordate, CONVERT(varchar(5), bookedfortime, 108) bookedhm, $chassis chassis,
+       RegistrationNo regno, Customer customer, CustType custtype, service, mileage, acfitted, bookingstatus, CASE WHEN CAST(ISNULL(cancelstatus, 0) AS nvarchar(5)) IN ('0', 'N', '') THEN 0 ELSE 1 END cancelled,
+       trantype t, job, UserID userid
+FROM servbook WHERE bookingdate < DATEADD(day, 1, @cutover) AND NOT ($openBooking)
+"@
+  "  repeats and booking history"
   }
 
   # Counter sales (countersale type C; M and R are STNs out and SRNs in, exported with the transfers), their lines,
@@ -433,7 +455,7 @@ FROM rechead r WHERE r.recdt >= '$y-01-01' AND r.recdt < '$($y + 1)-01-01' AND r
     ExportJson (Join-Path $hist "p_mrn.json") @"
 SELECT h.storelocation store, h.mrn, h.mrnref, $(& $d 'h.mrndate') mrndate, h.vendorcode vendor, h.vendorinvoice invoice, $(& $d 'h.vendorinvoicedate') invoicedate,
        h.formtype, h.mrntype, h.mrntotalamt total, h.taxamount tax, h.discountamount discount, h.RoundOff roundoff, h.conversionfactor conversion, h.Status status,
-       h.purchaseorder po, h.jobno, h.UserID userid
+       h.purchaseorder po, h.jobno, h.UserID userid, h.pplrefno ppl
 FROM mrnhead h WHERE h.mrndate $before
 "@
     ExportJson (Join-Path $hist "p_mrn_lines.json") @"
@@ -444,12 +466,12 @@ FROM mrndetail d JOIN mrnhead h ON h.storelocation = $(& $clean 'd.storelocation
     ExportJson (Join-Path $hist "p_mits.json") @"
 SELECT h.TRANSITDOCNO mit, $(& $d 'h.TRANSITDATE') transitdate, COALESCE(h.VENDORCODE, h.VEDORCODE) vendor, h.INVOICENO invoice, $(& $d 'h.INVOICEDATE') invoicedate,
        h.STORELOCATION store, h.conversionfactor conversion, h.TotalCases cases, $(& $d 'h.PhysicalyRecDate') physicaldate, h.REMARKS remarks, h.STATUS status,
-       h.CancelRemark cancelremark, h.USERNAME userid
+       h.CancelRemark cancelremark, h.USERNAME userid, h.DispatchMode dispatchmode, h.AgentName agent, h.WayBillNo waybill
 FROM MATERIALINTRANSITHEAD h WHERE h.TRANSITDATE $before
 "@
     ExportJson (Join-Path $hist "p_mit_lines.json") @"
 SELECT d.TRANSITDOCNO mit, d.CASENO caseno, $(& $clean 'd.PARTNO') part, d.PARTFLAG partflag, d.INVQTY qty, d.RATE rate, d.AMOUNTEXTENDED amount, d.[INT] intref,
-       d.WEIGHT weight, d.HSCODE hscode, d.ORDERNO orderno, d.LI li, d.ORDERQTY orderqty, d.RCVDQTY rcvd, d.DMGDQTY dmgd, d.MRNNo mrn, d.STATUS status
+       d.WEIGHT weight, d.HSCODE hscode, d.ORDERNO orderno, d.LI li, d.ORDERQTY orderqty, d.RCVDQTY rcvd, d.DMGDQTY dmgd, d.MRNNo mrn, d.STATUS status, d.Newpart newpart
 FROM MATERIALINTRANSITDETAIL d JOIN MATERIALINTRANSITHEAD h ON h.TRANSITDOCNO = d.TRANSITDOCNO WHERE h.TRANSITDATE $before
 "@
     ExportJson (Join-Path $hist "p_ret.json") @"
@@ -477,7 +499,8 @@ SELECT h.storelocation store, h.bill, $(& $d 'h.billdate') billdate, $(& $clean 
 FROM countersale h WHERE h.trantype = '$tt' AND h.billdate < DATEADD(day, 1, @cutover)
 "@
       ExportJson (Join-Path $hist "t_$($name)_lines.json") @"
-SELECT i.storelocation store, i.bill, $(& $clean 'i.part') part, i.partflag, i.qtyissued qty, i.dealerrate, i.retailrate, i.taxper
+SELECT i.storelocation store, i.bill, $(& $clean 'i.part') part, i.partflag, i.qtyissued qty, i.dealerrate, i.retailrate, i.taxper,
+       i.OrderNo orderno, i.OrderType ordertype, $(& $clean 'i.partordered') partordered, i.partflagordered flagordered
 FROM csissue i JOIN countersale h ON h.trantype = i.trantype AND h.storelocation = i.storelocation AND h.bill = i.bill
 WHERE h.trantype = '$tt' AND h.billdate < DATEADD(day, 1, @cutover)
 "@
