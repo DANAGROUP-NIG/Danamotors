@@ -10,6 +10,7 @@ import type { ServiceService as ServiceType } from "./service.service";
 import type { VendorReceiptService as ReceiptType } from "../vendor-receipt/vendorReceipt.service";
 import type { JobCardLineService as LineType } from "../job-card-line/jobCardLine.service";
 import type { JobBillingService as BillingType } from "../finance/job-billing.service";
+import { estimateContentHash } from "./estimate-signature";
 
 jest.mock("../notification/notification.service", () => ({
   NotificationService: jest.fn().mockImplementation(() => ({
@@ -144,16 +145,33 @@ describeDb("Part source records (database)", () => {
     await expect(jobs.addEstimate(job.id, { description: "Quote", lines: [service, part(main.id), part(main.id)] })).rejects.toThrow("only once per estimate");
 
     const mobis = await jobs.addEstimate(job.id, { description: "Quote", lines: [service, part(main.id, 2)] });
-    expect(mobis.lines.find((l) => l.type === "PART")).toMatchObject({ referenceId: main.id, partSource: "O", rate: 66600, amount: 133200 });
-    await jobs.addApproval(mobis.id, { customerId: customer.id, approved: false });
+    // Rates, amounts and quantities are Decimal columns: compare them as numbers.
+    const mobisPart = mobis.lines.find((l) => l.type === "PART")!;
+    expect(mobisPart).toMatchObject({ referenceId: main.id, partSource: "O" });
+    expect([Number(mobisPart.rate), Number(mobisPart.amount)]).toEqual([66600, 133200]);
+    // Branch review and the customer's signature are their own workflows (job-estimate tests): mark the
+    // revision branch-approved, then record the customer's decision against the content they were shown.
+    const decide = async (id: string, decision: { approved: boolean; comments?: string }) => {
+      const shown = await prisma.estimate.update({ where: { id }, data: { reviewStatus: "ESTIMATE_APPROVED" }, include: { lines: true } });
+      return jobs.addApproval(id, {
+        customerId: customer.id,
+        ...decision,
+        expectedVersion: shown.version,
+        expectedHash: estimateContentHash(shown),
+        overrideReason: "Paper approval on file",
+      }, user.id, { deviceOrIp: "test", allowOverride: true });
+    };
+    await decide(mobis.id, { approved: false, comments: "Too dear: quote other sources" });
 
-    const revised = await jobs.addEstimate(job.id, { description: "Revised quote", lines: [service, part(used.id), part(local.id)] });
+    const revised = await jobs.addEstimate(job.id, { description: "Revised quote", lines: [service, part(used.id), part(local.id)] }, user.id, mobis.id);
     const partLines = revised.lines.filter((l) => l.type === "PART");
-    expect(partLines.map((l) => [l.referenceId, l.partSource, l.rate])).toEqual([
+    expect(partLines.map((l) => [l.referenceId, l.partSource, Number(l.rate)])).toEqual([
       [used.id, "U", 9000],
       [local.id, "L", 13500],
     ]);
-    await jobs.addApproval(revised.id, { customerId: customer.id, approved: true });
+    await decide(revised.id, { approved: true });
+    // The parts request to the branch store is a notification workflow of its own: mark it sent.
+    await prisma.jobCard.update({ where: { id: job.id }, data: { partsRequestedAt: new Date() } });
 
     // 4. Issue the used record: its stock drops, the Mobis part's does not; the Mobis part is not approved.
     const issue = (sparePartId: string, quantity = 1) =>
@@ -163,14 +181,14 @@ describeDb("Part source records (database)", () => {
     expect(issued).toMatchObject({ sparePartId: used.id, partSource: "U" });
     await expect(issue(used.id)).rejects.toThrow("Quantity / hours exceed approval");
     const stockOf = async (partId: string) =>
-      (await prisma.inventoryStock.findUniqueOrThrow({ where: { branchId_partId: { branchId: branch.id, partId } } })).quantity;
+      Number((await prisma.inventoryStock.findUniqueOrThrow({ where: { branchId_partId: { branchId: branch.id, partId } } })).quantity);
     expect(await stockOf(used.id)).toBe(2);
     expect(await stockOf(main.id)).toBe(4);
 
     // 5. The job card line and the bill charge the used record's own retail rate.
     const lines: LineType = new (require("../job-card-line/jobCardLine.service").JobCardLineService)();
     const { lines: cardLines } = await lines.list(job.id);
-    expect(cardLines.filter((l) => l.kind === "PART").map((l) => [l.sparePartId, l.partSource, l.rate])).toEqual([[used.id, "U", 9000]]);
+    expect(cardLines.filter((l) => l.kind === "PART").map((l) => [l.sparePartId, l.partSource, Number(l.rate)])).toEqual([[used.id, "U", 9000]]);
     const billing: BillingType = new (require("../finance/job-billing.service").JobBillingService)();
     const card = await billing["loadJobCard"](job.id);
     const priced = billing["pricedScope"](card);

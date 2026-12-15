@@ -183,7 +183,14 @@ describeDb("Stock transfer workflow (database)", () => {
 
     // The requester is also the branch store manager but gets each alert once.
     const alerts = await prisma.notification.findMany({
-      where: { userId: requester.id, message: { contains: created.indentNumber } },
+      // "Indent N was approved", "STN x for indent N: ...": the bare number would also match an STN with the same digits.
+      where: {
+        userId: requester.id,
+        OR: [
+          { message: { contains: `Indent ${created.indentNumber} ` } },
+          { message: { contains: `indent ${created.indentNumber}:` } },
+        ],
+      },
       select: { type: true },
     });
     expect(alerts.map((a) => a.type).sort()).toEqual(["INDENT_APPROVED", "STN_DISPATCHED"]);
@@ -268,7 +275,7 @@ describeDb("Stock transfer workflow (database)", () => {
     expect(hornLine.summary).toMatchObject({ picked: 0, backOrder: 1 });
 
     const alert = await prisma.notification.findFirst({
-      where: { userId: gsm.id, type: "INDENT_MISSING_PARTS", message: { contains: indent.indentNumber } },
+      where: { userId: gsm.id, type: "INDENT_MISSING_PARTS", message: { contains: `indent ${indent.indentNumber}:` } },
     });
     expect(alert).not.toBeNull();
     await service.cancelIndent(indent.id, cpdManager.id);
@@ -379,9 +386,10 @@ describeDb("Stock transfer workflow (database)", () => {
     expect(stn.cases).toHaveLength(1);
     expect(await stockOf(cpd.id, filter.id)).toMatchObject({ quantity: 47, reservedQuantity: 0 });
 
-    // One message names both indents.
+    // One message names both indents. Match "STN <number> ": indent numbers share the STN number format,
+    // so the bare number also matches an earlier STN's message that names an indent with the same digits.
     const alert = await prisma.notification.findFirst({
-      where: { userId: requester.id, type: "STN_DISPATCHED", message: { contains: stn.stnNumber } },
+      where: { userId: requester.id, type: "STN_DISPATCHED", message: { contains: `STN ${stn.stnNumber} ` } },
     });
     expect(alert?.message).toContain(a.indentNumber);
     expect(alert?.message).toContain(b.indentNumber);
@@ -426,7 +434,7 @@ describeDb("Stock transfer workflow (database)", () => {
     expect(stn.packingList?.gatePassNumber).toMatch(/^\d{10}$/);
     expect(await stockOf(cpd.id, unrelated.id)).toMatchObject({ quantity: 8 });
     const alert = await prisma.notification.findFirst({
-      where: { userId: requester.id, type: "DIRECT_STN_DISPATCHED", message: { contains: stn.stnNumber } },
+      where: { userId: requester.id, type: "DIRECT_STN_DISPATCHED", message: { contains: `STN ${stn.stnNumber} ` } },
     });
     expect(alert?.message).toContain("direct STN");
 
@@ -455,7 +463,7 @@ describeDb("Stock transfer workflow (database)", () => {
     await service.notifyBackOrdersPickable(cpd.id, [filter.id]);
     const pickable = (who: string) =>
       prisma.notification.findFirst({
-        where: { userId: who, type: "INDENT_BACK_ORDER_PICKABLE", message: { contains: indent.indentNumber } },
+        where: { userId: who, type: "INDENT_BACK_ORDER_PICKABLE", message: { contains: `indent ${indent.indentNumber} (` } },
       });
     expect(await pickable(gsm.id)).not.toBeNull();
     expect(await pickable(cpdManager.id)).toBeNull();
@@ -563,7 +571,7 @@ describeDb("Stock transfer workflow (database)", () => {
 
     const discrepancy = await prisma.notification.findFirst({
       // Damaged or short units wait for S/E approval; the general store manager may approve them.
-      where: { userId: gsm.id, type: "STOCK_DISCREPANCY_PENDING", message: { contains: second.stns[0].stnNumber } },
+      where: { userId: gsm.id, type: "STOCK_DISCREPANCY_PENDING", message: { contains: `(STN ${second.stns[0].stnNumber})` } },
     });
     expect(discrepancy).not.toBeNull();
   });
