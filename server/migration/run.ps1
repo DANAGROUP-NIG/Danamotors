@@ -1,8 +1,9 @@
 # Legacy data migration: build the target database's schema, seed reference data, then load the legacy databases
 # in order (CPD first: it owns the Mobis part master). See README.md.
-#   .\run.ps1                                   # simulation: CPD + Kia Plaza, cutover 2026-06-05
+#   .\run.ps1                                   # simulation: CPD + Kia Plaza, cutover 2026-10-06
 #   .\run.ps1 -AllHistory                       # every customer and vehicle plus the transaction history
 #   .\run.ps1 -Export                           # re-extract from the legacy databases first
+#   .\run.ps1 -Export -LegacyServer 10.0.0.5     # ...from a SQL Server on another PC (or set it in server\.env)
 #   .\run.ps1 -Sources "AutoEnhancer:A:A,QS" -Database danamotors_migration_sim_kp   # Kia Plaza only, in a test copy
 #   .\run.ps1 -DataDir D:\migration-data        # exports kept outside the repo
 # Each source is <database>:<home store>:<stock stores>. Branches keep the store codes of -CodesFrom (A = Kia Plaza, DH = CPD).
@@ -15,12 +16,14 @@
 param(
   [string[]]$Sources = @("CPDAutoEnhancer:A:A,VG,CM", "AutoEnhancer:A:A,QS,AV,RV"),
   [string]$CodesFrom = "AutoEnhancer",
-  [string]$Cutover = "2026-06-05",
+  [string]$Cutover = "2026-10-06",
   [switch]$Export,
   # Every customer and vehicle plus the transaction history (export.ps1 -AllHistory); load.ts loads hist\ when present.
   [switch]$AllHistory,
   # Where export.ps1 writes and load.ts reads the legacy exports. Real customer data: never inside git.
   [string]$DataDir = (Join-Path $PSScriptRoot "data"),
+  # The SQL Server export.ps1 reads from. Empty: LEGACY_SQL_SERVER in server\.env, else LocalDB (README.md).
+  [string]$LegacyServer = "",
   [string]$Target = $(if ($env:MIGRATION_TARGET_URL) { $env:MIGRATION_TARGET_URL } else { "postgresql://postgres:postgres@localhost:5432/danamotors_migration_sim" }),
   # Another database on the same server, by name: e.g. danamotors_migration_sim_kp for a test run.
   [string]$Database = "",
@@ -57,7 +60,7 @@ $loadArgs = @($Cutover, $CodesFrom)
 foreach ($src in $Sources) {
   $db, $homeStore, $stock = $src -split ":", 3
   $data = Join-Path $DataDir ("{0}_{1}" -f $db, $Cutover)
-  if ($Export -or -not (Test-Path (Join-Path $data "meta.json"))) { & (Join-Path $here "export.ps1") -Database $db -Cutover $Cutover -AllHistory:$AllHistory -DataDir $DataDir }
+  if ($Export -or -not (Test-Path (Join-Path $data "meta.json"))) { & (Join-Path $here "export.ps1") -Database $db -Cutover $Cutover -AllHistory:$AllHistory -DataDir $DataDir -Server $LegacyServer; if (-not $?) { throw "Export of $db failed" } }
   $loadArgs += @($data, $homeStore, $stock)
 }
 

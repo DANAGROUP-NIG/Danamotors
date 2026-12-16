@@ -1,8 +1,9 @@
 # Legacy data migration, step 1: extract the rows a branch go-live needs from one legacy database, to <DataDir>\<db>_<cutover>\*.json
 # (DataDir defaults to data\ beside this script, which git ignores: the exports are real customer data). See README.md.
-# Read only: SELECT statements against the LocalDB copy of the legacy database (ApplicationIntent=ReadOnly).
-#   .\export.ps1 -Database AutoEnhancer -Cutover 2026-06-05
-#   .\export.ps1 -Database CPDAutoEnhancer -Cutover 2026-06-05
+# Read only: SELECT statements against a copy of the legacy database (ApplicationIntent=ReadOnly): LocalDB on this PC,
+# or a SQL Server on another PC (LEGACY_SQL_SERVER / LEGACY_SQL_USER / LEGACY_SQL_PASSWORD in server\.env).
+#   .\export.ps1 -Database AutoEnhancer -Cutover 2026-10-06
+#   .\export.ps1 -Database CPDAutoEnhancer -Cutover 2026-10-06
 # Run once per database; each export only reads its own database. load.ts joins them (transfers between
 # databases are matched there: the sender's STNs against the receiver's SRNs).
 # Cutover = the shared cutover date. Documents after it are left out; stock moved after it (a backup taken a few
@@ -10,12 +11,13 @@
 # Customers and vehicles are kept if they were active in the $Years years before it; parts and vendors in full.
 param(
   [string]$Database = "AutoEnhancer",
-  [string]$Cutover = "2026-06-05",
+  [string]$Cutover = "2026-10-06",
   [int]$Years = 5,
   [int]$EstimateDays = 30,
   # Every open customer order (type C) is loaded; $OrderMonths only splits recent from older ones in the report.
   [int]$OrderMonths = 12,
-  [string]$Server = "(localdb)\mssqllocaldb",
+  # The SQL Server holding the legacy database. Empty: LEGACY_SQL_SERVER (environment or server\.env), else LocalDB.
+  [string]$Server = "",
   # Where the exports go. Real customer data: keep it out of git (data\ here is ignored).
   [string]$DataDir = (Join-Path $PSScriptRoot "data"),
   # All legacy data (user decision 2026-11-25): every customer and vehicle, and the transaction history
@@ -31,8 +33,57 @@ $ErrorActionPreference = "Stop"
 $out = Join-Path $DataDir ("{0}_{1}" -f $Database, $Cutover)
 New-Item -ItemType Directory -Force $out | Out-Null
 
-$conn = New-Object System.Data.SqlClient.SqlConnection "Server=$Server;Database=$Database;Trusted_Connection=True;ApplicationIntent=ReadOnly"
+# Where the legacy database is (README.md, "Where the legacy data comes from"): -Server, else LEGACY_SQL_SERVER from the
+# environment or server\.env (git ignores it), else LocalDB on this PC. With LEGACY_SQL_USER it signs in with SQL
+# Server authentication (a read-only login, never sa); the password comes from LEGACY_SQL_PASSWORD or a hidden prompt
+# and is never written to the console, the exports or meta.json.
+$dotEnv = @{}
+$envFile = Join-Path $PSScriptRoot "..\.env"
+if (Test-Path $envFile) {
+  foreach ($line in Get-Content $envFile) {
+    if ($line -match '^\s*(LEGACY_SQL_[A-Z_]+)\s*=\s*(.*?)\s*$') { $dotEnv[$Matches[1]] = $Matches[2].Trim('"', "'") }
+  }
+}
+function LegacySetting($name) {
+  $v = [Environment]::GetEnvironmentVariable($name)
+  if ($v) { $v } else { $dotEnv[$name] }
+}
+if (-not $Server) { $Server = LegacySetting "LEGACY_SQL_SERVER" }
+if (-not $Server) { $Server = "(localdb)\mssqllocaldb" }
+# LocalDB is always Windows sign-in, so -Server "(localdb)\..." works with a remote login still in server\.env.
+$sqlUser = if ($Server -like "(localdb)*") { "" } else { LegacySetting "LEGACY_SQL_USER" }
+
+$csb = New-Object System.Data.SqlClient.SqlConnectionStringBuilder
+$csb["Data Source"] = $Server
+$csb["Initial Catalog"] = $Database
+$csb["ApplicationIntent"] = "ReadOnly"
+if ($sqlUser) {
+  $password = LegacySetting "LEGACY_SQL_PASSWORD"
+  if (-not $password) {
+    $secure = Read-Host "Password for SQL login '$sqlUser' on $Server" -AsSecureString
+    $password = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+  }
+  $csb["User ID"] = $sqlUser
+  $csb["Password"] = $password
+  $csb["TrustServerCertificate"] = $true
+  # Another PC over the network: allow for a slower link than LocalDB.
+  $csb["Connect Timeout"] = 30
+  Remove-Variable password
+} else {
+  $csb["Integrated Security"] = $true
+}
+"Legacy source: $Database on $Server ($(if ($sqlUser) { "SQL login $sqlUser" } else { 'Windows sign-in' }))"
+$conn = New-Object System.Data.SqlClient.SqlConnection $csb.ConnectionString
+$csb.Clear()
 $conn.Open()
+# A backup that ends well before the cutover was taken for an older cutover: its "open at the cutover" documents and
+# stock are really those of its last day. Warn rather than stop (a quiet branch can go days without a document).
+$lc = $conn.CreateCommand(); $lc.CommandText = "SELECT OBJECT_ID('Job')"; $hasJob = $lc.ExecuteScalar() -isnot [DBNull]
+$lc.CommandText = "SELECT CONVERT(char(10), MAX(d), 23) FROM (SELECT MAX(billdate) d FROM countersale WHERE billdate <= GETDATE()" + $(if ($hasJob) { " UNION ALL SELECT MAX(jobdate) FROM Job WHERE jobdate <= GETDATE()" } else { "" }) + ") x"
+$lastDoc = $lc.ExecuteScalar()
+if ($lastDoc -isnot [DBNull] -and ([datetime]$lastDoc).AddDays(14) -lt [datetime]$Cutover) {
+  Write-Warning "$Database ends on $lastDoc, more than 14 days before the cutover $Cutover. Restore a newer backup, or pass -Cutover for this backup's date."
+}
 $since = ([datetime]$Cutover).AddYears(-$Years).AddDays(1)
 
 function Export($name, $sql) {
@@ -314,17 +365,76 @@ UNION ALL SELECT 'partybalance_fy', MAX(FaYear), COUNT(*), NULL, SUM(curclbal) F
 # ── Transaction history (-AllHistory) ──
 # Large tables: SQL Server writes the JSON (FOR JSON), one file per table per year of the job / document date, so
 # neither this script nor load.ts holds a whole table. Child rows go in their parent document's year.
+# FOR JSON needs SQL Server 2016 (version 13). On an older server (e.g. a 2012 server on another PC) the rows are
+# streamed and written here in the same shape: an array of flat objects, NULLs kept.
+$forJson = [int]($conn.ServerVersion.Split(".")[0]) -ge 13
+if (-not $forJson) {
+  "SQL Server $($conn.ServerVersion) has no FOR JSON: history files are written by this script (slower)"
+  Add-Type -ReferencedAssemblies System.Data, System.Xml -TypeDefinition @"
+using System; using System.Data; using System.Globalization; using System.IO; using System.Text;
+public static class LegacyJsonWriter {
+  static void Str(TextWriter w, string s) {
+    w.Write('"');
+    foreach (char c in s) {
+      switch (c) {
+        case '"': w.Write("\\\""); break;
+        case '\\': w.Write("\\\\"); break;
+        case '\n': w.Write("\\n"); break;
+        case '\r': w.Write("\\r"); break;
+        case '\t': w.Write("\\t"); break;
+        case '\b': w.Write("\\b"); break;
+        case '\f': w.Write("\\f"); break;
+        default: if (c < ' ') w.Write("\\u" + ((int)c).ToString("x4")); else w.Write(c); break;
+      }
+    }
+    w.Write('"');
+  }
+  public static void Write(IDataReader r, TextWriter w) {
+    var inv = CultureInfo.InvariantCulture;
+    int n = r.FieldCount; var names = new string[n]; var types = new string[n];
+    for (int i = 0; i < n; i++) { names[i] = r.GetName(i); types[i] = r.GetDataTypeName(i).ToLowerInvariant(); }
+    w.Write('['); bool first = true;
+    while (r.Read()) {
+      if (!first) w.Write(','); first = false; w.Write('{');
+      for (int i = 0; i < n; i++) {
+        if (i > 0) w.Write(','); Str(w, names[i]); w.Write(':');
+        if (r.IsDBNull(i)) { w.Write("null"); continue; }
+        object v = r.GetValue(i);
+        if (v is string) Str(w, (string)v);
+        else if (v is bool) w.Write((bool)v ? "true" : "false");
+        else if (v is DateTime) {
+          var d = (DateTime)v;
+          Str(w, types[i] == "date" ? d.ToString("yyyy-MM-dd", inv) : d.ToString(d.Millisecond != 0 ? "yyyy-MM-ddTHH:mm:ss.fff" : "yyyy-MM-ddTHH:mm:ss", inv));
+        }
+        else if (v is decimal) w.Write(((decimal)v).ToString(inv));
+        else if (v is double) w.Write(((double)v).ToString("R", inv));
+        else if (v is float) w.Write(((float)v).ToString("R", inv));
+        else if (v is byte[]) Str(w, Convert.ToBase64String((byte[])v));
+        else if (v is IConvertible && !(v is char)) w.Write(Convert.ToString(v, inv));
+        else Str(w, Convert.ToString(v, inv));
+      }
+      w.Write('}');
+    }
+    w.Write(']');
+  }
+}
+"@
+}
 function ExportJson($file, $sql) {
   $cmd = $conn.CreateCommand()
-  $cmd.CommandText = "SET NOCOUNT ON;`n$sql FOR JSON PATH, INCLUDE_NULL_VALUES"
+  $cmd.CommandText = if ($forJson) { "SET NOCOUNT ON;`n$sql FOR JSON PATH, INCLUDE_NULL_VALUES" } else { "SET NOCOUNT ON;`n$sql" }
   $cmd.CommandTimeout = 1800
   [void]$cmd.Parameters.AddWithValue("@cutover", [datetime]$Cutover)
   [void]$cmd.Parameters.AddWithValue("@estsince", ([datetime]$Cutover).AddDays(-$EstimateDays + 1))
   $r = $cmd.ExecuteReader()
   $w = New-Object IO.StreamWriter($file, $false, (New-Object Text.UTF8Encoding $false))
-  $any = $false
-  while ($r.Read()) { $w.Write($r.GetString(0)); $any = $true }
-  if (-not $any) { $w.Write("[]") }
+  if ($forJson) {
+    $any = $false
+    while ($r.Read()) { $w.Write($r.GetString(0)); $any = $true }
+    if (-not $any) { $w.Write("[]") }
+  } else {
+    [LegacyJsonWriter]::Write($r, $w)
+  }
   $w.Close(); $r.Close()
 }
 if ($AllHistory) {
