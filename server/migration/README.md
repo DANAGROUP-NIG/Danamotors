@@ -27,6 +27,7 @@ a restricted company drive.
 |---|---|---|
 | **The exports** (the `data` folder from someone who already exported) | PowerShell, Node, Postgres | Windows; Mac and Linux with PowerShell 7 (`pwsh`) |
 | **The legacy backups** (`.bak` files), to export yourself | The above, plus SQL Server LocalDB and `sqlcmd` | Windows only |
+| **A SQL Server on another PC** that holds a restored copy, to export from over the network | PowerShell, Node, Postgres, and a read-only login on that server | Windows |
 
 Every set-up also needs:
 
@@ -48,6 +49,36 @@ Every set-up also needs:
    ```
 4. The export only reads (SELECT, read-only connection); it never writes to the legacy database.
 
+### Where the legacy data comes from
+
+`export.ps1` picks the SQL Server in this order: `-Server`, else `LEGACY_SQL_SERVER` (environment variable or
+`server/.env`), else LocalDB on your PC. Each developer chooses:
+
+**Option 1: LocalDB on your PC.** Restore the backups as above and set nothing.
+
+**Option 2: a SQL Server on another PC.** Add these lines to `server/.env`. Git ignores that file, so the password
+never reaches the repo:
+
+```dotenv
+LEGACY_SQL_SERVER=<host or IP>[,<port>]
+LEGACY_SQL_USER=<read-only login>
+LEGACY_SQL_PASSWORD=<its password>
+```
+
+Leave out `LEGACY_SQL_PASSWORD` to type it at a hidden prompt on each export instead. Without `LEGACY_SQL_USER` the
+export signs in with your Windows account.
+
+Rules for the server PC:
+
+- It holds a **restored copy** under the names the scripts use (`AutoEnhancer`, `CPDAutoEnhancer`), never a live
+  legacy server.
+- Give developers a login with only `db_datareader` on those databases. Never hand out `sa`.
+- Open its SQL Server port only to the office network. Check it from your PC first:
+  `Test-NetConnection <host> -Port 1433`.
+
+The password is never printed, and it is never written to the exports or `meta.json` (which records only the server
+name). Clearing `LEGACY_SQL_SERVER` from `.env` switches you back to LocalDB.
+
 ### Your Postgres login
 
 `run.ps1` assumes user `postgres`, password `postgres` on `localhost:5432`. With another login, pass the whole URL.
@@ -65,7 +96,8 @@ From `server/migration`:
 $env:MIGRATION_CHECK_PASSWORD = "<a password you choose>"   # optional: makes the migration user a login
 .\run.ps1 -AllHistory                                        # every customer, vehicle and transaction; about 50 minutes
 .\run.ps1 -AllHistory -DataDir D:\migration-data             # exports kept in another folder
-.\run.ps1 -Export -AllHistory                                # export from the legacy backups first (adds about 15 minutes)
+.\run.ps1 -Export -AllHistory                                # export from the legacy databases first (adds about 15 minutes)
+.\run.ps1 -Export -AllHistory -LegacyServer <host>           # ...from that SQL Server, overriding server/.env for this run
 ```
 
 `run.ps1` drops and rebuilds `danamotors_migration_sim` on the local Postgres every time, then loads it. The report is
