@@ -11,7 +11,6 @@ import {
   Link2,
   Trash2,
   Copy,
-  FileSpreadsheet,
   Check,
   X,
   Eye,
@@ -27,12 +26,10 @@ import {
   DataTable,
   type Column,
 } from "@/components/ui/table-components/DataTable";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
 import { useDataTableSelection } from "@/hooks/use-data-table-selection";
 import {
   downloadCsv,
-  downloadExcel,
   shareItems,
   openMailto,
   openWhatsApp,
@@ -129,35 +126,6 @@ export function ServicesTable() {
       items as unknown as Record<string, string | number | boolean | null | undefined>[],
       exportColumns(),
     );
-  }
-
-  function exportSelectedExcel(items: ServiceItem[]) {
-    downloadExcel(
-      `services-${new Date().toISOString().split("T")[0]}`,
-      items as unknown as Record<string, string | number | boolean | null | undefined>[],
-      exportColumns(),
-    );
-  }
-
-  function shareSelected(items: ServiceItem[]) {
-    const text = items.map(formatServiceText).join("\n\n---\n\n");
-    shareItems({
-      title: `${items.length} Dana Motors Services`,
-      text,
-    });
-  }
-
-  function emailSelected(items: ServiceItem[]) {
-    const body = items.map(formatServiceText).join("\n\n---\n\n");
-    openMailto({
-      subject: `${items.length} Service${items.length === 1 ? "" : "s"} from Dana Motors`,
-      body,
-    });
-  }
-
-  function whatsappSelected(items: ServiceItem[]) {
-    const message = items.map(formatServiceText).join("\n\n---\n\n");
-    openWhatsApp({ message });
   }
 
   function activateSelected(items: ServiceItem[]) {
@@ -429,6 +397,36 @@ export function ServicesTable() {
             : "No services yet. Add one above."
         }
         rowKey={(s) => s.id}
+        bulk={{
+          noun: "service",
+          filename: () => `services-${new Date().toISOString().split("T")[0]}`,
+          columns: exportColumns(),
+          rows: (items) => items as unknown as Record<string, string | number | boolean | null | undefined>[],
+          formatText: formatServiceText,
+          actions: [
+            canEdit && {
+              id: "activate",
+              label: "Activate",
+              icon: <Check className="size-3.5" />,
+              variant: "outline",
+              onClick: activateSelected,
+            },
+            canEdit && {
+              id: "deactivate",
+              label: "Deactivate",
+              icon: <X className="size-3.5" />,
+              variant: "outline",
+              onClick: deactivateSelected,
+            },
+            canDelete && {
+              id: "delete",
+              label: "Delete",
+              icon: <Trash2 className="size-3.5" />,
+              variant: "destructive",
+              onClick: confirmDeleteSelected,
+            },
+          ],
+        }}
         page={page}
         pageSize={PAGE_SIZE}
         total={total}
@@ -472,70 +470,6 @@ export function ServicesTable() {
             </motion.div>
           )}
 
-          <DataTableBulkToolbar
-            selectedCount={selection.selectedIds.size}
-            totalCount={total}
-            selectedItems={selection.selectedItems}
-            onClear={selection.clear}
-            actions={[
-              {
-                id: "export",
-                label: "CSV",
-                icon: <Download className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelected,
-              },
-              {
-                id: "excel",
-                label: "Excel",
-                icon: <FileSpreadsheet className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelectedExcel,
-              },
-              {
-                id: "share",
-                label: "Share",
-                icon: <Share2 className="size-3.5" />,
-                variant: "ghost",
-                onClick: shareSelected,
-              },
-              {
-                id: "email",
-                label: "Email",
-                icon: <Mail className="size-3.5" />,
-                variant: "ghost",
-                onClick: emailSelected,
-              },
-              {
-                id: "whatsapp",
-                label: "WhatsApp",
-                icon: <MessageCircle className="size-3.5" />,
-                variant: "ghost",
-                onClick: whatsappSelected,
-              },
-              canEdit && {
-                id: "activate",
-                label: "Activate",
-                icon: <Check className="size-3.5" />,
-                variant: "outline",
-                onClick: activateSelected,
-              },
-              canEdit && {
-                id: "deactivate",
-                label: "Deactivate",
-                icon: <X className="size-3.5" />,
-                variant: "outline",
-                onClick: deactivateSelected,
-              },
-              canDelete && {
-                id: "delete",
-                label: "Delete",
-                icon: <Trash2 className="size-3.5" />,
-                variant: "destructive",
-                onClick: confirmDeleteSelected,
-              },
-            ]}
-          />
         </div>
       </DataTable>
 

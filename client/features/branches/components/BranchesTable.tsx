@@ -14,7 +14,6 @@ import {
   Check,
   X,
   Eye,
-  FileSpreadsheet,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -22,12 +21,10 @@ import ModalFame from "@/components/modals/ModalFame";
 import { ConfirmDeleteModal } from "@/components/modals/ConfirmDeleteModal";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
 import { DataTable, type Column } from "@/components/ui/table-components/DataTable";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
 import { useDataTableSelection } from "@/hooks/use-data-table-selection";
 import {
   downloadCsv,
-  downloadExcel,
   shareItems,
   openMailto,
   openWhatsApp,
@@ -36,6 +33,7 @@ import {
 } from "@/lib/table-actions";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { useBranches } from "../hooks/use-branches";
+import type { BranchListStatus } from "../api/branch.api";
 import { useUpdateBranch } from "../hooks/use-update-branch";
 import { useBulkUpdateBranches } from "../hooks/use-bulk-update-branches";
 import { useBulkDeleteBranches } from "../hooks/use-bulk-delete-branches";
@@ -172,6 +170,8 @@ export function BranchesTable() {
   const [search, setSearch] = useState("");
   const [committedSearch, setCommittedSearch] = useState("");
   const [page, setPage] = useState(1);
+  // Only active branches appear in dropdowns across the app; here all of them can be managed.
+  const [status, setStatus] = useState<BranchListStatus>("all");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteCandidates, setDeleteCandidates] = useState<Branch[] | null>(null);
 
@@ -183,6 +183,7 @@ export function BranchesTable() {
     page,
     limit: PAGE_SIZE,
     search: committedSearch || undefined,
+    status,
   });
   const branches = useMemo(() => data?.branches ?? [], [data?.branches]);
   const meta = data?.meta;
@@ -207,43 +208,6 @@ export function BranchesTable() {
     setSearch("");
     setCommittedSearch("");
     setPage(1);
-  }
-
-  function exportSelected(items: Branch[]) {
-    downloadCsv(
-      `branches-${new Date().toISOString().split("T")[0]}`,
-      items as unknown as Record<string, string | number | boolean | null | undefined>[],
-      exportColumns(),
-    );
-  }
-
-  function exportSelectedExcel(items: Branch[]) {
-    downloadExcel(
-      `branches-${new Date().toISOString().split("T")[0]}`,
-      items as unknown as Record<string, string | number | boolean | null | undefined>[],
-      exportColumns(),
-    );
-  }
-
-  function shareSelected(items: Branch[]) {
-    const text = items.map(formatBranchText).join("\n\n---\n\n");
-    shareItems({
-      title: `${items.length} Dana Motors Branches`,
-      text,
-    });
-  }
-
-  function emailSelected(items: Branch[]) {
-    const body = items.map(formatBranchText).join("\n\n---\n\n");
-    openMailto({
-      subject: `${items.length} Branch${items.length === 1 ? "" : "es"} from Dana Motors`,
-      body,
-    });
-  }
-
-  function whatsappSelected(items: Branch[]) {
-    const message = items.map(formatBranchText).join("\n\n---\n\n");
-    openWhatsApp({ message });
   }
 
   function activateSelected(items: Branch[]) {
@@ -380,9 +344,42 @@ export function BranchesTable() {
         emptyMessage={
           committedSearch
             ? `No branches matching "${committedSearch}"`
-            : "No branches yet. Add one above."
+            : status === "inactive"
+              ? "No inactive branches."
+              : "No branches yet. Add one above."
         }
         rowKey={(b) => b.id}
+        bulk={{
+          noun: "branch",
+          nounPlural: "branches",
+          filename: () => `branches-${new Date().toISOString().split("T")[0]}`,
+          columns: exportColumns(),
+          rows: (items) => items as unknown as Record<string, string | number | boolean | null | undefined>[],
+          formatText: formatBranchText,
+          actions: [
+            canEdit && {
+              id: "activate",
+              label: "Activate",
+              icon: <Check className="size-3.5" />,
+              variant: "outline",
+              onClick: activateSelected,
+            },
+            canEdit && {
+              id: "deactivate",
+              label: "Deactivate",
+              icon: <X className="size-3.5" />,
+              variant: "outline",
+              onClick: deactivateSelected,
+            },
+            canDelete && {
+              id: "delete",
+              label: "Delete",
+              icon: <Trash2 className="size-3.5" />,
+              variant: "destructive",
+              onClick: confirmDeleteSelected,
+            },
+          ],
+        }}
         page={page}
         pageSize={PAGE_SIZE}
         total={total}
@@ -399,72 +396,27 @@ export function BranchesTable() {
             placeholder="Search by name, city, or state…"
             isLoading={isLoading}
             isFetching={isFetching}
+            filters={
+              <div className="flex items-center gap-1 rounded-md border p-0.5" role="group" aria-label="Show branches">
+                {(["all", "active", "inactive"] as const).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    aria-pressed={status === s}
+                    onClick={() => {
+                      setStatus(s);
+                      setPage(1);
+                      selection.clear();
+                    }}
+                    className={`rounded px-2.5 py-1 text-sm capitalize ${status === s ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            }
           />
 
-          <DataTableBulkToolbar
-            selectedCount={selection.selectedIds.size}
-            totalCount={total}
-            selectedItems={selection.selectedItems}
-            onClear={selection.clear}
-            actions={[
-              {
-                id: "export",
-                label: "CSV",
-                icon: <Download className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelected,
-              },
-              {
-                id: "excel",
-                label: "Excel",
-                icon: <FileSpreadsheet className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelectedExcel,
-              },
-              {
-                id: "share",
-                label: "Share",
-                icon: <Share2 className="size-3.5" />,
-                variant: "ghost",
-                onClick: shareSelected,
-              },
-              {
-                id: "email",
-                label: "Email",
-                icon: <Mail className="size-3.5" />,
-                variant: "ghost",
-                onClick: emailSelected,
-              },
-              {
-                id: "whatsapp",
-                label: "WhatsApp",
-                icon: <MessageCircle className="size-3.5" />,
-                variant: "ghost",
-                onClick: whatsappSelected,
-              },
-              canEdit && {
-                id: "activate",
-                label: "Activate",
-                icon: <Check className="size-3.5" />,
-                variant: "outline",
-                onClick: activateSelected,
-              },
-              canEdit && {
-                id: "deactivate",
-                label: "Deactivate",
-                icon: <X className="size-3.5" />,
-                variant: "outline",
-                onClick: deactivateSelected,
-              },
-              canDelete && {
-                id: "delete",
-                label: "Delete",
-                icon: <Trash2 className="size-3.5" />,
-                variant: "destructive",
-                onClick: confirmDeleteSelected,
-              },
-            ]}
-          />
         </div>
       </DataTable>
 

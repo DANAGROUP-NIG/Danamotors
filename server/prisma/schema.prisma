@@ -49,6 +49,12 @@ model Branch {
   // Legacy control1.roundmrn: vendor MRN and MRN return totals are rounded to the naira
   // (on at CPD and Abuja, off at Kia Plaza). A location follows its parent branch.
   roundMrnTotal          Boolean                @default(false)
+  // The Central Parts Department (legacy store location DH): receives Mobis stock and supplies the
+  // branches. At most one branch is marked (partial unique index Branch_one_central_store).
+  isCentralStore         Boolean                @default(false)
+  // Listed in the sidebar branch switcher. Off for store locations inside a branch (Virtual Godown, Scrap Godown...):
+  // they keep their stock and stay in store pickers and stock views, but staff work at the branch.
+  showInSwitcher         Boolean                @default(true)
   createdAt              DateTime               @default(now())
   updatedAt              DateTime               @updatedAt
 
@@ -374,6 +380,7 @@ model User {
   mitsCreated              MaterialInTransit[]       @relation("MitCreatedBy")
   mrnsReceived             MaterialReceiptNote[]     @relation("MrnReceivedBy")
   mrnDiscrepanciesApproved MaterialReceiptNote[]     @relation("MrnDiscrepancyApprovedBy")
+  mrnsCancelled            MaterialReceiptNote[]     @relation("MrnCancelledBy")
   mrnEdits                 MaterialReceiptNoteEdit[] @relation("MrnEditedBy")
   vendorReturnsCreated     VendorReturn[]            @relation("VendorReturnCreatedBy")
 
@@ -1298,8 +1305,11 @@ model SparePart {
   reportTaxCategory     PartTaxCategory?       @relation(fields: [reportTaxCategoryCode], references: [code], onDelete: Restrict)
   id                    String                 @id @default(uuid())
 
+  // Internal unique code. A source record keeps "<number>-<source>" here (e.g. 28113-2J000-F).
   partCode   String @unique @default(uuid())
-  partNumber String @unique
+  // The real part number. A main part and its source records share it; the source is partFlag.
+  // Unique per source, and one main part per number (partial index SparePart_main_partNumber_key).
+  partNumber String
   // Legacy partmast.partdesc, shown as "Part description".
   name       String
   // `unitPrice` is the legacy column name; it maps to Part Master `unitRate`.
@@ -1358,7 +1368,7 @@ model SparePart {
   requestedRequisitionLines PartRequisitionLine[] @relation("RequisitionRequestedPart")
 
   // Part source records: a local, used or repaired version of a part is its own record, with its
-  // own part number, stock, rates and bin, linked to its main part. Its source is its part flag.
+  // main part's number, its own stock, rates and bin, linked to its main part. Its source is its part flag.
   // Separate from alternates (supersession); one level deep, one record per source.
   sourceOfPartId String?
   sourceOfPart   SparePart?  @relation("PartSourceRecords", fields: [sourceOfPartId], references: [id], onDelete: Restrict)
@@ -1399,6 +1409,7 @@ model SparePart {
   checklistLines ServiceChecklistLine[]
 
   @@unique([sourceOfPartId, partFlag])
+  @@unique([partNumber, partFlag])
   @@index([mainPartId])
 }
 
@@ -1521,11 +1532,11 @@ model InventoryStock {
   partId String
   part   SparePart @relation(fields: [partId], references: [id], onDelete: Cascade)
 
-  quantity         Int @default(0)
-  reservedQuantity Int @default(0)
+  quantity         Float @default(0)
+  reservedQuantity Float @default(0)
 
-  minimumStock Int  @default(0)
-  maximumStock Int?
+  minimumStock Float  @default(0)
+  maximumStock Float?
 
   rackLocation String?
   // Legacy bin card reference per store location (PARTBAL.bincard).
@@ -1562,7 +1573,7 @@ model StockTransaction {
   // UNRESERVED
   // RETURNED
 
-  quantity Int
+  quantity Float
 
   referenceId String?
   notes       String?
@@ -1646,9 +1657,9 @@ model InterBranchTransferItem {
   partId String
   part   SparePart @relation(fields: [partId], references: [id], onDelete: Restrict)
 
-  requestedQuantity  Int
-  dispatchedQuantity Int?
-  receivedQuantity   Int?
+  requestedQuantity  Float
+  dispatchedQuantity Float?
+  receivedQuantity   Float?
 
   createdAt DateTime @default(now())
 
@@ -1669,7 +1680,7 @@ model PurchaseRequest {
   requestedById String
   requestedBy   User   @relation("UserPurchaseRequests", fields: [requestedById], references: [id], onDelete: Restrict)
 
-  quantity Int
+  quantity Float
 
   status String @default("Pending")
 
@@ -1709,7 +1720,7 @@ model PartIssuance {
   issuedById String
   issuedBy   User   @relation("UserPartIssuances", fields: [issuedById], references: [id], onDelete: Restrict)
 
-  quantity Int
+  quantity Float
 
   // Part source code (part flag list) the part is supplied and charged from.
   partSource String?
@@ -1761,7 +1772,7 @@ model PartReturn {
   returnedById String
   returnedBy   User   @relation("UserPartReturns", fields: [returnedById], references: [id], onDelete: Restrict)
 
-  quantity Int
+  quantity Float
 
   reason String?
 
@@ -2050,8 +2061,9 @@ model InvoiceLine {
   handlingPercent      Float?
   // Dealer rate when billed, so revenue and margin reports do not move with later price changes.
   unitCost             Float?
-  returnedQuantity     Int                     @default(0)
+  returnedQuantity     Float                     @default(0)
   returnLines          CounterSaleReturnLine[]
+  caseLines            TransferCaseLine[]
 
   @@index([invoiceId])
   @@index([customerOrderLineId])
@@ -3201,21 +3213,21 @@ model BranchIndentLine {
 
   // Legacy XLS: "Urgent required for Vehicle", "Urgent required for Stock",
   // and "Stock Order (15 days consumption)".
-  urgentQuantity     Int @default(0)
-  stockQuantity      Int @default(0)
-  stockOrderQuantity Int @default(0)
-  requestedQuantity  Int
+  urgentQuantity     Float @default(0)
+  stockQuantity      Float @default(0)
+  stockOrderQuantity Float @default(0)
+  requestedQuantity  Float
 
-  approvedQuantity   Int?
+  approvedQuantity   Float?
   // Approved but neither shipped nor reserved on an open picking list.
-  backOrderQuantity  Int  @default(0)
+  backOrderQuantity  Float  @default(0)
   // Shipped so far, across every STN for this indent.
-  dispatchedQuantity Int  @default(0)
+  dispatchedQuantity Float  @default(0)
 
   // Snapshots taken from Part Master and branch stock when the line is created.
   unitRate     Float
   amount       Float
-  currentStock Int?
+  currentStock Float?
 
   // Urgent vehicle order context (legacy Jobno, JobDate, VIN, Registrationno, Model).
   jobCardId          String?
@@ -3233,7 +3245,7 @@ model BranchIndentLine {
 
   // What will no longer be supplied (legacy cancelledQty, CancelBy, CancelDate, CancelRemark).
   // The latest cancellation is recorded; approvedQuantity drops to what has shipped.
-  cancelledQuantity Int       @default(0)
+  cancelledQuantity Float       @default(0)
   cancelledAt       DateTime?
   cancelledById     String?
   cancelledBy       User?     @relation("IndentLineCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
@@ -3320,8 +3332,8 @@ model PickingListLine {
   isAlternate     Boolean   @default(false)
 
   // Source stock available when picked, and the quantity reserved for this line.
-  availableQuantity Int
-  pickedQuantity    Int
+  availableQuantity Float
+  pickedQuantity    Float
   binLocation       String?
 
   createdAt DateTime @default(now())
@@ -3356,7 +3368,7 @@ model StockTransferNote {
 
   // Guards the single stock deduction for this STN.
   stockDeducted Boolean @default(false)
-  totalQuantity Int     @default(0)
+  totalQuantity Float     @default(0)
   // Goods at the dealer rate, without VAT: what the receiving branch books.
   totalValue    Float   @default(0)
   // VAT on the sender's STN: legacy charged 7.5% on taxable parts under tax forms L and Z only.
@@ -3406,16 +3418,16 @@ model StockTransferNoteLine {
   part            SparePart @relation("StnSuppliedPart", fields: [partId], references: [id], onDelete: Restrict)
   isAlternate     Boolean   @default(false)
 
-  quantity   Int
+  quantity   Float
   unitRate   Float
   amount     Float
   vatPercent Float @default(0)
   taxAmount  Float @default(0)
 
   // Running receipt tallies, updated by each MRN the receiving branch posts against this line.
-  receivedQuantity Int @default(0)
-  damagedQuantity  Int @default(0)
-  shortQuantity    Int @default(0)
+  receivedQuantity Float @default(0)
+  damagedQuantity  Float @default(0)
+  shortQuantity    Float @default(0)
 
   createdAt DateTime @default(now())
 
@@ -3437,8 +3449,8 @@ model StockTransferNoteEdit {
   // Set for a quantity change; empty for a tax form change.
   partId      String?
   partNumber  String?
-  oldQuantity Int?
-  newQuantity Int?
+  oldQuantity Float?
+  newQuantity Float?
   oldTaxForm  String?
   newTaxForm  String?
   reason      String
@@ -3450,12 +3462,17 @@ model StockTransferNoteEdit {
   @@index([stnId])
 }
 
+// A case packed for an STN or for a counter sale (legacy CaseHeader CB / CC): exactly one of stnId and
+// counterSaleId is set (CHECK TransferCase_one_document).
 model TransferCase {
   id         String @id @default(uuid())
   caseNumber String @unique
 
-  stnId String
-  stn   StockTransferNote @relation(fields: [stnId], references: [id], onDelete: Cascade)
+  stnId String?
+  stn   StockTransferNote? @relation(fields: [stnId], references: [id], onDelete: Cascade)
+
+  counterSaleId String?
+  counterSale   CounterSale? @relation(fields: [counterSaleId], references: [id], onDelete: Cascade)
 
   packingListId String?
   packingList   PackingList? @relation(fields: [packingListId], references: [id], onDelete: SetNull)
@@ -3466,7 +3483,7 @@ model TransferCase {
   status        TransferCaseStatus @default(PACKED)
   packerName    String?
   weight        Float?
-  totalQuantity Int                @default(0)
+  totalQuantity Float                @default(0)
 
   createdById String?
   createdBy   User?   @relation("TransferCaseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
@@ -3477,29 +3494,42 @@ model TransferCase {
   lines TransferCaseLine[]
 
   @@index([stnId])
+  @@index([counterSaleId])
   @@index([packingListId])
 }
 
+// What a case holds of an STN line or of a counter-sale bill line: exactly one of stnLineId and invoiceLineId
+// (CHECK TransferCaseLine_one_line).
 model TransferCaseLine {
   id     String       @id @default(uuid())
   caseId String
   case   TransferCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
 
-  stnLineId String
-  stnLine   StockTransferNoteLine @relation(fields: [stnLineId], references: [id], onDelete: Restrict)
+  stnLineId String?
+  stnLine   StockTransferNoteLine? @relation(fields: [stnLineId], references: [id], onDelete: Restrict)
 
-  quantity Int
+  invoiceLineId String?
+  invoiceLine   InvoiceLine? @relation(fields: [invoiceLineId], references: [id], onDelete: Restrict)
+
+  quantity Float
 
   @@unique([caseId, stnLineId])
+  @@unique([caseId, invoiceLineId])
   @@index([stnLineId])
+  @@index([invoiceLineId])
 }
 
+// The packing list cum gate pass of an STN or of a counter sale (legacy CaseHeader PB / PC), one per document:
+// exactly one of stnId and counterSaleId (CHECK PackingList_one_document).
 model PackingList {
   id            String @id @default(uuid())
   packingNumber String @unique
 
-  stnId String            @unique
-  stn   StockTransferNote @relation(fields: [stnId], references: [id], onDelete: Cascade)
+  stnId String?            @unique
+  stn   StockTransferNote? @relation(fields: [stnId], references: [id], onDelete: Cascade)
+
+  counterSaleId String?      @unique
+  counterSale   CounterSale? @relation(fields: [counterSaleId], references: [id], onDelete: Cascade)
 
   branchId String
   branch   Branch @relation("PackingListBranch", fields: [branchId], references: [id], onDelete: Restrict)
@@ -3553,7 +3583,7 @@ model MaterialInTransit {
 
   transitDate   DateTime @default(now())
   totalCases    Int      @default(0)
-  totalQuantity Int      @default(0)
+  totalQuantity Float      @default(0)
   totalAmount   Float    @default(0)
   remarks       String?
 
@@ -3564,7 +3594,9 @@ model MaterialInTransit {
   updatedAt DateTime @updatedAt
 
   lines             MaterialInTransitLine[]
-  mrn               MaterialReceiptNote?
+  mrn               MaterialReceiptNote?  @relation("MrnMit")
+  // MRNs raised against this MIT and later cancelled; the MIT went back in transit each time.
+  cancelledMrns     MaterialReceiptNote[] @relation("MrnCancelledMit")
   handheldDocuments HandheldDocument[]
 
   @@index([vendor, invoiceNumber])
@@ -3581,7 +3613,7 @@ model MaterialInTransitLine {
   part   SparePart @relation("MitLinePart", fields: [partId], references: [id], onDelete: Restrict)
 
   caseNumbers String?
-  quantity    Int
+  quantity    Float
   unitPrice   Float
   amount      Float
 
@@ -3590,7 +3622,7 @@ model MaterialInTransitLine {
   lineNumber      Int?
   weight          Float?
   hsCode          String?
-  orderedQuantity Int?
+  orderedQuantity Float?
   intRef          String?
   filePartNumber  String?
   filePartName    String?
@@ -3598,9 +3630,9 @@ model MaterialInTransitLine {
   newPart         Boolean @default(false)
 
   // Receipt tallies, set when the MRN is posted against this line.
-  receivedQuantity Int @default(0)
-  damagedQuantity  Int @default(0)
-  shortQuantity    Int @default(0)
+  receivedQuantity Float @default(0)
+  damagedQuantity  Float @default(0)
+  shortQuantity    Float @default(0)
 
   createdAt DateTime @default(now())
 
@@ -3619,14 +3651,22 @@ model MaterialInTransitLine {
 // the STN; a transfer received in parts has one MRN per receipt.
 model MaterialReceiptNote {
   id        String    @id @default(uuid())
-  mrnNumber String    @unique
+  // An MRN number for vendor and Mobis receipts; an SRN number (own series) when source = BRANCH_TRANSFER.
+  mrnNumber String
   source    MrnSource
 
   // Set when source = MOBIS.
   mitId String?            @unique
-  mit   MaterialInTransit? @relation(fields: [mitId], references: [id], onDelete: Restrict)
+  mit   MaterialInTransit? @relation("MrnMit", fields: [mitId], references: [id], onDelete: Restrict)
+  // A cancelled Mobis MRN lets go of its MIT (mitId is cleared) so the MIT can be received again on a new MRN, as in
+  // legacy; the MIT it was raised against is kept here.
+  cancelledMitId String?
+  cancelledMit   MaterialInTransit? @relation("MrnCancelledMit", fields: [cancelledMitId], references: [id], onDelete: Restrict)
 
-  // Set when source = BRANCH_TRANSFER.
+  // Set when source = BRANCH_TRANSFER. A legacy SRN migrated without its STN (sent on a manual STN, by a branch whose
+  // database was never migrated, or under a sending store keyed wrongly in legacy) has no stnId; it keeps the
+  // sender's STN as legacy recorded it (or why there is none) in stnReference. The app's own SRNs always have an STN.
+  stnReference   String?
   stnId          String?
   stn            StockTransferNote? @relation(fields: [stnId], references: [id], onDelete: Restrict)
   sourceBranchId String?
@@ -3649,9 +3689,9 @@ model MaterialReceiptNote {
   receiptDate    DateTime  @default(now())
   remarks        String?
 
-  totalReceived   Int       @default(0)
-  totalDamaged    Int       @default(0)
-  totalShort      Int       @default(0)
+  totalReceived   Float       @default(0)
+  totalDamaged    Float       @default(0)
+  totalShort      Float       @default(0)
   // Value of accepted stock in local currency (unit price x conversion rate).
   totalValue      Float     @default(0)
   // Vendor MRNs: VAT under tax form Z (legacy charged 7.5% on taxable parts only under Z), the
@@ -3674,14 +3714,29 @@ model MaterialReceiptNote {
   discrepancyApprovedAt   DateTime?
   discrepancyRemark       String?
 
+  // Cancelled: the receipt should never have been posted. The record and its number stay (no gaps in the series);
+  // its stock was taken back out by a dated reversal, and it is left out of registers and totals. Any MRN or SRN,
+  // by a user with stock:mrn:cancel, while every unit is still in stock (and, for a vendor MRN, nothing was returned
+  // to the vendor). A Mobis MRN releases its MIT and an SRN reopens its STN, so the goods can be received again on a
+  // new document (legacy). Legacy MRNs with status C load cancelled, with no stock movement (the migrated book
+  // stock already reflects them).
+  cancelledAt   DateTime?
+  cancelledById String?
+  cancelledBy   User?     @relation("MrnCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  cancelReason  String?
+
   createdAt DateTime @default(now())
 
   lines   MaterialReceiptLine[]
   edits   MaterialReceiptNoteEdit[]
   returns VendorReturn[]
 
+  // MRN and SRN numbers are separate series (legacy kept them in separate tables), so one number may be both.
+  @@unique([source, mrnNumber])
   @@index([receivingBranchId])
   @@index([discrepancyStatus])
+  @@index([cancelledAt])
+  @@index([cancelledMitId])
   @@index([stnId])
   @@index([source])
   @@index([vendorId])
@@ -3701,9 +3756,9 @@ model MaterialReceiptLine {
   partId String
   part   SparePart @relation("MrnLinePart", fields: [partId], references: [id], onDelete: Restrict)
 
-  receivedQuantity Int @default(0)
-  damagedQuantity  Int @default(0)
-  shortQuantity    Int @default(0)
+  receivedQuantity Float @default(0)
+  damagedQuantity  Float @default(0)
+  shortQuantity    Float @default(0)
 
   // Unit price as sent (Mobis: invoice currency; transfer: naira) and its naira cost.
   unitPrice        Float
@@ -3712,7 +3767,7 @@ model MaterialReceiptLine {
   // Vendor MRNs: VAT on this line (tax form Z, taxable part) and units returned to the vendor so far.
   vatPercent       Float @default(0)
   taxAmount        Float @default(0)
-  returnedQuantity Int   @default(0)
+  returnedQuantity Float   @default(0)
 
   remarks String?
 
@@ -3762,7 +3817,7 @@ model VendorReturn {
   fullReturn Boolean  @default(false)
   remarks    String?
 
-  totalQuantity Int   @default(0)
+  totalQuantity Float   @default(0)
   totalValue    Float @default(0)
   taxAmount     Float @default(0)
   roundOff      Float @default(0)
@@ -3788,7 +3843,7 @@ model VendorReturnLine {
   partId    String
   part      SparePart           @relation("VendorReturnLinePart", fields: [partId], references: [id], onDelete: Restrict)
 
-  quantity   Int
+  quantity   Float
   // The MRN line's naira cost.
   unitCost   Float
   amount     Float
@@ -4463,7 +4518,7 @@ model CustomerOrder {
   status          CustomerOrderStatus @default(OPEN)
   remarks         String?
 
-  totalQuantity Int   @default(0)
+  totalQuantity Float   @default(0)
   totalAmount   Float @default(0)
 
   createdById  String?
@@ -4489,14 +4544,14 @@ model CustomerOrderLine {
   partId  String
   part    SparePart     @relation(fields: [partId], references: [id], onDelete: Restrict)
 
-  orderedQuantity         Int
+  orderedQuantity         Float
   // Picked = reserved in CPD stock and waiting to be billed.
-  pickedQuantity          Int   @default(0)
+  pickedQuantity          Float   @default(0)
   // Of the picked units, how many a posted handheld pick has confirmed on the shelf. Only the rest
   // (picked - checked) goes to a handheld; billing uses checked units first.
-  handheldCheckedQuantity Int   @default(0)
-  billedQuantity          Int   @default(0)
-  cancelledQuantity       Int   @default(0)
+  handheldCheckedQuantity Float   @default(0)
+  billedQuantity          Float   @default(0)
+  cancelledQuantity       Float   @default(0)
   retailRate              Float
   amount                  Float
 
@@ -4536,7 +4591,10 @@ model CounterSale {
 
   createdAt DateTime @default(now())
 
-  returns CounterSaleReturn[]
+  returns     CounterSaleReturn[]
+  // Legacy Case Creation / Packing List for counter sale (CaseHeader CC / PC): packed after billing.
+  cases       TransferCase[]
+  packingList PackingList?
 
   @@index([branchId])
 }
@@ -4585,7 +4643,7 @@ model CounterSaleReturnLine {
   invoiceLine   InvoiceLine       @relation(fields: [invoiceLineId], references: [id], onDelete: Restrict)
   partId        String
   part          SparePart         @relation(fields: [partId], references: [id], onDelete: Restrict)
-  quantity      Int
+  quantity      Float
   rate          Float
   amount        Float
 
@@ -4614,7 +4672,7 @@ model DispatchChallan {
   remarks        String?
 
   // Valued at the part's retail rate when issued (legacy challandetail.retailrate).
-  totalQuantity Int
+  totalQuantity Float
   totalAmount   Float
 
   createdById String?
@@ -4634,8 +4692,8 @@ model DispatchChallanLine {
   challan          DispatchChallan @relation(fields: [challanId], references: [id], onDelete: Cascade)
   partId           String
   part             SparePart       @relation(fields: [partId], references: [id], onDelete: Restrict)
-  quantity         Int
-  returnedQuantity Int             @default(0)
+  quantity         Float
+  returnedQuantity Float             @default(0)
   rate             Float
   amount           Float
 
@@ -4658,7 +4716,7 @@ model DispatchChallanReturn {
   fullReturn Boolean  @default(false)
   reason     String?
 
-  totalQuantity Int
+  totalQuantity Float
   totalAmount   Float
 
   createdById String?
@@ -4679,7 +4737,7 @@ model DispatchChallanReturnLine {
   challanLine   DispatchChallanLine   @relation(fields: [challanLineId], references: [id], onDelete: Restrict)
   partId        String
   part          SparePart             @relation(fields: [partId], references: [id], onDelete: Restrict)
-  quantity      Int
+  quantity      Float
   rate          Float
   amount        Float
 
@@ -4768,7 +4826,7 @@ model StockTakeLine {
   partNumber       String
   // Bin and system stock when the part joined the count.
   binLocation      String?
-  systemStock      Int
+  systemStock      Float
   // Counted after the batch was created (legacy NewPart): found in a bin, not selected.
   addedDuringCount Boolean         @default(false)
   // The sheet the part is on now, or was last counted on.
@@ -4776,20 +4834,20 @@ model StockTakeLine {
   sheet            StockTakeSheet? @relation(fields: [sheetId], references: [id], onDelete: SetNull)
 
   // Null until counted.
-  countedQuantity Int?
-  damagedQuantity Int       @default(0)
+  countedQuantity Float?
+  damagedQuantity Float       @default(0)
   // Every bin the part was found in, joined with "/" (legacy FinalBin).
   countedBins     String?
   remarks         String?
   countedAt       DateTime?
   // System stock when first counted; the discrepancy is measured against it.
-  stockAtCount    Int?
+  stockAtCount    Float?
   // Unknown part numbers the store has set aside (legacy "Not Required Part").
   notRequired     Boolean   @default(false)
 
   // Set by the S/E confirmation.
   dealerRate       Float?
-  adjustedQuantity Int?
+  adjustedQuantity Float?
 
   counts StockTakeCount[]
 
@@ -4839,8 +4897,8 @@ model StockTakeCount {
   sheetId         String?
   sheet           StockTakeSheet? @relation(fields: [sheetId], references: [id], onDelete: SetNull)
   binLocation     String?
-  quantity        Int
-  damagedQuantity Int             @default(0)
+  quantity        Float
+  damagedQuantity Float             @default(0)
   remarks         String?
   correction      Boolean         @default(false)
   countedAt       DateTime        @default(now())
@@ -5023,16 +5081,18 @@ model HandheldDocumentLine {
   caseNumber  String?
 
   // Reserved quantity (picking) or invoiced quantity (MIT) when sent; 0 for an extra part.
-  expectedQuantity Int
+  expectedQuantity Float
   // An MIT part that is not on the MIT (legacy newpart); recorded for the store, never posted.
   extra            Boolean @default(false)
 
   // Device result: picked or received in good condition, damaged (MIT), why less than expected,
   // and a different part scanned in place of the expected one (substitute, for the store to decide).
-  quantity          Int?
-  damagedQuantity   Int                  @default(0)
+  quantity          Float?
+  damagedQuantity   Float                  @default(0)
   shortReason       HandheldShortReason?
   scannedPartNumber String?
+  // The source the picker chose with "Pick another flag" (source records share their main part's number).
+  scannedPartFlag   String?
   note              String?
 
   @@unique([documentId, lineNumber])
@@ -5381,6 +5441,9 @@ enum RepeatJobStatus {
   PENDING_REVIEW
   CONFIRMED
   NOT_REPEAT
+  /// Flagged in legacy and never reviewed (migration, older than 90 days at the cutover). Counts as a repeat; kept
+  /// out of the review queue; a reviewer can still review it.
+  NOT_REVIEWED
 }
 
 model RepeatJob {
@@ -5517,8 +5580,8 @@ model PartRequisitionLine {
   uom                  String?
   location             String?
   binCard              String?
-  quantityRequired     Int
-  quantityIssued       Int             @default(0)
+  quantityRequired     Float
+  quantityIssued       Float             @default(0)
   rate                 Decimal         @db.Decimal(18, 2)
   warrantyRate         Decimal?        @db.Decimal(18, 2)
   amount               Decimal         @db.Decimal(18, 2)
@@ -6385,4 +6448,24 @@ model CreditDocumentFile {
   documentId String           @id
   document   CustomerDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
   pdf        Bytes
+}
+
+/// A frozen copy of the year-end figures, taken when the books are closed (doc/books-closed.md): closing
+/// stock at dealer rate and on FIFO, and party outstanding, as on the closed date. Legacy Year End wrote
+/// them into next year's PARTBAL / PartyBalance openings; here they are kept for the auditors. A database
+/// trigger refuses UPDATE and DELETE (migration 20261209150000_year_end_snapshot). Names are copied so the
+/// record stands on its own.
+model YearEndSnapshot {
+  id          String   @id @default(uuid())
+  closedUpTo  DateTime @db.Date
+  /// null: every branch (company close); otherwise the one branch closed.
+  branchId    String?
+  branchName  String?
+  /// [{ key, title, columns: [{ key, label }], rows, totals, truncated }]
+  sections    Json
+  takenById   String?
+  takenByName String
+  takenAt     DateTime @default(now())
+
+  @@index([closedUpTo])
 }

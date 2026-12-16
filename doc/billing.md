@@ -8,7 +8,7 @@ The opening service charge is a separate SERVICE line, without a labour discount
 
 ## Receipts
 
-Receipt capture supports `CASH`, `POS`, `CHEQUE`, and `BANK_TRANSFER`. Cheque requires its number and date. All non-cash modes require an active receiving bank; Access Bank (`A0004`) is seeded. A receipt can allocate to multiple invoices for the same customer; the remainder is an advance. Invoice row locks and a serializable transaction protect balances. Edits are limited to amount and narration and are audited; cancellation reverses allocations. Neither is allowed after Tally export or posting. Narration-only edits preserve allocations and advances. Receipt capture uses a stable idempotency key to protect retries.
+Receipt capture supports `CASH`, `POS`, `CHEQUE`, and `BANK_TRANSFER`. Cheque requires its number and date. All non-cash modes require an active receiving bank; Access Bank (`A0004`) is seeded and Finance → Banks adds more (see doc/banks.md). A receipt can allocate to multiple invoices for the same customer; the remainder is an advance. Invoice row locks and a serializable transaction protect balances. Edits are limited to amount and narration and are audited; cancellation reverses allocations. Neither is allowed after Tally export or posting. Narration-only edits preserve allocations and advances. Receipt capture uses a stable idempotency key to protect retries.
 
 The receipt register filters by date and the explicit `SERVICE_PARTS` / `SALES_ENQUIRY` category, returns totals by mode and a grand total, and exports to Excel. Branch users are constrained to their assigned branch.
 

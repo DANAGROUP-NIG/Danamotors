@@ -3,7 +3,7 @@ import { LoadingSkeleton } from "@/components/ui/loading-skeleton";
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Ban, FileText, Printer, Undo2 } from "lucide-react";
+import { ArrowLeft, Ban, FileText, Package, Printer, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ModalFame from "@/components/modals/ModalFame";
 import { Field, inputCls } from "@/components/forms/FormField";
@@ -14,6 +14,8 @@ import { useAuth } from "@/features/auth/hooks/use-auth";
 import { PART_SALE_PERMISSIONS } from "@/features/auth/roles";
 import { DetailField } from "./OrderDetail";
 import { CounterSalePrint } from "./CounterSalePrint";
+import { CounterSalePackingListPrint, PackDialog, SaleCasesSection, packableLines } from "./CounterSalePacking";
+import { usePrintChoice } from "@/features/stock-transfers/components/TransferPrints";
 import { useCancelCounterSale, useCounterSale, useCreateReturn } from "../hooks/use-part-sale";
 import {
   BILL_STATUS_TONES,
@@ -28,12 +30,14 @@ import {
 import type { CounterSale } from "../types/part-sale.types";
 import { DocumentTermsBlock } from "@/components/DocumentTermsBlock";
 import { BillHeads } from "@/features/invoices/components/BillHeads";
+import { isQty } from "@/lib/quantity";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 const thCls = "px-3 py-2 text-left text-sm font-medium uppercase tracking-wider text-slate-400 whitespace-nowrap";
 const tdCls = "px-3 py-2 whitespace-nowrap";
 const toInt = (v: string) => {
   const n = Number(v);
-  return Number.isInteger(n) && n >= 0 ? n : NaN;
+  return isQty(n) && n >= 0 ? n : NaN;
 };
 
 function ReturnDialog({ sale, onClose }: { sale: CounterSale; onClose: () => void }) {
@@ -82,7 +86,7 @@ function ReturnDialog({ sale, onClose }: { sale: CounterSale; onClose: () => voi
               {values.map(({ line, left, ok }) => (
                 <tr key={line.id} className="border-t border-slate-100">
                   <td className={tdCls}>
-                    <p className="font-mono font-medium">{line.part?.partNumber}</p>
+                    <p className="font-mono font-medium">{line.part?.partNumber}<PartSourceBadge flag={line.part?.partFlag} /></p>
                     <p className="max-w-56 truncate text-slate-500">{line.description}</p>
                   </td>
                   <td className={cn(tdCls, "text-right")}>{line.quantity}</td>
@@ -157,8 +161,8 @@ function CancelDialog({ sale, onClose }: { sale: CounterSale; onClose: () => voi
     <ModalFame isOpen onClose={onClose} title={`Cancel bill ${sale.invoice.invoiceNumber}`}>
       <div className="grid gap-4">
         <p className="text-sm text-slate-600">
-          The parts go back into stock and the order lines can be billed again. A bill with receipts, returns or a Tally
-          posting cannot be cancelled.
+          The parts go back into stock and the order lines can be billed again. Its cases and packing list are cancelled
+          with it. A bill with receipts, returns or a Tally posting cannot be cancelled.
         </p>
         <Field label="Reason">
           <input className={inputCls} maxLength={500} value={remark} onChange={(e) => setRemark(e.target.value)} />
@@ -183,7 +187,9 @@ function CancelDialog({ sale, onClose }: { sale: CounterSale; onClose: () => voi
 export function CounterSaleDetail({ id }: { id: string }) {
   const { data: sale, isLoading, error } = useCounterSale(id);
   const { hasPermission } = useAuth();
-  const [dialog, setDialog] = useState<"return" | "cancel" | null>(null);
+  const [dialog, setDialog] = useState<"return" | "cancel" | "pack" | null>(null);
+  // The bill prints by default; the packing list only when asked for.
+  const printChoice = usePrintChoice<"packing">();
 
   if (isLoading) {
     return <LoadingSkeleton variant="detail" />;
@@ -204,6 +210,8 @@ export function CounterSaleDetail({ id }: { id: string }) {
   const canReturn =
     !cancelled && hasPermission(PART_SALE_PERMISSIONS.RETURN) && invoice.lines.some((l) => l.quantity > l.returnedQuantity);
   const canCancel = !cancelled && hasPermission(PART_SALE_PERMISSIONS.BILL) && sale.returns.length === 0;
+  // Legacy Case Creation for Counter Sale: once per bill, after billing.
+  const canPack = !cancelled && !sale.packingList && hasPermission(PART_SALE_PERMISSIONS.BILL) && packableLines(sale).length > 0;
   const totalQty = invoice.lines.reduce((s, l) => s + l.quantity, 0);
   // Legacy trade discount / handling columns, shown only when a line carries them.
   const hasCharges = invoice.lines.some((l) => l.tradeDiscountPercent || l.handlingPercent);
@@ -218,6 +226,16 @@ export function CounterSaleDetail({ id }: { id: string }) {
           <Button size="sm" variant="outline" className="gap-1.5" onClick={() => window.print()}>
             <Printer className="size-4" /> Print
           </Button>
+          {sale.packingList && (
+            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => printChoice.print("packing")}>
+              <Printer className="size-4" /> Print packing list
+            </Button>
+          )}
+          {canPack && (
+            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setDialog("pack")}>
+              <Package className="size-4" /> Pack into cases
+            </Button>
+          )}
           <Button asChild size="sm" variant="outline" className="gap-1.5">
             <Link href={`/invoices/${invoice.id}`}>
               <FileText className="size-4" /> Invoice &amp; receipts
@@ -311,7 +329,7 @@ export function CounterSaleDetail({ id }: { id: string }) {
                           "—"
                         )}
                       </td>
-                      <td className={cn(tdCls, "font-mono font-medium")}>{l.part?.partNumber ?? ""}</td>
+                      <td className={cn(tdCls, "font-mono font-medium")}>{l.part?.partNumber ?? ""}<PartSourceBadge flag={l.part?.partFlag} /></td>
                       <td className={cn(tdCls, "max-w-64 truncate")}>{l.description}</td>
                       <td className={cn(tdCls, "text-right")}>{l.quantity}</td>
                       <td className={cn(tdCls, "text-right", l.returnedQuantity ? "text-red-600" : "text-slate-300")}>{l.returnedQuantity}</td>
@@ -403,12 +421,14 @@ export function CounterSaleDetail({ id }: { id: string }) {
             </div>
           </div>
         )}
+        <SaleCasesSection sale={sale} />
         <DocumentTermsBlock documentType="COUNTER_SALE" branchId={sale.branchId} />
       </div>
-      <CounterSalePrint sale={sale} />
+      {printChoice.doc === "packing" ? <CounterSalePackingListPrint sale={sale} /> : <CounterSalePrint sale={sale} />}
 
       {dialog === "return" && <ReturnDialog sale={sale} onClose={() => setDialog(null)} />}
       {dialog === "cancel" && <CancelDialog sale={sale} onClose={() => setDialog(null)} />}
+      {dialog === "pack" && <PackDialog sale={sale} onClose={() => setDialog(null)} />}
     </div>
   );
 }

@@ -6,6 +6,8 @@ export type PurchaseRequest = {
   sparePart: {
     id: string;
     partNumber: string;
+    /** Source of the part (internal): a source record shares its main part's number. */
+    partFlag?: string;
     name: string;
     unitPrice: number;
   };

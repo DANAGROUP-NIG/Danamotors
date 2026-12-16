@@ -1,3 +1,4 @@
+import { formatDate as sharedFormatDate, formatDateTime as sharedFormatDateTime } from "@/lib/format";
 import type { CscCaseDetail, CscCaseStatus, CscClosureType, CscRuleValues, CscStage, ContactDraft, FollowUpPayload, VisitTiming } from "../types/csc.types";
 
 export const CSC_PERMISSIONS = {
@@ -99,11 +100,11 @@ export function nextMonthRange(today: string) {
 export function formatDay(value?: string | null) {
   if (!value) return "—";
   const date = value.length === 10 ? new Date(`${value}T12:00:00Z`) : new Date(value);
-  return date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "Africa/Lagos" });
+  return sharedFormatDate(date);
 }
 
 export function formatDateTime(value?: string | null) {
-  return value ? new Date(value).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }) : "—";
+  return value ? sharedFormatDateTime(value) : "—";
 }
 
 export const formatKm = (value: number | null | undefined) => (value === null || value === undefined ? "—" : `${value.toLocaleString("en-GB")} km`);

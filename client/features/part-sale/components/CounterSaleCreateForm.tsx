@@ -30,12 +30,14 @@ import {
   previewSale,
 } from "../lib/part-sale-format";
 import type { CustomerOrder, CustomerOrderLine, SaleCustomer, SaleTaxForm, TransportMode } from "../types/part-sale.types";
+import { isQty, QTY_STEP } from "@/lib/quantity";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 const thCls = "px-3 py-2 text-left text-sm font-medium uppercase tracking-wider text-slate-400 whitespace-nowrap";
 const tdCls = "px-3 py-2 whitespace-nowrap";
 const toInt = (v: string) => {
   const n = Number(v);
-  return Number.isInteger(n) && n >= 0 ? n : NaN;
+  return isQty(n) && n >= 0 ? n : NaN;
 };
 
 /** Default bill quantity: what is picked, else what free stock covers. */
@@ -182,7 +184,7 @@ export function CounterSaleCreateForm() {
 
   function lineProblem(line: CustomerOrderLine) {
     const q = toInt(qty[line.id] ?? "");
-    if (!Number.isFinite(q) || q <= 0) return "Enter a whole quantity";
+    if (!Number.isFinite(q) || q <= 0) return "Enter a quantity above zero (at most 2 decimals)";
     if (q > billableQuantity(line)) return `Only ${billableQuantity(line)} left on the order`;
     if (q > line.pickedQuantity + Math.max(0, line.freeStock)) return `Only ${line.pickedQuantity + Math.max(0, line.freeStock)} picked or free`;
     return "";
@@ -191,7 +193,7 @@ export function CounterSaleCreateForm() {
   function directProblem(d: DirectLine) {
     const q = d.quantity ?? 0;
     if (d.part.retailRate == null) return "No retail rate. Set it in Part Master first.";
-    if (!Number.isInteger(q) || q <= 0) return "Enter a whole quantity";
+    if (!isQty(q) || q <= 0) return "Enter a quantity above zero (at most 2 decimals)";
     if (q > d.part.sourceAvailable) return `Only ${Math.max(0, d.part.sourceAvailable)} free in stock`;
     return "";
   }
@@ -467,7 +469,7 @@ export function CounterSaleCreateForm() {
                         <span className="block text-xs text-slate-400">{fmtDate(order.orderDate)}</span>
                       </td>
                       <td className={tdCls}>
-                        <p className="font-mono font-medium">{line.part.partNumber}</p>
+                        <p className="font-mono font-medium">{line.part.partNumber}<PartSourceBadge flag={line.part.partFlag} /></p>
                         <p className="max-w-56 truncate text-slate-500">{line.part.name}</p>
                         {problem && <p className="text-red-500">{problem}</p>}
                       </td>
@@ -548,7 +550,7 @@ export function CounterSaleCreateForm() {
                   return (
                     <tr key={d.part.id} className="border-t border-slate-100 align-top">
                       <td className={tdCls}>
-                        <p className="font-mono font-medium">{d.part.partNumber}</p>
+                        <p className="font-mono font-medium">{d.part.partNumber}<PartSourceBadge flag={d.part.partFlag} /></p>
                         <p className="max-w-56 truncate text-slate-500">{d.part.name}</p>
                         {problem && <p className="text-red-500">{problem}</p>}
                       </td>
@@ -557,7 +559,7 @@ export function CounterSaleCreateForm() {
                       <td className={cn(tdCls, "text-right")}>
                         <NumberInput
                           min={1}
-                          step={1}
+                          step={QTY_STEP}
                           autoFocus
                           aria-label={`Quantity of ${d.part.partNumber}`}
                           className={cn(inputCls, "ml-auto h-9 w-20 text-right", problem && "border-red-400")}

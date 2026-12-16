@@ -70,7 +70,7 @@ const HISTORY_COLUMNS: Record<string, string[]> = {
     'Repair cost and repeat jobs': ['recordType', 'totalExpenses', 'recordedDistanceKm', 'averageCostPerKm', 'jobNumber', 'jobDate', 'serviceType', 'previousJob', 'reviewStatus', 'reason'],
 };
 
-const REPEAT_STATUS_LABELS: Record<string, string> = { PENDING_REVIEW: 'Pending review', CONFIRMED: 'Confirmed', NOT_REPEAT: 'Not a repeat' };
+const REPEAT_STATUS_LABELS: Record<string, string> = { PENDING_REVIEW: 'Pending review', CONFIRMED: 'Confirmed', NOT_REPEAT: 'Not a repeat', NOT_REVIEWED: 'Not reviewed (legacy)' };
 
 function repeatStatusLabel(status: string | undefined): string {
     return status ? REPEAT_STATUS_LABELS[status] ?? status : 'Pending review';

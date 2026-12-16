@@ -95,6 +95,7 @@ export default function DashboardPage() {
     isCcuOfficer,
     isCcuManager,
     isStoreManager,
+    isStoreRole,
   } = useAuth();
   const [showNewJobCard, setShowNewJobCard] = useState(false);
   const [today, setToday] = useState("");
@@ -255,8 +256,8 @@ export default function DashboardPage() {
           onNewJobCard={() => setShowNewJobCard(true)}
         />
 
-        {/* Inventory Alert Banner */}
-        {canSeeInventory && (
+        {/* Inventory Alert Banner: minimum-stock alerts are for store staff only */}
+        {canSeeInventory && isStoreRole && (
           <InventoryAlertBanner alertsCount={stats.inventoryAlerts} />
         )}
 

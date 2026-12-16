@@ -7,6 +7,7 @@ import { inputCls } from "@/components/forms/FormField";
 import { NumberInput } from "@/components/forms/NumberInput";
 import { cn } from "@/lib/utils";
 import { useHandheldPickers } from "@/features/handheld";
+import { isQty } from "@/lib/quantity";
 
 const numCls = cn(inputCls, "ml-auto h-9 w-16 text-right");
 const thCls = "px-3 py-2 text-left text-sm font-medium uppercase tracking-wider text-slate-400";
@@ -20,7 +21,7 @@ export const NO_SPLIT: CaseSplitState = { on: false, count: 2, grid: {}, weights
 
 const toQty = (v: string) => {
   const n = Number(v || "0");
-  return Number.isInteger(n) && n >= 0 ? n : NaN;
+  return isQty(n) && n >= 0 ? n : NaN;
 };
 
 /** What case `c` holds of a row; the first case starts with everything. */

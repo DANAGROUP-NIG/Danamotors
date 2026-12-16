@@ -110,6 +110,8 @@ export interface UploadLineInput {
   damagedQuantity?: number;
   shortReason?: HandheldShortReason;
   scannedPartNumber?: string;
+  // The source the picker chose with "Pick another flag"; absent = the main part of scannedPartNumber.
+  scannedPartFlag?: string;
   note?: string;
 }
 
@@ -127,6 +129,7 @@ export interface UploadLinePlan {
   damagedQuantity: number;
   shortReason: HandheldShortReason | null;
   scannedPartNumber: string | null;
+  scannedPartFlag: string | null;
   note: string | null;
   // Picking only: reserved units the picker did not pick, released at upload.
   short: number;
@@ -178,8 +181,8 @@ export function planUpload(
     if (!entry) {
       lines.push(
         isPicking(type)
-          ? { lineId: line.id, quantity: 0, damagedQuantity: 0, shortReason: line.expectedQuantity > 0 ? unreportedReason : null, scannedPartNumber: null, note: null, short: line.expectedQuantity }
-          : { lineId: line.id, quantity: null, damagedQuantity: 0, shortReason: null, scannedPartNumber: null, note: null, short: 0 },
+          ? { lineId: line.id, quantity: 0, damagedQuantity: 0, shortReason: line.expectedQuantity > 0 ? unreportedReason : null, scannedPartNumber: null, scannedPartFlag: null, note: null, short: line.expectedQuantity }
+          : { lineId: line.id, quantity: null, damagedQuantity: 0, shortReason: null, scannedPartNumber: null, scannedPartFlag: null, note: null, short: 0 },
       );
       continue;
     }
@@ -205,6 +208,7 @@ export function planUpload(
       damagedQuantity: damaged,
       shortReason: isPicking(type) ? (short > 0 ? entry.shortReason! : null) : (entry.shortReason ?? null),
       scannedPartNumber: blank(entry.scannedPartNumber),
+      scannedPartFlag: blank(entry.scannedPartNumber) ? blank(entry.scannedPartFlag) : null,
       note: blank(entry.note),
       short,
     });

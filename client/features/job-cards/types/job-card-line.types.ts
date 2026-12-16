@@ -24,7 +24,10 @@ export type JobCardLine = {
   chargeTypeReason: string | null;
   chargeTypeChangedAt: string | null;
   chargeTypeChangedBy: Person | null;
-  sparePart: { id: string; partNumber: string; name: string; warrantyApplicable: boolean } | null;
+  /** partFlag: the part's source (internal; never shown to customers). */
+  /** Source of the part (internal; never shown to customers). */
+  partSource?: string | null;
+  sparePart: { id: string; partNumber: string; partFlag?: string; name: string; warrantyApplicable: boolean } | null;
   campaign: { id: string; code: string; title: string; type: CampaignType } | null;
   /** The job card's bill, once billed. */
   invoice: JobCardBill | null;

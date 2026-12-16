@@ -1,4 +1,5 @@
 "use client";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -18,6 +19,7 @@ import { useIndentAbilities } from "../hooks/use-indent-abilities";
 import { MOBIS_ORDER_MODE_LABELS, fmtCurrency } from "../lib/indent-status";
 import type { CreateIndentPayload, PartSearchResult } from "../types/indent.types";
 import { NumberInput } from "@/components/forms/NumberInput";
+import { isQty } from "@/lib/quantity";
 
 type DraftLine = {
   key: string;
@@ -38,7 +40,7 @@ type DraftLine = {
 
 const toInt = (v: string) => {
   const n = Number(v);
-  return Number.isInteger(n) && n > 0 ? n : 0;
+  return isQty(n) && n > 0 ? n : 0;
 };
 
 const lineQty = (l: DraftLine) => toInt(l.urgentQuantity) + toInt(l.stockQuantity) + toInt(l.stockOrderQuantity);
@@ -269,7 +271,7 @@ export function IndentCreateForm() {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-sm text-slate-400">Line {index + 1}</p>
-                      <p className="font-mono text-sm font-medium text-slate-800">{l.part.partNumber}</p>
+                      <p className="font-mono text-sm font-medium text-slate-800">{l.part.partNumber}<PartSourceBadge flag={l.part.partFlag} /></p>
                       <p className="text-sm text-slate-500">{l.part.name}</p>
                       <p className="mt-1 text-sm text-slate-400">
                         {l.part.priceCategoryCode ? `Category ${l.part.priceCategoryCode} · ` : ""}

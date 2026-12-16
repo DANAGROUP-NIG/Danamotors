@@ -410,7 +410,7 @@ const requisitionReturnRegister = defineReport({
         NULLIF(TRIM(CONCAT(en."firstName", ' ', en."lastName")), '') AS "engineer",
         sp."partNumber", COALESCE(rl."description", sp."name") AS "description",
         COALESCE(rl."quantityIssued", pi."quantity")::float8 AS "qtyIssued", pr."quantity"::float8 AS "qtyReturned",
-        ROUND(${rate}, 2)::float8 AS "rate", ROUND(COALESCE(pr."amount", pr."quantity" * ${rate}), 2)::float8 AS "amount",
+        ROUND(${rate}, 2)::float8 AS "rate", ROUND(COALESCE(pr."amount", pr."quantity"::numeric * ${rate}), 2)::float8 AS "amount",
         pr."reason", ${chargeType}::text AS "chargeType", ${billed} AS "billed"
       FROM "PartReturn" pr
       JOIN "PartIssuance" pi ON pi."id" = pr."partIssuanceId"

@@ -57,10 +57,10 @@ export function usePartStock(partId: string, enabled = true) {
 }
 
 /** Runs only once a part number has been submitted. */
-export function usePartQuery(partNumber: string, branchId?: string) {
+export function usePartQuery(partNumber: string, branchId?: string, source?: string) {
   return useQuery({
-    queryKey: inventoryKeys.partQuery(partNumber, branchId),
-    queryFn: () => partQueryRequest(partNumber, branchId),
+    queryKey: inventoryKeys.partQuery(partNumber, branchId, source),
+    queryFn: () => partQueryRequest(partNumber, branchId, source),
     enabled: partNumber.trim().length > 0,
     retry: false,
   });

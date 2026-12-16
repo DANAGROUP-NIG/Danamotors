@@ -103,7 +103,7 @@ export function canReview(record: { status: RepeatJobStatus; reviewedById: strin
 
 /** Repeats that count against the workshop: confirmed and still pending ("not a repeat" is left out). */
 export function countsAsRepeat(status: RepeatJobStatus | string): boolean {
-  return status === RepeatJobStatus.CONFIRMED || status === RepeatJobStatus.PENDING_REVIEW;
+  return status === RepeatJobStatus.CONFIRMED || status === RepeatJobStatus.PENDING_REVIEW || status === RepeatJobStatus.NOT_REVIEWED;
 }
 
 /** Previous job's main mechanic and labour-line technicians, once each. */

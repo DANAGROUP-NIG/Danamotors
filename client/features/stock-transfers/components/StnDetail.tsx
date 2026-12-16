@@ -1,4 +1,5 @@
 "use client";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 import { LoadingSkeleton } from "@/components/ui/loading-skeleton";
 
 import { useState, type ReactNode } from "react";
@@ -10,7 +11,8 @@ import { StatusBadge } from "@/components/ui/table-components/StatusBadge";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { INVENTORY_PERMISSIONS } from "@/features/auth/roles";
-import { useStn } from "../hooks/use-stns";
+import { useCancelSrn, useStn } from "../hooks/use-stns";
+import { CancelReceiptDialog } from "@/components/modals/CancelReceiptDialog";
 import { ReceiveStnForm } from "./IndentDialogs";
 import { CancelStnDialog, EditStnDialog } from "./StnChangeDialogs";
 import { PackingListPrint, StnPrint, usePrintChoice } from "./TransferPrints";
@@ -38,12 +40,14 @@ function DetailField({ label, value, wide }: { label: string; value?: ReactNode;
   );
 }
 
-/** One STN with its indents, cases, packing list cum gate pass and MRNs; the receiving branch posts MRNs here. */
+/** One STN with its indents, cases, packing list cum gate pass and SRN; the receiving branch posts SRN here. */
 export function StnDetail({ id }: { id: string }) {
   const { data: stn, isLoading, error } = useStn(id);
   const { user, isSuperAdmin, hasPermission } = useAuth();
   const [receiving, setReceiving] = useState(false);
   const [changing, setChanging] = useState<"cancel" | "edit" | null>(null);
+  const [cancellingSrn, setCancellingSrn] = useState<{ id: string; mrnNumber: string } | null>(null);
+  const cancelSrn = useCancelSrn();
   const printing = usePrintChoice<"stn" | "packing">();
 
   if (isLoading) {
@@ -65,10 +69,13 @@ export function StnDetail({ id }: { id: string }) {
     (stn.status === "DISPATCHED" || stn.status === "PARTIALLY_RECEIVED") &&
     (crossBranch || user?.branchId === stn.destinationBranchId) &&
     hasPermission(INVENTORY_PERMISSIONS.TRANSFER_RECEIVE);
-  // Legacy STN cancel / edit: the sender, only before the receiving branch generates any MRN.
+  // Legacy STN cancel / edit: the sender, only before the receiving branch generates any SRN.
+  // Legacy SRN cancel: the receiving branch, with stock:mrn:cancel.
+  const canCancelSrn =
+    (crossBranch || user?.branchId === stn.destinationBranchId) && hasPermission(INVENTORY_PERMISSIONS.MRN_CANCEL);
   const canChange =
     stn.status === "DISPATCHED" &&
-    stn.mrns.length === 0 &&
+    stn.mrns.every((m) => m.cancelledAt) &&
     (crossBranch || user?.branchId === stn.sourceBranchId) &&
     hasPermission(INVENTORY_PERMISSIONS.TRANSFER_DISPATCH);
   const caseOf = (lineId: string) => stn.cases.filter((c) => c.lines.some((l) => l.stnLineId === lineId)).map((c) => c.caseNumber);
@@ -100,7 +107,7 @@ export function StnDetail({ id }: { id: string }) {
           )}
           {canReceive && (
             <Button size="sm" className="gap-1.5" onClick={() => setReceiving(true)}>
-              <PackageCheck className="size-4" /> Generate MRN
+              <PackageCheck className="size-4" /> Generate SRN
             </Button>
           )}
         </div>
@@ -220,7 +227,7 @@ export function StnDetail({ id }: { id: string }) {
                       )}
                     </td>
                     <td className={cn(tdCls, "font-mono font-medium")}>
-                      {l.part.partNumber}
+                      {l.part.partNumber}<PartSourceBadge flag={l.part.partFlag} />
                       {l.isAlternate && <span className="block text-xs font-normal text-purple-700">alt. for {l.requestedPart.partNumber}</span>}
                     </td>
                     <td className={cn(tdCls, "max-w-64 truncate")}>{l.part.name}</td>
@@ -252,11 +259,25 @@ export function StnDetail({ id }: { id: string }) {
               </p>
             </div>
           ))}
-          {stn.mrns.map((mrn) => (
+          {stn.mrns.map((mrn) =>
+            mrn.cancelledAt ? (
+              <div key={mrn.id} className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+                <p>
+                  <span className="text-xs font-medium uppercase tracking-wider text-red-700">Cancelled SRN</span>{" "}
+                  <span className="font-mono font-semibold line-through">{mrn.mrnNumber}</span> of {fmtDateTime(mrn.receiptDate)} (
+                  {mrn.totalReceived} received)
+                </p>
+                <p className="mt-1">
+                  Cancelled {fmtDateTime(mrn.cancelledAt)}
+                  {mrn.cancelledBy ? ` by ${personName(mrn.cancelledBy)}` : ""}: {mrn.cancelReason}. Its stock was taken back out and
+                  the STN reopened.
+                </p>
+              </div>
+            ) : (
             <div key={mrn.id} className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm">
               <p className="flex flex-wrap items-baseline justify-between gap-2">
                 <span>
-                  <span className="text-xs font-medium uppercase tracking-wider text-emerald-700">MRN</span>{" "}
+                  <span className="text-xs font-medium uppercase tracking-wider text-emerald-700">SRN</span>{" "}
                   <span className="font-mono font-semibold text-emerald-900">{mrn.mrnNumber}</span>
                 </span>
                 <span className="text-emerald-800">
@@ -269,8 +290,16 @@ export function StnDetail({ id }: { id: string }) {
                 {mrn.totalValue != null ? ` · ${fmtCurrency(mrn.totalValue)}` : ""}
               </p>
               <DiscrepancyPanel mrn={mrn} />
+              {canCancelSrn && (
+                <div className="mt-2 flex justify-end print:hidden">
+                  <Button size="sm" variant="outline" className="gap-1.5 text-red-600" onClick={() => setCancellingSrn(mrn)}>
+                    <Ban className="size-4" /> Cancel SRN
+                  </Button>
+                </div>
+              )}
             </div>
-          ))}
+            ),
+          )}
         </div>
       </div>
 
@@ -278,6 +307,16 @@ export function StnDetail({ id }: { id: string }) {
       {printing.doc === "packing" && <PackingListPrint stn={stn} />}
       {changing === "cancel" && <CancelStnDialog stn={stn} onClose={() => setChanging(null)} />}
       {changing === "edit" && <EditStnDialog stn={stn} onClose={() => setChanging(null)} />}
+      <CancelReceiptDialog
+        isOpen={!!cancellingSrn}
+        onClose={() => setCancellingSrn(null)}
+        documentLabel={`SRN ${cancellingSrn?.mrnNumber ?? ""}`}
+        description={`Use this when the SRN should never have been posted (wrong store selected, recorded twice). The SRN keeps its number and is marked cancelled, its parts are taken back out of ${stn.destinationBranch.name} stock, and STN ${stn.stnNumber} reopens so it can be received again on a new SRN. Not possible once any of its parts have been used.`}
+        pending={cancelSrn.isPending}
+        onConfirm={(reason, done) =>
+          cancellingSrn && cancelSrn.mutate({ stnId: stn.id, srnId: cancellingSrn.id, reason }, { onSuccess: done })
+        }
+      />
 
       {receiving && (
         <ModalFame isOpen onClose={() => setReceiving(false)} title={`Receive STN ${stn.stnNumber}`}>

@@ -12,7 +12,7 @@ import { PART_SOURCE_CODES, partSourceLabel } from "../lib/part-codes";
 import { PartStatusBadge, fmtNaira } from "./PartStatusBadge";
 import type { PartMaster } from "../types/inventory.types";
 import { NumberInput } from "@/components/forms/NumberInput";
-import { SimilarPartsWarning, useSimilarPartsBlocking } from "./SimilarPartsWarning";
+import { PartSourceBadge } from "./PartNumber";
 
 // Local, used and repaired records are priced like legacy local purchases (category L, 1.5x).
 const BRANCH_BOUGHT = ["L", "U", "R"];
@@ -25,17 +25,13 @@ function AddSourceForm({ main, usedSources, onDone }: { main: PartMaster; usedSo
   const initial = available.find((code) => code === "U") ?? available[0] ?? "";
   const defaultCategory = (code: string) => (BRANCH_BOUGHT.includes(code) ? LOCAL_CATEGORY : main.priceCategoryCode ?? "");
   const [source, setSource] = useState(initial);
-  const [partNumber, setPartNumber] = useState(initial ? `${main.partNumber}-${initial}` : "");
   const [dealerRate, setDealerRate] = useState("");
   const [category, setCategory] = useState(defaultCategory(initial));
 
   const multiplier = categories?.find((c) => c.code === category)?.markupMultiplier;
   const dealer = Number(dealerRate);
   const retail = multiplier != null && dealer > 0 ? Math.round(dealer * multiplier * 100) / 100 : null;
-  const [confirmedFor, setConfirmedFor] = useState<string | null>(null);
-  const confirmedDifferent = confirmedFor === partNumber.trim();
-  const similarBlocking = useSimilarPartsBlocking(partNumber, null, true, confirmedDifferent);
-  const valid = !!source && partNumber.trim() !== "" && Number.isFinite(dealer) && dealer > 0 && !similarBlocking;
+  const valid = !!source && Number.isFinite(dealer) && dealer > 0;
 
   if (!available.length) return <p className="text-sm text-muted-foreground">This part already has a record for every source.</p>;
 
@@ -49,18 +45,17 @@ function AddSourceForm({ main, usedSources, onDone }: { main: PartMaster; usedSo
         create.mutate(
           {
             source,
-            partNumber: partNumber.trim(),
             dealerRate: dealer,
             priceCategoryCode: category || null,
-            confirmDifferentPart: confirmedDifferent || undefined,
           },
           { onSuccess: onDone },
         );
       }}
     >
       <p className="text-sm text-slate-600">
-        A local, used or repaired part is its own record with its own stock, rates and bin. It copies the name, unit of
-        measure, tax and classification of {main.partNumber}. The retail rate is the dealer rate × the part category
+        A local, used or repaired part is its own record with its own stock, rates and bin. It keeps the part number{" "}
+        {main.partNumber} (its source shows as a label beside the number on internal screens, never to customers) and
+        copies the name, unit of measure, tax and classification. The retail rate is the dealer rate × the part category
         multiplier; a vendor receipt updates both.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -70,8 +65,6 @@ function AddSourceForm({ main, usedSources, onDone }: { main: PartMaster; usedSo
             value={source}
             onChange={(event) => {
               const next = event.target.value;
-              // Keep a typed part number; replace only the suggestion.
-              if (partNumber === `${main.partNumber}-${source}`) setPartNumber(`${main.partNumber}-${next}`);
               if (category === defaultCategory(source)) setCategory(defaultCategory(next));
               setSource(next);
             }}
@@ -84,7 +77,7 @@ function AddSourceForm({ main, usedSources, onDone }: { main: PartMaster; usedSo
           </select>
         </Field>
         <Field label="Part number">
-          <input className={`${inputCls} font-mono`} value={partNumber} onChange={(event) => setPartNumber(event.target.value)} />
+          <input className={`${inputCls} font-mono`} value={main.partNumber} readOnly aria-readonly title="A source record keeps its main part's number" />
         </Field>
         <Field label="Dealer rate (cost)">
           <NumberInput min="0.01" step="0.01" className={inputCls} value={dealerRate} onChange={(event) => setDealerRate(event.target.value)} />
@@ -102,11 +95,6 @@ function AddSourceForm({ main, usedSources, onDone }: { main: PartMaster; usedSo
           </select>
         </Field>
       </div>
-      <SimilarPartsWarning
-        partNumber={partNumber}
-        confirmed={confirmedDifferent}
-        onConfirmedChange={(yes) => setConfirmedFor(yes ? partNumber.trim() : null)}
-      />
       <p className="text-sm text-slate-600">Retail rate: {retail != null ? fmtNaira(retail) : "—"}</p>
       <Button type="submit" disabled={!valid || create.isPending}>
         {create.isPending ? "Adding…" : "Add source record"}
@@ -166,11 +154,17 @@ export function PartSources({ part, branchId, branchName, canCreate }: { part: P
                 </td>
                 <td className="px-3 py-2">
                   {record.id === part.id ? (
-                    <span className="font-mono font-medium text-slate-800">{record.partNumber} (this part)</span>
-                  ) : (
-                    <Link href={`/part-master/${record.id}`} className="font-mono font-medium text-primary hover:underline">
+                    <span className="font-mono font-medium text-slate-800">
                       {record.partNumber}
-                    </Link>
+                      <PartSourceBadge flag={record.partFlag} /> (this part)
+                    </span>
+                  ) : (
+                    <>
+                      <Link href={`/part-master/${record.id}`} className="font-mono font-medium text-primary hover:underline">
+                        {record.partNumber}
+                      </Link>
+                      <PartSourceBadge flag={record.partFlag} />
+                    </>
                   )}
                 </td>
                 <td className="px-3 py-2 text-slate-600">{record.stock ? record.stock.quantity : "—"}</td>

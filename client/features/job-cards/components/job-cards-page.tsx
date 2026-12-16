@@ -18,7 +18,7 @@ import { PageHeader } from "@/components/headers/page-header";
 import { Button } from "@/components/ui/button";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { ActionMenuItem } from "@/components/ui/ActionMenuItem";
-import { formatTime } from "@/lib/format";
+import { formatTime, formatDateTime } from "@/lib/format";
 import { downloadCsv, downloadExcel } from "@/lib/table-actions";
 import { cn } from "@/lib/utils";
 import { useBranchStore } from "@/store/branch.store";
@@ -61,7 +61,7 @@ function exportRows(jobCards: JobCard[]) {
       ? `${jobCard.createdBy.firstName} ${jobCard.createdBy.lastName}`
       : "",
     status: jobCard.status,
-    createdAt: jobCard.createdAt,
+    createdAt: formatDateTime(jobCard.createdAt),
   }));
 }
 

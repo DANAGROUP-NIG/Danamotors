@@ -10,7 +10,6 @@ import {
   MessageCircle,
   Link2,
   Trash2,
-  FileSpreadsheet,
   Check,
   X,
   Eye,
@@ -26,12 +25,10 @@ import {
   DataTable,
   type Column,
 } from "@/components/ui/table-components/DataTable";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
 import { useDataTableSelection } from "@/hooks/use-data-table-selection";
 import {
   downloadCsv,
-  downloadExcel,
   shareItems,
   openMailto,
   openWhatsApp,
@@ -144,35 +141,6 @@ export function UsersTable() {
       exportRows(items),
       exportColumns(),
     );
-  }
-
-  function exportSelectedExcel(items: User[]) {
-    downloadExcel(
-      `dana-motors-users-${new Date().toISOString().split("T")[0]}`,
-      exportRows(items),
-      exportColumns(),
-    );
-  }
-
-  function shareSelected(items: User[]) {
-    const text = items.map(formatUserText).join("\n\n---\n\n");
-    shareItems({
-      title: `${items.length} Dana Motors Users`,
-      text,
-    });
-  }
-
-  function emailSelected(items: User[]) {
-    const body = items.map(formatUserText).join("\n\n---\n\n");
-    openMailto({
-      subject: `${items.length} User${items.length === 1 ? "" : "s"} from Dana Motors`,
-      body,
-    });
-  }
-
-  function whatsappSelected(items: User[]) {
-    const message = items.map(formatUserText).join("\n\n---\n\n");
-    openWhatsApp({ message });
   }
 
   function activateSelected(items: User[]) {
@@ -399,6 +367,36 @@ export function UsersTable() {
         }
         searchQuery={debouncedSearch}
         rowKey={(u) => u.id}
+        bulk={{
+          noun: "user",
+          filename: () => `dana-motors-users-${new Date().toISOString().split("T")[0]}`,
+          columns: exportColumns(),
+          rows: (items) => exportRows(items),
+          formatText: formatUserText,
+          actions: [
+            canEdit && {
+              id: "activate",
+              label: "Activate",
+              icon: <Check className="size-3.5" />,
+              variant: "outline",
+              onClick: activateSelected,
+            },
+            canEdit && {
+              id: "deactivate",
+              label: "Deactivate",
+              icon: <X className="size-3.5" />,
+              variant: "outline",
+              onClick: deactivateSelected,
+            },
+            canDelete && {
+              id: "delete",
+              label: "Delete",
+              icon: <Trash2 className="size-3.5" />,
+              variant: "destructive",
+              onClick: confirmDeleteSelected,
+            },
+          ],
+        }}
         page={page}
         pageSize={PAGE_SIZE}
         total={total}
@@ -431,70 +429,6 @@ export function UsersTable() {
             }
           />
 
-          <DataTableBulkToolbar
-            selectedCount={selection.selectedIds.size}
-            totalCount={total}
-            selectedItems={selection.selectedItems}
-            onClear={selection.clear}
-            actions={[
-              {
-                id: "export",
-                label: "CSV",
-                icon: <Download className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelected,
-              },
-              {
-                id: "excel",
-                label: "Excel",
-                icon: <FileSpreadsheet className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelectedExcel,
-              },
-              {
-                id: "share",
-                label: "Share",
-                icon: <Share2 className="size-3.5" />,
-                variant: "ghost",
-                onClick: shareSelected,
-              },
-              {
-                id: "email",
-                label: "Email",
-                icon: <Mail className="size-3.5" />,
-                variant: "ghost",
-                onClick: emailSelected,
-              },
-              {
-                id: "whatsapp",
-                label: "WhatsApp",
-                icon: <MessageCircle className="size-3.5" />,
-                variant: "ghost",
-                onClick: whatsappSelected,
-              },
-              canEdit && {
-                id: "activate",
-                label: "Activate",
-                icon: <Check className="size-3.5" />,
-                variant: "outline",
-                onClick: activateSelected,
-              },
-              canEdit && {
-                id: "deactivate",
-                label: "Deactivate",
-                icon: <X className="size-3.5" />,
-                variant: "outline",
-                onClick: deactivateSelected,
-              },
-              canDelete && {
-                id: "delete",
-                label: "Delete",
-                icon: <Trash2 className="size-3.5" />,
-                variant: "destructive",
-                onClick: confirmDeleteSelected,
-              },
-            ]}
-          />
         </div>
       </DataTable>
 

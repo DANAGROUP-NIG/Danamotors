@@ -19,10 +19,11 @@ import { useDirectStn } from "../hooks/use-stns";
 import { STN_VAT_FORMS, fmtCurrency } from "../lib/indent-status";
 import type { PartSearchResult } from "../types/indent.types";
 import { NumberInput } from "@/components/forms/NumberInput";
+import { isQty } from "@/lib/quantity";
 
 const toInt = (v: string) => {
   const n = Number(v);
-  return Number.isInteger(n) && n > 0 ? n : 0;
+  return isQty(n) && n > 0 ? n : 0;
 };
 
 /** Legacy STN with no indent behind it, e.g. the monthly Microcat Live recharge to each branch. */
@@ -81,7 +82,7 @@ export function DirectStnForm() {
       </Link>
       <PageHeader
         title="Direct STN"
-        description="Send free stock to a branch without an indent. The branch is notified and receives it with an MRN."
+        description="Send free stock to a branch without an indent. The branch is notified and receives it with an SRN."
       />
 
       <div className="rounded-xl border border-slate-200 bg-white p-6">

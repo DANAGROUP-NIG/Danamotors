@@ -12,6 +12,31 @@ import type { ChallanReturnListItem } from "../types/challan.types";
 
 const PAGE_SIZE = 10;
 
+const EXPORT_COLUMNS = [
+  { key: "returnNumber", label: "Return #" },
+  { key: "fullReturn", label: "Full return" },
+  { key: "challanNumber", label: "Challan #" },
+  { key: "costCentre", label: "Cost centre" },
+  { key: "costCentreCode", label: "Cost centre code" },
+  { key: "date", label: "Date" },
+  { key: "quantity", label: "Qty" },
+  { key: "value", label: "Value (NGN)" },
+  { key: "reason", label: "Reason" },
+];
+
+const exportRows = (items: ChallanReturnListItem[]) =>
+  items.map((r) => ({
+    returnNumber: r.returnNumber,
+    fullReturn: r.fullReturn,
+    challanNumber: r.challan.challanNumber,
+    costCentre: customerName(r.challan.customer),
+    costCentreCode: r.challan.customer.code ?? "",
+    date: fmtDate(r.returnDate),
+    quantity: r.totalQuantity,
+    value: r.totalAmount,
+    reason: r.reason ?? "",
+  }));
+
 /** Legacy Dispatch Challan Return. Returns are recorded from the challan. */
 export function ChallanReturnsPage() {
   const [search, setSearch] = useState("");
@@ -70,6 +95,12 @@ export function ChallanReturnsPage() {
           isFetching={isFetching}
           emptyMessage={committed ? "No returns match." : "No challan returns yet."}
           rowKey={(r) => r.id}
+          bulk={{
+            noun: "challan return",
+            filename: () => `challan-returns-${new Date().toISOString().split("T")[0]}`,
+            columns: EXPORT_COLUMNS,
+            rows: exportRows,
+          }}
           page={page}
           pageSize={PAGE_SIZE}
           total={items.length}

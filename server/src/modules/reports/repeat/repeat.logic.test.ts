@@ -33,7 +33,13 @@ describe('repeat list options', () => {
   });
 
   it('totals repeats, pending, confirmed and not a repeat', () => {
-    expect(statusTotals(rows)).toEqual({ count: 3, repeats: 2, pending: 1, confirmed: 1, notRepeat: 1 });
+    expect(statusTotals(rows)).toEqual({ count: 3, repeats: 2, pending: 1, confirmed: 1, notRepeat: 1, notReviewed: 0 });
+  });
+
+  it('counts a legacy repeat nobody reviewed as a repeat, under neither pending nor confirmed', () => {
+    const withLegacy = [...rows, row('NOT_REVIEWED')];
+    expect(statusTotals(withLegacy)).toEqual({ count: 4, repeats: 3, pending: 1, confirmed: 1, notRepeat: 1, notReviewed: 1 });
+    expect(selectListRows(withLegacy, { includeNotRepeat: false, onlyNotRepeat: false }).map((r) => r.reviewStatus)).toEqual(['PENDING_REVIEW', 'CONFIRMED', 'NOT_REVIEWED']);
   });
 });
 
@@ -88,11 +94,11 @@ describe('date-wise summary', () => {
     const rows = [row('CONFIRMED', { day: '2026-07-16' }), row('PENDING_REVIEW', { day: '2026-07-16' }), row('NOT_REPEAT', { day: '2026-07-17' })];
     const result = buildDateSummary([{ key: '2026-07-16', label: '', jobs: 12 }, { key: '2026-07-17', label: '', jobs: 8 }, { key: '2026-07-18', label: '', jobs: 3 }], rows);
     expect(result.rows).toEqual([
-      { id: '2026-07-16', day: '2026-07-16', jobs: 12, repeats: 2, repeatPct: 16.67, pending: 1, confirmed: 1, notRepeat: 0 },
-      { id: '2026-07-17', day: '2026-07-17', jobs: 8, repeats: 0, repeatPct: 0, pending: 0, confirmed: 0, notRepeat: 1 },
-      { id: '2026-07-18', day: '2026-07-18', jobs: 3, repeats: 0, repeatPct: 0, pending: 0, confirmed: 0, notRepeat: 0 },
+      { id: '2026-07-16', day: '2026-07-16', jobs: 12, repeats: 2, repeatPct: 16.67, pending: 1, confirmed: 1, notRepeat: 0, notReviewed: 0 },
+      { id: '2026-07-17', day: '2026-07-17', jobs: 8, repeats: 0, repeatPct: 0, pending: 0, confirmed: 0, notRepeat: 1, notReviewed: 0 },
+      { id: '2026-07-18', day: '2026-07-18', jobs: 3, repeats: 0, repeatPct: 0, pending: 0, confirmed: 0, notRepeat: 0, notReviewed: 0 },
     ]);
-    expect(result.totals).toEqual({ count: 3, jobs: 23, repeats: 2, repeatPct: 8.7, pending: 1, confirmed: 1, notRepeat: 1 });
+    expect(result.totals).toEqual({ count: 3, jobs: 23, repeats: 2, repeatPct: 8.7, pending: 1, confirmed: 1, notRepeat: 1, notReviewed: 0 });
   });
 
   it('returns 0 % when there are no jobs', () => {

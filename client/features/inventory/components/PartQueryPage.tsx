@@ -15,6 +15,7 @@ import { useFetchBranches } from "@/features/branches/hooks/useFetchBranches";
 import { usePartQuery } from "../hooks/use-parts";
 import { useCreatePartFromCatalogue } from "../hooks/use-part-mutations";
 import { PART_TYPE_LABELS } from "../lib/part-codes";
+import { PartSourceBadge } from "./PartNumber";
 import { PartStatusBadge, fmtNaira } from "./PartStatusBadge";
 import type { PartCatalogueItem, PartQueryAlternateRow, PartQueryRow, SimilarPart } from "../types/inventory.types";
 import { SimilarPartsList } from "./SimilarPartsWarning";
@@ -242,6 +243,8 @@ export function PartQueryPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialPart = searchParams.get("part") ?? "";
+  // A part flag: one of the number's source records (they share the main part's number). None = the main part.
+  const source = searchParams.get("source") ?? undefined;
   const { user, isSuperAdmin, hasPermission } = useAuth();
   const crossBranch = isSuperAdmin || hasPermission(INVENTORY_PERMISSIONS.INVENTORY_CROSS_BRANCH);
   const branches = useBranchStore((s) => s.branches);
@@ -262,7 +265,7 @@ export function PartQueryPage() {
     if (crossBranch && !homeBranchId) setHomeBranchId(user?.branchId ?? activeBranch?.id ?? "");
   }, [crossBranch, homeBranchId, user?.branchId, activeBranch?.id]);
 
-  const { data, isFetching, error, isError } = usePartQuery(submitted, crossBranch ? homeBranchId || undefined : undefined);
+  const { data, isFetching, error, isError } = usePartQuery(submitted, crossBranch ? homeBranchId || undefined : undefined, source);
 
   function show(e?: FormEvent) {
     e?.preventDefault();
@@ -356,7 +359,28 @@ export function PartQueryPage() {
                 <Link href={`/part-master/${data.part.id}`} className="font-mono text-lg font-semibold text-slate-800 hover:underline">
                   {data.part.partNumber}
                 </Link>
+                <PartSourceBadge flag={data.part.partFlag} />
                 <p className="text-sm text-slate-500">{data.part.name}</p>
+                {(data.sourceRecords?.length ?? 0) > 1 && (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-sm">
+                    <span className="text-slate-500">Sources of this number:</span>
+                    {data.sourceRecords!.map((r) =>
+                      r.partId === data.part.id ? (
+                        <span key={r.partId} className="rounded border border-slate-300 bg-slate-100 px-2 py-0.5 font-medium text-slate-800">
+                          {r.sourceLabel}
+                        </span>
+                      ) : (
+                        <Link
+                          key={r.partId}
+                          href={`/inventory/part-query?part=${encodeURIComponent(r.partNumber)}${r.isMain ? "" : `&source=${r.partFlag}`}`}
+                          className="rounded border border-slate-200 px-2 py-0.5 text-primary hover:bg-slate-50"
+                        >
+                          {r.sourceLabel}
+                        </Link>
+                      ),
+                    )}
+                  </div>
+                )}
               </div>
               <PartStatusBadge status={data.part.partStatus} />
             </div>

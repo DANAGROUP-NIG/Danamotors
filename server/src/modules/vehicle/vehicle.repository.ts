@@ -3,7 +3,7 @@ import prisma from '../../prisma/client';
 import { Prisma, Vehicle, VehicleImage, VehicleOwnership } from '@prisma/client';
 
 export class VehicleRepository {
-  async listVehicles(params: { skip: number; take: number; search?: string; branchId?: string; createdById?: string; customerId?: string }) {
+  async listVehicles(params: { skip: number; take: number; search?: string; branchId?: string; createdById?: string; customerId?: string; previousOwnerId?: string }) {
     const where: Record<string, any> = {};
 
     if (params.search) {
@@ -18,6 +18,12 @@ export class VehicleRepository {
 
     if (params.customerId) {
       where.customerId = params.customerId;
+    }
+
+    // Vehicles the customer owned before (a Previous ownership) and no longer owns.
+    if (params.previousOwnerId) {
+      where.ownerships = { some: { customerId: params.previousOwnerId, status: 'Previous' } };
+      where.AND = [{ OR: [{ customerId: null }, { customerId: { not: params.previousOwnerId } }] }];
     }
 
     if (params.branchId) {

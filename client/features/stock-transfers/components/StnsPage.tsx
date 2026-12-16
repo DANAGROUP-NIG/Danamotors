@@ -7,6 +7,7 @@ import { ArrowLeft, Eye, Send, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/headers/page-header";
+import { PendingShortagesNotice } from "@/features/stock-discrepancy/components/PendingShortagesNotice";
 import { DataTable, Column } from "@/components/ui/table-components/DataTable";
 import { DataTableFilterChips } from "@/components/ui/table-components/DataTableFilterChips";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
@@ -118,6 +119,7 @@ export function StnsPage() {
           )
         }
       />
+      <PendingShortagesNotice source="BRANCH_TRANSFER" />
       {isError ? (
         <Card>
           <CardContent className="py-12 text-center text-sm text-red-500">Failed to load STNs.</CardContent>

@@ -27,7 +27,9 @@ export function UserEditForm({ user, onSuccess }: UserEditFormProps) {
   const { data: rolesData } = useRoles();
   const roles = rolesData?.roles ?? [];
   // Only a super admin may move a user to another branch (the server enforces it too).
-  const { isSuperAdmin } = useAuth();
+  const { isSuperAdmin, user: me } = useAuth();
+  // Only a super admin may change another user's sign-in email (the server enforces it too).
+  const canEditEmail = isSuperAdmin && me?.id !== user.id;
   const { data: branchesData } = useBranches({ page: 1, limit: 100 });
   const branches = (branchesData?.branches ?? []).filter((b) => b.isActive || b.id === user.branchId);
 
@@ -41,6 +43,7 @@ export function UserEditForm({ user, onSuccess }: UserEditFormProps) {
   } = useForm<UpdateUserFormValues>({
     resolver: zodResolver(updateUserSchema),
     defaultValues: {
+      email: user.email,
       firstName: user.firstName,
       lastName: user.lastName,
       phoneNumber: user.phoneNumber ?? "",
@@ -53,6 +56,7 @@ export function UserEditForm({ user, onSuccess }: UserEditFormProps) {
 
   useEffect(() => {
     reset({
+      email: user.email,
       firstName: user.firstName,
       lastName: user.lastName,
       phoneNumber: user.phoneNumber ?? "",
@@ -68,12 +72,19 @@ export function UserEditForm({ user, onSuccess }: UserEditFormProps) {
   function onSubmit(values: UpdateUserFormValues) {
     // Send the branch only when a super admin actually changed it. Copying replaces the role, so the
     // role field is not sent with it.
-    const { branchId, copyFromUserId, roleId, ...rest } = values;
+    const { branchId, copyFromUserId, roleId, email, ...rest } = values;
     const access = copyFromUserId
       ? { copyFromUserId }
       : { roleId };
     if (copyFromUserId && !window.confirm("Replace this user's role and own permissions with the chosen user's?")) return;
-    const payload = isSuperAdmin && branchId && branchId !== user.branchId ? { ...rest, ...access, branchId } : { ...rest, ...access };
+    const newEmail = canEditEmail && email && email !== user.email ? email : undefined;
+    if (newEmail && !window.confirm(`Change this user's sign-in email to ${newEmail}? They will be signed out and must sign in with the new email.`)) return;
+    const payload = {
+      ...rest,
+      ...access,
+      ...(isSuperAdmin && branchId && branchId !== user.branchId ? { branchId } : {}),
+      ...(newEmail ? { email: newEmail } : {}),
+    };
     update.mutate(payload, { onSuccess });
   }
 
@@ -89,6 +100,21 @@ export function UserEditForm({ user, onSuccess }: UserEditFormProps) {
           <input className={inputCls} {...register("lastName")} />
         </Field>
       </div>
+
+      <Field label="Email (used to sign in)" error={errors.email?.message}>
+        <input
+          type="email"
+          className={cn(inputCls, !canEditEmail && "bg-muted text-muted-foreground")}
+          readOnly={!canEditEmail}
+          title={canEditEmail ? undefined : "Only a super admin can change another user's email"}
+          {...register("email")}
+        />
+        {!canEditEmail && (
+          <p className="mt-1 text-sm text-muted-foreground">
+            {isSuperAdmin ? "Another super admin can change your email." : "Only a super admin can change a user's email."}
+          </p>
+        )}
+      </Field>
 
       <Field label="Phone (optional)" error={errors.phoneNumber?.message}>
         <input className={inputCls} {...register("phoneNumber")} />

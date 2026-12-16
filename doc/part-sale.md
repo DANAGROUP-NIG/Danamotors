@@ -13,6 +13,7 @@ actions and the system carries the order through:
 | 2. Pick | CPO detail → **Pick free stock** | Reserves free stock for open lines at any time. **Release picked** gives it back. |
 | 3. Bill | CPO detail → **Bill**, or Counter Sales → **New counter sale** | Bills ticked lines from one or more of the customer's open CPOs (picked units first, then free stock), parts with no CPO (free stock, at the Part Master retail rate), or both. |
 | 4. Return | Bill detail → **Sale return** | Puts the parts back into stock and credits the customer. |
+| Cases (optional) | Bill detail → **Pack into cases** | Packs the bill into one or more cases and makes its packing list cum gate pass. See [Cases and packing list](#cases-and-packing-list). |
 
 ## Pricing
 
@@ -88,13 +89,43 @@ net amount     = Σ (gross − trade − cash + handling + VAT), rounded DOWN to
 - **Who can sell to whom**: any active party can buy, whichever branch registered it.
   Users without `inventory:cross-branch` can work only at their own branch.
 
+## Cases and packing list
+
+Legacy CPD **Case Creation for Counter Sale** and **Packing List Cum Gate Pass for Counter Sale**
+(`CaseHeader` / `CaseDetail` trantype `CC` and `PC`). CPD used them from 2011 to March 2024, on nearly every
+bill in 2012–2015 and rarely after: 6,152 cases and 4,626 packing lists, about 1.3 cases per bill, at most 26.
+Legacy packed a bill on the day it was billed (55%) or later, never before. Each bill had one packing list, with
+its own gate pass number, never the bill's.
+
+- **Pack into cases** on the bill (permission `partsale:bill`) works like an STN dispatch's case split: tick
+  **Split into several cases** and share each part between the cases, with a weight for each. Left alone,
+  everything goes into one case. Every unit still on the bill (billed less returned) must be in exactly one case.
+- The dialog also takes the packer (the branch's current staff, or a typed name), the despatch mode, the
+  courier, the waybill number, the courier date (default today), the consignment weight (default: the cases'
+  weights added up) and remarks.
+- A bill is packed once. Packing sets the bill's **No. of cases** to the number of cases. Stock does not move:
+  it left when the bill was made.
+- Cancelling the bill cancels its cases and packing list; the packing list then prints as void.
+- **Print packing list** on the bill prints it (`CounterSalePackingListPrint` in `CounterSalePacking.tsx`):
+  gate pass, packing number, dates, bill number, the customer as consignee, despatch details, and each case
+  with its packer, weight and parts. **Print** still prints the bill.
+- **Data**: the STN tables are shared, as in legacy, where one `CaseHeader` table held both. `TransferCase` and
+  `PackingList` have `counterSaleId`; `TransferCaseLine` has `invoiceLineId`. CHECK constraints make each
+  row belong to exactly one STN or one counter sale (migration `20261210120000_counter_sale_cases`). Case,
+  packing and gate pass numbers come from the series STNs use. The STN screens' case and packing-list reads
+  (`GET /api/inventory/cases/:id`, `/packing-lists/:id`) accept a counter sale's, limited to the selling
+  branch. The MIS **Packing List Cum Gate Pass** report stays STN-only, as its legacy name says.
+- **Migration** (section 25 of the loader): the CC cases and PC packing lists of the migrated history bills,
+  matched on store and bill number (`CSSTNNo`), lines on part and flag. Their numbers get a `CS` prefix, as the
+  bills do, because legacy reused every CC number for a CB case.
+
 ## Permissions
 
 | Permission | Allows | Default roles |
 | --- | --- | --- |
 | `partsale:read` | View CPOs, counter sales and returns | Admin, store managers, Accountant, Billing Officer |
 | `partsale:order` | Create, pick, release and cancel CPOs | Admin, General and Branch Store Managers |
-| `partsale:bill` | Create and cancel counter-sale bills | Admin, store managers, Accountant, Billing Officer |
+| `partsale:bill` | Create and cancel counter-sale bills; pack a bill into cases | Admin, store managers, Accountant, Billing Officer |
 | `partsale:return` | Record sale returns | Admin, store managers, Accountant, Billing Officer |
 
 ## API
@@ -102,7 +133,7 @@ net amount     = Σ (gross − trade − cash + handling + VAT), rounded DOWN to
 All endpoints are under `/api/part-sale`: `GET /customers`, `GET /parts`, `GET /sales-executives`,
 `GET|POST /orders`, `GET /orders/:id`, `PATCH /orders/:id/pick|release|cancel`,
 `GET|POST /counter-sales`, `GET /counter-sales/:id`, `PATCH /counter-sales/:id/cancel`,
-`POST /counter-sales/:id/returns` and `GET /returns`. Request examples are in Swagger under
+`POST /counter-sales/:id/returns`, `POST /counter-sales/:id/packing` and `GET /returns`. Request examples are in Swagger under
 "Part Sale".
 
 ## Legacy mapping
@@ -114,6 +145,8 @@ All endpoints are under `/api/part-sale`: `GET /customers`, `GET /parts`, `GET /
 | `countersale` with trantype `C` | `Invoice` + `CounterSale` (despatch mode, transporter, GR no./date, cases, sales executive) |
 | `csissue` with trantype `C` (`OrderNo` = CPO) | `InvoiceLine` with `customerOrderLineId` and `vatPercent` |
 | `csrethead` / `csretdetail` | `CounterSaleReturn`, `CounterSaleReturnLine`, and a `SALE_RETURN` credit note |
+| `CaseHeader` / `CaseDetail` with trantype `CC` (`CSSTNNo` = bill, `Packer`, lines `Part`, `Qty`) | `TransferCase` with `counterSaleId`, `TransferCaseLine` with `invoiceLineId` |
+| `CaseHeader` with trantype `PC` (`gatepass`, `WayBillNo`, `CourierName`, `CourierDate`, `ConsignmentWeight`) | `PackingList` with `counterSaleId` |
 
 The rest of the legacy data is covered elsewhere or not included:
 
@@ -165,7 +198,8 @@ the customer; CPO, customer reference, sales executive and despatch details; the
 gross, cash discount, VAT, round-off and net amount, with the amount in words; the COUNTER_SALE terms
 (Settings → Terms & Conditions); and signature lines. A cancelled bill prints as cancelled. On screen
 the page is unchanged; the print layout shows only on paper. The header, amount in words and
-signatures are shared in `client/components/print/`.
+signatures are shared in `client/components/print/`. A packed bill also has **Print packing list** (see
+[Cases and packing list](#cases-and-packing-list)).
 
 ## Not yet built
 
@@ -175,5 +209,7 @@ signatures are shared in `client/components/print/`.
 ## Tests
 
 `partSale.logic.test.ts` reproduces legacy CPD bill 2026000010 and returns 2025000003–5 to the
-naira. `partSale.integration.test.ts` runs the full flow against a database. It is skipped
+naira. `partSale.integration.test.ts` runs the full flow against a database, and
+`counterSalePacking.integration.test.ts` packs bills into cases (split, after a return, decimal litres, cancel,
+the CHECK constraints). They are skipped
 unless `TEST_DATABASE_URL` is set (see [stock-transfers.md](./stock-transfers.md#tests)).

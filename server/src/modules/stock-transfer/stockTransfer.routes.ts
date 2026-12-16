@@ -26,6 +26,7 @@ import {
   dispatchStnSchema,
   receiveStnSchema,
   cancelStnSchema,
+  cancelSrnSchema,
   editStnSchema,
 } from "./stockTransfer.validation";
 
@@ -54,8 +55,8 @@ const read = requirePermission(PERMISSIONS.TRANSFER_READ);
  *       2. **Approve** (supplying branch) → picking list, stock reserved, unavailable quantities on back order.
  *       3. **Dispatch** (supplying branch) → STN, cases and packing list; source stock deducted exactly once.
  *          The goods are in transit on the STN. Transfers do not use MIT, which is for Mobis invoices only.
- *       4. **Receive** (requesting branch) → MRN; stock posted to the requesting branch. Supports partial,
- *          damaged and short receipts, with one MRN per receipt.
+ *       4. **Receive** (requesting branch) → SRN; stock posted to the requesting branch. Supports partial,
+ *          damaged and short receipts, with one SRN per receipt.
  *
  *       Document numbers use the legacy format `YYYY` + 6 digits, for example `2026000132`.
  *
@@ -96,7 +97,7 @@ const read = requirePermission(PERMISSIONS.TRANSFER_READ);
  *           - { key: STN_CREATED, label: STN created, completed: true }
  *           - { key: PACKED, label: Cases packed, completed: true }
  *           - { key: DISPATCHED, label: Dispatched (in transit), completed: true }
- *           - { key: MRN_CREATED, label: MRN created, completed: false }
+ *           - { key: MRN_CREATED, label: SRN created, completed: false }
  *           - { key: RECEIVED, label: Received, completed: false }
  *         pickingList: { pickingNumber: "2026000045", status: COMPLETED }
  *         stn:
@@ -210,10 +211,11 @@ router.get("/indents/part-search", read, validateRequest(partSearchSchema), cont
  *       - { in: query, name: requestingBranchId, schema: { type: string, format: uuid } }
  *       - { in: query, name: sourceBranchId, schema: { type: string, format: uuid } }
  *       - { in: query, name: search, description: Indent number, STN number, part number or registration, schema: { type: string } }
+ *       - { in: query, name: pendingFirst, description: "true = submitted indents first (longest waiting at the top), then the rest newest first; ignored with status", schema: { type: string, enum: ["true", "false"] } }
  *       - { in: query, name: page, schema: { type: integer, default: 1 } }
  *       - { in: query, name: limit, schema: { type: integer, default: 20, maximum: 100 } }
  *     responses:
- *       200: { description: Paginated indents }
+ *       200: { description: "Paginated indents, with pendingCount: submitted indents matching the filters other than status" }
  */
 router.post("/indents", requirePermission(PERMISSIONS.TRANSFER_CREATE), validateRequest(createIndentSchema), controller.createIndent);
 router.get("/indents", read, validateRequest(listIndentsSchema), controller.listIndents);
@@ -418,11 +420,11 @@ router.patch("/indents/:id/dispatch", requirePermission(PERMISSIONS.TRANSFER_DIS
  * /inventory/indents/{id}/receive:
  *   patch:
  *     tags: [Stock Transfers]
- *     summary: Receive a dispatched indent (the receiving branch generates an MRN)
+ *     summary: Receive a dispatched indent (the receiving branch generates an SRN)
  *     description: |
- *       Generates an MRN against the STN. With an empty body everything outstanding is received in good
+ *       Generates an SRN against the STN. With an empty body everything outstanding is received in good
  *       condition and the transfer closes. Send `lines` to record partial, damaged or missing quantities
- *       per STN line; each receipt gets its own MRN. Good quantities are posted
+ *       per STN line; each receipt gets its own SRN. Good quantities are posted
  *       to the requesting branch as `TRANSFER_IN`; damaged quantities are recorded but not added to stock.
  *       With `closeShort: true`, anything still outstanding is recorded as short and the transfer closes.
  *       Otherwise the indent becomes PARTIALLY_RECEIVED and can be received again.
@@ -436,7 +438,7 @@ router.patch("/indents/:id/dispatch", requirePermission(PERMISSIONS.TRANSFER_DIS
  *             lines:
  *               - { stnLineId: 4d5e6f7a-8b9c-4d0e-9f1a-3b4c5d6e7f8a, receivedQuantity: 4, damagedQuantity: 1 }
  *     responses:
- *       200: { description: MRN created. Status is COMPLETED or PARTIALLY_RECEIVED. }
+ *       200: { description: SRN created. Status is COMPLETED or PARTIALLY_RECEIVED. }
  *       400: { description: Quantities exceed what is outstanding }
  *       409: { description: Nothing in transit for this indent }
  */
@@ -465,7 +467,7 @@ router.patch("/indents/:id/receive", requirePermission(PERMISSIONS.TRANSFER_RECE
  * /inventory/stn/{id}:
  *   get:
  *     tags: [Stock Transfers]
- *     summary: Get an STN with lines, cases, packing list and MRNs
+ *     summary: Get an STN with lines, cases, packing list and SRNs
  *     parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
  *     responses: { 200: { description: STN } }
  * /inventory/cases/{id}:
@@ -483,15 +485,28 @@ router.patch("/indents/:id/receive", requirePermission(PERMISSIONS.TRANSFER_RECE
  * /inventory/transfer-mrns:
  *   get:
  *     tags: [Stock Transfers]
- *     summary: List MRNs generated for branch transfers
+ *     summary: List SRNs (receipts of branch transfers)
  *     description: Mobis MRNs are listed under Mobis Receiving.
- *     responses: { 200: { description: Transfer MRNs } }
+ *     responses: { 200: { description: Transfer SRNs } }
  * /inventory/transfer-mrns/{id}:
  *   get:
  *     tags: [Stock Transfers]
- *     summary: Get a transfer MRN with received, damaged and short quantities per STN line
+ *     summary: Get an SRN with received, damaged and short quantities per STN line
  *     parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
- *     responses: { 200: { description: MRN } }
+ *     responses: { 200: { description: SRN } }
+ * /inventory/transfer-mrns/{id}/cancel:
+ *   post:
+ *     tags: [Stock Transfers]
+ *     summary: Cancel an SRN
+ *     description: |
+ *       Legacy SRN cancel (cancel = Y). Needs stock:mrn:cancel and a reason, at the receiving branch. The SRN's
+ *       received stock is taken back out (refused if any of it has been used), the STN lines give back what it
+ *       recorded and the STN reopens, so the goods can be received again on a new SRN. The SRN keeps its number.
+ *     parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+ *     requestBody:
+ *       required: true
+ *       content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string } } } } }
+ *     responses: { 200: { description: The cancelled SRN }, 409: { description: Already cancelled or stock used } }
  */
 router.get("/picking-lists", read, validateRequest(listPickingListsSchema), controller.listPickingLists);
 router.get("/picking-lists/:id", read, validateRequest(idParamSchema), controller.getPickingList);
@@ -534,24 +549,24 @@ router.get("/picking-lists/:id", read, validateRequest(idParamSchema), controlle
  * /inventory/stn/{id}/receive:
  *   post:
  *     tags: [Stock Transfer]
- *     summary: Generate an MRN against an STN at the receiving branch
+ *     summary: Generate an SRN against an STN at the receiving branch
  *     description: Empty body receives everything outstanding in good condition. Every indent on the STN is updated.
  *     parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
- *     responses: { 201: { description: STN with its MRNs } }
+ *     responses: { 201: { description: STN with its SRNs } }
  * /inventory/stn/{id}/cancel:
  *   patch:
  *     tags: [Stock Transfer]
- *     summary: Cancel a dispatched STN before any MRN
+ *     summary: Cancel a dispatched STN before any SRN
  *     description: |
  *       Legacy STN cancel. The stock goes back to the sending branch, indent lines go back on back order, and the
- *       cases, packing list and gate pass become void. Refused once the receiving branch has generated an MRN.
+ *       cases, packing list and gate pass become void. Refused once the receiving branch has generated an SRN.
  *     parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
  *     requestBody: { content: { application/json: { example: { reason: Sent to the wrong branch } } } }
  *     responses: { 200: { description: STN } }
  * /inventory/stn/{id}/edit:
  *   patch:
  *     tags: [Stock Transfer]
- *     summary: Change the issued quantities or tax form of a dispatched STN before any MRN
+ *     summary: Change the issued quantities or tax form of a dispatched STN before any SRN
  *     description: |
  *       Legacy STN edit. More units come from the indent's back order (or free stock on a direct STN); fewer go back
  *       to it. A line set to 0 leaves the STN. VAT is worked out again for the tax form (L and Z carry 7.5%).
@@ -573,6 +588,7 @@ router.get("/stn/:id", read, validateRequest(idParamSchema), controller.getStn);
 router.get("/cases/:id", read, validateRequest(idParamSchema), controller.getCase);
 router.get("/packing-lists/:id", read, validateRequest(idParamSchema), controller.getPackingList);
 router.get("/transfer-mrns", read, validateRequest(emptyQuerySchema), controller.listTransferMrns);
+router.post("/transfer-mrns/:id/cancel", requirePermission(PERMISSIONS.MRN_CANCEL), validateRequest(cancelSrnSchema), controller.cancelSrn);
 router.get("/transfer-mrns/:id", read, validateRequest(idParamSchema), controller.getTransferMrn);
 
 export default router;

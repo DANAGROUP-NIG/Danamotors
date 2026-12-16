@@ -26,14 +26,14 @@ const pathId = (name = 'id') => ({ in: 'path', name, required: true, schema: uui
 
 export const repeatJobPaths: Record<string, Record<string, unknown>> = {
   '/repeat-jobs': {
-    get: op('List repeat jobs', 'repeatjob:read', 'Branch-scoped, newest first; cancelled jobs are left out. status = PENDING_REVIEW (default), CONFIRMED, NOT_REPEAT or ALL. search matches the job no, previous job no, registration or VIN. Returns items, statusCounts (per status and ALL) and meta.', {
+    get: op('List repeat jobs', 'repeatjob:read', 'Branch-scoped, newest first; cancelled jobs are left out. status = PENDING_REVIEW (default), CONFIRMED, NOT_REPEAT, NOT_REVIEWED (flagged in legacy, never reviewed) or ALL. search matches the job no, previous job no, registration or VIN. Returns items, statusCounts (per status and ALL) and meta.', {
       parameters: [
-        { in: 'query', name: 'status', schema: { type: 'string', enum: ['PENDING_REVIEW', 'CONFIRMED', 'NOT_REPEAT', 'ALL'] } },
+        { in: 'query', name: 'status', schema: { type: 'string', enum: ['PENDING_REVIEW', 'CONFIRMED', 'NOT_REPEAT', 'NOT_REVIEWED', 'ALL'] } },
         { in: 'query', name: 'source', schema: { type: 'string', enum: ['AUTOMATIC', 'MANUAL'] } },
         ...['branchId', 'search', 'dateFrom', 'dateTo'].map((name) => ({ in: 'query', name, schema: { type: 'string' } })),
         ...['page', 'limit'].map((name) => ({ in: 'query', name, schema: { type: 'integer' } })),
       ],
-      responses: { 200: { description: 'OK', content: { 'application/json': { example: { status: 'success', data: { items: [repeatJobExamples.listItem], statusCounts: { PENDING_REVIEW: 1, CONFIRMED: 0, NOT_REPEAT: 0, ALL: 1 }, meta: { page: 1, limit: 25, total: 1, totalPages: 1 } } } } } }, ...errors },
+      responses: { 200: { description: 'OK', content: { 'application/json': { example: { status: 'success', data: { items: [repeatJobExamples.listItem], statusCounts: { PENDING_REVIEW: 1, CONFIRMED: 0, NOT_REPEAT: 0, NOT_REVIEWED: 0, ALL: 1 }, meta: { page: 1, limit: 25, total: 1, totalPages: 1 } } } } } }, ...errors },
     }),
   },
   '/repeat-jobs/reasons': {

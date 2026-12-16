@@ -405,11 +405,8 @@ export function VehicleSelectWithCreate({
             role="dialog"
             aria-modal="true"
           >
-            <div
-              className="fixed inset-0"
-              onClick={() => setShowInlineCreate(false)}
-              aria-hidden="true"
-            />
+            {/* Clicking outside does not close the form (as in ModalFame); its close button does. */}
+            <div className="fixed inset-0" aria-hidden="true" />
             <div className="relative z-[100000] my-auto w-full max-w-md rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
               <div className="flex items-center justify-between pb-3 mb-4 border-b border-border">
                 <h4 className="text-sm font-bold text-foreground flex items-center gap-2">

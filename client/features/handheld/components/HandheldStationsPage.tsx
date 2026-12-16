@@ -25,19 +25,21 @@ const tdCls = "px-3 py-2 whitespace-nowrap";
 
 /** The job's document and its page. */
 function jobLink(j: HandheldJobRow): { label: string; href: string } {
-  if (j.pickingList) return { label: `Indent ${j.pickingList.indent.indentNumber}`, href: `/transfers/indents/${j.pickingList.indent.id}` };
-  if (j.customerOrder) return { label: `CPO ${j.customerOrder.cpoNumber}`, href: `/part-sale/orders/${j.customerOrder.id}` };
-  if (j.mit) return { label: `MIT ${j.mit.mitNumber}`, href: `/inventory/mit/${j.mit.id}` };
+  // The legacy HHDC's full names, as on the handheld's menu (user, 2026-12-07).
+  if (j.pickingList) return { label: `Branch Indent ${j.pickingList.indent.indentNumber}`, href: `/transfers/indents/${j.pickingList.indent.id}` };
+  if (j.customerOrder) return { label: `Customer Purchase Order ${j.customerOrder.cpoNumber}`, href: `/part-sale/orders/${j.customerOrder.id}` };
+  if (j.mit) return { label: `Material In Transit ${j.mit.mitNumber}`, href: `/inventory/mit/${j.mit.id}` };
   const s = j.stockTakeSheet!;
   const audit = s.stockTake.type === "AUDIT";
   return { label: `${audit ? "Audit sheet" : "Count sheet"} ${s.sheetNumber}`, href: `/inventory/${audit ? "stock-audit" : "stock-taking"}/${s.stockTake.id}/sheets/${s.id}` };
 }
 
+// Same names and order as the handheld's menu, which follows the legacy HHDC (user, 2026-12-07).
 const READY: { type: HandheldDocumentType; title: string; number: string; reference: string; party: string; permissions: string[] }[] = [
-  { type: "COUNT_SHEET", title: "Count sheets to count", number: "Sheet", reference: "Stock taking", party: "Checker", permissions: [STOCK_TAKE_PERMISSIONS.MANAGE, STOCK_AUDIT_PERMISSIONS.MANAGE] },
-  { type: "INDENT_PICK", title: "Indents to pick for transfer", number: "Indent", reference: "Picking list", party: "For branch", permissions: [INVENTORY_PERMISSIONS.TRANSFER_DISPATCH] },
-  { type: "CPO_PICK", title: "Customer orders to pick", number: "CPO", reference: "Customer ref", party: "Customer", permissions: [PART_SALE_PERMISSIONS.ORDER] },
-  { type: "MIT_RECEIVE", title: "MITs to check", number: "MIT", reference: "Invoice", party: "Vendor", permissions: [INVENTORY_PERMISSIONS.STOCK_UPDATE] },
+  { type: "CPO_PICK", title: "Customer Purchase Orders to pick", number: "CPO", reference: "Customer ref", party: "Customer", permissions: [PART_SALE_PERMISSIONS.ORDER] },
+  { type: "INDENT_PICK", title: "Branch Indents to pick for transfer", number: "Indent", reference: "Picking list", party: "For branch", permissions: [INVENTORY_PERMISSIONS.TRANSFER_DISPATCH] },
+  { type: "MIT_RECEIVE", title: "Material In Transit to check", number: "MIT", reference: "Invoice", party: "Vendor", permissions: [INVENTORY_PERMISSIONS.STOCK_UPDATE] },
+  { type: "COUNT_SHEET", title: "Stock Count sheets to count", number: "Sheet", reference: "Stock taking", party: "Checker", permissions: [STOCK_TAKE_PERMISSIONS.MANAGE, STOCK_AUDIT_PERMISSIONS.MANAGE] },
 ];
 
 /** Who may change a waiting job's station: the same permission that sends and posts that kind of job. */

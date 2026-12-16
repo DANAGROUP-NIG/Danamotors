@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import { DashboardService } from "./dashboard.service";
 import { canAccessAllBranches } from "../../middleware/authorize";
 import { ForbiddenError } from "../../shared/errors/appError";
+import { STORE_ROLES } from "../../shared/constants/roles";
 
 export class DashboardController {
   private dashboardService: DashboardService;
@@ -36,6 +37,8 @@ export class DashboardController {
 
       const userId = req.user!.userId;
       const result = await this.dashboardService.getStats(branchId, userId);
+      // Minimum-stock alerts are for store staff only; other roles get no count.
+      if (!STORE_ROLES.includes(req.user!.role)) result.inventoryAlerts = 0;
       res
         .status(200)
         .json({ status: "success", statusCode: 200, data: result });

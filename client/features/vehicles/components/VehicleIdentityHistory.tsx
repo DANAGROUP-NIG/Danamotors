@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Fingerprint } from "lucide-react";
 import { apiGet } from "@/lib/api/apiClient";
 import { SectionCard, tdCls, thCls } from "@/features/warranty/components/ui";
-import { NOT_PROVIDED, formatDate } from "@/lib/format";
+import { NOT_PROVIDED, formatDate, formatDateTime } from "@/lib/format";
 
 /** Mirrors identityHistory() in server/src/modules/vehicle/vehicle-identity.ts. */
 type IdentityEntry = {
@@ -76,7 +76,7 @@ export function VehicleIdentityHistory({ vehicleId }: { vehicleId: string }) {
             <tbody className="divide-y divide-slate-100">
               {entries.map((e) => (
                 <tr key={e.id} className="align-top">
-                  <td className={`${tdCls} whitespace-nowrap`}>{new Date(e.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</td>
+                  <td className={`${tdCls} whitespace-nowrap`}>{formatDateTime(e.at)}</td>
                   <td className={tdCls}>{e.by}</td>
                   <td className={tdCls}>
                     {e.action === "INSERT" ? (

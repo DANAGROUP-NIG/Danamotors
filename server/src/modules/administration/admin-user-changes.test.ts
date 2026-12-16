@@ -1,12 +1,13 @@
 const tx = {
   user: { update: jest.fn(async ({ data }: { data: object }) => ({ id: 'target', passwordHash: 'h', resetTokenHash: null, resetTokenExpiry: null, ...data })) },
   auditLog: { create: jest.fn() },
+  refreshToken: { deleteMany: jest.fn() },
 };
 
 jest.mock('../../prisma/client', () => ({
   __esModule: true,
   default: {
-    user: { findUnique: jest.fn() },
+    user: { findUnique: jest.fn(), findFirst: jest.fn() },
     role: { findUnique: jest.fn() },
     branch: { findUnique: jest.fn() },
     auditLog: { create: jest.fn() },
@@ -82,5 +83,47 @@ describe('Moving a user to another branch', () => {
     (prisma.branch.findUnique as jest.Mock).mockResolvedValue({ id: 'branch-b', name: 'Abuja', isActive: true });
     await expect(new AdminService().updateUser(admin, 'target', { branchId: 'branch-b' })).rejects.toThrow('Only a super admin can move');
     expect(tx.user.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("Changing a user's email", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (prisma.user.findUnique as jest.Mock).mockResolvedValue({
+      id: 'target', email: 'a025.kp@kiamotors.com', firstName: 'Abimbola', lastName: 'Omotoso', phoneNumber: null, isActive: false,
+      roleId: 'role-sa', branchId: 'branch-a', branch: { id: 'branch-a', name: 'Main Branch' }, role: { name: ROLES.SERVICE_ADVISOR, permissions: [] },
+      permissionOverrides: [],
+    });
+    (prisma.user.findFirst as jest.Mock).mockResolvedValue(null);
+  });
+
+  it('a super admin sets the new email, records old and new, and signs the user out', async () => {
+    await new AdminService().updateUser(superAdmin, 'target', { email: 'abimbola.omotoso@danagroup.com' });
+    expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'target' }, data: { email: 'abimbola.omotoso@danagroup.com' } });
+    expect(tx.refreshToken.deleteMany).toHaveBeenCalledWith({ where: { userId: 'target' } });
+    const details = JSON.parse(tx.auditLog.create.mock.calls[0][0].data.details);
+    expect(details.changes.email).toEqual({ from: 'a025.kp@kiamotors.com', to: 'abimbola.omotoso@danagroup.com' });
+  });
+
+  it('refuses an email another user already has, whatever its letter case', async () => {
+    (prisma.user.findFirst as jest.Mock).mockResolvedValue({ id: 'someone-else' });
+    await expect(new AdminService().updateUser(superAdmin, 'target', { email: 'Taken@Danagroup.com' })).rejects.toThrow('already exists');
+    expect((prisma.user.findFirst as jest.Mock).mock.calls[0][0].where.email).toEqual({ equals: 'Taken@Danagroup.com', mode: 'insensitive' });
+    expect(tx.user.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses an email change by an admin', async () => {
+    await expect(new AdminService().updateUser(admin, 'target', { email: 'new@danagroup.com' })).rejects.toThrow("Only a super admin can change a user's email");
+    expect(tx.user.update).not.toHaveBeenCalled();
+  });
+
+  it('a super admin may not change their own email here', () => {
+    expect(() => assertCanChangeUser(superAdmin, target(ROLES.SUPER_ADMIN, 'sa'), { email: true })).toThrow('your own email');
+  });
+
+  it('the unchanged email is ignored: an admin can still save other fields', async () => {
+    await new AdminService().updateUser(admin, 'target', { email: 'a025.kp@kiamotors.com', firstName: 'Abi' });
+    expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'target' }, data: { firstName: 'Abi' } });
+    expect(tx.refreshToken.deleteMany).not.toHaveBeenCalled();
   });
 });

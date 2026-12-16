@@ -70,7 +70,7 @@ export type JobBillPreview = {
 };
 
 export type ServiceAdvisor = { id: string; firstName: string; lastName: string; email: string };
-export type ReceivingBank = { id: string; code: string; name: string; accountNumber?: string | null };
+export type ReceivingBank = { id: string; code: string; name: string; accountNumber?: string | null; active?: boolean };
 export type CreateReceiptPayload = {
   advanceJobCardId?: string;
   branchId?: string;
@@ -146,8 +146,9 @@ export async function createJobBillRequest(payload: CreateJobBillPayload): Promi
   return result.invoice;
 }
 
-export async function getBanksRequest(): Promise<{ banks: ReceivingBank[] }> {
-  return apiGet(API_ROUTES.finance.banks);
+/** Active banks for receipts; includeInactive adds deactivated ones (the Receipt Register filter, for old receipts). */
+export async function getBanksRequest(options: { includeInactive?: boolean } = {}): Promise<{ banks: ReceivingBank[] }> {
+  return apiGet(options.includeInactive ? `${API_ROUTES.finance.banks}?includeInactive=true` : API_ROUTES.finance.banks);
 }
 
 export async function createReceiptRequest(payload: CreateReceiptPayload) {

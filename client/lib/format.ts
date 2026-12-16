@@ -24,6 +24,16 @@ const dateTime = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
   timeZone: LAGOS,
 });
+const timestamp = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+  timeZone: LAGOS,
+});
 
 const monthYear = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: LAGOS });
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: LAGOS });
@@ -61,6 +71,12 @@ export function formatDate(value: DateValue): string {
 export function formatDateTime(value: DateValue): string {
   const parsed = toDate(value);
   return parsed ? dateTime.format(parsed) : NOT_PROVIDED;
+}
+
+/** 25 Nov 2026, 09:15:42, in Lagos time. For audit trails, where the second matters. */
+export function formatTimestamp(value: DateValue): string {
+  const parsed = toDate(value);
+  return parsed ? timestamp.format(parsed) : NOT_PROVIDED;
 }
 
 /** 14:10, in Lagos time (24-hour clock). For times on the same day as the screen, such as "Done 14:10". */

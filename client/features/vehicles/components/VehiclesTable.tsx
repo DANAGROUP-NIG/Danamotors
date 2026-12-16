@@ -11,7 +11,6 @@ import {
   Link2,
   Trash2,
   Eye,
-  FileSpreadsheet,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import ModalFame from "@/components/modals/ModalFame";
@@ -21,12 +20,10 @@ import {
   DataTable,
   type Column,
 } from "@/components/ui/table-components/DataTable";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
 import { useDataTableSelection } from "@/hooks/use-data-table-selection";
 import {
   downloadCsv,
-  downloadExcel,
   shareItems,
   openMailto,
   openWhatsApp,
@@ -133,35 +130,6 @@ export function VehiclesTable() {
     );
   }
 
-  function exportSelectedExcel(items: Vehicle[]) {
-    downloadExcel(
-      `vehicles-${new Date().toISOString().split("T")[0]}`,
-      items.map(toExportableVehicle),
-      exportColumns(),
-    );
-  }
-
-  function shareSelected(items: Vehicle[]) {
-    const text = items.map(formatVehicleText).join("\n\n---\n\n");
-    shareItems({
-      title: `${items.length} Dana Motors Vehicles`,
-      text,
-    });
-  }
-
-  function emailSelected(items: Vehicle[]) {
-    const body = items.map(formatVehicleText).join("\n\n---\n\n");
-    openMailto({
-      subject: `${items.length} Vehicle${items.length === 1 ? "" : "s"} from Dana Motors`,
-      body,
-    });
-  }
-
-  function whatsappSelected(items: Vehicle[]) {
-    const message = items.map(formatVehicleText).join("\n\n---\n\n");
-    openWhatsApp({ message });
-  }
-
   function confirmDeleteSelected(items: Vehicle[]) {
     setDeleteCandidates(items);
   }
@@ -204,7 +172,7 @@ export function VehiclesTable() {
     {
       header: "Year",
       render: (v) =>
-        v.year ?? <span className="text-border">—</span>,
+        v.year ?? v.manufactureYear ?? <span className="text-border">—</span>,
       className: "text-muted-foreground",
     },
     {
@@ -329,6 +297,22 @@ export function VehiclesTable() {
         }
         searchQuery={committedSearch}
         rowKey={(v) => v.id}
+        bulk={{
+          noun: "vehicle",
+          filename: () => `vehicles-${new Date().toISOString().split("T")[0]}`,
+          columns: exportColumns(),
+          rows: (items) => items.map(toExportableVehicle),
+          formatText: formatVehicleText,
+          actions: [
+            canDelete && {
+              id: "delete",
+              label: "Delete",
+              icon: <Trash2 className="size-3.5" />,
+              variant: "destructive",
+              onClick: confirmDeleteSelected,
+            },
+          ],
+        }}
         page={page}
         pageSize={PAGE_SIZE}
         total={total}
@@ -347,56 +331,6 @@ export function VehiclesTable() {
             isFetching={isFetching}
           />
 
-          <DataTableBulkToolbar
-            selectedCount={selection.selectedIds.size}
-            totalCount={total}
-            selectedItems={selection.selectedItems}
-            onClear={selection.clear}
-            actions={[
-              {
-                id: "export",
-                label: "CSV",
-                icon: <Download className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelected,
-              },
-              {
-                id: "excel",
-                label: "Excel",
-                icon: <FileSpreadsheet className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelectedExcel,
-              },
-              {
-                id: "share",
-                label: "Share",
-                icon: <Share2 className="size-3.5" />,
-                variant: "ghost",
-                onClick: shareSelected,
-              },
-              {
-                id: "email",
-                label: "Email",
-                icon: <Mail className="size-3.5" />,
-                variant: "ghost",
-                onClick: emailSelected,
-              },
-              {
-                id: "whatsapp",
-                label: "WhatsApp",
-                icon: <MessageCircle className="size-3.5" />,
-                variant: "ghost",
-                onClick: whatsappSelected,
-              },
-              canDelete && {
-                id: "delete",
-                label: "Delete",
-                icon: <Trash2 className="size-3.5" />,
-                variant: "destructive",
-                onClick: confirmDeleteSelected,
-              },
-            ]}
-          />
         </div>
       </DataTable>
 

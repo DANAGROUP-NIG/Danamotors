@@ -26,7 +26,7 @@ function exportColumns() {
 }
 
 function ExportBranchesButton() {
-  const { data } = useBranches({ page: 1, limit: 1000 });
+  const { data } = useBranches({ page: 1, limit: 1000, status: "all" });
   const branches = data?.branches ?? [];
   const disabled = branches.length === 0;
 
@@ -81,7 +81,8 @@ export function BranchesPage() {
   const [showForm, setShowForm] = useState(false);
   const { hasPermission } = useAuth();
   const canCreate = hasPermission("branch:create");
-  const { data } = useBranches({ page: 1, limit: 1 });
+  const { data } = useBranches({ page: 1, limit: 1, status: "all" });
+  const { data: active } = useBranches({ page: 1, limit: 1 });
 
   return (
     <div className="flex flex-col gap-5 p-4 lg:p-6">
@@ -89,7 +90,7 @@ export function BranchesPage() {
         title="Branches"
         description={
           data?.meta?.total != null
-            ? `${data.meta.total} ${data.meta.total === 1 ? "branch" : "branches"} on record`
+            ? `${data.meta.total} ${data.meta.total === 1 ? "branch" : "branches"} on record${active?.meta?.total != null ? `, ${active.meta.total} active (only active branches appear in drop-downs)` : ""}`
             : undefined
         }
         actions={

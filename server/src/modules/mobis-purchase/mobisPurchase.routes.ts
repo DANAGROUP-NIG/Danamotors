@@ -6,6 +6,7 @@ import { PERMISSIONS } from "../../shared/constants/roles";
 import { MobisPurchaseController } from "./mobisPurchase.controller";
 import {
   cancelMitSchema,
+  cancelMrnSchema,
   createMrnSchema,
   idParamSchema,
   importMitSchema,
@@ -103,6 +104,19 @@ const write = requirePermission(PERMISSIONS.STOCK_UPDATE);
  *     summary: Cancel an MIT before its MRN
  *     parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
  *     responses: { 200: { description: MIT cancelled } }
+ * /inventory/mrn/{id}/cancel:
+ *   post:
+ *     tags: [Mobis Purchase]
+ *     summary: Cancel a Mobis MRN
+ *     description: |
+ *       Legacy MRN cancel (status C). Needs stock:mrn:cancel and a reason. The MRN's received stock is taken back
+ *       out (refused if any of it has been used), the MIT lines give back what it recorded and the MIT goes back in
+ *       transit, so the invoice can be received again on a new MRN. The cancelled MRN keeps its number.
+ *     parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+ *     requestBody:
+ *       required: true
+ *       content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string } } } } }
+ *     responses: { 200: { description: The MIT, back in transit }, 409: { description: Already cancelled or stock used } }
  * /inventory/mrn:
  *   get:
  *     tags: [Mobis Purchase]
@@ -121,6 +135,7 @@ router.get("/mobis/mit", read, validateRequest(listMobisMitsSchema), controller.
 router.get("/mobis/mit/:id", read, validateRequest(idParamSchema), controller.getMit);
 router.post("/mobis/mit/:id/mrn", write, validateRequest(createMrnSchema), controller.createMrn);
 router.patch("/mobis/mit/:id/cancel", write, validateRequest(cancelMitSchema), controller.cancelMit);
+router.post("/mrn/:id/cancel", requirePermission(PERMISSIONS.MRN_CANCEL), validateRequest(cancelMrnSchema), controller.cancelMrn);
 router.get("/mrn", read, controller.listMrns);
 router.get("/mrn/:id", read, validateRequest(idParamSchema), controller.getMrn);
 

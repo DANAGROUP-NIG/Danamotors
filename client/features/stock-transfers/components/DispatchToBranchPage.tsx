@@ -76,8 +76,8 @@ export function DispatchToBranchPage() {
         <ArrowLeft className="size-4" /> Back to STNs
       </Link>
       <PageHeader
-        title="Dispatch to branch"
-        description="Ship every picked indent for one branch on a single STN, with one gate pass for the trip."
+        title="Dispatch to Branch: Cases, Packing List & Gate Pass"
+        description="Ship every picked indent for one branch on a single STN. Dispatching creates the STN, its cases and the packing list cum gate pass in one step; print them from the STN."
       />
 
       <div className="rounded-xl border border-slate-200 bg-white p-6">

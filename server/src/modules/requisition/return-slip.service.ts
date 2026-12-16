@@ -68,7 +68,7 @@ const include = {
   lines: {
     include: {
       requisitionLine: {
-        include: { sparePart: { select: { partNumber: true } } },
+        include: { sparePart: { select: { partNumber: true, partFlag: true } } },
       },
     },
   },

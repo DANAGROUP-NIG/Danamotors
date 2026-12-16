@@ -15,13 +15,14 @@ import {
   getOrderRequest,
   getOrdersRequest,
   getReturnsRequest,
+  packCounterSaleRequest,
   partSaleKeys,
   pickOrderRequest,
   releaseOrderRequest,
   searchSaleCustomersRequest,
   type OrderFilters,
 } from "../api/part-sale.api";
-import type { CreateCounterSalePayload, CreateOrderPayload, CreateReturnPayload } from "../types/part-sale.types";
+import type { CreateCounterSalePayload, CreateOrderPayload, CreateReturnPayload, PackCounterSalePayload } from "../types/part-sale.types";
 
 export function partSaleErrorMessage(error: unknown, fallback: string) {
   const data = (error as { response?: { data?: { message?: string; errors?: { field?: string; message: string }[] } } })
@@ -170,6 +171,19 @@ export function useCancelCounterSale(id: string) {
       toast.success(`Bill ${sale.invoice.invoiceNumber} cancelled`);
     },
     onError: (error) => toast.error(partSaleErrorMessage(error, "Failed to cancel the bill")),
+  });
+}
+
+/** Legacy Case Creation / Packing List for Counter Sale. */
+export function usePackCounterSale(id: string) {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: (payload: PackCounterSalePayload) => packCounterSaleRequest(id, payload),
+    onSuccess: (sale) => {
+      refresh();
+      toast.success(`Packed into ${sale.cases.length} case(s), packing list ${sale.packingList?.packingNumber ?? ""}`.trim());
+    },
+    onError: (error) => toast.error(partSaleErrorMessage(error, "Failed to pack the bill")),
   });
 }
 

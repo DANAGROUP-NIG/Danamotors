@@ -212,4 +212,18 @@ describeDb("Stock reports (database)", () => {
     const r = await report("bin-location-stock", { search: "53b" });
     expect(r.rows).toEqual([expect.objectContaining({ bin: "53B3", partNumber: joint.partNumber, quantity: 3 })]);
   });
+  it("values stock on a past date at the dealer rate in force then, not today's", async () => {
+    const bolt = await prisma.sparePart.findFirstOrThrow({ where: { partNumber: `STK-B-${run}` } });
+    await prisma.sparePart.update({ where: { id: bolt.id }, data: { unitPrice: 650 } });
+    await prisma.partRateHistory.create({
+      data: { partId: bolt.id, partNumber: bolt.partNumber, description: bolt.name, partFlag: bolt.partFlag, action: "EDITED", oldDealerRate: 500, newDealerRate: 650 },
+    });
+    const yesterday = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date(Date.now() - 86_400_000));
+    const bolts = { partId: bolt.id, option: "DEALER" };
+
+    const asOnYesterday = await report("current-stock", { ...bolts, from: yesterday, to: yesterday });
+    expect(asOnYesterday.rows).toEqual([expect.objectContaining({ quantity: 5, rate: 500, value: 2500 })]);
+    const asOnToday = await report("current-stock", bolts);
+    expect(asOnToday.rows).toEqual([expect.objectContaining({ quantity: 5, rate: 650, value: 3250 })]);
+  });
 });

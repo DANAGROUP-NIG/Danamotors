@@ -1,0 +1,7 @@
+# Legacy exports and generated reports hold real customer, staff and stock records: never commit them.
+data/
+reports/
+*.md
+!README.md
+# Script backups: git history replaces them.
+*.bak*

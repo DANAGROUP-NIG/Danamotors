@@ -218,7 +218,7 @@ export class HandheldStationService {
    * partsVersion differs from the handheld's copy. Parts of every status are listed: a blocked part is still a part.
    */
   async parts() {
-    const [version, rows] = await Promise.all([partsVersion(true), prisma.sparePart.findMany({ select: { partNumber: true }, orderBy: { partNumber: "asc" } })]);
+    const [version, rows] = await Promise.all([partsVersion(true), prisma.sparePart.findMany({ select: { partNumber: true, partFlag: true }, orderBy: { partNumber: "asc" } })]);
     return { version, count: rows.length, parts: rows.map((r) => r.partNumber) };
   }
 

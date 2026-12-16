@@ -54,6 +54,14 @@ AV10K6Q01R 0001  84710Q6020WK  CRASH PAD ASSY-MAIN  1    165.08      165.08     
 - **Received mode.** Courier, Air, Sea (ship) or Road. Legacy codes since 2021: 3 courier (DHL, 181), 2 air (AWB,
   87), 1 sea (5); road never used but kept.
 - **Cancelling.** An MIT can be cancelled only before its MRN.
+- **Cancel MRN** (`POST /api/inventory/mrn/:id/cancel`, `{ reason }`, the Cancel MRN button on the MIT, permission
+  `stock:mrn:cancel` at the receiving branch): legacy MRN status C. In legacy the record stayed, its stock left and
+  the same invoice was received again on a new MRN, often the same day (CPD 2019000144 → 2019000145); the MIT line was
+  freed for the new MRN. Here the MRN keeps its number and is marked cancelled with who, when and why; its received
+  stock is taken back out by dated `RECEIVED` reversals; the MIT lines give back the received, damaged and short
+  quantities; and the MIT goes back to In Transit, so Generate MRN (or the handheld) receives it again on a new MRN.
+  The cancelled MRN lets go of the MIT (`mitId` cleared, kept in `cancelledMitId`) and is listed on the MIT as a
+  cancelled MRN. A pending shortage approval is dropped. Refused once any received unit has left stock.
 - **Shortage approval.** An MRN with damaged or short units waits for approval by a user with
   `stock:discrepancy:approve`. See [stock-transfers.md](./stock-transfers.md#shortage--damage-approval-legacy-se-approval).
 - **Permissions.** Uploading and generating the MRN need `stock:update` and access to the
@@ -64,7 +72,7 @@ AV10K6Q01R 0001  84710Q6020WK  CRASH PAD ASSY-MAIN  1    165.08      165.08     
 `POST /api/inventory/mobis/mit/match-parts`, `POST /api/inventory/mobis/mit`,
 `GET /api/inventory/mobis/mit`, `GET /api/inventory/mobis/mit/:id`,
 `POST /api/inventory/mobis/mit/:id/mrn`, `PATCH /api/inventory/mobis/mit/:id/cancel`,
-`GET /api/inventory/mrn`, `GET /api/inventory/mrn/:id`. These list Mobis MRNs only; MRNs for
+`GET /api/inventory/mrn`, `GET /api/inventory/mrn/:id`, `POST /api/inventory/mrn/:id/cancel`. These list Mobis MRNs only; MRNs for
 branch transfers are under `/api/inventory/transfer-mrns`. Request and response examples are in
 Swagger under "Mobis Purchase".
 
@@ -96,7 +104,16 @@ invoice, numbered like every MRN. Reviewed against legacy on 2026-11-25
 - **Correct MRN** (`PATCH`, button on the MRN): change invoice no./date, tax form, rate, remarks or the lines (add,
   change, remove). Stock moves by the difference. Units come off only while still in stock, and never below what was
   returned to the vendor. Each change is logged with the reason and shown under Corrections. (Legacy users changed
-  lines after saving on about 8% of Abuja MRNs; no MRN was ever deleted, so there is no cancel.)
+  lines after saving on about 8% of Abuja MRNs.)
+- **Cancel MRN** (`POST /api/inventory/vendor-receipts/:id/cancel`, button on the MRN, permission `stock:mrn:cancel`:
+  Admin, General Store Manager, SuperAdmin): for a receipt that should never have been posted. A reason is required.
+  The MRN keeps its number (no gap in the series) and is marked cancelled with who, when and why; every line's stock
+  is taken back out by a dated reversal movement, so the stock card shows the receipt and its reversal. Refused once
+  any unit has been returned to the vendor or has left stock: then correct the MRN or return the parts. Part prices
+  the MRN set are not rolled back. A cancelled MRN cannot be corrected or returned against, is left out of the MRN
+  register, receipt checklist and shortage report, stays in the MRN list marked Cancelled, and does not block its
+  invoice from being received again. Legacy cancelled MRNs too (status C: KP 80, mostly 2004–2009; CPD 4,
+  2017–2021); the migration loads them cancelled.
 - The receipt page prints the MRN and staff-only shelf labels (part number, name, source, bin), one per unit or
   one per line. Vendor MRNs are on the MRN register report with the Mobis ones.
 

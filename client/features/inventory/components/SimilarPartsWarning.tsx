@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 import { useSimilarParts } from "../hooks/use-parts";
 import type { SimilarPart } from "../types/inventory.types";
+import { PartSourceBadge } from "./PartNumber";
 
 /**
  * Shown under a part number field when Part Master already holds the number in another form: the same
@@ -41,7 +42,8 @@ export function SimilarPartsList({
               className="font-mono font-medium text-primary underline-offset-2 hover:underline"
             >
               {p.partNumber}
-            </Link>{" "}
+            </Link>
+            <PartSourceBadge flag={p.partFlag} />{" "}
             <span className="text-amber-800">
               {p.name}
               {p.partFlag ? ` · flag ${p.partFlag}` : ""}

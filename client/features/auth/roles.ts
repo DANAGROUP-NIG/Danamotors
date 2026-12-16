@@ -59,6 +59,8 @@ export const INVENTORY_PERMISSIONS = {
   SPAREPART_COST_READ: "sparepart:cost:read",
   /** Approve the shortage/excess on an MIT or STN receipt. */
   STOCK_DISCREPANCY_APPROVE: "stock:discrepancy:approve",
+  /** Cancel a vendor MRN posted in error (stock reversed, record kept). */
+  MRN_CANCEL: "stock:mrn:cancel",
   STOCK_READ: "stock:read",
   STOCK_UPDATE: "stock:update",
   INVENTORY_CROSS_BRANCH: "inventory:cross-branch",

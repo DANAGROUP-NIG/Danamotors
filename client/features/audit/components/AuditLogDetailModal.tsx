@@ -4,6 +4,7 @@ import Link from "next/link";
 import ModalFame from "@/components/modals/ModalFame";
 import { Button } from "@/components/ui/button";
 import { useAuditLog } from "../hooks/use-audit-logs";
+import { formatTimestamp } from "@/lib/format";
 
 export function AuditLogDetailModal({
   logId,
@@ -25,10 +26,7 @@ export function AuditLogDetailModal({
         <div className="space-y-5 text-sm">
           <Detail
             label="Timestamp"
-            value={new Date(log.createdAt).toLocaleString(undefined, {
-              dateStyle: "full",
-              timeStyle: "long",
-            })}
+            value={`${formatTimestamp(log.createdAt)}, Lagos time`}
           />
           <Detail label="Action" value={log.action.replaceAll("_", " ")} />
           <Detail

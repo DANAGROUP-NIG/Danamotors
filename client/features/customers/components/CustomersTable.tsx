@@ -10,7 +10,6 @@ import {
   MessageCircle,
   Link2,
   Trash2,
-  FileSpreadsheet,
   Eye,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -21,12 +20,10 @@ import {
   DataTable,
   type Column,
 } from "@/components/ui/table-components/DataTable";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
 import { useDataTableSelection } from "@/hooks/use-data-table-selection";
 import {
   downloadCsv,
-  downloadExcel,
   shareItems,
   openMailto,
   openWhatsApp,
@@ -72,6 +69,8 @@ export function CustomersTable() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
   const [category, setCategory] = useState<CustomerCategory | "">("");
+  // Stand-ins the data migration made for customers deleted in legacy (they hold old job cards, bills and receipts).
+  const [showDeleted, setShowDeleted] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteCandidates, setDeleteCandidates] = useState<Customer[] | null>(null);
 
@@ -91,6 +90,7 @@ export function CustomersTable() {
     search: debouncedSearch || undefined,
     category: category || undefined,
     branchId: activeBranch?.id,
+    deleted: showDeleted || undefined,
   });
 
   const customers = useMemo(() => data?.customers ?? [], [data?.customers]);
@@ -124,35 +124,6 @@ export function CustomersTable() {
       items as unknown as Record<string, string | number | boolean | null | undefined>[],
       exportColumns(),
     );
-  }
-
-  function exportSelectedExcel(items: Customer[]) {
-    downloadExcel(
-      `customers-${new Date().toISOString().split("T")[0]}`,
-      items as unknown as Record<string, string | number | boolean | null | undefined>[],
-      exportColumns(),
-    );
-  }
-
-  function shareSelected(items: Customer[]) {
-    const text = items.map(formatCustomerText).join("\n\n---\n\n");
-    shareItems({
-      title: `${items.length} Dana Motors Customers`,
-      text,
-    });
-  }
-
-  function emailSelected(items: Customer[]) {
-    const body = items.map(formatCustomerText).join("\n\n---\n\n");
-    openMailto({
-      subject: `${items.length} Customer${items.length === 1 ? "" : "s"} from Dana Motors`,
-      body,
-    });
-  }
-
-  function whatsappSelected(items: Customer[]) {
-    const message = items.map(formatCustomerText).join("\n\n---\n\n");
-    openWhatsApp({ message });
   }
 
   function confirmDeleteSelected(items: Customer[]) {
@@ -319,13 +290,31 @@ export function CustomersTable() {
         isLoading={isLoading}
         isFetching={isFetching}
         emptyMessage={
-          category
+          showDeleted
+            ? "No deleted customers."
+            : category
             ? "No customers match the current filters. Choose All categories to broaden the results."
             : debouncedSearch
             ? `No customers matching "${debouncedSearch}"`
             : "No customers yet. Add one above."
         }
         rowKey={(c) => c.id}
+        bulk={{
+          noun: "customer",
+          filename: () => `customers-${new Date().toISOString().split("T")[0]}`,
+          columns: exportColumns(),
+          rows: (items) => items as unknown as Record<string, string | number | boolean | null | undefined>[],
+          formatText: formatCustomerText,
+          actions: [
+            canDelete && {
+              id: "delete",
+              label: "Delete",
+              icon: <Trash2 className="size-3.5" />,
+              variant: "destructive",
+              onClick: confirmDeleteSelected,
+            },
+          ],
+        }}
         page={page}
         pageSize={PAGE_SIZE}
         total={total}
@@ -344,6 +333,13 @@ export function CustomersTable() {
               {customerCategories.map(value => <option key={value} value={value}>{customerCategoryLabels[value]}</option>)}
             </select>
           </label>
+          <label className="flex w-fit items-center gap-2 text-sm" title="Customers deleted in the old system. They are kept only because old job cards, bills and receipts name them.">
+            <input type="checkbox" checked={showDeleted} onChange={(event) => {
+              setShowDeleted(event.target.checked);
+              setPage(1);
+            }} />
+            Show deleted customers only
+          </label>
           <DataTableToolbar
             search={search}
             onSearchChange={setSearch}
@@ -354,56 +350,6 @@ export function CustomersTable() {
             isFetching={isFetching}
           />
 
-          <DataTableBulkToolbar
-            selectedCount={selection.selectedIds.size}
-            totalCount={total}
-            selectedItems={selection.selectedItems}
-            onClear={selection.clear}
-            actions={[
-              {
-                id: "export",
-                label: "CSV",
-                icon: <Download className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelected,
-              },
-              {
-                id: "excel",
-                label: "Excel",
-                icon: <FileSpreadsheet className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelectedExcel,
-              },
-              {
-                id: "share",
-                label: "Share",
-                icon: <Share2 className="size-3.5" />,
-                variant: "ghost",
-                onClick: shareSelected,
-              },
-              {
-                id: "email",
-                label: "Email",
-                icon: <Mail className="size-3.5" />,
-                variant: "ghost",
-                onClick: emailSelected,
-              },
-              {
-                id: "whatsapp",
-                label: "WhatsApp",
-                icon: <MessageCircle className="size-3.5" />,
-                variant: "ghost",
-                onClick: whatsappSelected,
-              },
-              canDelete && {
-                id: "delete",
-                label: "Delete",
-                icon: <Trash2 className="size-3.5" />,
-                variant: "destructive",
-                onClick: confirmDeleteSelected,
-              },
-            ]}
-          />
         </div>
       </DataTable>
 

@@ -1,12 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Download, Eye, FileSpreadsheet, Link2 } from "lucide-react";
+import { Eye, Link2 } from "lucide-react";
 import { DataTable, type Column } from "@/components/ui/table-components/DataTable";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
-import { useDataTableSelection } from "@/hooks/use-data-table-selection";
-import { copyToClipboard, downloadCsv, downloadExcel } from "@/lib/table-actions";
+import { copyToClipboard } from "@/lib/table-actions";
 import { useChangeLog } from "../hooks/use-change-log";
 import type { ChangeLogEntry, ChangeLogFilters } from "../types/change-log.types";
 import { ChangeLogFilterBar } from "./ChangeLogFilterBar";
@@ -32,7 +30,6 @@ export function ChangeLogTable({
   const { data, isLoading, isFetching, isError } = useChangeLog(filters, page, PAGE_SIZE);
   const changes = useMemo(() => data?.changes ?? [], [data?.changes]);
   const total = data?.meta.total ?? 0;
-  const selection = useDataTableSelection<ChangeLogEntry>({ data: changes, rowKey: (entry) => entry.id });
 
   useEffect(() => setPage(1), [filters]);
 
@@ -98,26 +95,21 @@ export function ChangeLogTable({
       isLoading={isLoading}
       isFetching={isFetching}
       rowKey={(entry) => entry.id}
+      bulk={{
+        noun: "change",
+        filename: exportName,
+        columns: EXPORT_COLUMNS,
+        rows: toExportRows,
+      }}
       emptyMessage="No changes match these filters."
       page={page}
       pageSize={PAGE_SIZE}
       total={total}
       totalPages={data?.meta.totalPages ?? 1}
       onPageChange={setPage}
-      selection={selection}
     >
       <div className="flex flex-col gap-4">
         <ChangeLogFilterBar filters={filters} onChange={onFiltersChange} />
-        <DataTableBulkToolbar
-          selectedCount={selection.selectedIds.size}
-          totalCount={total}
-          selectedItems={selection.selectedItems}
-          onClear={selection.clear}
-          actions={[
-            { id: "csv", label: "CSV", icon: <Download className="size-3.5" />, variant: "ghost", onClick: (items: ChangeLogEntry[]) => downloadCsv(exportName(), toExportRows(items), EXPORT_COLUMNS) },
-            { id: "excel", label: "Excel", icon: <FileSpreadsheet className="size-3.5" />, variant: "ghost", onClick: (items: ChangeLogEntry[]) => downloadExcel(exportName(), toExportRows(items), EXPORT_COLUMNS) },
-          ]}
-        />
       </div>
     </DataTable>
   );

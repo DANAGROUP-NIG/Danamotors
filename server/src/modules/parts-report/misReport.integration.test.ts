@@ -20,7 +20,9 @@ describeDb("MIS reports (database)", () => {
   let plaza: { id: string; name: string };
   let joint: { id: string; partNumber: string };
   let bolt: { id: string; partNumber: string };
+  let oil: { id: string; partNumber: string };
   let stnNumber: string;
+  let userId: string;
 
   const report = (kind: string, extra: Record<string, unknown> = {}) => reports.run(kind, { from: today, to: today, branchId: cpd.id, ...extra });
   const pick = (rows: Record<string, unknown>[], ...keys: string[]) => rows.map((row) => keys.map((k) => row[k] ?? null));
@@ -42,6 +44,7 @@ describeDb("MIS reports (database)", () => {
     const user = await prisma.user.create({
       data: { email: `mis.${run}@test.local`, passwordHash: "x", firstName: "Emeka", lastName: "Store", roleId: role.id, branchId: cpd.id },
     });
+    userId = user.id;
     const customer = await prisma.customer.create({ data: { firstName: "Cavem", lastName: "Ltd", companyName: `CAVEM ${run}`, code: `M${run}`, branchId: cpd.id } });
     await prisma.partCategory.upsert({ where: { code: "A" }, update: {}, create: { code: "A", description: "Co-op parts", markupMultiplier: 2.07 } });
 
@@ -105,6 +108,33 @@ describeDb("MIS reports (database)", () => {
     const pdiType = await prisma.workshopMaster.create({ data: { kind: "SERVICE_TYPE", code: `P${run}`, description: "PDI SERVICE", preDelivery: true } });
     const pdi = await prisma.jobCard.create({ data: { branchId: cpd.id, jobNumber: `MIS-P-${run}`, description: "PDI", serviceTypeId: pdiType.id } });
     await issueToJob(pdi.id, bolt, 1, 1035);
+    // A requisition asked for three bolts and got one: two unavailable (legacy Unavail. Qty).
+    await prisma.partRequisition.create({
+      data: {
+        requisitionNumber: `MIS-R-${run}`,
+        branchId: cpd.id,
+        jobCardId: job.id,
+        chargeType: "CUSTOMER",
+        createdById: user.id,
+        lines: { create: { sparePartId: bolt.id, partSource: "O", description: "BOLT-FLANGE", quantityRequired: 3, quantityIssued: 1, rate: 1035, amount: 1035 } },
+      },
+    });
+    // Gear oil in litres (a decimal unit): one asked for on a requisition, none in stock.
+    const litre = await prisma.workshopMaster.create({ data: { kind: "UOM", code: `L${run}`, description: "LITRES", attributes: { decimalAllowed: true } } });
+    oil = await prisma.sparePart.create({
+      data: { partCode: `MIS-O-${run}`, partNumber: `MIS-O-${run}`, name: "GEAR OIL - 85W140", uom: litre.code, unitPrice: 4000, retailRate: 8280, partFlag: "L" },
+    });
+    await prisma.inventoryStock.create({ data: { branchId: cpd.id, partId: oil.id, quantity: 0 } });
+    await prisma.partRequisition.create({
+      data: {
+        requisitionNumber: `MIS-R2-${run}`,
+        branchId: cpd.id,
+        jobCardId: job.id,
+        chargeType: "CUSTOMER",
+        createdById: user.id,
+        lines: { create: { sparePartId: oil.id, partSource: "L", description: "GEAR OIL", quantityRequired: 1, quantityIssued: 0, rate: 8280, amount: 0 } },
+      },
+    });
 
     // Two bolts written off.
     await inventory.adjustStock({ branchId: cpd.id, partId: bolt.id, quantity: -2, type: "ADJUSTMENT", notes: "Damaged in store", recordedById: user.id });
@@ -130,15 +160,44 @@ describeDb("MIS reports (database)", () => {
   });
 
   it("lists what to re-order the legacy way: level less closing stock and back order", async () => {
-    // Over one month: ball joints counter sale 1 + job 2 - returned 1 = 2 (STN of 3 only with Include STN);
-    // bolts 1 (PDI job). Both have 2 in stock, so nothing is to be ordered without the STN.
-    expect((await report("stock-levels", { option: "REORDER", days: 30 })).rows).toEqual([]);
-    const withStn = await report("stock-levels", { option: "REORDER", days: 30, includeStn: true });
-    expect(pick(withStn.rows, "partNumber", "consumed", "average", "reorderLevel", "quantity", "backOrder", "orderQty")).toEqual([
-      [joint.partNumber, 5, 5, 5, 2, 0, 3],
+    // Over one month: ball joints counter sale 1 + job 2 - returned 1 = 2 (STN of 3 only with Include STN), and
+    // 1 still unbilled on the open CPO; bolts 1 (PDI job) and 2 short on a requisition; gear oil 1 short.
+    // Average = consumption + unavailable (legacy Unavail. Qty); joints and bolts have 2 in stock, oil none.
+    const cols = ["partNumber", "consumed", "unavailable", "average", "reorderLevel", "quantity", "backOrder", "orderQty"];
+    const plain = await report("stock-levels", { option: "REORDER", days: 30 });
+    expect(pick(plain.rows, ...cols)).toEqual([
+      [bolt.partNumber, 1, 2, 3, 3, 2, 0, 1],
+      [joint.partNumber, 2, 1, 3, 3, 2, 0, 1],
+      [oil.partNumber, 0, 1, 1, 1, 0, 0, 1],
     ]);
+    const withStn = await report("stock-levels", { option: "REORDER", days: 30, includeStn: true });
+    expect(pick(withStn.rows, ...cols)).toEqual([
+      [bolt.partNumber, 1, 2, 3, 3, 2, 0, 1],
+      [joint.partNumber, 5, 1, 6, 6, 2, 0, 4],
+      [oil.partNumber, 0, 1, 1, 1, 0, 0, 1],
+    ]);
+    // Over three months the litre part keeps its decimal (1 ÷ 3 = 0.33, not rounded up to 1); joints and bolts
+    // average 1 against 2 in stock, so they drop out.
+    const quarter = await report("stock-levels", { option: "REORDER", days: 90 });
+    expect(pick(quarter.rows, "partNumber", "average", "orderQty")).toEqual([[oil.partNumber, 0.33, 0.33]]);
+    // From / To part range (legacy From Part / To Part).
+    const range = await report("stock-levels", { option: "REORDER", days: 30, partFrom: joint.partNumber, partTo: joint.partNumber });
+    expect(pick(range.rows, "partNumber")).toEqual([[joint.partNumber]]);
     // Entered re-order qty (ball joints 2) against stock 2: nothing to order.
     expect((await report("stock-levels", { option: "REORDER_ENTERED", days: 30 })).rows).toEqual([]);
+  });
+
+  it("counts what an STN left unsent as unavailable at the supplying branch, once", async () => {
+    // Kia Plaza holds the three joints it received. CPD asks it for five: three go on the STN, two stay on back order.
+    const transfers = new (require("../stock-transfer/stockTransfer.service").StockTransferService)();
+    const indent = await transfers.createIndent({ requestingBranchId: cpd.id, sourceBranchId: plaza.id, lines: [{ partId: joint.id, stockQuantity: 5 }] }, userId);
+    await transfers.approveIndent(indent.id, userId, { pickerName: "YAHAYA" });
+    await transfers.dispatchIndent(indent.id, userId);
+    const cols = ["partNumber", "consumed", "unavailable", "average", "quantity", "orderQty"];
+    const atPlaza = (includeStn: boolean) => report("stock-levels", { option: "REORDER", days: 30, branchId: plaza.id, includeStn });
+    // Without STN neither the transfer nor its shortfall counts.
+    expect((await atPlaza(false)).rows).toEqual([]);
+    expect(pick((await atPlaza(true)).rows, ...cols)).toEqual([[joint.partNumber, 3, 2, 5, 0, 5]]);
   });
 
   it("ranks the most consumed parts, with workshop issues by mileage", async () => {

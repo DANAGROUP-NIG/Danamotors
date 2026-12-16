@@ -8,7 +8,9 @@
  * (and, if asked, any parts missing from Part Master). Generating the MRN
  * records what physically arrived and posts accepted stock exactly once.
  */
+import { mainPartWhere } from "../inventory/partSource";
 import { discrepancyStatusFor, notifyDiscrepancyPending } from '../inventory/stockDiscrepancy';
+import { cancelReason, lockReceipt, markReceiptCancelled, takeReceiptStockBack } from "../inventory/receiptCancel";
 import { MitStatus, MrnSource, TransportMode } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { BadRequestError, ConflictError, NotFoundError } from "../../shared/errors/appError";
@@ -66,9 +68,10 @@ export class MobisPurchaseService {
   /** Which invoice part numbers already exist in Part Master (for the upload preview). */
   async matchParts(partNumbers: string[]) {
     const wanted = [...new Set(partNumbers.map((p) => p.trim().toUpperCase()).filter(Boolean))];
+    // A Mobis invoice number means the main part: its source records (local, used…) share the number.
     const parts = await prisma.sparePart.findMany({
-      where: { partNumber: { in: wanted, mode: "insensitive" } },
-      select: { id: true, partNumber: true, name: true, partStatus: true, unitPrice: true },
+      where: { partNumber: { in: wanted, mode: "insensitive" }, ...mainPartWhere },
+      select: { id: true, partNumber: true, partFlag: true, name: true, partStatus: true, unitPrice: true },
     });
     const byNumber = new Map(parts.map((p) => [p.partNumber.toUpperCase(), p]));
     return wanted.map((partNumber) => ({ partNumber, part: byNumber.get(partNumber) ?? null }));
@@ -98,18 +101,12 @@ export class MobisPurchaseService {
     const allLines = cleanImportLines(input.lines);
 
     const { mit, totals, ignored } = await prisma.$transaction(async (tx) => {
+      // Matching is by part number on main parts only: local, used and repaired records share their main
+      // part's number, and Mobis stock must never land on them.
       const existing = await tx.sparePart.findMany({
-        where: { partNumber: { in: [...new Set(allLines.map((l) => l.partNumber))], mode: "insensitive" } },
-        select: { id: true, partNumber: true, sourceOfPartId: true },
+        where: { partNumber: { in: [...new Set(allLines.map((l) => l.partNumber))], mode: "insensitive" }, ...mainPartWhere },
+        select: { id: true, partNumber: true, partFlag: true, sourceOfPartId: true },
       });
-      // Matching is by part number, so local, used and repaired records (e.g. 54651-U) only match if an
-      // invoice really carries their number; Mobis stock must never land on them.
-      const sourceRecords = existing.filter((p) => p.sourceOfPartId).map((p) => p.partNumber);
-      if (sourceRecords.length) {
-        throw new BadRequestError(
-          `Part number(s) ${sourceRecords.slice(0, 15).join(", ")} belong to local, used or repaired source records, not Mobis parts`,
-        );
-      }
       const partByNumber = new Map(existing.map((p) => [p.partNumber.toUpperCase(), p]));
 
       // Parts are never created from an invoice: the user either adds them to Part Master first or
@@ -188,10 +185,14 @@ export class MobisPurchaseService {
         lines: {
           orderBy: [{ orderNumber: "asc" }, { lineNumber: "asc" }],
           include: {
-            part: { select: { id: true, partNumber: true, name: true, partStatus: true, unitPrice: true, uom: true } },
+            part: { select: { id: true, partNumber: true, partFlag: true, name: true, partStatus: true, unitPrice: true, uom: true } },
           },
         },
         mrn: { include: { receivedBy: userSelect, discrepancyApprovedBy: userSelect, lines: true } },
+        cancelledMrns: {
+          orderBy: { createdAt: "asc" },
+          include: { receivedBy: userSelect, cancelledBy: userSelect, lines: true },
+        },
       },
     });
     if (!mit) throw new NotFoundError("Mobis MIT not found");
@@ -253,7 +254,7 @@ export class MobisPurchaseService {
       }
       const mit = await tx.materialInTransit.findUniqueOrThrow({
         where: { id: mitId },
-        include: { lines: { include: { part: { select: { partNumber: true } } } }, mrn: { select: { mrnNumber: true } } },
+        include: { lines: { include: { part: { select: { partNumber: true, partFlag: true } } } }, mrn: { select: { mrnNumber: true } } },
       });
       if (mit.mrn) throw new ConflictError(`MIT ${mit.mitNumber} already has MRN ${mit.mrn.mrnNumber}`);
 
@@ -372,6 +373,52 @@ export class MobisPurchaseService {
     return this.getMobisMit(mitId);
   }
 
+  /**
+   * Cancels a Mobis MRN posted in error (legacy MRN status C). Its stock comes back out, the MIT lines give back what
+   * the MRN recorded and the MIT goes back in transit, so the invoice can be received again on a new MRN. The MRN keeps
+   * its number and points at the MIT it released. Only while every received unit is still in stock.
+   */
+  async cancelMrn(id: string, actorId: string, rawReason: string) {
+    const reason = cancelReason(rawReason);
+    const head = await prisma.materialReceiptNote.findUnique({ where: { id }, select: { source: true, mitId: true, cancelledMitId: true } });
+    if (!head || head.source !== MrnSource.MOBIS) throw new NotFoundError("MRN not found");
+    const mitId = head.mitId ?? head.cancelledMitId!;
+
+    await prisma.$transaction(async (tx) => {
+      // MIT first, then the MRN: the order createMrn locks them in.
+      await tx.$queryRaw`SELECT id FROM "MaterialInTransit" WHERE id = ${mitId} FOR UPDATE`;
+      await lockReceipt(tx, id);
+      const mrn = await tx.materialReceiptNote.findUniqueOrThrow({
+        where: { id },
+        include: { lines: { include: { part: { select: { partNumber: true } } } }, mit: { select: { id: true, mitNumber: true, remarks: true } } },
+      });
+      if (mrn.cancelledAt || !mrn.mit) throw new ConflictError(`MRN ${mrn.mrnNumber} is already cancelled`);
+      const label = `MRN ${mrn.mrnNumber}`;
+      await takeReceiptStockBack(tx, mrn, { type: "RECEIVED", label, reason, actorId });
+      for (const line of mrn.lines) {
+        if (!line.mitLineId) continue;
+        await tx.materialInTransitLine.update({
+          where: { id: line.mitLineId },
+          data: {
+            receivedQuantity: { decrement: line.receivedQuantity },
+            damagedQuantity: { decrement: line.damagedQuantity },
+            shortQuantity: { decrement: line.shortQuantity },
+          },
+        });
+      }
+      await markReceiptCancelled(tx, mrn, reason, actorId, { mitId: null, cancelledMitId: mrn.mit.id });
+      await tx.materialInTransit.update({
+        where: { id: mrn.mit.id },
+        data: {
+          status: MitStatus.IN_TRANSIT,
+          remarks: `${mrn.mit.remarks ? `${mrn.mit.remarks}\n` : ""}${label} cancelled: ${reason}`,
+        },
+      });
+    }, TX_OPTIONS);
+
+    return this.getMobisMit(mitId);
+  }
+
   async listMrns(branchId?: string) {
     // Transfer MRNs share the table; this register lists Mobis receipts only.
     return prisma.materialReceiptNote.findMany({
@@ -381,6 +428,7 @@ export class MobisPurchaseService {
         receivingBranch: branchSelect,
         receivedBy: userSelect,
         mit: { select: { id: true, mitNumber: true } },
+        cancelledMit: { select: { id: true, mitNumber: true } },
       },
       take: 300,
     });
@@ -393,9 +441,11 @@ export class MobisPurchaseService {
         receivingBranch: branchSelect,
         receivedBy: userSelect,
         mit: { select: { id: true, mitNumber: true, invoiceNumber: true } },
+        cancelledMit: { select: { id: true, mitNumber: true, invoiceNumber: true } },
+        cancelledBy: userSelect,
         lines: {
           include: {
-            part: { select: { id: true, partNumber: true, name: true } },
+            part: { select: { id: true, partNumber: true, partFlag: true, name: true } },
             mitLine: { select: { orderNumber: true, lineNumber: true, caseNumbers: true } },
           },
         },

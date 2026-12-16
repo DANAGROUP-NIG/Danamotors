@@ -4,7 +4,7 @@ import { setNotificationActor } from '../notification/jobcard-notification-route
 import { enqueueWorkshopNotification } from '../notification/workshop-notification-outbox';
 import { assertPartsRequested } from '../service/jobcard-parts-request.logic';
 import { assertApprovedOperation } from '../service/estimate-approval';
-import { defaultSourceCategory, sourceLabel, sourceRecordProblem } from './partSource';
+import { bySourceOrder, defaultSourceCategory, sourceLabel, sourcePartCode, sourceRecordProblem } from './partSource';
 import prisma from "../../prisma/client";
 import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import { InventoryRepository } from "./inventory.repository";
@@ -13,15 +13,17 @@ import {
   BadRequestError,
   ConflictError,
 } from "../../shared/errors/appError";
-import { ROLES } from "../../shared/constants/roles";
+import { PERMISSIONS, ROLES } from "../../shared/constants/roles";
+import { storeStaffIds, usersForAudiences } from "../../shared/notificationAudience";
 import { NotificationService } from "../notification/notification.service";
 import { SparePart, PartStatus, PartRole, Prisma } from "@prisma/client";
 import { buildPartQuery } from "./partQuery";
 import { preparePriceList, type PriceListRow } from "./partCatalogue";
 import { recordBinChange, recordPartChange } from "./partHistory";
-import { assertNotSimilarPart, cleanPartNumber, findSimilarParts } from "./partNumber";
+import { assertNotSimilarPart, cleanPartNumber, findPartIdByNumber, findSimilarParts } from "./partNumber";
 import type { LegacyPartFields, StockAdjustType } from "./inventory.validation";
 import { JobCardLineService } from "../job-card-line/jobCardLine.service";
+import { isQty } from "../../shared/quantity";
 
 const INHERITABLE_FIELDS = [
   "uom",
@@ -72,7 +74,6 @@ interface CreateAlternatePartInput {
 }
 
 interface ListPartsQuery {
-  branchId?: string | null;
   partCode?: string;
   partNumber?: string;
   name?: string;
@@ -161,16 +162,8 @@ export class InventoryService {
       message: `Stock for ${part.name} is low (${quantity} remaining, minimum ${minimumStock}).`,
       link: `/inventory/${part.id}`,
     };
-    await notificationService.notifyRole(
-      ROLES.BRANCH_STORE_MANAGER,
-      branchId,
-      payload,
-    );
-    await notificationService.notifyRole(
-      ROLES.GENERAL_STORE_MANAGER,
-      undefined,
-      payload,
-    );
+    // Minimum-stock alerts are for store staff only (store roles at the branch, general store managers).
+    await notificationService.notifyUsers(await storeStaffIds(branchId), { ...payload, branchId });
   }
 
   private async getBranchNames(ids: string[]) {
@@ -196,7 +189,8 @@ export class InventoryService {
   }
 
   async createSparePart(data: CreateMainPartInput) {
-    const existing = await prisma.sparePart.findUnique({
+    // Any record with this number, main part or source record: a new main part needs a number of its own.
+    const existing = await prisma.sparePart.findFirst({
       where: { partNumber: data.partNumber },
     });
     if (existing) {
@@ -341,17 +335,14 @@ export class InventoryService {
   }
 
   // ---------- GET /inventory/parts/:id/alternates ----------
-  async listAlternates(mainPartId: string, branchId?: string | null) {
+  async listAlternates(mainPartId: string) {
     const mainPart = await prisma.sparePart.findUnique({
       where: { id: mainPartId },
     });
     if (!mainPart) throw new NotFoundError(`Part ${mainPartId} not found`);
 
     return prisma.sparePart.findMany({
-      where: {
-        mainPartId,
-        ...(branchId && { inventoryStocks: { some: { branchId } } }),
-      },
+      where: { mainPartId },
       orderBy: { createdAt: "asc" },
     });
   }
@@ -359,7 +350,6 @@ export class InventoryService {
   // ---------- GET /inventory/parts?role=ALTERNATE&... ----------
   async listPartsWithFilters(query: ListPartsQuery) {
     const {
-      branchId,
       role,
       name,
       partCode,
@@ -380,7 +370,6 @@ export class InventoryService {
       ...(partStatus && { partStatus: partStatus as PartStatus }),
       ...(role && { role: role as PartRole }),
       ...(mainPartId && { mainPartId }),
-      ...(branchId && { inventoryStocks: { some: { branchId } } }),
       ...(search && {
         OR: [
           { partNumber: { contains: search, mode: "insensitive" } },
@@ -466,6 +455,9 @@ export class InventoryService {
   } & LegacyPartFields, changedById?: string) {
     const { confirmDifferentPart, ...fields } = data;
     data = { ...fields, partNumber: cleanPartNumber(fields.partNumber) };
+    // A main part and its source records share a number; a new part needs a number no record has.
+    if (await prisma.sparePart.findFirst({ where: { partNumber: data.partNumber }, select: { id: true } }))
+      throw new ConflictError(`Part number ${data.partNumber} is already in Part Master`);
     await assertNotSimilarPart(prisma, data.partNumber, confirmDifferentPart);
     if (data.retailRate === undefined && data.priceCategoryCode) {
       data = {
@@ -571,7 +563,23 @@ export class InventoryService {
     data = fields;
     if (data.partNumber !== undefined) {
       data.partNumber = cleanPartNumber(data.partNumber);
-      if (data.partNumber !== part.partNumber) await assertNotSimilarPart(prisma, data.partNumber, confirmDifferentPart, id);
+      if (data.partNumber !== part.partNumber) {
+        if (part.sourceOfPartId) {
+          // A source record carries its main part's number (a record the 15 Dec 2026 migration left with a
+          // number of its own may still be set back to it).
+          const main = await prisma.sparePart.findUnique({ where: { id: part.sourceOfPartId }, select: { partNumber: true, partFlag: true } });
+          if (data.partNumber !== main?.partNumber)
+            throw new BadRequestError(`A source record carries its main part's number (${main?.partNumber}); change the number on the main part`);
+        } else {
+          // The main part's source records follow it to the new number (see InventoryRepository.updatePart).
+          const clash = await prisma.sparePart.findFirst({
+            where: { partNumber: data.partNumber, id: { not: id }, OR: [{ sourceOfPartId: null }, { sourceOfPartId: { not: id } }] },
+            select: { id: true },
+          });
+          if (clash) throw new ConflictError(`Part number ${data.partNumber} is already in Part Master`);
+          await assertNotSimilarPart(prisma, data.partNumber, confirmDifferentPart, id);
+        }
+      }
     }
 
     if (data.partFlag && data.partFlag !== part.partFlag) {
@@ -638,8 +646,7 @@ export class InventoryService {
       where: { OR: [{ id: mainId }, { sourceOfPartId: mainId }] },
       include: { inventoryStocks: { where: { branchId: branchId ?? "" } } },
     });
-    const order = "OAFLUR";
-    const rows = records.map((record) => {
+    const rows = records.sort(bySourceOrder).map((record) => {
       const stock = record.inventoryStocks[0];
       return {
         id: record.id,
@@ -657,8 +664,6 @@ export class InventoryService {
           : null,
       };
     });
-    // Main part first, then its sources in code order (O, A, F, L, U, R).
-    rows.sort((a, b) => Number(b.isMain) - Number(a.isMain) || order.indexOf(a.partFlag) - order.indexOf(b.partFlag));
     return { mainPartId: mainId, branchId: branchId ?? null, records: rows };
   }
 
@@ -668,7 +673,7 @@ export class InventoryService {
    */
   async createSourceRecord(
     mainPartId: string,
-    data: { source: string; partNumber: string; dealerRate: number; priceCategoryCode?: string | null; confirmDifferentPart?: boolean },
+    data: { source: string; dealerRate: number; priceCategoryCode?: string | null },
     changedById?: string,
   ) {
     const main = await prisma.sparePart.findUnique({
@@ -679,13 +684,10 @@ export class InventoryService {
     const problem = sourceRecordProblem(main, data.source, main.sourceRecords.map((r) => r.partFlag));
     if (problem) throw new BadRequestError(problem);
 
-    const partNumber = cleanPartNumber(data.partNumber);
-    const taken = await prisma.sparePart.findFirst({
-      where: { OR: [{ partNumber: { equals: partNumber, mode: "insensitive" } }, { partCode: partNumber }] },
-      select: { partNumber: true },
-    });
-    if (taken) throw new ConflictError(`Part number ${taken.partNumber} is already in Part Master`);
-    await assertNotSimilarPart(prisma, partNumber, data.confirmDifferentPart);
+    // The source record carries the main part's real number; its source is its part flag. Its part code (unique,
+    // internal) is "<number>-<source>", as source record numbers were before 15 Dec 2026.
+    const partNumber = main.partNumber;
+    const partCode = await this.generatePartCode(sourcePartCode(main.partNumber, data.source));
 
     const priceCategoryCode =
       data.priceCategoryCode !== undefined ? data.priceCategoryCode : defaultSourceCategory(data.source, main.priceCategoryCode);
@@ -694,7 +696,7 @@ export class InventoryService {
     try {
       const part = await this.inventoryRepository.createPart(
         {
-          partCode: partNumber,
+          partCode,
           partNumber,
           name: main.name,
           uom: main.uom,
@@ -720,7 +722,7 @@ export class InventoryService {
     } catch (error) {
       // Two users adding the same source at once: the unique (sourceOfPartId, partFlag) index decides.
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
-        throw new ConflictError(`${main.partNumber} already has a ${sourceLabel(data.source)} record, or the part number is taken`);
+        throw new ConflictError(`${main.partNumber} already has a ${sourceLabel(data.source)} record`);
       throw error;
     }
   }
@@ -805,8 +807,8 @@ export class InventoryService {
     notes?: string;
     recordedById?: string;
   }) {
-    if (!Number.isInteger(data.quantity) || data.quantity === 0) {
-      throw new BadRequestError("Quantity must be a whole number other than 0");
+    if (!isQty(data.quantity) || data.quantity === 0) {
+      throw new BadRequestError("Quantity must be a number other than 0, with at most 2 decimals");
     }
     const part = await this.inventoryRepository.findSparePartById(data.partId);
     if (!part) {
@@ -918,10 +920,12 @@ export class InventoryService {
    * Legacy Part Query and Part Enquiry: stock at the home premises, alternates, and other branches;
    * a part missing from Part Master is looked up in the Mobis catalogue so it can be created.
    */
-  async partQuery(partNumber: string, homeBranchId?: string | null) {
-    const part = await prisma.sparePart.findFirst({
-      where: { partNumber: { equals: partNumber, mode: "insensitive" } },
-    });
+  async partQuery(partNumber: string, homeBranchId?: string | null, source?: string | null) {
+    // A bare number means the main part; `source` picks one of its source records (same number).
+    const partId = await findPartIdByNumber(prisma, partNumber, source);
+    const part = partId ? await prisma.sparePart.findUnique({ where: { id: partId } }) : null;
+    if (!part && source && (await findPartIdByNumber(prisma, partNumber)))
+      throw new NotFoundError(`Part ${partNumber} has no ${sourceLabel(source)} record`);
     if (!part) {
       // Part Master may hold the number in another form ("0K566 12121" for "0K56612121"): offer those first.
       const similar = await findSimilarParts(prisma, partNumber);
@@ -959,9 +963,23 @@ export class InventoryService {
         },
       }),
     ]);
+    // Every record carrying this number (main part and source records), so the page can switch between them.
+    const mainId = part.sourceOfPartId ?? part.id;
+    const family = await prisma.sparePart.findMany({
+      where: { OR: [{ id: mainId }, { sourceOfPartId: mainId }] },
+      select: { id: true, partNumber: true, partFlag: true, sourceOfPartId: true, partStatus: true },
+    });
     return {
       source: "PART_MASTER" as const,
       ...buildPartQuery({ part, alternates, branches, stocks, homeBranchId }),
+      sourceRecords: family.sort(bySourceOrder).map((r) => ({
+        partId: r.id,
+        partNumber: r.partNumber,
+        partFlag: r.partFlag,
+        sourceLabel: sourceLabel(r.partFlag),
+        isMain: !r.sourceOfPartId,
+        partStatus: r.partStatus,
+      })),
     };
   }
 
@@ -1265,8 +1283,8 @@ export class InventoryService {
     reason?: string;
     status?: string;
   }) {
-    if (!Number.isInteger(data.quantity) || data.quantity <= 0)
-      throw new BadRequestError("Returned quantity must be a positive integer");
+    if (!isQty(data.quantity) || data.quantity <= 0)
+      throw new BadRequestError("Returned quantity must be above zero, with at most 2 decimals");
     return prisma.$transaction(async (tx) => {
       const initial = await tx.partIssuance.findUnique({
         where: { id: data.partIssuanceId },
@@ -1412,14 +1430,17 @@ export class InventoryService {
     );
 
     const notificationService = new NotificationService();
-    await notificationService.notifyRole(
-      ROLES.GENERAL_STORE_MANAGER,
-      undefined,
+    // Whoever may approve transfers at the supplying branch, or across branches.
+    await notificationService.notifyUsers(
+      await usersForAudiences([
+        { permission: PERMISSIONS.TRANSFER_APPROVE, branchId: transfer.sourceBranchId, crossBranch: true },
+      ]),
       {
         type: "TRANSFER_REQUESTED",
         title: "New transfer request",
         message: `Transfer ${transfer.transferNumber} requested from ${sourceBranch.name} to ${reqBranch.name}.`,
         link: `/transfers`,
+        branchId: transfer.sourceBranchId,
       },
     );
 
@@ -1468,14 +1489,15 @@ export class InventoryService {
       message: `Transfer ${transfer.transferNumber} (${branchNames[transfer.sourceBranchId] ?? transfer.sourceBranchId} → ${branchNames[transfer.requestingBranchId] ?? transfer.requestingBranchId}) was approved.`,
       link: `/transfers`,
     };
-    await notificationService.notifyUsers([transfer.requestedById], {
-      ...payload,
-      branchId: transfer.requestingBranchId,
-    });
-    await notificationService.notifyRole(
-      ROLES.BRANCH_STORE_MANAGER,
-      transfer.requestingBranchId,
-      payload,
+    // The requester and whoever receives transfers at the requesting branch.
+    await notificationService.notifyUsers(
+      [
+        ...new Set([
+          transfer.requestedById,
+          ...(await usersForAudiences([{ permission: PERMISSIONS.TRANSFER_RECEIVE, branchId: transfer.requestingBranchId }])),
+        ]),
+      ],
+      { ...payload, branchId: transfer.requestingBranchId },
     );
 
     return updated;
@@ -1567,14 +1589,15 @@ export class InventoryService {
       message: `Transfer ${transfer.transferNumber} (${branchNames[transfer.sourceBranchId] ?? transfer.sourceBranchId} → ${branchNames[transfer.requestingBranchId] ?? transfer.requestingBranchId}) has been dispatched.`,
       link: `/transfers`,
     };
-    await notificationService.notifyUsers([transfer.requestedById], {
-      ...payload,
-      branchId: transfer.requestingBranchId,
-    });
-    await notificationService.notifyRole(
-      ROLES.BRANCH_STORE_MANAGER,
-      transfer.requestingBranchId,
-      payload,
+    // The requester and whoever receives transfers at the requesting branch.
+    await notificationService.notifyUsers(
+      [
+        ...new Set([
+          transfer.requestedById,
+          ...(await usersForAudiences([{ permission: PERMISSIONS.TRANSFER_RECEIVE, branchId: transfer.requestingBranchId }])),
+        ]),
+      ],
+      { ...payload, branchId: transfer.requestingBranchId },
     );
 
     return updated;
@@ -1643,14 +1666,15 @@ export class InventoryService {
       message: `Transfer ${transfer.transferNumber} (${branchNames[transfer.sourceBranchId] ?? transfer.sourceBranchId} → ${branchNames[transfer.requestingBranchId] ?? transfer.requestingBranchId}) has been received.`,
       link: `/transfers`,
     };
-    await notificationService.notifyUsers([transfer.requestedById], {
-      ...payload,
-      branchId: transfer.requestingBranchId,
-    });
-    await notificationService.notifyRole(
-      ROLES.BRANCH_STORE_MANAGER,
-      transfer.requestingBranchId,
-      payload,
+    // The requester and whoever receives transfers at the requesting branch.
+    await notificationService.notifyUsers(
+      [
+        ...new Set([
+          transfer.requestedById,
+          ...(await usersForAudiences([{ permission: PERMISSIONS.TRANSFER_RECEIVE, branchId: transfer.requestingBranchId }])),
+        ]),
+      ],
+      { ...payload, branchId: transfer.requestingBranchId },
     );
 
     return updated;

@@ -11,6 +11,7 @@
  * stock; for branch-bought records (L/U/R) it also sets the dealer rate to the cost and recalculates
  * retail. Mobis records keep Finance's price. Lines can be corrected after posting, with a reason.
  */
+import { cancelReason, lockReceipt, markReceiptCancelled, takeReceiptStockBack } from "../inventory/receiptCancel";
 import { MrnSource, PartStatus, Prisma } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { config } from "../../config";
@@ -78,7 +79,7 @@ const partSelect = {
     taxable: true,
     unitPrice: true,
     retailRate: true,
-    sourceOfPart: { select: { id: true, partNumber: true } },
+    sourceOfPart: { select: { id: true, partNumber: true, partFlag: true } },
   },
 } as const;
 
@@ -169,7 +170,7 @@ export class VendorReceiptService {
   }
 
   private async activeParts(partIds: string[]) {
-    const parts = await prisma.sparePart.findMany({ where: { id: { in: partIds } }, select: { id: true, partNumber: true, partStatus: true, taxable: true } });
+    const parts = await prisma.sparePart.findMany({ where: { id: { in: partIds } }, select: { id: true, partNumber: true, partFlag: true, partStatus: true, taxable: true } });
     for (const id of partIds) {
       const part = parts.find((p) => p.id === id);
       if (!part) throw new NotFoundError(`Part ${id} not found`);
@@ -193,7 +194,7 @@ export class VendorReceiptService {
     // Legacy never received a vendor invoice twice since 2024; a second delivery on the same invoice needs a reason.
     const duplicateReason = input.duplicateReason?.trim() || null;
     const duplicate = await prisma.materialReceiptNote.findFirst({
-      where: { source: MrnSource.VENDOR, vendorId: vendor.id, invoiceNumber: { equals: invoiceNumber, mode: "insensitive" } },
+      where: { source: MrnSource.VENDOR, vendorId: vendor.id, invoiceNumber: { equals: invoiceNumber, mode: "insensitive" }, cancelledAt: null },
       select: { mrnNumber: true },
     });
     if (duplicate && !duplicateReason) {
@@ -277,9 +278,10 @@ export class VendorReceiptService {
       await tx.$queryRaw`SELECT id FROM "MaterialReceiptNote" WHERE id = ${id} FOR UPDATE`;
       const mrn = await tx.materialReceiptNote.findUnique({
         where: { id },
-        include: { lines: { include: { part: { select: { partNumber: true, taxable: true } } } } },
+        include: { lines: { include: { part: { select: { partNumber: true, partFlag: true, taxable: true } } } } },
       });
       if (!mrn || mrn.source !== MrnSource.VENDOR) throw new NotFoundError("Vendor receipt not found");
+      if (mrn.cancelledAt) throw new ConflictError(`MRN ${mrn.mrnNumber} is cancelled and cannot be corrected`);
 
       const edits: Omit<Prisma.MaterialReceiptNoteEditCreateManyInput, "mrnId">[] = [];
       const log = (field: string, oldValue: unknown, newValue: unknown, partNumber?: string) =>
@@ -308,7 +310,7 @@ export class VendorReceiptService {
       if (!edits.length && !changes.length) throw new BadRequestError("Nothing to change");
 
       for (const change of [...changes].sort((a, b) => a.partId.localeCompare(b.partId))) {
-        const partNumber = change.partNumber ?? (await tx.sparePart.findUniqueOrThrow({ where: { id: change.partId }, select: { partNumber: true } })).partNumber;
+        const partNumber = change.partNumber ?? (await tx.sparePart.findUniqueOrThrow({ where: { id: change.partId }, select: { partNumber: true, partFlag: true } })).partNumber;
         if (change.delta < 0) {
           // Units come off only while still on the shelf: what was sold or issued cannot be un-received.
           const taken = await tx.inventoryStock.updateMany({
@@ -374,6 +376,33 @@ export class VendorReceiptService {
     return this.getReceipt(id);
   }
 
+  /**
+   * Cancels a vendor MRN posted in error. The record and its number stay; every line's stock is taken back out by a
+   * dated reversal movement, and the MRN drops out of registers and totals. Allowed only while nothing depends on it:
+   * no unit returned to the vendor and every received unit still in stock at the branch. Part prices the MRN set
+   * are not rolled back (the next receipt sets them again).
+   */
+  async cancelReceipt(id: string, input: { reason: string }, actorId: string) {
+    const reason = cancelReason(input.reason);
+
+    await prisma.$transaction(async (tx) => {
+      await lockReceipt(tx, id);
+      const mrn = await tx.materialReceiptNote.findUnique({
+        where: { id },
+        include: { lines: { include: { part: { select: { partNumber: true } } } }, _count: { select: { returns: true } } },
+      });
+      if (!mrn || mrn.source !== MrnSource.VENDOR) throw new NotFoundError("Vendor receipt not found");
+      if (mrn.cancelledAt) throw new ConflictError(`MRN ${mrn.mrnNumber} is already cancelled`);
+      if (mrn._count.returns > 0 || mrn.lines.some((l) => l.returnedQuantity > 0)) {
+        throw new ConflictError(`MRN ${mrn.mrnNumber} has parts returned to the vendor and cannot be cancelled; correct it instead`);
+      }
+      await takeReceiptStockBack(tx, mrn, { type: "RECEIVED", label: `MRN ${mrn.mrnNumber}`, reason, actorId });
+      await markReceiptCancelled(tx, mrn, reason, actorId);
+    }, TX_OPTIONS);
+
+    return this.getReceipt(id);
+  }
+
   async listReceipts(filters: { branchId?: string; search?: string }) {
     const search = filters.search?.trim();
     return prisma.materialReceiptNote.findMany({
@@ -402,8 +431,9 @@ export class VendorReceiptService {
       include: {
         receivingBranch: branchSelect,
         receivedBy: userSelect,
+        cancelledBy: userSelect,
         vendorParty: vendorSelect,
-        lines: { include: { part: partSelect }, orderBy: { part: { partNumber: "asc" } } },
+        lines: { include: { part: partSelect }, orderBy: [{ part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }] },
         edits: { include: { editedBy: userSelect }, orderBy: { createdAt: "asc" } },
         returns: { select: { id: true, returnNumber: true, returnDate: true, totalQuantity: true, netAmount: true, fullReturn: true }, orderBy: { returnDate: "asc" } },
       },

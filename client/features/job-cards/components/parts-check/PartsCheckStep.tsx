@@ -31,6 +31,8 @@ import { StageActionBar } from "../workspace/StageActionBar";
 import { StageCard } from "../workspace/StageCard";
 import { ChangePartDialog } from "./ChangePartDialog";
 import { NoteActionDialog } from "./NoteActionDialog";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
+import { partNumberText } from "@/features/inventory/lib/part-codes";
 
 function LoadProblem({ onRetry, fetching }: { onRetry: () => void; fetching: boolean }) {
   return (
@@ -281,7 +283,7 @@ function PartRow({
     const answer = option.available >= quantity ? "IN_STOCK" : option.available > 0 ? "PARTLY_IN_STOCK" : "ORDER_REQUIRED";
     send(
       { answer, quantity, note: draft.note.trim() || undefined, replacement: { sparePartId: option.id, reason } },
-      `${item.description} changed to ${option.partNumber}. Check the stock answer.`,
+      `${item.description} changed to ${partNumberText(option.partNumber, option.partFlag)}. Check the stock answer.`,
       () => setChanging(false),
     );
   };
@@ -297,7 +299,10 @@ function PartRow({
         <div className="min-w-0 space-y-1">
           <h3 id={`${id}-title`} className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
             <span className="text-muted-foreground tabular-nums">{number}.</span>
-            <span className="font-mono text-sm">{item.partNumber ?? NOT_PROVIDED}</span>
+            <span className="font-mono text-sm">
+              {item.partNumber ?? NOT_PROVIDED}
+              <PartSourceBadge flag={item.partFlag} />
+            </span>
             <span className="break-words">{item.description}</span>
           </h3>
           <p className="text-sm text-muted-foreground">

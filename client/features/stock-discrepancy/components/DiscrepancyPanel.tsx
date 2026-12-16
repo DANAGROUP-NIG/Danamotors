@@ -8,11 +8,11 @@ import { Field, inputCls } from "@/components/forms/FormField";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { INVENTORY_PERMISSIONS } from "@/features/auth/roles";
 import { useApproveDiscrepancy } from "../hooks";
-import type { DiscrepancyFields } from "../types";
+import { receiptKind, type DiscrepancyFields } from "../types";
 
-type ApprovableMrn = DiscrepancyFields & { id: string; mrnNumber: string; totalDamaged: number; totalShort: number };
+type ApprovableMrn = DiscrepancyFields & { id: string; mrnNumber: string; source?: string | null; totalDamaged: number; totalShort: number };
 
-/** The Approve button and its remark dialog; used on the MRN cards and on the pending list. */
+/** The Approve button and its remark dialog; used on the MRN and SRN cards and on the pending list. */
 export function ApproveDiscrepancyButton({ mrn, size = "sm" }: { mrn: ApprovableMrn; size?: "sm" | "default" }) {
   const approve = useApproveDiscrepancy();
   const [open, setOpen] = useState(false);
@@ -23,7 +23,7 @@ export function ApproveDiscrepancyButton({ mrn, size = "sm" }: { mrn: Approvable
       <Button size={size} variant="outline" className="gap-1.5" onClick={() => setOpen(true)}>
         <CheckCircle2 className="size-4" /> Approve
       </Button>
-      <ModalFame isOpen={open} onClose={() => setOpen(false)} title={`Approve shortage on MRN ${mrn.mrnNumber}`}>
+      <ModalFame isOpen={open} onClose={() => setOpen(false)} title={`Approve shortage on ${receiptKind(mrn.source)} ${mrn.mrnNumber}`}>
         <form
           className="grid gap-4 p-5"
           onSubmit={(event) => {

@@ -21,9 +21,7 @@ import { ActionMenuItem } from "@/components/ui/ActionMenuItem";
 import { DataTable, Column } from "@/components/ui/table-components/DataTable";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
 import { DataTableFilterChips } from "@/components/ui/table-components/DataTableFilterChips";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
-import { useDataTableSelection } from "@/hooks/use-data-table-selection";
 import {
   downloadCsv,
   downloadExcel,
@@ -36,6 +34,7 @@ import { useBranchStore } from "@/store/branch.store";
 import { PageHeader } from "@/components/headers/page-header";
 import { useQuotations } from "../hooks/use-quotations";
 import type { Quotation } from "../types/quotation.types";
+import { formatDate } from "@/lib/format";
 
 const PAGE_SIZE = 10;
 
@@ -72,7 +71,7 @@ function formatQuotationText(q: Quotation) {
     `Description: ${q.description}`,
     `Amount: ${formatMoney(q)}`,
     `Status: ${q.status}`,
-    `Issued: ${new Date(q.createdAt).toLocaleDateString()}`,
+    `Issued: ${formatDate(q.createdAt)}`,
   ].join("\n");
 }
 
@@ -102,7 +101,7 @@ function quotationToExportable(
     amount: q.amount,
     currency: q.currency,
     status: q.status,
-    issued: new Date(q.createdAt).toLocaleDateString("en-NG"),
+    issued: formatDate(q.createdAt),
   };
 }
 
@@ -177,38 +176,9 @@ export function QuotationsPage() {
 
   const quotations = useMemo(() => data?.estimates ?? [], [data?.estimates]);
 
-  const selection = useDataTableSelection<Quotation>({
-    data: quotations,
-    rowKey: (q) => q.id,
-  });
 
   function exportSelected(items: Quotation[]) {
     downloadCsv(filename(), items.map(quotationToExportable), exportColumns());
-  }
-
-  function exportSelectedExcel(items: Quotation[]) {
-    downloadExcel(filename(), items.map(quotationToExportable), exportColumns());
-  }
-
-  function shareSelected(items: Quotation[]) {
-    const text = items.map(formatQuotationText).join("\n\n---\n\n");
-    shareItems({
-      title: `${items.length} Dana Motors Quotation${items.length === 1 ? "" : "s"}`,
-      text,
-    });
-  }
-
-  function emailSelected(items: Quotation[]) {
-    const body = items.map(formatQuotationText).join("\n\n---\n\n");
-    openMailto({
-      subject: `${items.length} Quotation${items.length === 1 ? "" : "s"} from Dana Motors`,
-      body,
-    });
-  }
-
-  function whatsappSelected(items: Quotation[]) {
-    const message = items.map(formatQuotationText).join("\n\n---\n\n");
-    openWhatsApp({ message });
   }
 
   const columns: Column<Quotation>[] = [
@@ -260,7 +230,7 @@ export function QuotationsPage() {
     },
     {
       header: "Issued",
-      render: (q) => <span className="text-muted-foreground">{new Date(q.createdAt).toLocaleDateString()}</span>,
+      render: (q) => <span className="text-muted-foreground">{formatDate(q.createdAt)}</span>,
     },
     {
       header: "Actions",
@@ -361,13 +331,19 @@ export function QuotationsPage() {
             : "No quotations yet."
         }
         rowKey={(q) => q.id}
+        bulk={{
+          noun: "quotation",
+          filename: () => filename(),
+          columns: exportColumns(),
+          rows: (items) => items.map(quotationToExportable),
+          formatText: formatQuotationText,
+        }}
         skeletonRowCount={5}
         page={page}
         pageSize={PAGE_SIZE}
         total={data?.meta?.total ?? 0}
         totalPages={data?.meta?.totalPages ?? 1}
         onPageChange={setPage}
-        selection={selection}
       >
         <div className="flex flex-col gap-4">
           <DataTableToolbar
@@ -379,49 +355,6 @@ export function QuotationsPage() {
             filters={<DataTableFilterChips options={STATUS_FILTER_OPTIONS} selected={statusFilter} onChange={setStatusFilter} />}
           />
 
-          <DataTableBulkToolbar
-            selectedCount={selection.selectedIds.size}
-            totalCount={data?.meta?.total ?? 0}
-            selectedItems={selection.selectedItems}
-            onClear={selection.clear}
-            actions={[
-              {
-                id: "export",
-                label: "CSV",
-                icon: <Download className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelected,
-              },
-              {
-                id: "excel",
-                label: "Excel",
-                icon: <FileSpreadsheet className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelectedExcel,
-              },
-              {
-                id: "share",
-                label: "Share",
-                icon: <Share2 className="size-3.5" />,
-                variant: "ghost",
-                onClick: shareSelected,
-              },
-              {
-                id: "email",
-                label: "Email",
-                icon: <Mail className="size-3.5" />,
-                variant: "ghost",
-                onClick: emailSelected,
-              },
-              {
-                id: "whatsapp",
-                label: "WhatsApp",
-                icon: <MessageCircle className="size-3.5" />,
-                variant: "ghost",
-                onClick: whatsappSelected,
-              },
-            ]}
-          />
         </div>
       </DataTable>
     </div>

@@ -27,13 +27,14 @@ import {
   type PriceAdjustment,
 } from "../api/mobis-pricing.api";
 import { NumberInput } from "@/components/forms/NumberInput";
+import { formatDate } from "@/lib/format";
 
 const RUNS_KEY = ["mobis-pricing", "adjustments"] as const;
 const thCls = "px-3 py-2 text-left text-xs font-medium uppercase tracking-wider text-slate-500 whitespace-nowrap";
 const tdCls = "px-3 py-1.5 whitespace-nowrap";
 const naira = (n: number | null | undefined) => (n == null ? "—" : `₦${n.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const day = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—");
+const day = (d: string | null) => (d ? formatDate(d) : "—");
 const errorMessage = (error: unknown, fallback: string) =>
   (error as { response?: { data?: { message?: string; errors?: { message: string }[] } } })?.response?.data?.errors?.[0]?.message ??
   (error as { response?: { data?: { message?: string } } })?.response?.data?.message ??
@@ -192,6 +193,21 @@ function BulletinCard({ pricing }: { pricing: MobisPricing }) {
   const [remarks, setRemarks] = useState("");
   const [filter, setFilter] = useState<BulletinStatus>("INCREASE");
   const [confirming, setConfirming] = useState(false);
+  const [dragging, setDragging] = useState(false);
+
+  // The input's accept attribute only filters the file dialog, so dropped files are checked here.
+  function onDrop(e: React.DragEvent<HTMLLabelElement>) {
+    e.preventDefault();
+    setDragging(false);
+    if (busy) return;
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    if (!/\.xlsx?$/i.test(file.name)) {
+      toast.error(`${file.name} is not a supported file. Use .xlsx or .xls.`);
+      return;
+    }
+    onFile(file);
+  }
 
   function clear() {
     setParsed(null);
@@ -248,15 +264,29 @@ function BulletinCard({ pricing }: { pricing: MobisPricing }) {
     <section className="rounded-xl border border-slate-200 bg-white p-5">
       <h2 className="font-semibold">Mobis price bulletin</h2>
       <p className="mt-1 text-sm text-slate-500">
-        Upload the bulletin exactly as Mobis sends it (e.g. <i>KIA - Irregular Price Adjustment 06-11-2026 - Others.xlsx</i>). All sheets are read; only the
+        Upload the bulletin exactly as Mobis sends it (e.g. <i>KIA - Irregular Price Adjustment 06-11-2026 - Others.xlsx</i>). Only the WITH SALES sheet is read (MAIN in older bulletins); the NO SALES sheet is ignored. Only the
         part number and the new US$ list price are used. Dealer rate = list × ₦{pricing.conversionRate} × {pricing.dealerFactor}; retail rate = dealer rate × part
         category multiplier. Only parts whose dealer rate goes up are changed.
       </p>
 
       {!parsed ? (
-        <label className="mt-4 flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-slate-200 p-8 text-sm text-slate-500 hover:border-primary/40">
+        <label
+          className={cn(
+            "mt-4 flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-slate-200 p-8 text-sm text-slate-500 transition-colors hover:border-primary/40",
+            dragging && "border-primary bg-primary/5 text-primary",
+          )}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = busy ? "none" : "copy";
+            if (!busy && !dragging) setDragging(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+          }}
+          onDrop={onDrop}
+        >
           {busy ? <Loader2 className="size-6 animate-spin" /> : <Upload className="size-6" />}
-          {busy ? "Reading the bulletin…" : "Choose the bulletin (.xlsx)"}
+          {busy ? "Reading the bulletin…" : dragging ? "Drop the file to read it" : "Choose the bulletin (.xlsx), or drag it here"}
           <input ref={fileRef} type="file" accept=".xlsx,.xls" className="hidden" disabled={busy} onChange={(e) => onFile(e.target.files?.[0])} />
         </label>
       ) : (

@@ -42,8 +42,8 @@ import {
 const include = {
   lines: {
     include: {
-      sparePart: { select: { partNumber: true } },
-      requestedSparePart: { select: { partNumber: true } },
+      sparePart: { select: { partNumber: true, partFlag: true } },
+      requestedSparePart: { select: { partNumber: true, partFlag: true } },
       returns: { select: { quantity: true, status: true } },
       jobCardLines: true,
     },

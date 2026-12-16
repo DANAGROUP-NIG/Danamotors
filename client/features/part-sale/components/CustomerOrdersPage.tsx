@@ -29,6 +29,33 @@ const FILTERS = [
 
 const sum = (o: CustomerOrderListItem, key: "pickedQuantity" | "billedQuantity") => o.lines.reduce((s, l) => s + l[key], 0);
 
+const EXPORT_COLUMNS = [
+  { key: "cpoNumber", label: "CPO #" },
+  { key: "customer", label: "Customer" },
+  { key: "customerCode", label: "Customer code" },
+  { key: "customerRef", label: "Customer ref." },
+  { key: "date", label: "Date" },
+  { key: "ordered", label: "Ordered" },
+  { key: "picked", label: "Picked" },
+  { key: "billed", label: "Billed" },
+  { key: "value", label: "Value (NGN)" },
+  { key: "status", label: "Status" },
+];
+
+const exportRows = (items: CustomerOrderListItem[]) =>
+  items.map((o) => ({
+    cpoNumber: o.cpoNumber,
+    customer: customerName(o.customer),
+    customerCode: o.customer.code ?? "",
+    customerRef: o.customerRefNo ?? "",
+    date: fmtDate(o.orderDate),
+    ordered: o.totalQuantity,
+    picked: sum(o, "pickedQuantity"),
+    billed: sum(o, "billedQuantity"),
+    value: o.totalAmount,
+    status: ORDER_STATUS_LABELS[o.status],
+  }));
+
 /** CPD customer purchase orders (legacy Customer Purchase Order and Pick List screens). */
 export function CustomerOrdersPage() {
   const router = useRouter();
@@ -132,6 +159,12 @@ export function CustomerOrdersPage() {
           isFetching={isFetching}
           emptyMessage={committed || status ? "No orders match." : "No customer orders yet. Use New CPO to create one."}
           rowKey={(o) => o.id}
+          bulk={{
+            noun: "customer order",
+            filename: () => `customer-orders-${new Date().toISOString().split("T")[0]}`,
+            columns: EXPORT_COLUMNS,
+            rows: exportRows,
+          }}
           page={page}
           pageSize={PAGE_SIZE}
           total={items.length}

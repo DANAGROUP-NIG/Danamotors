@@ -32,6 +32,8 @@ danamotors/
 | [stock-transfers.md](./stock-transfers.md) | CPD and inter-branch transfer workflow: indent, picking, STN, cases, MRN |
 | [barcode-labels.md](./barcode-labels.md) | Part barcode labels on the Zebra at a handheld station PC: the page, the 2" × 2" label, how the station prints |
 | [handheld.md](./handheld.md) | Handheld picking for indents and CPOs, and checking Mobis MITs on the handheld before the MRN |
+| [handheld-storekeeper-guide.md](./handheld-storekeeper-guide.md) | Store staff guide to the handheld: send, count, pick, post, switching it off, problems, station install for IT |
+| [handheld-device.md](./handheld-device.md) | The MC3190 itself: what survives a cold boot, where the app keeps its files, DataWedge |
 | [mobis-receiving.md](./mobis-receiving.md) | Receiving purchases: Mobis MIT file upload and MRN to CPD stock; vendor receipts for local, used and repaired parts |
 | [mobis-pricing.md](./mobis-pricing.md) | Finance: Mobis conversion rate, dealer factor, price bulletins and rate-change revaluation (prices only go up) |
 | [part-sale.md](./part-sale.md) | CPD part sale: customer purchase order, picking, counter-sale bill, sale return |

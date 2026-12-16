@@ -21,12 +21,10 @@ import { Card, CardContent } from "@/components/ui/card";
 import { DataTable, Column } from "@/components/ui/table-components/DataTable";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
 import { DataTableFilterChips } from "@/components/ui/table-components/DataTableFilterChips";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { ActionMenuItem } from "@/components/ui/ActionMenuItem";
 import { PageHeader } from "@/components/headers/page-header";
-import { useDataTableSelection } from "@/hooks/use-data-table-selection";
 import {
   copyToClipboard,
   downloadCsv,
@@ -40,6 +38,7 @@ import { useApproveTransfer, useDispatchTransfer, useReceiveTransfer, useRejectT
 import type { Transfer } from "../types/transfer.types";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { INVENTORY_PERMISSIONS } from "@/features/auth/roles";
+import { formatDate } from "@/lib/format";
 
 const STATUS_FILTERS = ["", "Pending", "Approved", "Dispatched", "Received", "Rejected", "Cancelled"] as const;
 const STATUS_LABELS: Record<string, string> = {
@@ -85,13 +84,13 @@ function transferExportRows(transfers: Transfer[]) {
     totalQuantity: transfer.items.reduce((sum, item) => sum + item.requestedQuantity, 0),
     requestedBy: `${transfer.requestedBy.firstName} ${transfer.requestedBy.lastName}`,
     status: transfer.status,
-    createdAt: new Date(transfer.createdAt).toLocaleDateString(),
+    createdAt: formatDate(transfer.createdAt),
   }));
 }
 
 function formatTransferText(transfer: Transfer) {
   const quantity = transfer.items.reduce((sum, item) => sum + item.requestedQuantity, 0);
-  return `*Transfer ${transfer.transferNumber}*\nFrom: ${transfer.sourceBranch.name}\nTo: ${transfer.requestingBranch.name}\nItems: ${transfer.items.length} (${quantity} total)\nStatus: ${transfer.status}\nRequested by: ${transfer.requestedBy.firstName} ${transfer.requestedBy.lastName}\nDate: ${new Date(transfer.createdAt).toLocaleDateString()}`;
+  return `*Transfer ${transfer.transferNumber}*\nFrom: ${transfer.sourceBranch.name}\nTo: ${transfer.requestingBranch.name}\nItems: ${transfer.items.length} (${quantity} total)\nStatus: ${transfer.status}\nRequested by: ${transfer.requestedBy.firstName} ${transfer.requestedBy.lastName}\nDate: ${formatDate(transfer.createdAt)}`;
 }
 
 export function TransfersPage() {
@@ -145,10 +144,6 @@ export function TransfersPage() {
     () => searched.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
     [page, searched],
   );
-  const selection = useDataTableSelection<Transfer>({
-    data: paginated,
-    rowKey: (transfer) => transfer.id,
-  });
 
   function exportTransfers(transfers: Transfer[], format: "csv" | "excel") {
     const filename = `transfers-${new Date().toISOString().split("T")[0]}`;
@@ -213,7 +208,7 @@ export function TransfersPage() {
     },
     {
       header: "Date",
-      render: (t) => <span className="text-muted-foreground">{new Date(t.createdAt).toLocaleDateString()}</span>,
+      render: (t) => <span className="text-muted-foreground">{formatDate(t.createdAt)}</span>,
     },
     {
       header: "Status",
@@ -373,13 +368,19 @@ export function TransfersPage() {
             : "No transfers yet."
         }
         rowKey={(t) => t.id}
+        bulk={{
+          noun: "transfer",
+          filename: () => `transfers-${new Date().toISOString().split("T")[0]}`,
+          columns: TRANSFER_EXPORT_COLUMNS,
+          rows: transferExportRows,
+          formatText: formatTransferText,
+        }}
         skeletonRowCount={5}
         page={page}
         pageSize={PAGE_SIZE}
         total={total}
         totalPages={totalPages}
         onPageChange={setPage}
-        selection={selection}
       >
         <div className="flex flex-col gap-4">
           <DataTableToolbar
@@ -389,44 +390,6 @@ export function TransfersPage() {
             onClearSearch={clearSearch}
             placeholder="Search by transfer # or branch…"
             filters={<DataTableFilterChips options={STATUS_FILTER_OPTIONS} selected={statusFilter} onChange={setStatusFilter} />}
-          />
-          <DataTableBulkToolbar
-            selectedCount={selection.selectedIds.size}
-            totalCount={total}
-            selectedItems={selection.selectedItems}
-            onClear={selection.clear}
-            actions={[
-              {
-                id: "export",
-                label: "CSV",
-                icon: <Download />,
-                onClick: (items) => exportTransfers(items, "csv"),
-              },
-              {
-                id: "excel",
-                label: "Excel",
-                icon: <FileSpreadsheet />,
-                onClick: (items) => exportTransfers(items, "excel"),
-              },
-              {
-                id: "share",
-                label: "Share",
-                icon: <Share2 />,
-                onClick: shareTransfers,
-              },
-              {
-                id: "email",
-                label: "Email",
-                icon: <Mail />,
-                onClick: emailTransfers,
-              },
-              {
-                id: "whatsapp",
-                label: "WhatsApp",
-                icon: <MessageCircle />,
-                onClick: whatsappTransfers,
-              },
-            ]}
           />
         </div>
       </DataTable>

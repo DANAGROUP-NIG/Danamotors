@@ -211,7 +211,7 @@ async function ensureMisReference(ctx: DemoContext, ref: Reference) {
     const { category: _category, ...rest } = p;
     const fields = { ...rest, warrantyRate: "warrantyRate" in p ? p.warrantyRate : null };
     const part =
-      (await prisma.sparePart.findUnique({ where: { partNumber: p.partNumber } })) ??
+      (await prisma.sparePart.findFirst({ where: { partNumber: p.partNumber, sourceOfPartId: null } })) ??
       (await prisma.sparePart.create({ data: { ...fields, taxable: true } }));
     parts[key] = { id: part.id, partFlag: part.partFlag, retailRate: part.retailRate ?? part.unitPrice, warrantyRate: part.warrantyRate, name: part.name };
     for (const branchKey of ["main", "second"] as const) {

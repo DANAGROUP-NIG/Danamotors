@@ -1,4 +1,5 @@
 import prisma from "../../prisma/client";
+import { NOT_LEGACY_PLACEHOLDER } from "../customer/customer-placeholder";
 
 const TAKE_PER_CATEGORY = 5;
 
@@ -53,6 +54,7 @@ export class SearchService {
       where: {
         mergedIntoId: null,
         branchId,
+        AND: [NOT_LEGACY_PLACEHOLDER],
         OR: [
           ...(nameParts.length > 1
             ? [

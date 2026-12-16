@@ -53,7 +53,7 @@ export class LabelService {
       },
       orderBy: { partNumber: "asc" },
       take: 20,
-      select: { id: true, partNumber: true, name: true, priceCategoryCode: true, inventoryStocks: { where: { branchId }, select: { quantity: true, rackLocation: true } } },
+      select: { id: true, partNumber: true, partFlag: true, name: true, priceCategoryCode: true, inventoryStocks: { where: { branchId }, select: { quantity: true, rackLocation: true } } },
     });
     return parts.map(({ inventoryStocks, ...p }) => ({ ...p, bin: inventoryStocks[0]?.rackLocation ?? null, stock: inventoryStocks[0]?.quantity ?? 0 }));
   }

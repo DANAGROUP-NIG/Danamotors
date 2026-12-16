@@ -7,6 +7,7 @@ import { Eye, FileSpreadsheet, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/headers/page-header";
+import { PendingShortagesNotice } from "@/features/stock-discrepancy/components/PendingShortagesNotice";
 import { DataTable, Column } from "@/components/ui/table-components/DataTable";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
 import { DataTableFilterChips } from "@/components/ui/table-components/DataTableFilterChips";
@@ -26,6 +27,37 @@ import {
 import type { MitStatus, MobisMitListItem } from "../types/mobis.types";
 
 const PAGE_SIZE = 10;
+
+const EXPORT_COLUMNS = [
+  { key: "mitNumber", label: "MIT #" },
+  { key: "invoiceNumber", label: "Mobis invoice" },
+  { key: "received", label: "Received" },
+  { key: "mode", label: "Mode" },
+  { key: "lines", label: "Lines" },
+  { key: "quantity", label: "Qty" },
+  { key: "cases", label: "Cases" },
+  { key: "invoiceValue", label: "Invoice value (invoice currency)" },
+  { key: "conversionRate", label: "Conversion rate" },
+  { key: "valueNaira", label: "Value (NGN)" },
+  { key: "mrnNumber", label: "MRN #" },
+  { key: "status", label: "Status" },
+];
+
+const exportRows = (items: MobisMitListItem[]) =>
+  items.map((m) => ({
+    mitNumber: m.mitNumber,
+    invoiceNumber: m.invoiceNumber,
+    received: m.physicalReceiptDate ? fmtDate(m.physicalReceiptDate) : "",
+    mode: m.receivedMode ? RECEIVED_MODE_LABELS[m.receivedMode] : "",
+    lines: m._count.lines,
+    quantity: m.totalQuantity,
+    cases: m.totalCases ?? "",
+    invoiceValue: m.totalAmount,
+    conversionRate: m.conversionRate,
+    valueNaira: Math.round(m.totalAmount * m.conversionRate * 100) / 100,
+    mrnNumber: m.mrn?.mrnNumber ?? "",
+    status: MIT_STATUS_LABELS[m.status],
+  }));
 const FILTERS = [
   { label: "All", value: "" },
   { label: "Awaiting MRN", value: "IN_TRANSIT" },
@@ -38,6 +70,8 @@ export function MobisReceiptsPage() {
   const router = useRouter();
   const { hasPermission } = useAuth();
   const canUpload = hasPermission(INVENTORY_PERMISSIONS.STOCK_UPDATE);
+  // The server leaves invoice values out for users who cannot see dealer rates (costVisibility.ts).
+  const canSeeCost = hasPermission(INVENTORY_PERMISSIONS.SPAREPART_COST_READ);
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
   const [committed, setCommitted] = useState("");
@@ -74,15 +108,19 @@ export function MobisReceiptsPage() {
         </span>
       ),
     },
-    {
-      header: "Invoice value",
-      render: (m) => (
-        <span className="text-muted-foreground">
-          {fmtPrice(m.totalAmount)}
-          <span className="block text-sm">{fmtNaira(m.totalAmount * m.conversionRate)} @ {m.conversionRate}</span>
-        </span>
-      ),
-    },
+    ...(canSeeCost
+      ? [
+          {
+            header: "Invoice value",
+            render: (m: MobisMitListItem) => (
+              <span className="text-muted-foreground">
+                {fmtPrice(m.totalAmount)}
+                <span className="block text-sm">{fmtNaira(m.totalAmount * m.conversionRate)} @ {m.conversionRate}</span>
+              </span>
+            ),
+          },
+        ]
+      : []),
     {
       header: "MRN #",
       render: (m) => <span className="font-mono text-sm text-muted-foreground">{m.mrn?.mrnNumber ?? "—"}</span>,
@@ -120,6 +158,8 @@ export function MobisReceiptsPage() {
         }
       />
 
+      <PendingShortagesNotice source="MOBIS" />
+
       {isError ? (
         <Card>
           <CardContent className="py-12 text-center text-sm text-red-500">Failed to load MITs.</CardContent>
@@ -134,6 +174,12 @@ export function MobisReceiptsPage() {
             committed || status ? "No Mobis invoices match." : "No Mobis invoices yet. Use Upload MIT to import one."
           }
           rowKey={(m) => m.id}
+          bulk={{
+            noun: "MIT",
+            filename: () => `mits-${new Date().toISOString().split("T")[0]}`,
+            columns: EXPORT_COLUMNS,
+            rows: exportRows,
+          }}
           page={page}
           pageSize={PAGE_SIZE}
           total={items.length}

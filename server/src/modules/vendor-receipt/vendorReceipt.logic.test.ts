@@ -37,7 +37,7 @@ describe("vendor receipt logic", () => {
   it("rejects duplicate parts, fractional or zero quantities and zero prices", () => {
     expect(() => checkReceiptLines([])).toThrow("at least one part");
     expect(() => checkReceiptLines([{ partId: "a", quantity: 1, unitPrice: 1 }, { partId: "a", quantity: 1, unitPrice: 1 }])).toThrow("only once");
-    expect(() => checkReceiptLines([{ partId: "a", quantity: 1.5, unitPrice: 1 }])).toThrow("whole numbers");
+    expect(() => checkReceiptLines([{ partId: "a", quantity: 1.555, unitPrice: 1 }])).toThrow("at most 2 decimals");
     expect(() => checkReceiptLines([{ partId: "a", quantity: 1, unitPrice: 0 }])).toThrow("greater than zero");
   });
 

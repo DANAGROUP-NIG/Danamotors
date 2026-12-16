@@ -61,7 +61,7 @@ export async function seedPdi(ctx: DemoContext, ref: Reference) {
   const inventory = new InventoryService();
   const parts = {} as Record<keyof typeof PDI_PARTS, string>;
   for (const [key, p] of Object.entries(PDI_PARTS) as [keyof typeof PDI_PARTS, (typeof PDI_PARTS)[keyof typeof PDI_PARTS]][]) {
-    const part = (await prisma.sparePart.findUnique({ where: { partNumber: p.partNumber } }))
+    const part = (await prisma.sparePart.findFirst({ where: { partNumber: p.partNumber, sourceOfPartId: null } }))
       ?? (await prisma.sparePart.create({ data: { ...p, taxable: true } }));
     parts[key] = part.id;
     if (!(await prisma.inventoryStock.findUnique({ where: { branchId_partId: { branchId, partId: part.id } } }))) {

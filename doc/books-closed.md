@@ -7,7 +7,9 @@ are locked. It replaces legacy **Year End**, which froze each closed year (`Faye
   year holds documents dated 2 January to 31 December 2025.
 - **No carry-forward.** Legacy Year End also created next year's number series and opening stock and party
   balances. Here numbering restarts each calendar year by itself, and balances are computed from
-  transactions, so only the lock is needed.
+  transactions, so only the lock is needed. Next year's opening stock is Current Stock Balance as on
+  31 December; on dealer rate it uses the rate in force that day, so it does not change after a price
+  bulletin (see [parts-reports.md](./parts-reports.md)).
 
 ## The dates
 
@@ -72,6 +74,25 @@ change to lines also changes the locked totals on the head.
 
 Not covered: job cards, estimates, labour slips, customer orders and indents (service and ordering
 documents, not books), and stock takes (their adjustments are stock ledger rows, which are covered).
+
+## Year-end snapshot
+
+Legacy Year End froze the closing stock and party balances as next year's openings. Here they are always
+computed, so closing is followed by a **snapshot** of the figures as they stood, for the auditors:
+
+- **When:** the Books closed screen takes one right after a close (company or branch). If none exists for
+  the company closed date (closed some other way, or the snapshot failed), the screen says so and offers
+  **Take snapshot** (`books:close`).
+- **What:** three sections as on the closed date: Current Stock Balance at dealer rate (the rate in force
+  that day), Current Stock Balance on FIFO, and Party Outstanding (debits, unadjusted credits, net). A
+  company snapshot covers every branch with a Branch column; a branch close covers that branch.
+- **Only a closed date** can be snapshotted (`POST /api/books-closed/snapshots` returns 400 otherwise), so
+  the figures are final.
+- **Frozen:** table `YearEndSnapshot`; the trigger `year_end_snapshot_frozen` refuses UPDATE and DELETE
+  (migration `20261209150000_year_end_snapshot`). Reopening and closing again takes a new snapshot; the old
+  one stays. Taking one writes the audit event `YEAR_END_SNAPSHOT_TAKEN`.
+- **Reading:** `books:close` or `financereport:read`. Each snapshot downloads as an Excel workbook, a sheet
+  per section (`GET /api/books-closed/snapshots`, `/snapshots/:id`).
 
 ## The error
 

@@ -19,12 +19,14 @@ import { partSaleKeys, searchSalePartsRequest } from "../api/part-sale.api";
 import { useCreateOrder } from "../hooks/use-part-sale";
 import { fmtCurrency, isCpd } from "../lib/part-sale-format";
 import type { CustomerSearchResult } from "../types/part-sale.types";
+import { isQty } from "@/lib/quantity";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 type DraftLine = { part: PartSearchResult; quantity: string };
 
 const toInt = (v: string) => {
   const n = Number(v);
-  return Number.isInteger(n) && n > 0 ? n : 0;
+  return isQty(n) && n > 0 ? n : 0;
 };
 const isoDate = (d: Date) => d.toISOString().slice(0, 10);
 const inThreeMonths = () => {
@@ -86,7 +88,7 @@ export function OrderCreateForm() {
     if (!customer) e.customer = "Select the customer";
     if (lines.length === 0) e.lines = "Add at least one part";
     for (const l of lines) {
-      if (!toInt(l.quantity)) e[l.part.id] = "Enter a whole quantity above zero";
+      if (!toInt(l.quantity)) e[l.part.id] = "Enter a quantity above zero (at most 2 decimals)";
       if (l.part.retailRate == null) e[l.part.id] = "This part has no retail rate. Set it in Part Master first.";
     }
     setErrors(e);
@@ -214,7 +216,7 @@ export function OrderCreateForm() {
                   return (
                     <tr key={l.part.id} className="border-t border-slate-100 align-top">
                       <td className="px-3 py-2">
-                        <p className="font-mono font-medium">{l.part.partNumber}</p>
+                        <p className="font-mono font-medium">{l.part.partNumber}<PartSourceBadge flag={l.part.partFlag} /></p>
                         <p className="text-slate-500">{l.part.name}</p>
                         {errors[l.part.id] && <p className="text-red-500">{errors[l.part.id]}</p>}
                       </td>

@@ -99,12 +99,11 @@ export type PartSourceRecord = {
 
 export type PartSources = { mainPartId: string; branchId: string | null; records: PartSourceRecord[] };
 
+// A source record takes its main part's number; its source is its part flag.
 export type SourceRecordPayload = {
   source: string;
-  partNumber: string;
   dealerRate: number;
   priceCategoryCode?: string | null;
-  confirmDifferentPart?: boolean;
 };
 
 /** A Part Master part whose number differs from another only by spaces, hyphens, case or hidden characters. */
@@ -263,4 +262,6 @@ export type PartQueryResult = {
   alternates: PartQueryAlternateRow[];
   otherBranches: PartQueryRow[];
   totals: { premisesStock: number; otherBranchesStock: number };
+  // Every record carrying this number: the main part and its source records (local, used…), main first.
+  sourceRecords?: { partId: string; partNumber: string; partFlag: string; sourceLabel: string; isMain: boolean; partStatus: PartStatus }[];
 };

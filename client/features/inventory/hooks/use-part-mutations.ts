@@ -19,6 +19,7 @@ import type {
   StockLocationPayload,
   UpdatePartMasterPayload,
 } from "../types/inventory.types";
+import { partSourceLabel } from "../lib/part-codes";
 
 type ApiError = {
   response?: { status?: number; data?: { message?: string; errors?: { field?: string; message: string }[] } };
@@ -131,7 +132,7 @@ export function useCreateSourceRecord(mainPartId: string) {
     mutationFn: (payload: SourceRecordPayload) => createSourceRecordRequest(mainPartId, payload),
     onSuccess: (part) => {
       refresh();
-      toast.success(`Source record ${part.partNumber} added`);
+      toast.success(`${partSourceLabel(part.partFlag)} record of ${part.partNumber} added`);
     },
     onError: (error) => toast.error(partErrorMessage(error, "Failed to add the source record")),
   });

@@ -40,6 +40,9 @@ export type Mrn = {
   /** Absent for users without sparepart:cost:read. */
   totalValue: number;
   receivedBy: PersonRef | null;
+  cancelledAt?: string | null;
+  cancelReason?: string | null;
+  cancelledBy?: PersonRef | null;
 } & DiscrepancyFields;
 
 export type MobisMit = {
@@ -64,9 +67,11 @@ export type MobisMit = {
   createdBy: PersonRef | null;
   lines: MobisMitLine[];
   mrn: Mrn | null;
+  /** MRNs raised on this MIT and cancelled; each sent the MIT back in transit to be received again. */
+  cancelledMrns?: Mrn[];
 };
 
-export type MobisMitListItem = Omit<MobisMit, "lines" | "mrn"> & {
+export type MobisMitListItem = Omit<MobisMit, "lines" | "mrn" | "cancelledMrns"> & {
   mrn: { id: string; mrnNumber: string; receiptDate: string; totalValue: number } | null;
   _count: { lines: number };
 };

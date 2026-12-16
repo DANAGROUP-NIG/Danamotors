@@ -22,12 +22,12 @@ export function RepeatTag({ status, className }: { status: RepeatStatus; classNa
         "inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold",
         status === "PENDING_REVIEW" && "border-amber-200 bg-amber-50 text-amber-800",
         status === "CONFIRMED" && "border-red-200 bg-red-50 text-red-700",
-        status === "NOT_REPEAT" && "border-border bg-muted text-muted-foreground",
+        (status === "NOT_REPEAT" || status === "NOT_REVIEWED") && "border-border bg-muted text-muted-foreground",
         className,
       )}
     >
       <Repeat2 className="size-3" aria-hidden="true" />
-      {status === "PENDING_REVIEW" ? "Repeat, review pending" : status === "CONFIRMED" ? "Repeat" : "Not a repeat"}
+      {status === "PENDING_REVIEW" ? "Repeat, review pending" : status === "CONFIRMED" ? "Repeat" : status === "NOT_REVIEWED" ? "Repeat, not reviewed" : "Not a repeat"}
     </span>
   );
 }

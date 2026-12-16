@@ -359,6 +359,6 @@ describe("checkStnLineEdit", () => {
 
   it("refuses a line already received or a bad quantity", () => {
     expect(() => checkStnLineEdit({ ...line, accounted: 1 }, 4, 0)).toThrow(ConflictError);
-    expect(() => checkStnLineEdit(line, 1.5, 0)).toThrow(BadRequestError);
+    expect(() => checkStnLineEdit(line, 1.555, 0)).toThrow(BadRequestError);
   });
 });

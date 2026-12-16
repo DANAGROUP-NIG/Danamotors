@@ -11,6 +11,7 @@ import { copyToClipboard } from "@/lib/table-actions";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { useBranch } from "../hooks/use-branch";
 import { BranchEditForm } from "./BranchEditForm";
+import { formatDate } from "@/lib/format";
 
 export function DetailField({ label, value }: { label: string; value?: ReactNode }) {
   return (
@@ -39,7 +40,7 @@ function Stat({ label, value }: { label: string; value: number }) {
   );
 }
 
-const date = (value?: string | null) => value ? new Date(value).toLocaleDateString() : undefined;
+const date = (value?: string | null) => value ? formatDate(value) : undefined;
 
 export function BranchDetailPage({ id }: { id: string }) {
   const { data, isLoading, isError } = useBranch(id);

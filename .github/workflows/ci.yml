@@ -67,6 +67,11 @@ jobs:
       - name: 🔍  Typecheck (tsc --noEmit)
         run: npm run lint
 
+      # The legacy data migration (server/migration) writes straight into the schema: a schema change that
+      # breaks it fails here, in the pull request that made it.
+      - name: 🔍  Typecheck the data migration
+        run: npm run migration:typecheck
+
       - name: 🏗️  Build (compile to dist/)
         run: npm run build
 

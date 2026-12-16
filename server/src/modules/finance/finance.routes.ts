@@ -51,7 +51,7 @@ import {
 import { FinanceController } from "./finance.controller";
 import { validateRequest } from "../../middleware/requestValidator";
 import { authMiddleware } from "../../middleware/authMiddleware";
-import { requireAnyPermission, requirePermission, requireRole } from "../../middleware/authorize";
+import { requirePermission, requireRole } from "../../middleware/authorize";
 import { PERMISSIONS, ROLES } from "../../shared/constants/roles";
 import {
   updateInvoiceSchema,
@@ -523,12 +523,6 @@ router.put(
  *     summary: Cancel a bill with a required remark
  *     responses:
  *       200: { description: Bill cancelled }
- * /finance/banks:
- *   get:
- *     tags: [Finance]
- *     summary: List active receiving banks
- *     responses:
- *       200: { description: Receiving banks }
  * /finance/receipts/{id}:
  *   patch:
  *     tags: [Finance]
@@ -708,12 +702,7 @@ router.get(
   validateRequest(receiptIdParamSchema),
   controller.getReceipt,
 );
-router.get(
-  "/banks",
-  // Receiving banks: for receipts, and the Receipt Register's bank filter.
-  requireAnyPermission(PERMISSIONS.RECEIPT_READ, PERMISSIONS.RECEIPT_REGISTER_READ, PERMISSIONS.FINANCE_REPORT_READ),
-  controller.listBanks,
-);
+// GET /finance/banks and the Bank Master live in bank-master.routes.ts.
 router.get(
   "/service-advisors",
   requirePermission(PERMISSIONS.JOB_BILL_CREATE),

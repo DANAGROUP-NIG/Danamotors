@@ -67,6 +67,9 @@ export type VendorReceipt = {
   conversionRate: number;
   duplicateReason: string | null;
   editedAt: string | null;
+  /** Set when the MRN was cancelled: kept with its number, stock taken back out, left out of registers. */
+  cancelledAt: string | null;
+  cancelReason: string | null;
   totalReceived: number;
   totalValue: number;
   taxAmount: number;
@@ -75,6 +78,7 @@ export type VendorReceipt = {
   receivingBranchId: string;
   receivingBranch: BranchRef;
   receivedBy: Person | null;
+  cancelledBy?: Person | null;
   vendorParty: Omit<Vendor, "name"> | null;
   lines: VendorReceiptLine[];
   edits: { id: string; field: string; partNumber: string | null; oldValue: string | null; newValue: string | null; reason: string; createdAt: string; editedBy: Person | null }[];

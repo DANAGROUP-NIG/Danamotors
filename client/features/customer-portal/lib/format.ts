@@ -1,25 +1,17 @@
+import { formatDate as sharedFormatDate, formatDateTime as sharedFormatDateTime } from "@/lib/format";
+
 export function formatDate(value?: string | Date | null): string {
   if (!value) return "—";
   const date = typeof value === "string" ? new Date(value) : value;
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+  return sharedFormatDate(date);
 }
 
 export function formatDateTime(value?: string | Date | null): string {
   if (!value) return "—";
   const date = typeof value === "string" ? new Date(value) : value;
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return sharedFormatDateTime(date);
 }
 
 export function formatCurrency(amount?: number | null): string {

@@ -87,8 +87,9 @@ describe("priceSale", () => {
     expect(priceSale([{ quantity: 1, rate: 28419498, vatPercent: 7.5 }], 100).totals.total).toBe(0);
   });
 
-  it("rejects fractional quantities and out-of-range percentages", () => {
-    expect(() => priceSale([{ quantity: 1.5, rate: 10, vatPercent: 0 }], 0)).toThrow(/whole numbers/);
+  it("allows quantities to 2 decimals and rejects out-of-range percentages", () => {
+    expect(() => priceSale([{ quantity: 1.5, rate: 10, vatPercent: 0 }], 0)).not.toThrow();
+    expect(() => priceSale([{ quantity: 1.555, rate: 10, vatPercent: 0 }], 0)).toThrow(/at most 2 decimals/);
     expect(() => priceSale([{ quantity: 1, rate: 10, vatPercent: 0 }], 101)).toThrow(/between 0 and 100/);
   });
 });

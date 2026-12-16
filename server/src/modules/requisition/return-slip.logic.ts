@@ -1,3 +1,4 @@
+import { isQty, roundQty } from "../../shared/quantity";
 import { ChargeType, Prisma } from '@prisma/client';
 import { BadRequestError } from '../../shared/errors/appError';
 import { lineAmount, sumMoney } from '../finance/money';
@@ -8,15 +9,15 @@ export function effectiveReturnedQuantity(returns: { quantity: number; status: s
 }
 
 export function assertReturnQuantity(issued: number, alreadyReturned: number, quantity: number) {
-  if (!Number.isInteger(quantity) || quantity <= 0) throw new BadRequestError('Return quantity must be a positive integer');
+  if (!isQty(quantity) || quantity <= 0) throw new BadRequestError('Return quantity must be above zero, with at most 2 decimals');
   if (alreadyReturned < 0 || alreadyReturned + quantity > issued) throw new BadRequestError('Return quantity exceeds issued minus already returned');
 }
 
 export function remainingReturnCharges(line: {
   quantityIssued: number; rate: Prisma.Decimal; approvalPercent: Prisma.Decimal | null; customerPercent: Prisma.Decimal | null;
 }, chargeType: ChargeType, returned: number) {
-  if (!Number.isInteger(returned) || returned < 0 || returned > line.quantityIssued) throw new BadRequestError('Returned quantity is outside the issued quantity');
-  return requisitionAmounts(chargeType, line.quantityIssued - returned, line.rate.toNumber(), line.approvalPercent?.toNumber(), line.customerPercent?.toNumber());
+  if (!isQty(returned) || returned < 0 || returned > line.quantityIssued) throw new BadRequestError('Returned quantity is outside the issued quantity');
+  return requisitionAmounts(chargeType, roundQty(line.quantityIssued - returned), line.rate.toNumber(), line.approvalPercent?.toNumber(), line.customerPercent?.toNumber());
 }
 
 export function returnSlipFooter(lines: { quantity: number; amount: Prisma.Decimal | null }[]) {

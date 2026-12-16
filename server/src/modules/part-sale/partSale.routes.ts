@@ -13,6 +13,7 @@ import {
   customerSearchSchema,
   idParamSchema,
   listCounterSalesSchema,
+  packCounterSaleSchema,
   listOrdersSchema,
   partSearchSchema,
   pendingOrderLinesSchema,
@@ -170,6 +171,17 @@ const returns = requirePermission(PERMISSIONS.PART_SALE_RETURN);
  *         application/json:
  *           example: { reason: Wrong part supplied, lines: [{ invoiceLineId: 4e5f6a7b-8c9d-4e0f-1a2b-3c4d5e6f7a8b, quantity: 1 }] }
  *     responses: { 201: { description: Counter sale with the new return } }
+ * /part-sale/counter-sales/{id}/packing:
+ *   post:
+ *     tags: [Part Sale]
+ *     summary: Pack a billed counter sale into cases and make its packing list cum gate pass (legacy CaseHeader CC / PC)
+ *     description: One packing list per bill. Each bill line's case quantities must add up to what is left of it after returns; with no cases, everything goes into one case. Cancelling the bill cancels its cases and packing list.
+ *     parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           example: { transportMode: COURIER, courierName: UPS, waybillNumber: W5237529202, cases: [{ weight: 4, lines: [{ invoiceLineId: 4e5f6a7b-8c9d-4e0f-1a2b-3c4d5e6f7a8b, quantity: 2 }] }] }
+ *     responses: { 201: { description: Counter sale with its cases and packing list }, 409: { description: Bill cancelled or already packed } }
  * /part-sale/returns:
  *   get:
  *     tags: [Part Sale]
@@ -207,6 +219,7 @@ router.post("/counter-sales", bill, validateRequest(createCounterSaleSchema), co
 router.get("/counter-sales/:id", read, validateRequest(idParamSchema), controller.getCounterSale);
 router.patch("/counter-sales/:id/cancel", bill, validateRequest(cancelSchema), controller.cancelCounterSale);
 router.post("/counter-sales/:id/returns", returns, validateRequest(createReturnSchema), controller.createReturn);
+router.post("/counter-sales/:id/packing", bill, validateRequest(packCounterSaleSchema), controller.packCounterSale);
 
 router.get("/returns", read, controller.listReturns);
 

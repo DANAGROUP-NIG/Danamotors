@@ -68,6 +68,11 @@ export async function editVendorReceiptRequest(id: string, payload: EditVendorRe
   return data.receipt;
 }
 
+export async function cancelVendorReceiptRequest(id: string, reason: string) {
+  const data = await apiPost<{ receipt: VendorReceipt }>(`${BASE}/${id}/cancel`, { reason });
+  return data.receipt;
+}
+
 export async function createVendorReturnRequest(mrnId: string, payload: CreateVendorReturnPayload) {
   const data = await apiPost<{ return: VendorReturn }>(`${BASE}/${mrnId}/returns`, payload);
   return data.return;

@@ -9,6 +9,7 @@ type UseVehiclesParams = {
   search?: string;
   branchId?: string;
   customerId?: string;
+  previousOwnerId?: string;
 };
 
 export function useVehicles(params?: UseVehiclesParams) {

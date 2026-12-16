@@ -13,6 +13,7 @@ import { AppointmentsTable } from "./AppointmentsTable";
 import { AppointmentCreateForm } from "./AppointmentCreateForm";
 import { useAppointments } from "../hooks/use-appointments";
 import type { Appointment } from "../types/appointment.types";
+import { formatDateTime } from "@/lib/format";
 
 function toExportRow(
   a: Appointment,
@@ -26,10 +27,7 @@ function toExportRow(
       ? String(vehicle.registrationNumber)
       : "",
     branch: a.branch?.name ?? "",
-    scheduledAt: new Date(a.scheduledAt).toLocaleString(undefined, {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }),
+    scheduledAt: formatDateTime(a.scheduledAt),
     status: a.status,
     source: a.source,
     notes: a.notes ?? "",

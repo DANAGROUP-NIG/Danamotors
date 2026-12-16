@@ -140,6 +140,20 @@ namespace Danamotors.Hhdc.Device
             return r == null ? "" : r.Scanned;
         }
 
+        /// <summary>The source chosen with "Pick another flag" for the substitute; empty for a scanned part (its main part).</summary>
+        public string SubstituteFlag(int i)
+        {
+            LineResult r = Result(i);
+            return r == null || r.Scanned.Length == 0 ? "" : r.ScannedFlag;
+        }
+
+        /// <summary>The substitute for the screen: "96611P2700", or "96611P2700 flag L" for another source of a part.</summary>
+        public string SubstituteText(int i)
+        {
+            string f = SubstituteFlag(i);
+            return Substitute(i) + (f.Length > 0 ? " flag " + f : "");
+        }
+
         /// <summary>The part the line is picking: the substitute if there is one, else the ordered part.</summary>
         public string PickedPart(int i)
         {
@@ -276,27 +290,40 @@ namespace Danamotors.Hhdc.Device
         /// </summary>
         public LineResult SetSubstitute(int i, string part)
         {
+            return SetSubstitute(i, part, "");
+        }
+
+        /// <summary>
+        /// As SetSubstitute(i, part), for another source of the part chosen with "Pick another flag": `flag` names the
+        /// source. A source record carries its main part's number, so the same number with another flag is a substitute.
+        /// </summary>
+        public LineResult SetSubstitute(int i, string part, string flag)
+        {
             if (!Picking) throw new CountException("A substitute is picked only on an indent or a CPO");
             DocLine l = doc.Lines[i];
             string p = Norm.Code(Norm.PartFromScan(part));
+            string f = (flag ?? "").Trim().ToUpper();
             if (p.Length == 0 || p.Length > CountSession.MaxCodeLength) throw new CountException("Scan the part picked instead");
-            if (Norm.Key(p) == Norm.Key(l.PartNumber)) p = "";
-            if (Norm.Key(p) == Norm.Key(Substitute(i))) return Current(i);
+            if (Norm.Key(p) == Norm.Key(l.PartNumber) && (f.Length == 0 || f == l.Flag)) { p = ""; f = ""; }
+            if (Norm.Key(p) == Norm.Key(Substitute(i)) && f == SubstituteFlag(i)) return Current(i);
             if (p.Length > 0 && NotAPart(p)) throw new CountException("Part not found: " + p + ". Scan again.");
             if (Quantity(i) > 0)
                 throw new CountException(Quantity(i) + " of " + PickedPart(i) + " already picked on this line. One line ships one part: remove them first (Esc), or finish the line short.");
             LineResult r = Current(i);
             r.Scanned = p;
+            r.ScannedFlag = p.Length > 0 ? f : "";
             return Save(r);
         }
 
         /// <summary>
-        /// A part scan on line i: +1 (or -1). Scanning the ordered part on a line set to a substitute puts the line back
-        /// on the ordered part when nothing is picked yet, and is refused otherwise.
+        /// A part scan on line i: +1 (or -1). Scanning the ordered part on a line set to a different part puts the line back
+        /// on the ordered part when nothing is picked yet, and is refused otherwise. Another source of the same part (a
+        /// flag picked) has the same number on its label, so its scans count for it.
         /// </summary>
         public LineResult ScanPart(int i, string part, int delta, bool damaged)
         {
-            if (Picking && Substitute(i).Length > 0 && Norm.Key(Norm.Code(Norm.PartFromScan(part))) == Norm.Key(doc.Lines[i].PartNumber))
+            string ordered = Norm.Key(doc.Lines[i].PartNumber);
+            if (Picking && Substitute(i).Length > 0 && Norm.Key(Substitute(i)) != ordered && Norm.Key(Norm.Code(Norm.PartFromScan(part))) == ordered)
             {
                 if (Quantity(i) > 0)
                     throw new CountException("This line is picking " + Substitute(i) + " in place of " + doc.Lines[i].PartNumber + ". Scan " + Substitute(i) + ", or remove those first (Esc).");

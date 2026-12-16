@@ -7,16 +7,12 @@ import {
   Mail,
   MessageCircle,
   Link2,
-  FileSpreadsheet,
 } from "lucide-react";
 import { DataTable, type Column } from "@/components/ui/table-components/DataTable";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
-import { useDataTableSelection } from "@/hooks/use-data-table-selection";
 import {
   downloadCsv,
-  downloadExcel,
   shareItems,
   openMailto,
   openWhatsApp,
@@ -28,6 +24,7 @@ import { useUsers } from "@/features/users/hooks/use-users";
 import { useAuditLogs } from "../hooks/use-audit-logs";
 import type { AuditLog } from "../types/audit.types";
 import { AuditLogDetailModal } from "./AuditLogDetailModal";
+import { formatDateTime, formatTimestamp } from "@/lib/format";
 
 const PAGE_SIZE = 20;
 const selectClass = "h-10 min-w-36 rounded-lg border border-border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring";
@@ -64,7 +61,7 @@ function formatAuditText(log: AuditLog): string {
   const lines = [
     `*${log.action.replaceAll("_", " ")}*`,
     `User: ${formatUserName(log)}`,
-    `Time: ${new Date(log.createdAt).toLocaleString()}`,
+    `Time: ${formatTimestamp(log.createdAt)}`,
   ];
   if (log.details) lines.push(`Details: ${log.details}`);
   if (log.ipAddress) lines.push(`IP: ${log.ipAddress}`);
@@ -84,7 +81,7 @@ function exportColumns() {
 
 function toExportableRow(log: AuditLog) {
   return {
-    timestamp: new Date(log.createdAt).toLocaleString(),
+    timestamp: formatTimestamp(log.createdAt),
     user: formatUserName(log),
     email: log.user?.email ?? "",
     action: log.action.replaceAll("_", " "),
@@ -110,10 +107,6 @@ export function AuditLogTable() {
   const total = data?.meta.total ?? 0;
   const totalPages = data?.meta.totalPages ?? 1;
 
-  const selection = useDataTableSelection<AuditLog>({
-    data: logs,
-    rowKey: (log) => log.id,
-  });
 
   useEffect(() => setPage(1), [action, userId, dateFrom, dateTo]);
   useEffect(() => {
@@ -130,38 +123,8 @@ export function AuditLogTable() {
     );
   }
 
-  function exportSelectedExcel(items: AuditLog[]) {
-    const filename = `audit-logs-${new Date().toISOString().split("T")[0]}`;
-    downloadExcel(
-      filename,
-      items.map(toExportableRow),
-      exportColumns(),
-    );
-  }
-
-  function shareSelected(items: AuditLog[]) {
-    const text = items.map(formatAuditText).join("\n\n---\n\n");
-    shareItems({
-      title: `${items.length} Audit Log${items.length === 1 ? "" : "s"}`,
-      text,
-    });
-  }
-
-  function emailSelected(items: AuditLog[]) {
-    const body = items.map(formatAuditText).join("\n\n---\n\n");
-    openMailto({
-      subject: `${items.length} Audit Log${items.length === 1 ? "" : "s"}`,
-      body,
-    });
-  }
-
-  function whatsappSelected(items: AuditLog[]) {
-    const message = items.map(formatAuditText).join("\n\n---\n\n");
-    openWhatsApp({ message });
-  }
-
   const columns: Column<AuditLog>[] = [
-    { header: "Timestamp", className: "whitespace-nowrap", render: (log) => <span className="text-muted-foreground">{new Date(log.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }).replace(",", " ·")}</span> },
+    { header: "Timestamp", className: "whitespace-nowrap", render: (log) => <span className="text-muted-foreground">{formatDateTime(log.createdAt)}</span> },
     { header: "User", render: (log) => log.user ? <div><p className="font-medium">{log.user.firstName} {log.user.lastName}</p><p className="text-sm text-muted-foreground">{log.user.email}</p></div> : <span className="font-medium">System</span> },
     { header: "Action", className: "whitespace-nowrap", render: (log) => <span className={cn("inline-flex rounded-full px-2.5 py-1 text-sm font-semibold", actionColor(log.action))}>{log.action.replaceAll("_", " ")}</span> },
     { header: "Details", render: (log) => <span className="block max-w-sm truncate text-muted-foreground" title={log.details ?? ""}>{log.details || "—"}</span> },
@@ -231,13 +194,19 @@ export function AuditLogTable() {
         isLoading={isLoading}
         isFetching={isFetching}
         rowKey={(log) => log.id}
+        bulk={{
+          noun: "audit log",
+          filename: () => `audit-logs-${new Date().toISOString().split("T")[0]}`,
+          columns: exportColumns(),
+          rows: (items) => items.map(toExportableRow),
+          formatText: formatAuditText,
+        }}
         emptyMessage="No audit entries match these filters."
         page={page}
         pageSize={PAGE_SIZE}
         total={total}
         totalPages={totalPages}
         onPageChange={setPage}
-        selection={selection}
       >
         <div className="flex flex-col gap-4">
           <DataTableToolbar
@@ -258,49 +227,6 @@ export function AuditLogTable() {
             }
           />
 
-          <DataTableBulkToolbar
-            selectedCount={selection.selectedIds.size}
-            totalCount={total}
-            selectedItems={selection.selectedItems}
-            onClear={selection.clear}
-            actions={[
-              {
-                id: "export",
-                label: "CSV",
-                icon: <Download className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelected,
-              },
-              {
-                id: "excel",
-                label: "Excel",
-                icon: <FileSpreadsheet className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelectedExcel,
-              },
-              {
-                id: "share",
-                label: "Share",
-                icon: <Share2 className="size-3.5" />,
-                variant: "ghost",
-                onClick: shareSelected,
-              },
-              {
-                id: "email",
-                label: "Email",
-                icon: <Mail className="size-3.5" />,
-                variant: "ghost",
-                onClick: emailSelected,
-              },
-              {
-                id: "whatsapp",
-                label: "WhatsApp",
-                icon: <MessageCircle className="size-3.5" />,
-                variant: "ghost",
-                onClick: whatsappSelected,
-              },
-            ]}
-          />
         </div>
       </DataTable>
 

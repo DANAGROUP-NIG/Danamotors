@@ -1,3 +1,4 @@
+import { formatDate as sharedFormatDate, formatDateTime as sharedFormatDateTime } from "@/lib/format";
 import type { StatusTone } from "@/components/ui/table-components/StatusBadge";
 import type { RepeatReason, RepeatSource, RepeatStatus, RepeatWindow } from "../types/repeat-job.types";
 
@@ -16,16 +17,21 @@ export const REPEAT_STATUS: Record<RepeatStatus, { label: string; short: string;
   PENDING_REVIEW: { label: "Pending review", short: "Repeat · pending", tone: "amber" },
   CONFIRMED: { label: "Confirmed repeat", short: "Repeat · confirmed", tone: "red" },
   NOT_REPEAT: { label: "Not a repeat", short: "Not a repeat", tone: "gray" },
+  // Flagged in legacy and never reviewed (migration). Counts as a repeat, stays out of the review queue.
+  NOT_REVIEWED: { label: "Not reviewed (legacy)", short: "Repeat · not reviewed", tone: "gray" },
 };
+
+/** Statuses with no review yet: a reviewer can still record reasons. */
+export const awaitingReview = (status: RepeatStatus) => status === "PENDING_REVIEW" || status === "NOT_REVIEWED";
 
 export const REPEAT_SOURCE: Record<RepeatSource, string> = { AUTOMATIC: "Automatic", MANUAL: "Manual" };
 
 export function formatDate(value?: string | null) {
-  return value ? new Date(value).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "Africa/Lagos" }) : "—";
+  return value ? sharedFormatDate(value) : "—";
 }
 
 export function formatDateTime(value?: string | null) {
-  return value ? new Date(value).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }) : "—";
+  return value ? sharedFormatDateTime(value) : "—";
 }
 
 export const formatKm = (value: number | null | undefined) => (value === null || value === undefined ? "—" : `${value.toLocaleString("en-GB")} km`);

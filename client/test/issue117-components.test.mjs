@@ -185,6 +185,7 @@ test("combined and legacy bills print explicit job explanations without internal
     ],
   };
   const Page = load("features/invoices/components/InvoiceDetailPage.tsx", {
+    "@/lib/format": load("lib/format.ts"),
     "next/link": {
       default: ({ children }) => React.createElement("a", null, children),
     },

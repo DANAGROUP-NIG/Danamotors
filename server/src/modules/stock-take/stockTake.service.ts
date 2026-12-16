@@ -18,6 +18,7 @@ import { BadRequestError, ConflictError, NotFoundError } from "../../shared/erro
 import { lockStock, nextDocumentNumber, StockTransferService } from "../stock-transfer/stockTransfer.service";
 import { DOC_TYPES } from "../stock-transfer/stockTransfer.logic";
 import { recordBinChange } from "../inventory/partHistory";
+import { resolveByNumber, resolveCountedNumber } from "../inventory/partSource";
 import { cancelSentHandheldDocuments } from "../handheld/handheld.hooks";
 import { ROLES } from "../../shared/constants/roles";
 import {
@@ -105,7 +106,8 @@ export class StockTakeService {
   // ── Lookups ───────────────────────────────────────────────────────────────
 
   async searchParts(search: string, branchId: string) {
-    return new StockTransferService().searchParts({ search, sourceBranchId: branchId });
+    // Every source is counted: local, used and repaired records hold their own stock in the store's bins.
+    return new StockTransferService().searchParts({ search, sourceBranchId: branchId, allSources: true });
   }
 
   /**
@@ -583,19 +585,37 @@ export class StockTakeService {
     // Resolve part numbers first, so a part sent by number and by id is one group.
     const byId = [...new Set(entries.filter((e) => e.partId).map((e) => e.partId!))];
     const byNumber = [...new Set(entries.filter((e) => !e.partId && e.partNumber?.trim()).map((e) => e.partNumber!.trim().toUpperCase()))];
-    const parts = [
-      ...(byId.length ? await tx.sparePart.findMany({ where: { id: { in: byId } }, select: { id: true, partNumber: true } }) : []),
-      ...(byNumber.length
-        ? await tx.$queryRaw<{ id: string; partNumber: string }[]>`
-            SELECT "id", "partNumber" FROM "SparePart" WHERE UPPER("partNumber") = ANY(${byNumber}::text[])`
+    type Found = { id: string; partNumber: string; partFlag: string; sourceOfPartId: string | null };
+    const numbered = byNumber.length
+      ? await tx.$queryRaw<Found[]>`
+          SELECT "id", "partNumber", "partFlag", "sourceOfPartId" FROM "SparePart" WHERE UPPER("partNumber") = ANY(${byNumber}::text[])`
+      : [];
+    const parts: Found[] = [
+      ...(byId.length
+        ? await tx.sparePart.findMany({ where: { id: { in: byId } }, select: { id: true, partNumber: true, partFlag: true, sourceOfPartId: true } })
         : []),
+      ...numbered,
     ];
     const missing = byId.find((pid) => !parts.some((p) => p.id === pid));
     if (missing) throw new NotFoundError(`Part ${missing} not found`);
+    // A main part and its source records share a number: a count by number goes to the record already on this
+    // stock taking, else the main part, with a remark when other sources carry the number.
+    const onTake = new Set(
+      numbered.length
+        ? (await tx.stockTakeLine.findMany({ where: { stockTakeId: take.id, partId: { in: numbered.map((p) => p.id) } }, select: { partId: true } })).map(
+            (l) => l.partId!,
+          )
+        : [],
+    );
+    const byNumberResolved = new Map(
+      byNumber.map((n) => [n, resolveCountedNumber(numbered.filter((p) => p.partNumber.toUpperCase() === n), onTake)] as const),
+    );
     const groups = groupCounts(
       entries.map((e) => {
-        const known = e.partId ? undefined : parts.find((p) => p.partNumber.toUpperCase() === e.partNumber?.trim().toUpperCase());
-        return known ? { ...e, partId: known.id, partNumber: undefined } : e;
+        const found = e.partId ? undefined : byNumberResolved.get(e.partNumber?.trim().toUpperCase() ?? "");
+        if (!found?.part) return e;
+        const remarks = [e.remarks?.trim(), found.note].filter(Boolean).join("; ") || undefined;
+        return { ...e, partId: found.part.id, partNumber: undefined, remarks };
       }),
     );
     const partFor = (g: (typeof groups)[number]) => (g.partId ? parts.find((p) => p.id === g.partId) : undefined);
@@ -759,13 +779,14 @@ export class StockTakeService {
   private async relinkUnknownParts(tx: Tx, take: { id: string; branchId: string; type: StockTakeType }) {
     const unknown = await tx.stockTakeLine.findMany({ where: { stockTakeId: take.id, partId: null } });
     if (!unknown.length) return;
-    const parts = await tx.$queryRaw<{ id: string; partNumber: string }[]>`
-      SELECT "id", "partNumber" FROM "SparePart" WHERE UPPER("partNumber") = ANY(${unknown.map((l) => l.partNumber.toUpperCase())}::text[])`;
+    const parts = await tx.$queryRaw<{ id: string; partNumber: string; partFlag: string; sourceOfPartId: string | null }[]>`
+      SELECT "id", "partNumber", "partFlag", "sourceOfPartId" FROM "SparePart" WHERE UPPER("partNumber") = ANY(${unknown.map((l) => l.partNumber.toUpperCase())}::text[])`;
     if (!parts.length) return;
     const busy = await this.partsInOpenCounts(tx, take.branchId);
     const stock = await this.stockOf(tx, take.branchId, parts.map((p) => p.id));
     for (const line of unknown) {
-      const part = parts.find((p) => p.partNumber.toUpperCase() === line.partNumber.toUpperCase());
+      // A number now in Part Master joins its main part (source records share the number).
+      const part = resolveByNumber(parts.filter((p) => p.partNumber.toUpperCase() === line.partNumber.toUpperCase()));
       if (!part) continue;
       const same = await tx.stockTakeLine.findUnique({ where: { stockTakeId_partId: { stockTakeId: take.id, partId: part.id } } });
       if (same) {
