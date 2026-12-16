@@ -6,7 +6,7 @@
  *
  *   run.ps1 does: recreate danamotors_migration_sim → prisma migrate deploy → reference seed → this file (see README.md).
  *   npx ts-node --transpile-only load.ts <cutover yyyy-mm-dd> <codes from: database> (<data folder> <home store> <stock stores>)...
- *   e.g. load.ts 2026-06-05 AutoEnhancer data\CPDAutoEnhancer_2026-06-05 A A data\AutoEnhancer_2026-06-05 A A,QS
+ *   e.g. load.ts 2026-10-06 AutoEnhancer data\CPDAutoEnhancer_2026-10-06 A A data\AutoEnhancer_2026-10-06 A A,QS
  *
  * Sources load in the order given (CPD first: it owns the Mobis part master). Later sources reuse the branches,
  * parts, categories, vendors, designations and vehicles already loaded and only add what is new; every difference

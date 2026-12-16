@@ -2,8 +2,8 @@
 # (DataDir defaults to data\ beside this script, which git ignores: the exports are real customer data). See README.md.
 # Read only: SELECT statements against a copy of the legacy database (ApplicationIntent=ReadOnly): LocalDB on this PC,
 # or a SQL Server on another PC (LEGACY_SQL_SERVER / LEGACY_SQL_USER / LEGACY_SQL_PASSWORD in server\.env).
-#   .\export.ps1 -Database AutoEnhancer -Cutover 2026-06-05
-#   .\export.ps1 -Database CPDAutoEnhancer -Cutover 2026-06-05
+#   .\export.ps1 -Database AutoEnhancer -Cutover 2026-10-06
+#   .\export.ps1 -Database CPDAutoEnhancer -Cutover 2026-10-06
 # Run once per database; each export only reads its own database. load.ts joins them (transfers between
 # databases are matched there: the sender's STNs against the receiver's SRNs).
 # Cutover = the shared cutover date. Documents after it are left out; stock moved after it (a backup taken a few
@@ -11,7 +11,7 @@
 # Customers and vehicles are kept if they were active in the $Years years before it; parts and vendors in full.
 param(
   [string]$Database = "AutoEnhancer",
-  [string]$Cutover = "2026-06-05",
+  [string]$Cutover = "2026-10-06",
   [int]$Years = 5,
   [int]$EstimateDays = 30,
   # Every open customer order (type C) is loaded; $OrderMonths only splits recent from older ones in the report.
@@ -76,6 +76,14 @@ if ($sqlUser) {
 $conn = New-Object System.Data.SqlClient.SqlConnection $csb.ConnectionString
 $csb.Clear()
 $conn.Open()
+# A backup that ends well before the cutover was taken for an older cutover: its "open at the cutover" documents and
+# stock are really those of its last day. Warn rather than stop (a quiet branch can go days without a document).
+$lc = $conn.CreateCommand(); $lc.CommandText = "SELECT OBJECT_ID('Job')"; $hasJob = $lc.ExecuteScalar() -isnot [DBNull]
+$lc.CommandText = "SELECT CONVERT(char(10), MAX(d), 23) FROM (SELECT MAX(billdate) d FROM countersale WHERE billdate <= GETDATE()" + $(if ($hasJob) { " UNION ALL SELECT MAX(jobdate) FROM Job WHERE jobdate <= GETDATE()" } else { "" }) + ") x"
+$lastDoc = $lc.ExecuteScalar()
+if ($lastDoc -isnot [DBNull] -and ([datetime]$lastDoc).AddDays(14) -lt [datetime]$Cutover) {
+  Write-Warning "$Database ends on $lastDoc, more than 14 days before the cutover $Cutover. Restore a newer backup, or pass -Cutover for this backup's date."
+}
 $since = ([datetime]$Cutover).AddYears(-$Years).AddDays(1)
 
 function Export($name, $sql) {
