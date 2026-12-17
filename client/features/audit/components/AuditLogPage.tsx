@@ -19,6 +19,7 @@ import { ChangeLogTable } from "./ChangeLogTable";
 import { ChangeLogSummary } from "./ChangeLogSummary";
 import { ChangeDetailModal } from "./ChangeDetailModal";
 import { EXPORT_COLUMNS, toExportRows } from "./change-log-format";
+import { formatTimestamp } from "@/lib/format";
 
 const TABS = [
   { id: "changes", label: "Changes" },
@@ -80,7 +81,7 @@ function exportColumns() {
 
 function toExportableRow(log: AuditLog): ExportableAuditRow {
   return {
-    timestamp: new Date(log.createdAt).toLocaleString(),
+    timestamp: formatTimestamp(log.createdAt),
     user: formatUserName(log),
     email: log.user?.email ?? "",
     action: log.action.replaceAll("_", " "),

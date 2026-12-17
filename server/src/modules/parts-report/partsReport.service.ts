@@ -243,7 +243,7 @@ export class PartsReportService {
         invoice: { select: { invoiceNumber: true, issuedDate: true, partsDiscountPercent: true, customer: customerSelect } },
         customerOrderLine: { select: { order: { select: { cpoNumber: true } } } },
       },
-      orderBy: [{ invoice: { issuedDate: "asc" } }, { invoice: { invoiceNumber: "asc" } }, { part: { partNumber: "asc" } }],
+      orderBy: [{ invoice: { issuedDate: "asc" } }, { invoice: { invoiceNumber: "asc" } }, { part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
     });
     return lines.map((l) => ({
       billNumber: l.invoice.invoiceNumber,
@@ -541,7 +541,7 @@ export class PartsReportService {
         },
       },
       include: { part: partSelect, order: { select: { cpoNumber: true, orderDate: true, status: true, customerRefNo: true, customer: customerSelect } } },
-      orderBy: [{ order: { orderDate: "asc" } }, { order: { cpoNumber: "asc" } }, { part: { partNumber: "asc" } }],
+      orderBy: [{ order: { orderDate: "asc" } }, { order: { cpoNumber: "asc" } }, { part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
     });
     return lines
       .map((l) => ({ l, pending: l.orderedQuantity - l.billedQuantity - l.cancelledQuantity }))
@@ -591,7 +591,7 @@ export class PartsReportService {
         part: partSelect,
         challan: { select: { challanNumber: true, challanDate: true, gatePassNumber: true, customer: customerSelect } },
       },
-      orderBy: [{ challan: { challanDate: "asc" } }, { challan: { challanNumber: "asc" } }, { part: { partNumber: "asc" } }],
+      orderBy: [{ challan: { challanDate: "asc" } }, { challan: { challanNumber: "asc" } }, { part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
     });
     return lines.map((l) => {
       const [y, m, d] = LAGOS_DAY.format(l.challan.challanDate).split("-");
@@ -618,6 +618,7 @@ export class PartsReportService {
         part: partWhere(f),
         mrn: {
           source: { not: MrnSource.BRANCH_TRANSFER },
+          cancelledAt: null,
           receiptDate: dateRange(f),
           ...(f.branchId && { receivingBranchId: f.branchId }),
           ...(f.vendor && { vendor: f.vendor }),
@@ -628,7 +629,7 @@ export class PartsReportService {
         part: partSelect,
         mrn: { select: { id: true, mrnNumber: true, receiptDate: true, vendor: true, invoiceNumber: true, invoiceDate: true, mit: { select: { mitNumber: true, invoiceDate: true } } } },
       },
-      orderBy: [{ mrn: { vendor: "asc" } }, { mrn: { receiptDate: "asc" } }, { mrn: { mrnNumber: "asc" } }, { part: { partNumber: "asc" } }],
+      orderBy: [{ mrn: { vendor: "asc" } }, { mrn: { receiptDate: "asc" } }, { mrn: { mrnNumber: "asc" } }, { part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
     });
     if (f.option !== "SUMMARY") {
       return lines.map((l) => ({
@@ -690,7 +691,7 @@ export class PartsReportService {
         part: partSelect,
         mit: { select: { mitNumber: true, transitDate: true, invoiceNumber: true, conversionRate: true, status: true } },
       },
-      orderBy: [{ mit: { transitDate: "asc" } }, { mit: { mitNumber: "asc" } }, { lineNumber: "asc" }, { part: { partNumber: "asc" } }],
+      orderBy: [{ mit: { transitDate: "asc" } }, { mit: { mitNumber: "asc" } }, { lineNumber: "asc" }, { part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
     });
     return lines.map((l) => {
       const cancelled = l.mit.status === MitStatus.CANCELLED;
@@ -720,7 +721,7 @@ export class PartsReportService {
       where: {
         receivedQuantity: { gt: 0 },
         part: partWhere(f),
-        mrn: { receiptDate: dateRange(f), ...(f.branchId && { receivingBranchId: f.branchId }) },
+        mrn: { cancelledAt: null, receiptDate: dateRange(f), ...(f.branchId && { receivingBranchId: f.branchId }) },
       },
       include: {
         part: partSelect,
@@ -759,6 +760,7 @@ export class PartsReportService {
         part: partWhere(f),
         mrn: {
           source: srn ? MrnSource.BRANCH_TRANSFER : { not: MrnSource.BRANCH_TRANSFER },
+          cancelledAt: null,
           receiptDate: dateRange(f),
           ...(f.branchId && { receivingBranchId: f.branchId }),
           ...(f.otherBranchId && { sourceBranchId: f.otherBranchId }),
@@ -784,11 +786,12 @@ export class PartsReportService {
             invoiceNumber: true,
             mit: { select: { mitNumber: true } },
             sourceBranch: { select: { name: true } },
+            stnReference: true,
             stn: { select: { stnNumber: true, packingList: { select: { packingNumber: true } } } },
           },
         },
       },
-      orderBy: [{ mrn: { receiptDate: "asc" } }, { mrn: { mrnNumber: "asc" } }, { part: { partNumber: "asc" } }],
+      orderBy: [{ mrn: { receiptDate: "asc" } }, { mrn: { mrnNumber: "asc" } }, { part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
     });
     return lines.map((l) => ({
       mrnNumber: l.mrn.mrnNumber,
@@ -796,7 +799,7 @@ export class PartsReportService {
       from: (srn ? l.mrn.sourceBranch?.name : l.mrn.vendor) ?? "",
       ...(srn
         ? {
-            stnNumber: l.mrn.stn?.stnNumber ?? "",
+            stnNumber: l.mrn.stn?.stnNumber ?? l.mrn.stnReference ?? "",
             packingNumber: l.mrn.stn?.packingList?.packingNumber ?? "",
             caseNumber: (l.stnLine?.caseLines ?? []).map((c) => c.case.caseNumber).join(", "),
           }
@@ -822,7 +825,7 @@ export class PartsReportService {
       },
       include: {
         part: partSelect,
-        requestedPart: { select: { partNumber: true } },
+        requestedPart: { select: { partNumber: true, partFlag: true } },
         pickingList: {
           select: {
             pickingNumber: true,
@@ -883,7 +886,7 @@ export class PartsReportService {
           },
         },
       },
-      orderBy: [{ stn: { documentDate: "asc" } }, { stn: { stnNumber: "asc" } }, { part: { partNumber: "asc" } }],
+      orderBy: [{ stn: { documentDate: "asc" } }, { stn: { stnNumber: "asc" } }, { part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
     });
     const rows = lines.map((l) => ({
       group: documentHeading(l.stn.stnNumber, l.stn.documentDate, (byStore ? l.stn.sourceBranch : l.stn.destinationBranch).name),
@@ -908,13 +911,13 @@ export class PartsReportService {
     const lines = await prisma.materialReceiptLine.findMany({
       where: {
         part: partWhere(f),
-        mrn: { source: "BRANCH_TRANSFER", receiptDate: dateRange(f), ...(f.branchId && { receivingBranchId: f.branchId }) },
+        mrn: { source: "BRANCH_TRANSFER", cancelledAt: null, receiptDate: dateRange(f), ...(f.branchId && { receivingBranchId: f.branchId }) },
       },
       include: {
         part: partSelect,
         mrn: { select: { mrnNumber: true, receiptDate: true, sourceBranch: { select: { name: true } } } },
       },
-      orderBy: [{ mrn: { receiptDate: "asc" } }, { mrn: { mrnNumber: "asc" } }, { part: { partNumber: "asc" } }],
+      orderBy: [{ mrn: { receiptDate: "asc" } }, { mrn: { mrnNumber: "asc" } }, { part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
     });
     return lines.map((l) => {
       const store = l.mrn.sourceBranch?.name ?? "";
@@ -952,7 +955,7 @@ export class PartsReportService {
         part: partSelect,
         stn: { select: { stnNumber: true, documentDate: true, status: true, sourceBranch: { select: { name: true } }, packingList: { select: { packingNumber: true } } } },
       },
-      orderBy: [{ stn: { documentDate: "asc" } }, { stn: { stnNumber: "asc" } }, { part: { partNumber: "asc" } }],
+      orderBy: [{ stn: { documentDate: "asc" } }, { stn: { stnNumber: "asc" } }, { part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
     });
     return lines
       .map((l) => ({ l, pending: l.quantity - l.receivedQuantity - l.damagedQuantity - l.shortQuantity }))

@@ -17,21 +17,19 @@ import { useAuth } from "@/features/auth/hooks/use-auth";
 import { useDashboardStats } from "../hooks/useDashboardStats";
 import { Button } from "@/components/ui/button";
 import { bookingHref } from "@/features/appointments/lib/booking-actions";
+import { formatTime } from "@/lib/format";
 
 const APT_FILTERS = ["Today", "Tomorrow", "This Week"] as const;
 type AptFilter = (typeof APT_FILTERS)[number];
 
-function fmtTime(iso: string) {
-  return new Date(iso).toLocaleTimeString("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
+const fmtTime = (iso: string) => formatTime(iso);
 
+/** "8 Dec", Lagos time: the year is left off on this day-to-day dashboard. */
 function fmtDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-GB", {
     day: "numeric",
     month: "short",
+    timeZone: "Africa/Lagos",
   });
 }
 

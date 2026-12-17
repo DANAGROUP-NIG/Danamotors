@@ -3,7 +3,9 @@
 The handheld (Motorola MC3190, legacy HHDC) does four jobs: count a stock-taking sheet, pick a branch indent, pick a
 customer purchase order (CPO), and check a Mobis MIT as it is unpacked. Counting rules are in
 [stock-taking.md](./stock-taking.md). The device app (Kia Motors Handheld, KMHH) and the PC program (HHDC Link) are in
-[`hhdc/`](../hhdc/README.md) in this repository.
+[`hhdc/`](../hhdc/README.md) in this repository. The store's guide is
+[handheld-storekeeper-guide.md](./handheld-storekeeper-guide.md); the device itself (memory, cold boot, scanner) is
+[handheld-device.md](./handheld-device.md).
 
 In the legacy data only CPD uses picking and MIT checking, and still does: about 1,000 indent picks a year, a few dozen
 CPO picks, and every Mobis MIT since 2021 checked line by line on the device before its MRN.
@@ -57,6 +59,10 @@ What posting does:
 | CPO pick (`CPO_PICK`) | Each reservation drops to what was picked. The short goes back to free stock. What was found becomes the line's `handheldCheckedQuantity`; a later send carries only picked units not yet checked (e.g. picked after the post), so Send to handheld is not offered while every picked unit is checked. Billing uses checked units first; releasing the pick clears them. |
 | MIT check (`MIT_RECEIVE`) | The MIT becomes **Verified**. Nothing goes into stock. The store checks and posts the MRN, filled in from the device counts. Lines the checker never reached start at the invoice quantity. |
 
+The handheld counts whole units only: a scan is one unit, and the device's quantity field takes whole numbers. A part
+whose unit allows decimals (litres, for example; see [masters.md](masters.md#simple-code-lists)) is counted, picked or
+received on the web screens when a fraction is needed.
+
 A picker who scans a part that does not match the line is asked, as in legacy ("picked part does not match the required
 part, continue?"): **pick it in its place**, or only note that it was found. Picked in its place, scans of that part
 count on the line and posting moves the line's reservation to it: an indent's picking line supplies it as an alternate
@@ -70,7 +76,10 @@ not in Part Master, is blocked, cannot be indented from CPD (local, used or repa
 Each picking line shows the ordered part's **flag** (source, legacy `PartFlagOrdered`) beside the bin, and the document
 date is in the header (legacy BI date). Menu > **Pick another flag of this part** lists the part's other source records
 that the document may take (an indent offers only sources CPD supplies); choosing one is the same as picking a
-substitute. Legacy kept the flag picked apart from the flag ordered; it differed on 24 of about 150,000 CPD lines.
+substitute. A source record has its main part's number (since 15 Dec 2026), so the device keeps the flag picked with
+the substitute ("96611P2700 flag L"), scans of the label count for it, and the upload sends `scannedPartFlag`; a
+scanned number without a flag is the main part. A device on the earlier app sends no flag and its flag pick comes
+back as the ordered part, so update every device to this version when the change goes live. Legacy kept the flag picked apart from the flag ordered; it differed on 24 of about 150,000 CPD lines.
 
 **Part not found** (legacy HHDC, since 2026-12-01): a picking scan that is no part in Part Master is refused with
 "Part not found: <code>. Scan again." and a beep; nothing is recorded and no substitute question is asked. A Kia label's

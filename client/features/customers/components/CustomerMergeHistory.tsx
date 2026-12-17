@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { apiGet } from "@/lib/api/apiClient";
+import { formatDateTime } from "@/lib/format";
 
 /** Mirrors mergeHistory() in server customer-merge-extras.ts. */
 type MergeEntry = {
@@ -54,7 +55,7 @@ export function CustomerMergeHistory({ customerId }: { customerId: string }) {
                   {m.intoEarlierRecord && <span className="ml-1 text-xs text-slate-500">(merged into a record that was later merged here)</span>}
                 </span>
                 <span className="text-slate-500">
-                  {new Date(m.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} · {m.by}
+                  {formatDateTime(m.at)} · {m.by}
                 </span>
               </div>
               <p className="mt-1 text-slate-600">

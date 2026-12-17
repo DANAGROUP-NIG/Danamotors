@@ -106,5 +106,6 @@ export const listVehicleSchema = z.object({
     search: z.string().trim().max(100).optional(),
     branchId: z.string().uuid().optional(),
     customerId: z.string().uuid().optional(),
+    previousOwnerId: z.string().uuid().optional(),
   }),
 });

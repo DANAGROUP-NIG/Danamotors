@@ -19,6 +19,7 @@ import { ReceiptManageModal } from "@/features/invoices/components/ReceiptManage
 import type { ReceiptRegisterRow } from "@/features/invoices/api/invoice.api";
 import { useBranchStore } from "@/store/branch.store";
 import { useAuth } from "@/features/auth/hooks/use-auth";
+import { formatDate } from "@/lib/format";
 
 const COLUMNS = [
   { key: "receiptNumber", label: "Receipt #" },
@@ -54,7 +55,7 @@ export function ReportsPage() {
   const [mode, setMode] = useState<ReceiptRegisterMode>("ALL");
   const [bankId, setBankId] = useState("");
   const [summary, setSummary] = useState<ReceiptRegisterSummary>("NONE");
-  const banks = useQuery({ queryKey: ["finance", "banks"], queryFn: () => getBanksRequest() });
+  const banks = useQuery({ queryKey: ["finance", "banks", "all"], queryFn: () => getBanksRequest({ includeInactive: true }) });
   const [managedReceipt, setManagedReceipt] =
     useState<ReceiptRegisterRow | null>(null);
   const { hasPermission } = useAuth();
@@ -86,7 +87,7 @@ export function ReportsPage() {
       `dana-motors-receipt-register-${new Date().toISOString().slice(0, 10)}`,
       receipts.map((receipt) => ({
         receiptNumber: receipt.receiptNumber,
-        date: new Date(receipt.issuedAt).toLocaleDateString("en-NG"),
+        date: formatDate(receipt.issuedAt),
         customer:
           receipt.customer.companyName ||
           `${receipt.customer.firstName} ${receipt.customer.lastName}`,
@@ -188,6 +189,8 @@ export function ReportsPage() {
             {banks.data?.banks.map((bank) => (
               <option key={bank.id} value={bank.id}>
                 {bank.name}
+                {bank.accountNumber ? ` · ${bank.accountNumber}` : ""}
+                {bank.active === false ? " (inactive)" : ""}
               </option>
             ))}
           </select>
@@ -302,7 +305,7 @@ export function ReportsPage() {
                     </Link>
                   </td>
                   <td className="px-3 py-3">
-                    {new Date(receipt.issuedAt).toLocaleDateString("en-NG")}
+                    {formatDate(receipt.issuedAt)}
                   </td>
                   <td className="px-3 py-3">
                     {receipt.customer.companyName ||

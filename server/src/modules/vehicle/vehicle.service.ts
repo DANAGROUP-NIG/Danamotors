@@ -42,6 +42,7 @@ export class VehicleService {
       branchId?: string;
       createdById?: string;
       customerId?: string;
+      previousOwnerId?: string;
     },
   ) {
     const skip = (params.page - 1) * params.limit;
@@ -56,6 +57,7 @@ export class VehicleService {
       branchId: params.branchId,
       createdById: params.createdById,
       customerId: params.customerId,
+      previousOwnerId: params.previousOwnerId,
     });
 
     return {

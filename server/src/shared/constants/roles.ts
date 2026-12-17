@@ -32,6 +32,12 @@ export const ROLES = {
 
 export type RoleType = (typeof ROLES)[keyof typeof ROLES];
 
+/**
+ * Store staff: the only roles told about minimum-stock (low stock) levels. `BranchStoreManager` is the
+ * older branch store role, still assigned to users; `ROLES.BRANCH_STORE_MANAGER` is the StoreOfficer role.
+ */
+export const STORE_ROLES: string[] = [ROLES.GENERAL_STORE_MANAGER, ROLES.BRANCH_STORE_MANAGER, "BranchStoreManager"];
+
 export const GENERAL_DEPARTMENT_ROLES = new Set<string>([
   ROLES.GENERAL_WORKSHOP_MANAGER,
   ROLES.GENERAL_ACCOUNT_MANAGER,
@@ -201,6 +207,8 @@ export const PERMISSIONS = {
   SPAREPART_COST_READ: "sparepart:cost:read",
   /** Approve the shortage/excess on an MIT or STN receipt (legacy "Can Approve Shortage/Excess in MIT/BIT"). */
   STOCK_DISCREPANCY_APPROVE: "stock:discrepancy:approve",
+  // Cancel a vendor MRN posted in error (stock reversed, record kept).
+  MRN_CANCEL: "stock:mrn:cancel",
 
   // ── Inventory — Stock ─────────────────────────────────────────────────────
   STOCK_READ: "stock:read",
@@ -282,6 +290,9 @@ export const PERMISSIONS = {
 
   // ── Finance — Mobis pricing (conversion rate, dealer factor, price bulletins) ──
   MOBIS_PRICING_MANAGE: "mobispricing:manage",
+
+  // ── Finance — Banks (legacy Bank Master: receiving banks on receipts) ──────
+  BANK_MANAGE: "bank:manage",
 
   // ── Finance — Reports ─────────────────────────────────────────────────────
   FINANCE_REPORT_READ: "financereport:read",
@@ -572,6 +583,7 @@ const existingRolePermissions = {
     PERMISSIONS.PART_CATALOGUE_MANAGE,
     PERMISSIONS.SPAREPART_COST_READ,
     PERMISSIONS.STOCK_DISCREPANCY_APPROVE,
+    PERMISSIONS.MRN_CANCEL,
     ...MIS_WORKSHOP_REPORTS,
     PERMISSIONS.MANAGEMENT_INFORMATION_READ,
     PERMISSIONS.JOBCARD_PICKING_LIST_PRINT,
@@ -724,6 +736,7 @@ const existingRolePermissions = {
   [ROLES.GENERAL_STORE_MANAGER]: [
     PERMISSIONS.SPAREPART_COST_READ,
     PERMISSIONS.STOCK_DISCREPANCY_APPROVE,
+    PERMISSIONS.MRN_CANCEL,
     ...MIS_STORE_REPORTS,
     PERMISSIONS.JOBCARD_PICKING_LIST_PRINT,
     PERMISSIONS.REQUISITION_READ,
@@ -898,6 +911,7 @@ const existingRolePermissions = {
   [ROLES.ACCOUNTANT]: [
     PERMISSIONS.SPAREPART_COST_READ,
     PERMISSIONS.MOBIS_PRICING_MANAGE,
+    PERMISSIONS.BANK_MANAGE,
     PERMISSIONS.TAX_REGISTER_READ,
     PERMISSIONS.UNBILLED_PARTS_READ,
     PERMISSIONS.CORPORATE_BILLS_READ,

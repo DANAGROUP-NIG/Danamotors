@@ -11,6 +11,9 @@ export type DiscrepancyFields = {
   discrepancyApprovedBy?: Person;
 };
 
+/** A receipt of an internal transfer is an SRN (its own number series); a Mobis or vendor receipt is an MRN. */
+export const receiptKind = (source?: string | null) => (source === "BRANCH_TRANSFER" ? "SRN" : "MRN");
+
 export type PendingDiscrepancy = {
   id: string;
   mrnNumber: string;

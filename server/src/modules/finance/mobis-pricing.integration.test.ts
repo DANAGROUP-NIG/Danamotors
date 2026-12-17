@@ -29,7 +29,8 @@ describeDb("Mobis pricing (database)", () => {
     await prisma.sparePart.create({ data: { partNumber: pn("FILTER"), name: "FILTER ASSY-ENGINE OIL", priceCategoryCode: "C", unitPrice: 7365.6, retailRate: 15246.79 } });
     await prisma.sparePart.create({ data: { partNumber: pn("LOCAL"), name: "LOCAL BOLT", partFlag: "L", unitPrice: 500, retailRate: 750 } });
     // A used-part source record shares no number with the bulletin's, so it is never priced from it.
-    await prisma.sparePart.create({ data: { partNumber: pn("GASKET") + "-U", name: "GASKET USED", partFlag: "U", sourceOfPartId: main.id, unitPrice: 100 } });
+    // A source record carries its main part's real number; bulletins and revaluations must leave it alone.
+    await prisma.sparePart.create({ data: { partNumber: pn("GASKET"), partCode: pn("GASKET") + "-U", name: "GASKET USED", partFlag: "U", sourceOfPartId: main.id, unitPrice: 100 } });
   });
 
   afterAll(async () => {
@@ -43,7 +44,7 @@ describeDb("Mobis pricing (database)", () => {
       { partNumber: pn("NOPE"), listPrice: 9 },
     ]);
     expect(preview.summary).toEqual({ lines: 3, increase: 1, notHigher: 1, notFound: 1 });
-    expect((await prisma.sparePart.findUniqueOrThrow({ where: { partNumber: pn("GASKET") } })).unitPrice).toBe(49098.42);
+    expect((await prisma.sparePart.findUniqueOrThrow({ where: { partNumber_partFlag: { partNumber: pn("GASKET"), partFlag: "O" } } })).unitPrice).toBe(49098.42);
   });
 
   it("applies only increases, links the history to the run, and refuses the same bulletin twice", async () => {
@@ -57,9 +58,9 @@ describeDb("Mobis pricing (database)", () => {
     const done = await svc.applyBulletin({ userId: user.id }, input);
     expect(done.adjustment).toMatchObject({ kind: "BULLETIN", updatedCount: 1, notHigherCount: 1, notFoundCount: 0, conversionRate: 2700, dealerFactor: 0.616 });
     expect(done.changes).toEqual([expect.objectContaining({ partNumber: pn("GASKET"), oldDealerRate: 49098.42, newDealerRate: 53654.83, newRetailRate: 178670.58 })]);
-    const gasket = await prisma.sparePart.findUniqueOrThrow({ where: { partNumber: pn("GASKET") } });
+    const gasket = await prisma.sparePart.findUniqueOrThrow({ where: { partNumber_partFlag: { partNumber: pn("GASKET"), partFlag: "O" } } });
     expect([gasket.unitPrice, gasket.retailRate]).toEqual([53654.83, 178670.58]);
-    expect((await prisma.sparePart.findUniqueOrThrow({ where: { partNumber: pn("FILTER") } })).unitPrice).toBe(7365.6);
+    expect((await prisma.sparePart.findUniqueOrThrow({ where: { partNumber_partFlag: { partNumber: pn("FILTER"), partFlag: "O" } } })).unitPrice).toBe(7365.6);
     await expect(svc.applyBulletin({ userId: user.id }, input)).rejects.toThrow(/already applied/);
   });
 
@@ -80,11 +81,11 @@ describeDb("Mobis pricing (database)", () => {
 
     const up = await svc.saveMobisPricing({ userId: user.id }, { conversionRate: 3000, dealerFactor: 0.616, revalue: true });
     expect(up.adjustment?.adjustment).toMatchObject({ kind: "RATE_CHANGE", previousRate: 2500, conversionRate: 3000 });
-    const gasket = await prisma.sparePart.findUniqueOrThrow({ where: { partNumber: pn("GASKET") } });
+    const gasket = await prisma.sparePart.findUniqueOrThrow({ where: { partNumber_partFlag: { partNumber: pn("GASKET"), partFlag: "O" } } });
     expect([gasket.unitPrice, gasket.retailRate]).toEqual([64385.8, 214404.7]);
     // Local (L) and source records are priced in naira and left alone.
-    expect((await prisma.sparePart.findUniqueOrThrow({ where: { partNumber: pn("LOCAL") } })).unitPrice).toBe(500);
-    expect((await prisma.sparePart.findUniqueOrThrow({ where: { partNumber: pn("GASKET") + "-U" } })).unitPrice).toBe(100);
+    expect((await prisma.sparePart.findUniqueOrThrow({ where: { partNumber_partFlag: { partNumber: pn("LOCAL"), partFlag: "L" } } })).unitPrice).toBe(500);
+    expect((await prisma.sparePart.findUniqueOrThrow({ where: { partNumber_partFlag: { partNumber: pn("GASKET"), partFlag: "U" } } })).unitPrice).toBe(100);
     const history = await prisma.partRateHistory.findMany({ where: { adjustmentId: up.adjustment!.adjustment.id, partNumber: { endsWith: run } } });
     expect(history.map((h) => h.partNumber).sort()).toEqual([pn("FILTER"), pn("GASKET")]);
     expect(history.every((h) => h.changedById === user.id)).toBe(true);

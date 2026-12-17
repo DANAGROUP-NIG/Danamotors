@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useDataTableSelection } from "@/hooks/use-data-table-selection";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -22,14 +23,11 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/table-components/DataTable";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
 import ModalFame from "@/components/modals/ModalFame";
 import { inputCls } from "@/components/forms/FormField";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { CAMPAIGN_PERMISSIONS } from "@/features/auth/roles";
-import { useDataTableSelection } from "@/hooks/use-data-table-selection";
-import { downloadCsv } from "@/lib/table-actions";
 import { cn } from "@/lib/utils";
 import { FilterPills, PageState, Pill } from "@/features/warranty/components/ui";
 import {
@@ -510,37 +508,22 @@ export function CampaignDetail({ id }: { id: string }) {
           isLoading={vehicles.isLoading}
           isFetching={vehicles.isFetching}
           rowKey={(v) => v.id}
-          emptyMessage={p.affected === 0 ? "No affected vehicles yet. Add them by VIN." : "No vehicles match these filters."}
-          page={page}
-          pageSize={PAGE_SIZE}
-          total={vehicles.data?.total ?? 0}
-          totalPages={Math.max(1, Math.ceil((vehicles.data?.total ?? 0) / PAGE_SIZE))}
-          onPageChange={setPage}
-          selection={canOutreach ? selection : undefined}
-        >
-          <DataTableBulkToolbar
-            selectedCount={selection.selectedIds.size}
-            totalCount={vehicles.data?.total ?? 0}
-            selectedItems={selection.selectedItems}
-            onClear={selection.clear}
-            actions={[
-              canOutreach && {
-                id: "na",
-                label: "Mark not applicable",
-                icon: <Ban />,
-                onClick: (list) =>
-                  bulk.mutate(
-                    { campaignVehicleIds: list.filter((v) => !["COMPLETED", "NOT_APPLICABLE"].includes(v.status)).map((v) => v.id), status: "NOT_APPLICABLE" },
-                    { onSuccess: selection.clear },
-                  ),
-              },
-              {
-                id: "export",
-                label: "Export",
-                icon: <Download />,
-                onClick: (list) =>
-                  downloadCsv(
-                    `${campaign.code}-vehicles`,
+          // Ticking rows stays with outreach staff, as before.
+          bulk={
+            canOutreach
+              ? {
+                  noun: "campaign vehicle",
+                  filename: () => `${campaign.code}-vehicles`,
+                  columns: [
+                    { key: "vin", label: "VIN" },
+                    { key: "model", label: "Model" },
+                    { key: "customer", label: "Customer" },
+                    { key: "phone", label: "Phone" },
+                    { key: "branch", label: "Branch" },
+                    { key: "status", label: "Status" },
+                    { key: "attempts", label: "Contact attempts" },
+                  ],
+                  rows: (list) =>
                     list.map((v) => ({
                       vin: v.vin,
                       model: v.vehicle?.model ?? "",
@@ -550,12 +533,29 @@ export function CampaignDetail({ id }: { id: string }) {
                       status: CAMPAIGN_VEHICLE_LABELS[v.status],
                       attempts: v.contactAttempts,
                     })),
-                    ["vin", "model", "customer", "phone", "branch", "status", "attempts"].map((key) => ({ key, label: key })),
-                  ),
-              },
-            ]}
-          />
-        </DataTable>
+                  actions: [
+                    {
+                      id: "na",
+                      label: "Mark not applicable",
+                      icon: <Ban />,
+                      onClick: (list) =>
+                        bulk.mutate(
+                          { campaignVehicleIds: list.filter((v) => !["COMPLETED", "NOT_APPLICABLE"].includes(v.status)).map((v) => v.id), status: "NOT_APPLICABLE" },
+                          { onSuccess: selection.clear },
+                        ),
+                    },
+                  ],
+                }
+              : undefined
+          }
+          emptyMessage={p.affected === 0 ? "No affected vehicles yet. Add them by VIN." : "No vehicles match these filters."}
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={vehicles.data?.total ?? 0}
+          totalPages={Math.max(1, Math.ceil((vehicles.data?.total ?? 0) / PAGE_SIZE))}
+          onPageChange={setPage}
+          selection={canOutreach ? selection : undefined}
+        />
       </section>
       )}
 

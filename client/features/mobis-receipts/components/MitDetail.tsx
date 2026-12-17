@@ -11,7 +11,8 @@ import { StatusBadge } from "@/components/ui/table-components/StatusBadge";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { INVENTORY_PERMISSIONS } from "@/features/auth/roles";
-import { useCancelMit, useCreateMrn, useMobisMit } from "../hooks/use-mobis";
+import { useCancelMit, useCancelMobisMrn, useCreateMrn, useMobisMit } from "../hooks/use-mobis";
+import { CancelReceiptDialog } from "@/components/modals/CancelReceiptDialog";
 import {
   MIT_STATUS_LABELS,
   MIT_STATUS_TONES,
@@ -24,13 +25,14 @@ import type { MobisMit } from "../types/mobis.types";
 import { HandheldCard, useHandheldDocuments, type HandheldDocument } from "@/features/handheld";
 import { DiscrepancyPanel } from "@/features/stock-discrepancy/components/DiscrepancyPanel";
 import { NumberInput } from "@/components/forms/NumberInput";
+import { isQty } from "@/lib/quantity";
 
 const thCls = "px-3 py-2 text-left text-sm font-medium uppercase tracking-wider text-slate-400 whitespace-nowrap";
 const tdCls = "px-3 py-2 whitespace-nowrap";
 const numCls = cn(inputCls, "ml-auto h-9 w-20 text-right");
 const toInt = (v: string) => {
   const n = Number(v);
-  return Number.isInteger(n) && n >= 0 ? n : NaN;
+  return isQty(n) && n >= 0 ? n : NaN;
 };
 
 function DetailField({ label, value, wide }: { label: string; value?: ReactNode; wide?: boolean }) {
@@ -56,6 +58,7 @@ function MrnDialog({ mit, verified, onClose }: { mit: MobisMit; verified?: Handh
       }),
     ),
   );
+  const canSeeCost = useAuth().hasPermission(INVENTORY_PERMISSIONS.SPAREPART_COST_READ);
   const unchecked = verified ? (verified.lines ?? []).filter((h) => !h.extra && h.quantity === null).length : 0;
 
   const values = mit.lines.map((l) => {
@@ -158,7 +161,7 @@ function MrnDialog({ mit, verified, onClose }: { mit: MobisMit; verified?: Handh
         </Field>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-slate-600">
-            {totals.received} received, {totals.damaged} damaged, {totals.short} short · value {fmtNaira(totals.value)}
+            {totals.received} received, {totals.damaged} damaged, {totals.short} short{canSeeCost && ` · value ${fmtNaira(totals.value)}`}
           </p>
           <div className="flex gap-2">
             <Button variant="outline" onClick={onClose}>
@@ -207,7 +210,11 @@ export function MitDetail({ id }: { id: string }) {
   const verified = posted ?? handheld?.find((d) => d.status === "UPLOADED");
   const { hasPermission } = useAuth();
   const canPost = hasPermission(INVENTORY_PERMISSIONS.STOCK_UPDATE);
-  const [dialog, setDialog] = useState<"mrn" | "cancel" | null>(null);
+  // Prices and values are left out of the response for users who cannot see dealer rates.
+  const canSeeCost = hasPermission(INVENTORY_PERMISSIONS.SPAREPART_COST_READ);
+  const canCancelMrn = hasPermission(INVENTORY_PERMISSIONS.MRN_CANCEL);
+  const cancelMrn = useCancelMobisMrn();
+  const [dialog, setDialog] = useState<"mrn" | "cancel" | "cancelMrn" | null>(null);
   const cases = useMemo(() => new Set((mit?.lines ?? []).map((l) => l.caseNumbers).filter(Boolean)).size, [mit]);
 
   if (isLoading) {
@@ -269,7 +276,9 @@ export function MitDetail({ id }: { id: string }) {
             <DetailField label="Conversion rate" value={mit.conversionRate} />
             <DetailField label="Lines / quantity" value={`${mit.lines.length} / ${mit.totalQuantity}`} />
             <DetailField label="Cases" value={cases} />
-            <DetailField label="Invoice value" value={`${fmtPrice(mit.totalAmount)} (${fmtNaira(mit.totalAmount * mit.conversionRate)})`} />
+            {canSeeCost && (
+              <DetailField label="Invoice value" value={`${fmtPrice(mit.totalAmount)} (${fmtNaira(mit.totalAmount * mit.conversionRate)})`} />
+            )}
             <DetailField
               label="Uploaded"
               value={`${mit.createdBy ? `${mit.createdBy.firstName} ${mit.createdBy.lastName} · ` : ""}${fmtDate(mit.createdAt)}`}
@@ -305,6 +314,13 @@ export function MitDetail({ id }: { id: string }) {
                 {mit.mrn.receivedBy ? ` · ${mit.mrn.receivedBy.firstName} ${mit.mrn.receivedBy.lastName}` : ""} · tax form {mit.mrn.taxForm}
               </p>
             </div>
+            {canCancelMrn && (
+              <div className="mt-2 flex justify-end print:hidden">
+                <Button size="sm" variant="outline" className="gap-1.5 text-red-600" onClick={() => setDialog("cancelMrn")}>
+                  <Ban className="size-4" /> Cancel MRN
+                </Button>
+              </div>
+            )}
             <p className="mt-2 text-sm text-emerald-900">
               {mit.mrn.totalReceived} received into {mit.destinationBranch.name} stock
               {mit.mrn.totalDamaged ? `, ${mit.mrn.totalDamaged} damaged` : ""}
@@ -314,6 +330,20 @@ export function MitDetail({ id }: { id: string }) {
             <DiscrepancyPanel mrn={mit.mrn} />
           </div>
         )}
+
+        {(mit.cancelledMrns ?? []).map((c) => (
+          <div key={c.id} className="rounded-xl border border-red-200 bg-red-50 px-6 py-4 text-sm text-red-900">
+            <p>
+              <span className="font-medium uppercase tracking-wider text-red-700">Cancelled MRN</span>{" "}
+              <span className="font-mono font-semibold line-through">{c.mrnNumber}</span> of {fmtDate(c.receiptDate)} ({c.totalReceived} received)
+            </p>
+            <p className="mt-1">
+              Cancelled {fmtDate(c.cancelledAt ?? null)}
+              {c.cancelledBy ? ` by ${c.cancelledBy.firstName} ${c.cancelledBy.lastName}` : ""}: {c.cancelReason}. Its stock was
+              taken back out and the MIT went back in transit.
+            </p>
+          </div>
+        ))}
 
         <HandheldCard
           filter={{ sourceId: mit.id }}
@@ -337,8 +367,8 @@ export function MitDetail({ id }: { id: string }) {
                   <th className={thCls}>Part no.</th>
                   <th className={thCls}>Part name</th>
                   <th className={cn(thCls, "text-right")}>Qty</th>
-                  <th className={cn(thCls, "text-right")}>Unit price</th>
-                  <th className={cn(thCls, "text-right")}>Amount</th>
+                  {canSeeCost && <th className={cn(thCls, "text-right")}>Unit price</th>}
+                  {canSeeCost && <th className={cn(thCls, "text-right")}>Amount</th>}
                   <th className={thCls}>Case no.</th>
                   <th className={thCls}>Weight</th>
                   <th className={thCls}>HS code</th>
@@ -360,8 +390,8 @@ export function MitDetail({ id }: { id: string }) {
                     </td>
                     <td className={cn(tdCls, "max-w-64 truncate")}>{l.filePartName ?? l.part.name}</td>
                     <td className={cn(tdCls, "text-right")}>{l.quantity}</td>
-                    <td className={cn(tdCls, "text-right")}>{fmtPrice(l.unitPrice)}</td>
-                    <td className={cn(tdCls, "text-right")}>{fmtPrice(l.amount)}</td>
+                    {canSeeCost && <td className={cn(tdCls, "text-right")}>{fmtPrice(l.unitPrice)}</td>}
+                    {canSeeCost && <td className={cn(tdCls, "text-right")}>{fmtPrice(l.amount)}</td>}
                     <td className={cn(tdCls, "font-mono text-sm")}>{l.caseNumbers ?? ""}</td>
                     <td className={tdCls}>{l.weight ?? ""}</td>
                     <td className={tdCls}>{l.hsCode ?? ""}</td>
@@ -378,6 +408,17 @@ export function MitDetail({ id }: { id: string }) {
 
       {dialog === "mrn" && <MrnDialog mit={mit} verified={open ? verified : undefined} onClose={() => setDialog(null)} />}
       {dialog === "cancel" && <CancelDialog mit={mit} onClose={() => setDialog(null)} />}
+      {mit.mrn && (
+        <CancelReceiptDialog
+          isOpen={dialog === "cancelMrn"}
+          onClose={() => setDialog(null)}
+          documentLabel={`MRN ${mit.mrn.mrnNumber}`}
+          description={`Use this when the MRN should never have been posted (wrong quantities, wrong store). The MRN keeps its number and is marked cancelled, its parts are taken back out of ${mit.destinationBranch.name} stock, and MIT ${mit.mitNumber} goes back in transit so it can be received again on a new MRN. Not possible once any of its parts have been used.`}
+          placeholder="e.g. Quantities keyed wrongly"
+          pending={cancelMrn.isPending}
+          onConfirm={(reason, done) => cancelMrn.mutate({ mrnId: mit.mrn!.id, reason }, { onSuccess: done })}
+        />
+      )}
     </div>
   );
 }

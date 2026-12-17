@@ -66,7 +66,7 @@ export class PartsReportController {
       where: search
         ? { OR: [{ partNumber: { contains: search, mode: "insensitive" } }, { name: { contains: search, mode: "insensitive" } }] }
         : undefined,
-      select: { id: true, partNumber: true, name: true },
+      select: { id: true, partNumber: true, partFlag: true, name: true },
       orderBy: { partNumber: "asc" },
       take: 50,
     });

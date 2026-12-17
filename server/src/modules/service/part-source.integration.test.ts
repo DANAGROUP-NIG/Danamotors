@@ -10,6 +10,7 @@ import type { ServiceService as ServiceType } from "./service.service";
 import type { VendorReceiptService as ReceiptType } from "../vendor-receipt/vendorReceipt.service";
 import type { JobCardLineService as LineType } from "../job-card-line/jobCardLine.service";
 import type { JobBillingService as BillingType } from "../finance/job-billing.service";
+import { estimateContentHash } from "./estimate-signature";
 
 jest.mock("../notification/notification.service", () => ({
   NotificationService: jest.fn().mockImplementation(() => ({
@@ -67,12 +68,12 @@ describeDb("Part source records (database)", () => {
     expect(main.retailRate).toBe(66600);
     await prisma.inventoryStock.create({ data: { branchId: branch.id, partId: main.id, quantity: 4 } });
 
-    const used = await inventory.createSourceRecord(main.id, { source: "U", partNumber: `54651${run}-U`, dealerRate: 5000 }, user.id);
-    expect(used).toMatchObject({ partFlag: "U", sourceOfPartId: main.id, name: "Shock absorber", uom: "EA", priceCategoryCode: "L", retailRate: 7500, warrantyApplicable: false });
-    const local = await inventory.createSourceRecord(main.id, { source: "L", partNumber: `54651${run}-L`, dealerRate: 9000, priceCategoryCode: "L" }, user.id);
-    await expect(inventory.createSourceRecord(main.id, { source: "U", partNumber: `54651${run}-U2`, dealerRate: 1 })).rejects.toThrow("already has a Second-hand / used record");
-    await expect(inventory.createSourceRecord(main.id, { source: "O", partNumber: `54651${run}-O`, dealerRate: 1 })).rejects.toThrow("already a Mobis");
-    await expect(inventory.createSourceRecord(used.id, { source: "R", partNumber: `54651${run}-R`, dealerRate: 1 })).rejects.toThrow("itself a source record");
+    const used = await inventory.createSourceRecord(main.id, { source: "U", dealerRate: 5000 }, user.id);
+    expect(used).toMatchObject({ partNumber: `54651${run}`, partCode: `54651${run}-U`, partFlag: "U", sourceOfPartId: main.id, name: "Shock absorber", uom: "EA", priceCategoryCode: "L", retailRate: 7500, warrantyApplicable: false });
+    const local = await inventory.createSourceRecord(main.id, { source: "L", dealerRate: 9000, priceCategoryCode: "L" }, user.id);
+    await expect(inventory.createSourceRecord(main.id, { source: "U", dealerRate: 1 })).rejects.toThrow("already has a Second-hand / used record");
+    await expect(inventory.createSourceRecord(main.id, { source: "O", dealerRate: 1 })).rejects.toThrow("already a Mobis");
+    await expect(inventory.createSourceRecord(used.id, { source: "R", dealerRate: 1 })).rejects.toThrow("itself a source record");
     await expect(inventory.updatePart(main.id, { partFlag: "A" })).rejects.toThrow("has source records");
     await expect(inventory.updatePart(used.id, { partFlag: "R" })).rejects.toThrow("is a source record");
     await expect(inventory.updatePart(used.id, { warrantyApplicable: true })).rejects.toThrow("cannot be claimed under warranty");
@@ -99,8 +100,8 @@ describeDb("Part source records (database)", () => {
     );
     expect(receipt).toMatchObject({ source: "VENDOR", vendor: `Ade Spares ${run}`, vendorId: vendor.id, totalReceived: 5, totalValue: 36000 });
     expect(receipt.lines.map((l) => [l.part.partNumber, l.sourceLabel, l.unitCost])).toEqual([
-      [`54651${run}-L`, "Local purchase", 9000],
-      [`54651${run}-U`, "Second-hand / used", 6000],
+      [`54651${run}`, "Local purchase", 9000],
+      [`54651${run}`, "Second-hand / used", 6000],
     ]);
     const usedAfter = await prisma.sparePart.findUniqueOrThrow({ where: { id: used.id } });
     expect([usedAfter.unitPrice, usedAfter.retailRate]).toEqual([6000, 9000]);
@@ -144,16 +145,33 @@ describeDb("Part source records (database)", () => {
     await expect(jobs.addEstimate(job.id, { description: "Quote", lines: [service, part(main.id), part(main.id)] })).rejects.toThrow("only once per estimate");
 
     const mobis = await jobs.addEstimate(job.id, { description: "Quote", lines: [service, part(main.id, 2)] });
-    expect(mobis.lines.find((l) => l.type === "PART")).toMatchObject({ referenceId: main.id, partSource: "O", rate: 66600, amount: 133200 });
-    await jobs.addApproval(mobis.id, { customerId: customer.id, approved: false });
+    // Rates, amounts and quantities are Decimal columns: compare them as numbers.
+    const mobisPart = mobis.lines.find((l) => l.type === "PART")!;
+    expect(mobisPart).toMatchObject({ referenceId: main.id, partSource: "O" });
+    expect([Number(mobisPart.rate), Number(mobisPart.amount)]).toEqual([66600, 133200]);
+    // Branch review and the customer's signature are their own workflows (job-estimate tests): mark the
+    // revision branch-approved, then record the customer's decision against the content they were shown.
+    const decide = async (id: string, decision: { approved: boolean; comments?: string }) => {
+      const shown = await prisma.estimate.update({ where: { id }, data: { reviewStatus: "ESTIMATE_APPROVED" }, include: { lines: true } });
+      return jobs.addApproval(id, {
+        customerId: customer.id,
+        ...decision,
+        expectedVersion: shown.version,
+        expectedHash: estimateContentHash(shown),
+        overrideReason: "Paper approval on file",
+      }, user.id, { deviceOrIp: "test", allowOverride: true });
+    };
+    await decide(mobis.id, { approved: false, comments: "Too dear: quote other sources" });
 
-    const revised = await jobs.addEstimate(job.id, { description: "Revised quote", lines: [service, part(used.id), part(local.id)] });
+    const revised = await jobs.addEstimate(job.id, { description: "Revised quote", lines: [service, part(used.id), part(local.id)] }, user.id, mobis.id);
     const partLines = revised.lines.filter((l) => l.type === "PART");
-    expect(partLines.map((l) => [l.referenceId, l.partSource, l.rate])).toEqual([
+    expect(partLines.map((l) => [l.referenceId, l.partSource, Number(l.rate)])).toEqual([
       [used.id, "U", 9000],
       [local.id, "L", 13500],
     ]);
-    await jobs.addApproval(revised.id, { customerId: customer.id, approved: true });
+    await decide(revised.id, { approved: true });
+    // The parts request to the branch store is a notification workflow of its own: mark it sent.
+    await prisma.jobCard.update({ where: { id: job.id }, data: { partsRequestedAt: new Date() } });
 
     // 4. Issue the used record: its stock drops, the Mobis part's does not; the Mobis part is not approved.
     const issue = (sparePartId: string, quantity = 1) =>
@@ -163,19 +181,99 @@ describeDb("Part source records (database)", () => {
     expect(issued).toMatchObject({ sparePartId: used.id, partSource: "U" });
     await expect(issue(used.id)).rejects.toThrow("Quantity / hours exceed approval");
     const stockOf = async (partId: string) =>
-      (await prisma.inventoryStock.findUniqueOrThrow({ where: { branchId_partId: { branchId: branch.id, partId } } })).quantity;
+      Number((await prisma.inventoryStock.findUniqueOrThrow({ where: { branchId_partId: { branchId: branch.id, partId } } })).quantity);
     expect(await stockOf(used.id)).toBe(2);
     expect(await stockOf(main.id)).toBe(4);
 
     // 5. The job card line and the bill charge the used record's own retail rate.
     const lines: LineType = new (require("../job-card-line/jobCardLine.service").JobCardLineService)();
     const { lines: cardLines } = await lines.list(job.id);
-    expect(cardLines.filter((l) => l.kind === "PART").map((l) => [l.sparePartId, l.partSource, l.rate])).toEqual([[used.id, "U", 9000]]);
+    expect(cardLines.filter((l) => l.kind === "PART").map((l) => [l.sparePartId, l.partSource, Number(l.rate)])).toEqual([[used.id, "U", 9000]]);
     const billing: BillingType = new (require("../finance/job-billing.service").JobBillingService)();
     const card = await billing["loadJobCard"](job.id);
     const priced = billing["pricedScope"](card);
     expect(priced.lines.filter((l) => l.type === "PART").map((l) => [l.referenceId, "partSource" in l ? l.partSource : null, l.rate, l.amount])).toEqual([
       [used.id, "U", 9000, 9000],
     ]);
+  });
+
+  it("keeps the real part number on every source record and looks a bare number up as the main part", async () => {
+    const { findPartIdByNumber } = require("../inventory/partNumber");
+    const number = `28113${run}`;
+    const main = await inventory.createPart({ partNumber: number, name: "Air filter", uom: "EA", unitRate: 3000, priceCategoryCode: "C" });
+    const local = await inventory.createSourceRecord(main.id, { source: "L", dealerRate: 1500 });
+    const used = await inventory.createSourceRecord(main.id, { source: "U", dealerRate: 500 });
+
+    // Three records, one number, one source each.
+    const records = await prisma.sparePart.findMany({ where: { partNumber: number }, orderBy: { partFlag: "asc" } });
+    expect(records.map((r) => [r.partNumber, r.partFlag, r.partCode])).toEqual([
+      [number, "L", `${number}-L`],
+      [number, "O", main.partCode],
+      [number, "U", `${number}-U`],
+    ]);
+
+    // The database refuses a real duplicate: the same number and source twice, or a second main part.
+    await expect(prisma.sparePart.create({ data: { partNumber: number, name: "Dup", partFlag: "L", sourceOfPartId: main.id } })).rejects.toThrow();
+    await expect(prisma.sparePart.create({ data: { partNumber: number, name: "Dup", partFlag: "A" } })).rejects.toThrow();
+    await expect(inventory.createPart({ partNumber: number, name: "Dup", uom: "EA", unitRate: 1, partFlag: "A" })).rejects.toThrow();
+
+    // A bare (typed or scanned) number is the main part, whatever the case; a source picks its record.
+    expect(await findPartIdByNumber(prisma, number)).toBe(main.id);
+    expect(await findPartIdByNumber(prisma, ` ${number.toLowerCase()} `)).toBe(main.id);
+    expect(await findPartIdByNumber(prisma, number, "L")).toBe(local.id);
+    expect(await findPartIdByNumber(prisma, number, "U")).toBe(used.id);
+    expect(await findPartIdByNumber(prisma, number, "R")).toBeNull();
+
+    const query = await inventory.partQuery(number);
+    if (query.source !== "PART_MASTER") throw new Error("expected the main part");
+    expect(query.part.id).toBe(main.id);
+    expect(query.sourceRecords.map((r) => [r.partFlag, r.isMain, r.partNumber])).toEqual([
+      ["O", true, number],
+      ["L", false, number],
+      ["U", false, number],
+    ]);
+    const localQuery = await inventory.partQuery(number, null, "L");
+    if (localQuery.source !== "PART_MASTER") throw new Error("expected the local record");
+    expect(localQuery.part).toMatchObject({ id: local.id, partFlag: "L" });
+    await expect(inventory.partQuery(number, null, "R")).rejects.toThrow(`Part ${number} has no`);
+
+    // A source record cannot take a number of its own; renaming the main part renames its sources.
+    await expect(inventory.updatePart(local.id, { partNumber: `${number}-L` })).rejects.toThrow();
+    const renamed = `28114${run}`;
+    await inventory.updatePart(main.id, { partNumber: renamed });
+    const after = await prisma.sparePart.findMany({ where: { id: { in: [main.id, local.id, used.id] } } });
+    expect(after.map((r) => r.partNumber)).toEqual([renamed, renamed, renamed]);
+  });
+
+  it("the migration gives suffixed source records their main part's number and leaves the rest", async () => {
+    const fs = require("fs") as typeof import("fs");
+    const path = require("path") as typeof import("path");
+    const sql = fs.readFileSync(
+      path.join(__dirname, "../../../prisma/migrations/20261215120000_part_source_real_numbers/migration.sql"),
+      "utf8",
+    );
+    const rewrite = sql.match(/UPDATE "SparePart"[\s\S]*?;/)?.[0];
+    expect(rewrite).toBeTruthy();
+
+    const number = `54660${run}`;
+    const main = await prisma.sparePart.create({ data: { partNumber: number, partCode: `M${number}`, name: "Strut", partFlag: "O" } });
+    // Records as the old screen made them: the main number with "-<source>" on the end, and one
+    // whose number does not follow that pattern (left alone, and listed by the migration).
+    const suffixed = await prisma.sparePart.create({
+      data: { partNumber: `${number}-L`, partCode: `${number}-L`, name: "Strut", partFlag: "L", sourceOfPartId: main.id },
+    });
+    const odd = await prisma.sparePart.create({
+      data: { partNumber: `${number}X-U`, partCode: `${number}-U`, name: "Strut", partFlag: "U", sourceOfPartId: main.id },
+    });
+
+    await prisma.$executeRawUnsafe(rewrite!);
+    await prisma.$executeRawUnsafe(rewrite!); // running it again changes nothing
+
+    const [s, o] = await Promise.all([
+      prisma.sparePart.findUniqueOrThrow({ where: { id: suffixed.id } }),
+      prisma.sparePart.findUniqueOrThrow({ where: { id: odd.id } }),
+    ]);
+    expect([s.partNumber, s.partCode]).toEqual([number, `${number}-L`]);
+    expect(o.partNumber).toBe(`${number}X-U`);
   });
 });

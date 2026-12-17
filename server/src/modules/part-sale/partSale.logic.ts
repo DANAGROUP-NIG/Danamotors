@@ -17,6 +17,7 @@ import { CustomerOrderStatus, Prisma } from "@prisma/client";
 import { BadRequestError } from "../../shared/errors/appError";
 import { money, sumMoney } from "../finance/money";
 import { finalizeJobBill } from "../finance/job-bill-calculator";
+import { isQty } from "../../shared/quantity";
 
 export interface PriceLineInput {
   quantity: number;
@@ -68,8 +69,8 @@ export function assertPercent(value: number, label: string) {
 export function priceSale(lines: PriceLineInput[], cashDiscountPercent: number): { lines: PricedLine[]; totals: SaleTotals } {
   assertPercent(cashDiscountPercent, "Cash discount");
   const priced = lines.map((line) => {
-    if (!Number.isInteger(line.quantity) || line.quantity <= 0) {
-      throw new BadRequestError("Quantities must be whole numbers above zero");
+    if (!isQty(line.quantity) || line.quantity <= 0) {
+      throw new BadRequestError("Quantities must be above zero, with at most 2 decimals");
     }
     if (!Number.isFinite(line.rate) || line.rate < 0) throw new BadRequestError("Rates must be zero or more");
     assertPercent(line.vatPercent, "VAT");
@@ -138,7 +139,7 @@ export function orderStatus(lines: OrderLineQuantities[]): CustomerOrderStatus {
  * and units taken straight from free stock.
  */
 export function planIssue(line: OrderLineQuantities, quantity: number, freeStock: number) {
-  if (!Number.isInteger(quantity) || quantity <= 0) throw new BadRequestError("Bill quantities must be whole numbers above zero");
+  if (!isQty(quantity) || quantity <= 0) throw new BadRequestError("Bill quantities must be above zero, with at most 2 decimals");
   if (quantity > billableQuantity(line)) {
     throw new BadRequestError(`Only ${billableQuantity(line)} unit(s) are left to bill on this order line`);
   }

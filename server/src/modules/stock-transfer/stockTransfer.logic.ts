@@ -5,6 +5,7 @@
  * unit tested directly. The service layer loads data, calls these helpers and
  * persists the results inside a single transaction.
  */
+import { isQty, roundQty } from "../../shared/quantity";
 import { IndentStatus } from "@prisma/client";
 import { BadRequestError, ConflictError } from "../../shared/errors/appError";
 
@@ -18,6 +19,8 @@ export const DOC_TYPES = {
   PACKING: "PACKING",
   MIT: "MIT",
   MRN: "MRN",
+  /** Receipt of an internal transfer (legacy SRN): its own series, separate from vendor and Mobis MRNs. */
+  SRN: "SRN",
   GATE_PASS: "GATE_PASS",
   CPO: "CPO",
   COUNTER_SALE: "COUNTER_SALE",
@@ -207,8 +210,8 @@ export function resolveDispatchQuantities(
       throw new BadRequestError(`Picking line ${override.pickingLineId} is listed more than once`);
     }
     seen.add(override.pickingLineId);
-    if (!Number.isInteger(override.quantity) || override.quantity < 0) {
-      throw new BadRequestError("Dispatch quantity must be a whole number of zero or more");
+    if (!isQty(override.quantity) || override.quantity < 0) {
+      throw new BadRequestError("Dispatch quantity must be 0 or more, with at most 2 decimals");
     }
     if (override.quantity > line.pickedQuantity) {
       throw new BadRequestError(
@@ -224,6 +227,8 @@ export function resolveDispatchQuantities(
   }
   return result;
 }
+
+const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 // ── Cases ────────────────────────────────────────────────────────────────────
 
@@ -248,6 +253,8 @@ export function planCases(
   dispatched: Map<string, number>,
   cases?: CaseInput[],
   defaultPacker?: string,
+  /** How an error names a line: a picking line for STNs, the part for a counter sale. */
+  nameOf: (key: string) => string = (key) => `picking line ${key}`,
 ): CasePlan[] {
   const shipping = [...dispatched.entries()].filter(([, qty]) => qty > 0);
 
@@ -269,14 +276,14 @@ export function planCases(
     for (const line of input.lines) {
       if (!dispatched.has(line.pickingLineId) || (dispatched.get(line.pickingLineId) ?? 0) === 0) {
         throw new BadRequestError(
-          `Case ${index + 1} contains picking line ${line.pickingLineId}, which is not being dispatched`,
+          `Case ${index + 1} contains ${nameOf(line.pickingLineId)}, which is not being dispatched`,
         );
       }
-      if (!Number.isInteger(line.quantity) || line.quantity <= 0) {
-        throw new BadRequestError(`Case ${index + 1} has a quantity that is not a positive whole number`);
+      if (!isQty(line.quantity) || line.quantity <= 0) {
+        throw new BadRequestError(`Case ${index + 1} has a quantity that is not above zero with at most 2 decimals`);
       }
-      merged.set(line.pickingLineId, (merged.get(line.pickingLineId) ?? 0) + line.quantity);
-      packed.set(line.pickingLineId, (packed.get(line.pickingLineId) ?? 0) + line.quantity);
+      merged.set(line.pickingLineId, roundQty((merged.get(line.pickingLineId) ?? 0) + line.quantity));
+      packed.set(line.pickingLineId, roundQty((packed.get(line.pickingLineId) ?? 0) + line.quantity));
     }
     return {
       packerName: input.packerName ?? defaultPacker,
@@ -287,9 +294,9 @@ export function planCases(
 
   for (const [pickingLineId, qty] of shipping) {
     const inCases = packed.get(pickingLineId) ?? 0;
-    if (inCases !== qty) {
+    if (roundQty(inCases) !== roundQty(qty)) {
       throw new BadRequestError(
-        `Picking line ${pickingLineId} dispatches ${qty} but the cases hold ${inCases}`,
+        `${upperFirst(nameOf(pickingLineId))} dispatches ${qty} but the cases hold ${roundQty(inCases)}`,
       );
     }
   }
@@ -337,7 +344,7 @@ export interface CaseLineQty {
  */
 export function resizeCaseLines(caseLines: CaseLineQty[], newTotal: number): CaseLineQty[] {
   if (!caseLines.length) throw new BadRequestError("The STN line is not packed in any case");
-  if (!Number.isInteger(newTotal) || newTotal < 0) throw new BadRequestError("Quantity must be a whole number, 0 or more");
+  if (!isQty(newTotal) || newTotal < 0) throw new BadRequestError("Quantity must be 0 or more, with at most 2 decimals");
   const result = caseLines.map((l) => ({ ...l }));
   let diff = newTotal - result.reduce((s, l) => s + l.quantity, 0);
   if (diff > 0) result[0].quantity += diff;
@@ -358,8 +365,8 @@ export function checkStnLineEdit(
   newQuantity: number,
   indentBackOrder: number | null,
 ) {
-  if (!Number.isInteger(newQuantity) || newQuantity < 0) {
-    throw new BadRequestError(`${line.partNumber}: quantity must be a whole number, 0 or more`);
+  if (!isQty(newQuantity) || newQuantity < 0) {
+    throw new BadRequestError(`${line.partNumber}: quantity must be 0 or more, with at most 2 decimals`);
   }
   if (line.accounted > 0) throw new ConflictError(`${line.partNumber} has already been received; the STN cannot change`);
   const delta = newQuantity - line.quantity;
@@ -448,8 +455,8 @@ export function planReceipt(
       }
       const received = entry.receivedQuantity;
       const damaged = entry.damagedQuantity ?? 0;
-      if (![received, damaged].every((q) => Number.isInteger(q) && q >= 0)) {
-        throw new BadRequestError("Received and damaged quantities must be whole numbers of zero or more");
+      if (![received, damaged].every((q) => isQty(q) && q >= 0)) {
+        throw new BadRequestError("Received and damaged quantities must be 0 or more, with at most 2 decimals");
       }
       const outstanding = outstandingQuantity(line);
       if (received + damaged > outstanding) {
@@ -523,7 +530,7 @@ export const PROGRESS_STEPS: { key: string; label: string; statuses: IndentStatu
     label: "Dispatched (in transit)",
     statuses: [IndentStatus.DISPATCHED, IndentStatus.IN_TRANSIT, IndentStatus.PARTLY_DISPATCHED],
   },
-  { key: "MRN_CREATED", label: "MRN created", statuses: [IndentStatus.MRN_CREATED] },
+  { key: "MRN_CREATED", label: "SRN created", statuses: [IndentStatus.MRN_CREATED] },
   {
     key: "RECEIVED",
     label: "Received",

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { AlertBanner, DetailField, PageState, SectionCard } from "@/features/warranty/components/ui";
 import { cn } from "@/lib/utils";
 import { useRepeatJob, useRepeatReasons, useReviewRepeatJob } from "../hooks/use-repeat-jobs";
-import { formatDate, formatDateTime, formatDays, formatKm, MAX_REPEAT_REASONS, REPEAT_SOURCE, reviewProblem, toggleReason, windowText, withinWindow } from "../lib/repeat-job.logic";
+import { awaitingReview, formatDate, formatDateTime, formatDays, formatKm, MAX_REPEAT_REASONS, REPEAT_SOURCE, reviewProblem, toggleReason, windowText, withinWindow } from "../lib/repeat-job.logic";
 import type { ComparedJob, RepeatDetail, RepeatReasonOption } from "../types/repeat-job.types";
 import { DifferenceTile, ReasonChips, RepeatStatusBadge, SourceTag } from "./repeat-ui";
 
@@ -157,7 +157,7 @@ function ReviewScreen({ detail, reasons }: { detail: RepeatDetail; reasons: Repe
 
         {!editable ? (
           <div className="space-y-4">
-            <AlertBanner tone="gray" icon={<Lock />} title={detail.status === "PENDING_REVIEW" ? "You can view this repeat job but not review it" : "Reviewed. Only the reviewer or an Admin can change it"} />
+            <AlertBanner tone="gray" icon={<Lock />} title={awaitingReview(detail.status) ? "You can view this repeat job but not review it" : "Reviewed. Only the reviewer or an Admin can change it"} />
             <DetailField label="Reasons" value={<ReasonChips reasons={detail.reasons} />} />
             <DetailField label="Remarks" value={detail.remarks ? <span className="whitespace-pre-wrap">{detail.remarks}</span> : "Not provided"} />
           </div>
@@ -225,7 +225,7 @@ function ReviewScreen({ detail, reasons }: { detail: RepeatDetail; reasons: Repe
             </label>
 
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
-              {detail.status !== "PENDING_REVIEW" && !dirty && <span className="mr-auto text-xs text-slate-400">Saved. Change the reasons or remarks to update the review.</span>}
+              {!awaitingReview(detail.status) && !dirty && <span className="mr-auto text-xs text-slate-400">Saved. Change the reasons or remarks to update the review.</span>}
               <Button variant="outline" disabled={review.isPending || !dirty} onClick={() => save(false)}>
                 {review.isPending && <Loader2 className="size-4 animate-spin" />} Save
               </Button>

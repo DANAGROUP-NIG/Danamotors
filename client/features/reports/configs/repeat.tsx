@@ -95,14 +95,14 @@ const repeatList: ReportConfig = {
       kind: "checkbox",
       key: "onlyNotRepeat",
       label: "Only vehicles marked \"not a repeat job\"",
-      hint: "By default the list shows repeats that count: confirmed and pending review. \"Only\" overrides \"include\".",
+      hint: "By default the list shows repeats that count: confirmed, pending review and legacy repeats never reviewed. \"Only\" overrides \"include\".",
     },
   ],
   columns: repeatColumns,
   noun: ["repeat job", "repeat jobs"],
   rowTone: (row) => (statusOf(row) === "PENDING_REVIEW" ? "amber" : statusOf(row) === "CONFIRMED" ? "red" : undefined),
   totalLabel: (data) =>
-    `${plural(data.totals.count ?? 0, ["job", "jobs"])} · ${data.totals.pending ?? 0} pending review · ${data.totals.confirmed ?? 0} confirmed · ${data.totals.notRepeat ?? 0} not a repeat`,
+    `${plural(data.totals.count ?? 0, ["job", "jobs"])} · ${data.totals.pending ?? 0} pending review · ${data.totals.confirmed ?? 0} confirmed · ${data.totals.notRepeat ?? 0} not a repeat${data.totals.notReviewed ? ` · ${data.totals.notReviewed} not reviewed (legacy)` : ""}`,
   summaryCards: (data) => [
     { label: "Listed", value: fmtNumber(data.totals.count ?? 0, "integer"), tone: "blue" },
     { label: "Pending review", value: fmtNumber(data.totals.pending ?? 0, "integer"), tone: "amber" },
@@ -193,7 +193,7 @@ const analysis: ReportConfig = {
   totalLabel: () => "All groups",
   summaryCards: (data) => [
     { label: "Jobs opened", value: fmtNumber(data.totals.jobs ?? 0, "integer"), tone: "blue" },
-    { label: "Repeat jobs", value: fmtNumber(data.totals.repeats ?? 0, "integer"), sub: "Confirmed and pending", tone: "red" },
+    { label: "Repeat jobs", value: fmtNumber(data.totals.repeats ?? 0, "integer"), sub: "Confirmed, pending and not reviewed (legacy)", tone: "red" },
     { label: "Repeat %", value: pct(data.totals.repeatPct), tone: "orange" },
     { label: "Pending review", value: fmtNumber(data.totals.pending ?? 0, "integer"), tone: "amber", muted: !data.totals.pending },
   ],
@@ -224,6 +224,7 @@ const dateSummary: ReportConfig = {
     { key: "pending", label: "Pending", format: "integer" },
     { key: "confirmed", label: "Confirmed", format: "integer" },
     { key: "notRepeat", label: "Not a repeat", format: "integer" },
+    { key: "notReviewed", label: "Not reviewed (legacy)", format: "integer" },
   ],
   noun: ["day", "days"],
   totalLabel: () => "Grand total",

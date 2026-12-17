@@ -10,6 +10,7 @@ import { NumberInput } from "@/components/forms/NumberInput";
 import { useEditVendorReceipt, useMrnSettings, useVendorReceipt } from "../hooks/use-vendor-receipts";
 import type { MrnTaxForm, VendorReceipt } from "../types/vendor-receipt.types";
 import { EditorLine, ReceiptLinesEditor, TaxFormSelect } from "./ReceiptLinesEditor";
+import { isQty } from "@/lib/quantity";
 
 const toLines = (receipt: VendorReceipt): EditorLine[] =>
   receipt.lines.map((l) => ({
@@ -36,7 +37,7 @@ function EditForm({ receipt }: { receipt: VendorReceipt }) {
   if (!invoiceNumber.trim()) errors.push("Enter the vendor invoice number");
   if (!(rate > 0)) errors.push("Enter the conversion rate (1 for a naira invoice)");
   if (!lines.length) errors.push("Keep at least one part");
-  if (lines.some((l) => !Number.isInteger(l.quantity) || l.quantity <= 0)) errors.push("Quantities must be whole numbers above zero");
+  if (lines.some((l) => !isQty(l.quantity) || l.quantity <= 0)) errors.push("Quantities must be above zero (at most 2 decimals)");
   if (lines.some((l) => l.returned && l.quantity < l.returned)) errors.push("A quantity cannot be below what went back to the vendor");
   if (lines.some((l) => !(l.unitPrice > 0))) errors.push("Unit prices must be above zero");
   if (reason.trim().length < 3) errors.push("Give the reason for the correction");

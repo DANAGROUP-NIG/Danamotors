@@ -141,6 +141,14 @@ export class PartSaleController {
     ok(res, { sale: await this.service.cancelCounterSale(req.params.id, req.body.remark, req.user!.userId) }, "Bill cancelled");
   });
 
+  /** Legacy Case Creation / Packing List Cum Gate Pass for Counter Sale. */
+  packCounterSale = handle(async (req, res) => {
+    const current = await this.service.getCounterSale(req.params.id);
+    assertInventoryBranchAccess(req, [current.branchId]);
+    const sale = await this.service.packCounterSale(req.params.id, req.body, req.user!.userId);
+    ok(res, { sale }, `Packed into ${sale.cases.length} case(s), packing list ${sale.packingList?.packingNumber ?? ""}`.trim(), 201);
+  });
+
   // ── Sale returns ──
 
   createReturn = handle(async (req, res) => {

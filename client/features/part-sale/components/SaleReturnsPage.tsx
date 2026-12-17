@@ -12,6 +12,31 @@ import type { SaleReturnListItem } from "../types/part-sale.types";
 
 const PAGE_SIZE = 10;
 
+const EXPORT_COLUMNS = [
+  { key: "returnNumber", label: "Return #" },
+  { key: "billNumber", label: "Bill #" },
+  { key: "customer", label: "Customer" },
+  { key: "customerCode", label: "Customer code" },
+  { key: "date", label: "Date" },
+  { key: "lines", label: "Lines" },
+  { key: "credit", label: "Credit (NGN)" },
+  { key: "creditNote", label: "Credit note" },
+  { key: "reason", label: "Reason" },
+];
+
+const exportRows = (items: SaleReturnListItem[]) =>
+  items.map((r) => ({
+    returnNumber: r.returnNumber,
+    billNumber: r.counterSale.invoice.invoiceNumber,
+    customer: customerName(r.customer),
+    customerCode: r.customer.code ?? "",
+    date: fmtDate(r.returnDate),
+    lines: r._count.lines,
+    credit: r.total,
+    creditNote: r.creditNote?.number ?? "",
+    reason: r.reason ?? "",
+  }));
+
 /** Counter-sale returns (legacy Counter Sale Return screen). Returns are recorded from the bill. */
 export function SaleReturnsPage() {
   const [search, setSearch] = useState("");
@@ -66,6 +91,12 @@ export function SaleReturnsPage() {
           isFetching={isFetching}
           emptyMessage={committed ? "No returns match." : "No sale returns yet."}
           rowKey={(r) => r.id}
+          bulk={{
+            noun: "sale return",
+            filename: () => `sale-returns-${new Date().toISOString().split("T")[0]}`,
+            columns: EXPORT_COLUMNS,
+            rows: exportRows,
+          }}
           page={page}
           pageSize={PAGE_SIZE}
           total={items.length}

@@ -114,6 +114,7 @@ const PART_COLUMNS: ReportColumn[] = [text("partNumber", "Part Number"), text("d
 const REORDER_COLUMNS: ReportColumn[] = [
   ...PART_COLUMNS,
   qty("consumed", "Consumption (period)"),
+  qty("unavailable", "Unavailable qty"),
   money("average", "Average consumption", false),
   money("minLevel", "Minimum level", false),
   money("reorderLevel", "Re-order level", false),
@@ -1264,10 +1265,10 @@ export const REPORTS: ReportDefinition[] = [
     title: "Minimum / Maximum Level Report",
     group: "MIS",
     description:
-      "Stock on a date against each part's minimum, maximum and re-order levels: every part with levels, the items below their minimum, or (legacy Reorder Level Report) what to order: the re-order level (average monthly consumption, or the entered re-order qty) less closing stock and back order.",
+      "Stock on a date against each part's minimum, maximum and re-order levels: every part with levels, the items below their minimum, or (legacy Reorder Level Report) what to order: the re-order level (average monthly consumption plus demand that could not be supplied, or the entered re-order qty) less closing stock and back order, rounded up unless the unit allows decimals.",
     permission: PERMISSIONS.STOCK_READ,
     period: "asOn",
-    filters: [...STOCK_PART_FILTERS, "option", "days", "includeStn"],
+    filters: [...STOCK_PART_FILTERS, "partRange", "option", "days", "includeStn"],
     labels: { option: "Show", days: "Re-order: consumption period (days; 90 = 3 months)" },
     options: [
       { value: "MIN_MAX", label: "Minimum / maximum level" },

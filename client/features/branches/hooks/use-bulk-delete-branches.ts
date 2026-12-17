@@ -42,7 +42,7 @@ export function useBulkDeleteBranches() {
       }
       toast.success(`${count} branch${count === 1 ? "" : "es"} deleted`);
       try {
-        const data = await apiGet<{ branches: Branch[] }>("/branches");
+        const data = await apiGet<{ branches: Branch[] }>("/branches?limit=100");
         setBranches(data.branches);
       } catch {}
     },

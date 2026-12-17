@@ -7,6 +7,7 @@ import { useCancelReturn, useCreateReturn } from "../hooks/use-pdi";
 import { formatDateTime, returnable, sumMoney } from "../lib/pdi.logic";
 import type { PdiJob, PdiReturn } from "../types/pdi.types";
 import { ChargePill, EmptyNote, MoneyText, PdiField, TotalsStrip, pdiInput, pdiNumberInput, tdCls, thCls } from "./pdi-ui";
+import { isQty } from "@/lib/quantity";
 
 /** PDI requisition return: one of this job's requisitions, quantity ≤ issued − already returned; stock goes back. */
 export function ReturnForm({ job }: { job: PdiJob }) {
@@ -19,7 +20,7 @@ export function ReturnForm({ job }: { job: PdiJob }) {
     const max = returnable(line);
     const raw = quantities[line.id] ?? "";
     const quantity = Number(raw || 0);
-    return { line, max, raw, quantity, invalid: !Number.isInteger(quantity) || quantity < 0 || quantity > max };
+    return { line, max, raw, quantity, invalid: !isQty(quantity) || quantity < 0 || quantity > max };
   });
   const chosen = rows.filter(row => row.quantity > 0 && !row.invalid);
   const invalid = rows.some(row => row.invalid);

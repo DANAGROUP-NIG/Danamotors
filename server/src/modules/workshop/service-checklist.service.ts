@@ -19,6 +19,7 @@ const lineInclude = {
     select: {
       id: true,
       partNumber: true,
+      partFlag: true,
       name: true,
       partType: true,
       unitPrice: true,

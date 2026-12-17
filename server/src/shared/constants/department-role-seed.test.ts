@@ -10,8 +10,8 @@ it("deploys the same department permissions as the seed", () => {
     ([, template, permissions]) => [template, [...permissions.matchAll(/'([^']+)'/g)].map(([, permission]) => permission)],
   ));
   const roles = [...sql.matchAll(/\('([A-Za-z]+)', '([A-Za-z]+)', (true|false)\)/g)];
-  // Grants added to the department roles after they were created: PSF access, then dispatch challans.
-  const grantSql = ["20261125130000_department_role_psf_grants", "20261126100000_department_role_challan_grants"]
+  // Grants added to the department roles after they were created: PSF access, dispatch challans, then the Bank Master.
+  const grantSql = ["20261125130000_department_role_psf_grants", "20261126100000_department_role_challan_grants", "20261208120000_bank_master"]
     .map((migration) => readFileSync(resolve(__dirname, `../../../prisma/migrations/${migration}/migration.sql`), "utf8"))
     .join("\n");
   const psfGrants = [...grantSql.matchAll(/\('([A-Za-z]+)', '([^']+)'\)/g)];

@@ -86,6 +86,7 @@ export class StockTransferController {
       search: q.search as string | undefined,
       page: q.page as number | undefined,
       limit: q.limit as number | undefined,
+      pendingFirst: q.pendingFirst === "true",
       scopeBranchId: listScope(req),
     });
     ok(res, result);
@@ -191,14 +192,14 @@ export class StockTransferController {
     const branches = await this.service.getStnBranches(req.params.id);
     assertInventoryBranchAccess(req, [branches.destinationBranchId]);
     const stn = await this.service.receiveStn(req.params.id, req.user!.userId, req.body);
-    ok(res, { stn }, "Receipt posted: MRN generated and stock updated", 201);
+    ok(res, { stn }, "Receipt posted: SRN generated and stock updated", 201);
   });
 
   receiveIndent = handle(async (req, res) => {
     const branches = await this.service.getIndentBranches(req.params.id);
     assertInventoryBranchAccess(req, [branches.requestingBranchId]);
     const indent = await this.service.receiveIndent(req.params.id, req.user!.userId, req.body);
-    ok(res, { indent }, "Receipt posted: MRN generated and stock updated");
+    ok(res, { indent }, "Receipt posted: SRN generated and stock updated");
   });
 
   // ── Documents (read-only; they are produced by the indent actions) ────────
@@ -227,18 +228,29 @@ export class StockTransferController {
 
   getCase = handle(async (req, res) => {
     const doc = await this.service.getCase(req.params.id);
-    assertEitherBranch(req, doc.stn.sourceBranchId, doc.stn.destinationBranchId);
+    // A counter sale's case or packing list: only the selling branch sees it.
+    if (doc.stn) assertEitherBranch(req, doc.stn.sourceBranchId, doc.stn.destinationBranchId);
+    else assertInventoryBranchAccess(req, [doc.branchId]);
     ok(res, { case: doc });
   });
 
   getPackingList = handle(async (req, res) => {
     const doc = await this.service.getPackingList(req.params.id);
-    assertEitherBranch(req, doc.stn.sourceBranchId, doc.stn.destinationBranchId);
+    // A counter sale's case or packing list: only the selling branch sees it.
+    if (doc.stn) assertEitherBranch(req, doc.stn.sourceBranchId, doc.stn.destinationBranchId);
+    else assertInventoryBranchAccess(req, [doc.branchId]);
     ok(res, { packingList: doc });
   });
 
   listTransferMrns = handle(async (req, res) => {
     ok(res, { mrns: await this.service.listTransferMrns(listScope(req)) });
+  });
+
+  cancelSrn = handle(async (req, res) => {
+    const current = await this.service.getTransferMrn(req.params.id);
+    assertInventoryBranchAccess(req, [current.receivingBranchId]);
+    const mrn = await this.service.cancelSrn(req.params.id, req.user!.userId, req.body.reason);
+    ok(res, { mrn }, `SRN ${mrn.mrnNumber} cancelled; its stock has been taken back out`);
   });
 
   getTransferMrn = handle(async (req, res) => {

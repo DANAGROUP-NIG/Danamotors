@@ -35,16 +35,22 @@ export async function directStnRequest(payload: DirectStnPayload) {
   return (await apiPost<{ stn: StnDetail }>(`${BASE}/direct`, payload)).stn;
 }
 
-/** Before any MRN: stock goes back to the sender, indent lines back on back order. */
+/** Before any SRN: stock goes back to the sender, indent lines back on back order. */
 export async function cancelStnRequest(id: string, reason: string) {
   return (await apiPatch<{ stn: StnDetail }>(`${BASE}/${id}/cancel`, { reason })).stn;
 }
 
-/** Before any MRN: issued quantities and the tax form (legacy STN edit). */
+/** Before any SRN: issued quantities and the tax form (legacy STN edit). */
 export async function editStnRequest(id: string, payload: EditStnPayload) {
   return (await apiPatch<{ stn: StnDetail }>(`${BASE}/${id}/edit`, payload)).stn;
 }
 
 export async function receiveStnRequest(id: string, payload: ReceiveIndentPayload) {
   return (await apiPost<{ stn: StnDetail }>(`${BASE}/${id}/receive`, payload)).stn;
+}
+
+/** Cancels an SRN: its stock comes back out and the STN reopens to be received again. Returns the STN, refreshed. */
+export async function cancelSrnRequest(stnId: string, srnId: string, reason: string) {
+  await apiPost(`/inventory/transfer-mrns/${srnId}/cancel`, { reason });
+  return getStnRequest(stnId);
 }

@@ -58,7 +58,7 @@ async function main() {
   const parts: Part[] = [];
   for (const [partNumber, name, bin, target, dealer] of PARTS) {
     const part = await prisma.sparePart.upsert({
-      where: { partNumber },
+      where: { partNumber_partFlag: { partNumber, partFlag: "O" } },
       update: {},
       create: { partNumber, name, partType: "S", partFlag: "O", unitPrice: dealer, retailRate: Math.round(dealer * 1.8 * 100) / 100 },
     });

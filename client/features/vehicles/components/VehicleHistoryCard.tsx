@@ -11,6 +11,7 @@ import { Field, inputCls } from "@/components/forms/FormField";
 import { VehicleCustomerField } from "./VehicleCustomerField";
 import { customerKeys } from "@/features/customers/api/customer.keys";
 import type { Vehicle } from "../types/vehicle.types";
+import { formatDate } from "@/lib/format";
 
 export function VehicleHistoryCard(
   {
@@ -60,13 +61,13 @@ export function VehicleHistoryCard(
       {!vehicle.customer && <p>In stock — no current owner.</p>}
       {hasPermission("vehicle:ownership:create") && <Button variant="outline" onClick={() => setOpen(true)}>Change owner</Button>}
       {vehicle.ownerships?.map(
-        owner => <p key={owner.id} className="text-sm">{owner.customer?.companyName || `${owner.customer?.firstName ?? ""} ${owner.customer?.lastName ?? ""}`}· {new Date(owner.purchaseDate).toLocaleDateString()}— {owner.saleDate ? new Date(owner.saleDate).toLocaleDateString() : "Current"}</p>,
+        owner => <p key={owner.id} className="text-sm">{owner.customer?.companyName || `${owner.customer?.firstName ?? ""} ${owner.customer?.lastName ?? ""}`}· {formatDate(owner.purchaseDate)}— {owner.saleDate ? formatDate(owner.saleDate) : "Current"}</p>,
       )}
       {showServiceHistory && <>
         <h3 className="font-medium">Service history</h3>
         {!vehicle.jobCards?.length && <p className="text-sm text-slate-500">No job cards recorded.</p>}
         {vehicle.jobCards?.map(
-          job => <div key={job.id} className="border-t py-2 text-sm"><Link className="text-primary underline" href={`/job-cards/${job.id}`}>{job.jobNumber}</Link>{job.repeatRecord && <RepeatTag status={job.repeatRecord.status} className="mx-1.5 align-middle" />}· {new Date(job.createdAt).toLocaleDateString()}· {job.mileage ?? "—"}km · {job.status}<p>{job.description}</p><p>{job.workDone}</p></div>,
+          job => <div key={job.id} className="border-t py-2 text-sm"><Link className="text-primary underline" href={`/job-cards/${job.id}`}>{job.jobNumber}</Link>{job.repeatRecord && <RepeatTag status={job.repeatRecord.status} className="mx-1.5 align-middle" />}· {formatDate(job.createdAt)}· {job.mileage ?? "—"}km · {job.status}<p>{job.description}</p><p>{job.workDone}</p></div>,
         )}
       </>}
       <ModalFame isOpen={open} onClose={() => setOpen(false)} title="Change vehicle owner"><form

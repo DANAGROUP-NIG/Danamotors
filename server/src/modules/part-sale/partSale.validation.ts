@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { CustomerOrderStatus, SaleTaxForm, TransportMode } from "@prisma/client";
+import { qtyNumber } from "../../shared/quantity";
 
 const uuid = (label: string) => z.string().uuid(`Invalid ${label}`);
 const optionalText = (max: number) => z.string().trim().max(max).optional();
-const quantity = z.number().int("Quantity must be a whole number").positive("Quantity must be above zero");
+const quantity = qtyNumber().positive("Quantity must be above zero");
 
 export const idParamSchema = z.object({ params: z.object({ id: uuid("ID") }) });
 
@@ -53,7 +54,7 @@ export const pickOrderSchema = z.object({
   params: z.object({ id: uuid("CPO ID") }),
   body: z
     .object({
-      lines: z.array(z.object({ lineId: uuid("CPO line ID"), quantity: z.number().int().nonnegative() })).optional(),
+      lines: z.array(z.object({ lineId: uuid("CPO line ID"), quantity: qtyNumber().nonnegative() })).optional(),
     })
     .default({}),
 });
@@ -145,3 +146,36 @@ export const createReturnSchema = z.object({
       .refine((lines) => new Set(lines.map((l) => l.invoiceLineId)).size === lines.length, "Each bill line can appear only once"),
   }),
 });
+
+// ── Cases and packing list (legacy Case Creation / Packing List Cum Gate Pass for Counter Sale) ──
+
+export const packCounterSaleSchema = z.object({
+  params: z.object({ id: uuid("counter sale ID") }),
+  body: z
+    .object({
+      transportMode: z.nativeEnum(TransportMode).optional(),
+      waybillNumber: optionalText(30),
+      courierName: optionalText(60),
+      consignmentWeight: z.number().nonnegative().optional(),
+      /** Legacy Courier Date; defaults to the packing date. */
+      courierDate: z.coerce.date().optional(),
+      packerName: optionalText(60),
+      remarks: optionalText(500),
+      /** Several cases; each bill line's case quantities add up to what is left of it after returns. One case when left out. */
+      cases: z
+        .array(
+          z.object({
+            packerName: optionalText(60),
+            weight: z.number().nonnegative().optional(),
+            lines: z
+              .array(z.object({ invoiceLineId: uuid("bill line ID"), quantity }))
+              .min(1, "A case must contain at least one part"),
+          }),
+        )
+        .max(100)
+        .optional(),
+    })
+    .default({}),
+});
+
+export type PackCounterSaleInput = z.infer<typeof packCounterSaleSchema>["body"];

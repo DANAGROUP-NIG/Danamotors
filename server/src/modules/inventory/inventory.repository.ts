@@ -136,6 +136,9 @@ export class InventoryRepository {
       const before = await tx.sparePart.findUniqueOrThrow({ where: { id } });
       const part = await tx.sparePart.update({ where: { id }, data: { ...data, ...canonicalPartTax(data.taxCategory) } });
       await recordPartChange(tx, before, part, changedById);
+      // Source records carry their main part's number: they follow it when it changes.
+      if (!before.sourceOfPartId && part.partNumber !== before.partNumber)
+        await tx.sparePart.updateMany({ where: { sourceOfPartId: id, partNumber: before.partNumber }, data: { partNumber: part.partNumber } });
       return part;
     });
   }

@@ -77,11 +77,13 @@ export async function partsToIssue(branchId: string, jobCardId?: string): Promis
   const [stock, catalogue] = partIds.length
     ? await Promise.all([
         prisma.inventoryStock.findMany({ where: { branchId, partId: { in: partIds } }, select: { partId: true, quantity: true, reservedQuantity: true, rackLocation: true } }),
-        prisma.sparePart.findMany({ where: { id: { in: partIds } }, select: { id: true, partNumber: true } }),
+        prisma.sparePart.findMany({ where: { id: { in: partIds } }, select: { id: true, partNumber: true, partFlag: true } }),
       ])
     : [[], []];
   const stockOf = new Map(stock.map((row) => [row.partId, row]));
   const numberOf = new Map(catalogue.map((row) => [row.id, row.partNumber]));
+  // Source records share their main part's number; the flag (internal) tells them apart on screen.
+  const flagOf = new Map(catalogue.map((row) => [row.id, row.partFlag]));
 
   return {
     jobs: waiting.map((job) => ({
@@ -91,6 +93,7 @@ export async function partsToIssue(branchId: string, jobCardId?: string): Promis
         return {
           ...part,
           partNumber: numberOf.get(part.sparePartId) ?? null,
+          partFlag: flagOf.get(part.sparePartId) ?? null,
           available: Math.max(0, (row?.quantity ?? 0) - (row?.reservedQuantity ?? 0)),
           rack: row?.rackLocation ?? null,
         };

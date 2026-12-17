@@ -15,6 +15,31 @@ import type { VendorReturnListItem } from "../types/vendor-receipt.types";
 
 const PAGE_SIZE = 10;
 
+const EXPORT_COLUMNS = [
+  { key: "returnNumber", label: "Return #" },
+  { key: "date", label: "Date" },
+  { key: "mrnNumber", label: "MRN #" },
+  { key: "vendor", label: "Vendor" },
+  { key: "branch", label: "Branch" },
+  { key: "lines", label: "Lines" },
+  { key: "quantity", label: "Qty" },
+  { key: "fullReturn", label: "Full return" },
+  { key: "amount", label: "Amount (NGN)" },
+];
+
+const exportRows = (items: VendorReturnListItem[]) =>
+  items.map((r) => ({
+    returnNumber: r.returnNumber,
+    date: r.returnDate ? fmtDate(r.returnDate) : "",
+    mrnNumber: r.mrn.mrnNumber,
+    vendor: r.vendorName,
+    branch: r.branch.name,
+    lines: r._count.lines,
+    quantity: r.totalQuantity,
+    fullReturn: r.fullReturn,
+    amount: r.netAmount,
+  }));
+
 /** Parts sent back to vendors against vendor MRNs (legacy MRN Return). */
 export function VendorReturnsPage() {
   const router = useRouter();
@@ -79,6 +104,12 @@ export function VendorReturnsPage() {
           isFetching={isFetching}
           emptyMessage={committed ? "No MRN returns match." : "No MRN returns yet."}
           rowKey={(r) => r.id}
+          bulk={{
+            noun: "MRN return",
+            filename: () => `mrn-returns-${new Date().toISOString().split("T")[0]}`,
+            columns: EXPORT_COLUMNS,
+            rows: exportRows,
+          }}
           page={page}
           pageSize={PAGE_SIZE}
           total={items.length}

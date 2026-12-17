@@ -54,15 +54,19 @@ describeDb('Similar part numbers (database)', () => {
     await prisma.sparePart.delete({ where: { id: confirmed.id } });
   });
 
-  it('checks a renamed part, a source record and an alternate the same way', async () => {
+  it('checks a renamed part and an alternate the same way; a source record takes the real number', async () => {
     const other = await inventory.createPart({ ...base, partNumber: `ZZ${run}` });
     await expect(inventory.updatePart(other.id, { partNumber: plain })).rejects.toMatchObject({ code: 'SIMILAR_PART_NUMBER' });
     // Editing other fields of a part that already has a similar twin is not blocked.
     await expect(inventory.updatePart(spacedId, { name: 'FILTER-ENGINE OIL', partNumber: spaced })).resolves.toBeTruthy();
 
-    await expect(
-      inventory.createSourceRecord(other.id, { source: 'L', partNumber: plain.toLowerCase(), dealerRate: 50 }),
-    ).rejects.toMatchObject({ code: 'SIMILAR_PART_NUMBER' });
+    // A source record is the same part bought another way: it keeps the main record's number,
+    // so there is no number to type and nothing to check for near-duplicates.
+    const local = await inventory.createSourceRecord(other.id, { source: 'L', dealerRate: 50 });
+    expect(local).toMatchObject({ partNumber: `ZZ${run}`, partFlag: 'L', sourceOfPartId: other.id });
+    expect(local.partCode).toBe(`ZZ${run}-L`);
+    // The main record's own similar check does not trip over its own source record.
+    expect(await findSimilarParts(prisma, `ZZ${run}`, other.id)).toEqual([]);
     await expect(
       inventory.createAlternatePart({ mainPartId: other.id, partNumber: `${spaced.slice(0, 3)}-${plain.slice(3)}`, name: 'ALT' }),
     ).rejects.toMatchObject({ code: 'SIMILAR_PART_NUMBER' });

@@ -10,12 +10,12 @@ import { useAuth } from "@/features/auth/hooks/use-auth";
 import { FilterPills, KpiCard } from "@/features/warranty/components/ui";
 import { cn } from "@/lib/utils";
 import { useRepeatJobs } from "../hooks/use-repeat-jobs";
-import { formatDate, formatDays, formatKm, REPEAT_PERMISSIONS, REPEAT_STATUS, windowText, withinWindow } from "../lib/repeat-job.logic";
+import { awaitingReview, formatDate, formatDays, formatKm, REPEAT_PERMISSIONS, REPEAT_STATUS, windowText, withinWindow } from "../lib/repeat-job.logic";
 import type { RepeatListItem, RepeatSource, RepeatStatusFilter } from "../types/repeat-job.types";
 import { ReasonChips, RepeatStatusBadge, SourceTag } from "./repeat-ui";
 
 const input = "h-10 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
-const FILTERS: RepeatStatusFilter[] = ["PENDING_REVIEW", "CONFIRMED", "NOT_REPEAT", "ALL"];
+const FILTERS: RepeatStatusFilter[] = ["PENDING_REVIEW", "CONFIRMED", "NOT_REPEAT", "NOT_REVIEWED", "ALL"];
 
 /** Workshop → Repeat jobs: the review queue (pending first) and every flagged repeat, newest first. */
 export function RepeatJobsPage() {
@@ -105,8 +105,8 @@ export function RepeatJobsPage() {
       {
         header: <span className="sr-only">Action</span>,
         render: (row) => (
-          <Button asChild size="sm" variant={row.status === "PENDING_REVIEW" && canReview ? "default" : "outline"}>
-            <Link href={`/repeat-jobs/${row.id}`}>{row.status === "PENDING_REVIEW" && canReview ? "Review" : "Open"}</Link>
+          <Button asChild size="sm" variant={awaitingReview(row.status) && canReview ? "default" : "outline"}>
+            <Link href={`/repeat-jobs/${row.id}`}>{awaitingReview(row.status) && canReview ? "Review" : "Open"}</Link>
           </Button>
         ),
       },

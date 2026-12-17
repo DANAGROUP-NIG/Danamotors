@@ -65,6 +65,12 @@ export class MobisPurchaseController {
     ok(res, { mit: await this.service.cancelMit(req.params.id, req.user!.userId, req.body?.reason) }, "MIT cancelled");
   });
 
+  cancelMrn = handle(async (req, res) => {
+    const current = await this.service.getMrn(req.params.id);
+    assertInventoryBranchAccess(req, [current.receivingBranchId]);
+    ok(res, { mit: await this.service.cancelMrn(req.params.id, req.user!.userId, req.body.reason) }, "MRN cancelled");
+  });
+
   listMrns = handle(async (req, res) => {
     ok(res, { mrns: await this.service.listMrns(scope(req)) });
   });

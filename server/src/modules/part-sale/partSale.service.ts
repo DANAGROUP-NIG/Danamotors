@@ -9,13 +9,18 @@
  * several CPOs of the same customer. A return raises a credit note that is set off
  * against the bill's outstanding first; anything left stays as party credit.
  */
+import { findPartIdByNumber } from "../inventory/partNumber";
+import { isOtherRecord, sourceLabel } from "../inventory/partSource";
 import { randomUUID } from "crypto";
-import { CustomerOrderStatus, PartStatus, Prisma, SaleTaxForm, TransportMode } from "@prisma/client";
+import { CustomerOrderStatus, PackingListStatus, PartStatus, Prisma, SaleTaxForm, TransferCaseStatus, TransportMode } from "@prisma/client";
 import prisma from "../../prisma/client";
+import { NOT_LEGACY_PLACEHOLDER } from "../customer/customer-placeholder";
 import { config } from "../../config";
 import { BadRequestError, ConflictError, NotFoundError } from "../../shared/errors/appError";
-import { lockStock, nextDocumentNumber, StockTransferService } from "../stock-transfer/stockTransfer.service";
-import { DOC_TYPES } from "../stock-transfer/stockTransfer.logic";
+import { createPacking, lockStock, nextDocumentNumber, StockTransferService } from "../stock-transfer/stockTransfer.service";
+import { DOC_TYPES, planCases } from "../stock-transfer/stockTransfer.logic";
+import { roundQty } from "../../shared/quantity";
+import type { PackCounterSaleInput } from "./partSale.validation";
 import { nextDocumentNumber as nextFinanceNumber } from "../finance/document-number";
 import { creditDueDate, defaultCreditDays } from "../finance/credit-terms";
 import { lockParty, PartyAccountService, withPartyTransaction } from "../finance/party-account.service";
@@ -130,6 +135,7 @@ export class PartSaleService {
     const customers = await prisma.customer.findMany({
       where: {
         mergedIntoId: null,
+        AND: [NOT_LEGACY_PLACEHOLDER],
         OR: [
           ...(nameParts.length > 1 ? [{ firstName: { contains: nameParts[0], mode: "insensitive" as const }, lastName: { contains: nameParts.slice(1).join(" "), mode: "insensitive" as const } }] : []),
           { code: { contains: search, mode: "insensitive" } },
@@ -192,7 +198,7 @@ export class PartSaleService {
 
     const parts = await prisma.sparePart.findMany({
       where: { id: { in: input.lines.map((l) => l.partId) } },
-      select: { id: true, partNumber: true, partStatus: true, retailRate: true },
+      select: { id: true, partNumber: true, partFlag: true, partStatus: true, retailRate: true },
     });
     const lines = input.lines.map((line) => {
       const part = parts.find((p) => p.id === line.partId);
@@ -268,7 +274,7 @@ export class PartSaleService {
         customer: customerSelect,
         createdBy: userSelect,
         lines: {
-          orderBy: { part: { partNumber: "asc" } },
+          orderBy: [{ part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
           include: {
             part: partSelect,
             invoiceLines: {
@@ -334,10 +340,10 @@ export class PartSaleService {
    * checked; what it found joins the checked units, and the short goes back to free stock. Runs
    * inside the caller's transaction.
    */
-  async applyHandheldPickInTx(tx: Tx, orderId: string, picked: { lineId: string; quantity: number; supplyPartNumber?: string | null }[]) {
+  async applyHandheldPickInTx(tx: Tx, orderId: string, picked: { lineId: string; quantity: number; supplyPartNumber?: string | null; supplyPartFlag?: string | null }[]) {
     const order = await this.lockOrder(tx, orderId);
     let short = 0;
-    const substitutes: { line: (typeof order.lines)[number]; quantity: number; partNumber: string }[] = [];
+    const substitutes: { line: (typeof order.lines)[number]; quantity: number; partNumber: string; partFlag: string | null }[] = [];
     for (const line of [...order.lines].sort((a, b) => a.partId.localeCompare(b.partId))) {
       const entry = picked.find((p) => p.lineId === line.id);
       if (!entry) continue;
@@ -346,9 +352,9 @@ export class PartSaleService {
         throw new ConflictError(`${line.part.partNumber}: ${entry.quantity} picked but only ${Math.max(0, sent)} reserved and unchecked now`);
       }
       const supplyNumber = entry.supplyPartNumber?.trim();
-      if (entry.quantity > 0 && supplyNumber && supplyNumber.toUpperCase() !== line.part.partNumber.toUpperCase()) {
+      if (entry.quantity > 0 && supplyNumber && isOtherRecord(line.part, supplyNumber, entry.supplyPartFlag)) {
         // Applied after the other lines, so a line of the order for the substitute part is read fresh.
-        substitutes.push({ line, quantity: entry.quantity, partNumber: supplyNumber });
+        substitutes.push({ line, quantity: entry.quantity, partNumber: supplyNumber, partFlag: entry.supplyPartFlag ?? null });
         continue;
       }
       const nowPicked = line.handheldCheckedQuantity + entry.quantity;
@@ -363,7 +369,7 @@ export class PartSaleService {
       }
       await tx.customerOrderLine.update({ where: { id: line.id }, data: { pickedQuantity: nowPicked, handheldCheckedQuantity: nowPicked } });
     }
-    for (const sub of substitutes) short += await this.applyHandheldSubstituteInTx(tx, order, sub.line, sub.quantity, sub.partNumber);
+    for (const sub of substitutes) short += await this.applyHandheldSubstituteInTx(tx, order, sub.line, sub.quantity, sub.partNumber, sub.partFlag);
     return { short, substituted: substitutes.length };
   }
 
@@ -379,12 +385,16 @@ export class PartSaleService {
     line: { id: string; partId: string; orderedQuantity: number; pickedQuantity: number; handheldCheckedQuantity: number; retailRate: number; amount: number; part: { partNumber: string } },
     quantity: number,
     partNumber: string,
+    partFlag: string | null = null,
   ): Promise<number> {
-    const label = `${line.part.partNumber}: the picker picked ${partNumber} in its place`;
-    const alt = await tx.sparePart.findFirst({
-      where: { partNumber: { equals: partNumber, mode: "insensitive" } },
-      select: { id: true, partNumber: true, partStatus: true, retailRate: true },
-    });
+    const picked = partFlag ? `${partNumber} (${sourceLabel(partFlag)})` : partNumber;
+    const label = `${line.part.partNumber}: the picker picked ${picked} in its place`;
+    // A scanned number means the main part of that number (source records share it), unless the picker chose
+    // another source with "Pick another flag".
+    const altId = await findPartIdByNumber(tx, partNumber, partFlag);
+    const alt = altId
+      ? await tx.sparePart.findUnique({ where: { id: altId }, select: { id: true, partNumber: true, partFlag: true, partStatus: true, retailRate: true } })
+      : null;
     if (!alt) throw new BadRequestError(`${label}, which is not in Part Master. Add it first, or cancel this job and pick again.`);
     if (alt.partStatus !== PartStatus.ACTIVE) throw new BadRequestError(`${label}, which is blocked in Part Master`);
     if (alt.retailRate == null) throw new BadRequestError(`${label}; set the retail rate for ${alt.partNumber} in Part Master first`);
@@ -474,7 +484,7 @@ export class PartSaleService {
       take: 500,
       include: {
         customer: customerSelect,
-        lines: { orderBy: { part: { partNumber: "asc" } }, include: { part: { select: { partNumber: true, name: true } } } },
+        lines: { orderBy: [{ part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }], include: { part: { select: { partNumber: true, partFlag: true, name: true } } } },
       },
     });
     return orders
@@ -488,6 +498,7 @@ export class PartSaleService {
           .map((l) => ({
             id: l.id,
             partNumber: l.part.partNumber,
+            partFlag: l.part.partFlag,
             description: l.part.name,
             ordered: l.orderedQuantity,
             pending: billableQuantity(l),
@@ -589,7 +600,7 @@ export class PartSaleService {
     }
     return tx.customerOrder.findUniqueOrThrow({
       where: { id },
-      include: { lines: { include: { part: { select: { partNumber: true } } } } },
+      include: { lines: { include: { part: { select: { partNumber: true, partFlag: true } } } } },
     });
   }
 
@@ -868,7 +879,7 @@ export class PartSaleService {
             customer: customerSelect,
             cancelledBy: userSelect,
             lines: {
-              orderBy: { part: { partNumber: "asc" } },
+              orderBy: [{ part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
               include: {
                 part: partSelect,
                 customerOrderLine: { select: { order: { select: { id: true, cpoNumber: true, customerRefNo: true } } } },
@@ -884,6 +895,8 @@ export class PartSaleService {
             lines: { include: { part: partSelect } },
           },
         },
+        packingList: { include: { createdBy: userSelect } },
+        cases: { orderBy: { caseNumber: "asc" }, include: { lines: true } },
       },
     });
     if (!sale) throw new NotFoundError("Counter sale not found");
@@ -955,7 +968,67 @@ export class PartSaleService {
         where: { id: invoice.id },
         data: { status: "Cancelled", cancelledAt: new Date(), cancelledById: actorId, cancelRemark: remark },
       });
+      // Its cases and packing list go with it: the gate pass is void (as when an STN is cancelled).
+      await tx.transferCase.updateMany({ where: { counterSaleId: id }, data: { status: TransferCaseStatus.CANCELLED } });
+      await tx.packingList.updateMany({ where: { counterSaleId: id }, data: { status: PackingListStatus.CANCELLED } });
       await this.refreshOrderStatuses(tx, orderIds.filter((o) => !cancelledOrders.has(o)));
+    }, TX_OPTIONS);
+    return this.getCounterSale(id);
+  }
+
+  // ── Cases and packing list ────────────────────────────────────────────────
+
+  /**
+   * Legacy Case Creation / Packing List Cum Gate Pass for Counter Sale (CPD CaseHeader CC / PC): a billed sale is
+   * packed into cases, on the bill day or later, and gets one packing list with its own gate pass from the series
+   * STNs use. Every unit still on the bill (billed less returned) goes into exactly one case; with no cases given,
+   * everything goes into one. Stock is not touched: it left when the bill was made.
+   */
+  async packCounterSale(id: string, input: PackCounterSaleInput, actorId: string) {
+    await prisma.$transaction(async (tx) => {
+      const head = await tx.counterSale.findUnique({ where: { id }, select: { invoiceId: true, branchId: true } });
+      if (!head) throw new NotFoundError("Counter sale not found");
+      await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${head.invoiceId} FOR UPDATE`;
+      const sale = await tx.counterSale.findUniqueOrThrow({
+        where: { id },
+        include: {
+          packingList: { select: { packingNumber: true } },
+          invoice: { select: { invoiceNumber: true, cancelledAt: true, lines: { include: { part: { select: { partNumber: true } } } } } },
+        },
+      });
+      if (sale.invoice.cancelledAt) throw new ConflictError("A cancelled bill cannot be packed");
+      if (sale.packingList) {
+        throw new ConflictError(`Bill ${sale.invoice.invoiceNumber} is already packed (packing list ${sale.packingList.packingNumber})`);
+      }
+      const toPack = new Map<string, number>();
+      const names = new Map<string, string>();
+      for (const line of sale.invoice.lines) {
+        const left = roundQty(line.quantity - line.returnedQuantity);
+        if (!line.partId || left <= 0) continue;
+        toPack.set(line.id, left);
+        names.set(line.id, `part ${line.part?.partNumber ?? line.description}`);
+      }
+      if (toPack.size === 0) throw new BadRequestError("Nothing to pack: every part on this bill has been returned");
+      const plans = planCases(
+        toPack,
+        input.cases?.map((c) => ({ ...c, lines: c.lines.map((l) => ({ pickingLineId: l.invoiceLineId, quantity: l.quantity })) })),
+        input.packerName,
+        (key) => names.get(key) ?? `bill line ${key}`,
+      );
+      await createPacking(tx, {
+        document: { counterSaleId: id },
+        branchId: sale.branchId,
+        now: new Date(),
+        actorId,
+        input,
+        cases: plans.map((p) => ({
+          packerName: p.packerName,
+          weight: p.weight,
+          lines: p.lines.map((l) => ({ invoiceLineId: l.pickingLineId, quantity: l.quantity })),
+        })),
+      });
+      // The bill's "No. of cases" follows the cases actually packed.
+      await tx.counterSale.update({ where: { id }, data: { numberOfCases: plans.length } });
     }, TX_OPTIONS);
     return this.getCounterSale(id);
   }

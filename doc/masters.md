@@ -39,6 +39,30 @@ Each record also has a **short description** (legacy `shortdesc`). Extra legacy 
 
 Catalogue parents (product, model, variant, colour) are fixed once saved because vehicles and rates point at them.
 
+**Decimal quantities (Unit of Measurement).** Stock and document quantities can have up to two decimals, as in
+legacy, where oils, coolant and fuel are kept in litres (for example 0.67 L of gear oil). Whether a part can take a
+decimal depends on its unit: the unit's **Decimal quantities allowed** (attribute `decimalAllowed`, legacy
+`unitmast.decimalallow`). The part's UOM is matched to the unit code, ignoring case and spaces.
+
+- A part whose unit allows decimals can be received, issued, sold, transferred, adjusted and counted in decimals.
+- Any other part, or a part with no unit or an unknown unit, stays in whole units. A fractional movement is refused
+  with "Part X is counted in whole units (PCS). Enter a whole quantity, not 1.5." (HTTP 400, code `WHOLE_UNITS`).
+- The rule sits in the database, on every stock movement (`StockTransaction` trigger `stock_whole_units`), so every
+  module follows it. Document lines that never move stock (indent and CPO lines, for example) take two decimals
+  without the unit check. The movement is checked when the document posts.
+- Every quantity is rounded to two decimals when it is saved (trigger `round_quantities`), so repeated adds like
+  0.1 + 0.2 cannot leave a balance at 0.30000000000000004.
+- Screens: quantity inputs step by 0.01 (`QTY_STEP` in `client/lib/quantity.ts`); the server checks the same limit
+  (`qtyNumber()` / `isQty` in `server/src/shared/quantity.ts`).
+- The handheld counts whole units only (see [handheld.md](handheld.md)).
+- Re-order quantities are rounded up to a whole unit unless the unit allows decimals
+  ([parts-reports.md](parts-reports.md)).
+- Data migration loads legacy's fractional stock and history as they are. The migration sets `app.legacy_load` to
+  skip the whole-unit check, and it loads legacy `unitmast`. A unit allows decimals if any legacy database allows it
+  (CM is decimal at Kia Plaza and whole at CPD).
+- Migration `20261210090000_decimal_stock_quantities` changed about 70 quantity columns from integer to double
+  precision.
+
 **One vehicle master.** Make, product, model, variant and colour are the only vehicle master. A vehicle is a variant
 and a colour. A model links to its Kia catalogue model and its warranty policy (`VehicleModel`); a variant links to a
 generation and engine of that catalogue model. Vehicles take their catalogue model, generation, engine and warranty
@@ -192,12 +216,18 @@ L local purchase, plus two new ones, **U second-hand / used** and **R repaired**
 
 The system matches the physical stock: a used shock absorber and a new Mobis one are different items on the
 shelf. So a local, used or repaired version of a part is its own Part Master record, a **source record**, linked
-to its main part (`sourceOfPartId`). It has its own part number, stock, dealer rate, retail rate, bin and history;
-its source is its part flag. This link is separate from alternates (supersession and replacement options).
+to its main part (`sourceOfPartId`). It carries the main part's **real part number** (the number on the part and
+its label) and has its own stock, dealer rate, retail rate, bin and history; its source is its part flag. Number +
+source is unique, and only one main part may hold a number. Internal screens show the number with a source label
+("Local", "Used"…); customer documents (bills, estimates, invoices, quotations, job card prints, the portal) show
+the number only. A number typed or scanned without a source means the main part; screens that need another
+source let the user pick it (Part Query, estimates, the handheld's "Pick another flag"). Its internal part code
+stays `<number>-<source>`. Before 15 Dec 2026 source records got a made-up number (`54651-U`); the migration
+`20261215120000_part_source_real_numbers` gave them the main part's number and listed any it left alone.
+This link is separate from alternates (supersession and replacement options).
 
 - **Sources card.** The part page lists the main part and its source records with the stock at the current branch,
-  the dealer rate and the retail rate. **Add source record** (`sparepart:create`) takes the source, the part number
-  (suggested as main part number + `-` + code, e.g. `54651-U`), the dealer rate and a part category, and copies the
+  the dealer rate and the retail rate. **Add source record** (`sparepart:create`) takes the source, the dealer rate and a part category, and copies the
   name, UOM, tax and classification from the main part. A source record's page shows the part it is a source of.
   API: `GET`/`POST /api/inventory/parts/:id/sources`.
 - **Price.** Retail = dealer rate × part category multiplier, as for Mobis parts. New local, used and repaired
@@ -207,7 +237,7 @@ its source is its part flag. This link is separate from alternates (supersession
   [mobis-receiving.md](./mobis-receiving.md#vendor-receipts-non-mobis-purchases)).
 - **Rules.** One record per source per main part; a source record's flag differs from its main part's; source
   records have no source records, are not alternates and are never warranty-applicable. A main part with source
-  records, or a source record, cannot change its part flag. The database enforces the structural rules too.
+  records, or a source record, cannot change its part flag; renaming a main part renames its source records. The database enforces the structural rules too.
 - **Estimates** offer only records that exist. After a part is picked, the line's source dropdown lists the main
   part and its source records with price and branch stock; changing the source swaps the line's part. Each record
   may appear once per estimate. For example: a workshop manager quotes all Mobis parts; the customer finds it too

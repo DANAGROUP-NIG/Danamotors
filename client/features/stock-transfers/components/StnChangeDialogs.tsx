@@ -1,4 +1,5 @@
 "use client";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 import { useState } from "react";
 import ModalFame from "@/components/modals/ModalFame";
@@ -10,6 +11,7 @@ import { useCancelStn, useEditStn } from "../hooks/use-stns";
 import { DEFAULT_STN_TAX_FORM, STN_VAT_FORMS, fmtCurrency } from "../lib/indent-status";
 import { TaxFormSelect } from "./StnDespatchFields";
 import type { StnDetail } from "../types/indent.types";
+import { isQty } from "@/lib/quantity";
 
 const textareaCls =
   "min-h-20 w-full resize-none rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring";
@@ -18,10 +20,10 @@ const tdCls = "px-3 py-2 align-top";
 
 const toQty = (v: string) => {
   const n = Number(v);
-  return v.trim() !== "" && Number.isInteger(n) && n >= 0 ? n : NaN;
+  return v.trim() !== "" && isQty(n) && n >= 0 ? n : NaN;
 };
 
-/** Legacy STN cancel: before any MRN, the stock goes back to the sender. */
+/** Legacy STN cancel: before any SRN, the stock goes back to the sender. */
 export function CancelStnDialog({ stn, onClose }: { stn: StnDetail; onClose: () => void }) {
   const cancel = useCancelStn();
   const [reason, setReason] = useState("");
@@ -62,7 +64,7 @@ export function CancelStnDialog({ stn, onClose }: { stn: StnDetail; onClose: () 
 }
 
 /**
- * Legacy STN edit (CSSTNEditLog): the issued quantities and the tax form, before any MRN. More units
+ * Legacy STN edit (CSSTNEditLog): the issued quantities and the tax form, before any SRN. More units
  * come from the indent's back order (or free stock on a direct STN); 0 takes the part off the STN.
  */
 export function EditStnDialog({ stn, onClose }: { stn: StnDetail; onClose: () => void }) {
@@ -99,7 +101,7 @@ export function EditStnDialog({ stn, onClose }: { stn: StnDetail; onClose: () =>
     <ModalFame isOpen onClose={onClose} size="wide" title={`Change STN ${stn.stnNumber}`}>
       <div className="grid gap-4">
         <p className="text-sm text-slate-600">
-          Only before {stn.destinationBranch.name} generates an MRN. Units taken off go back into {stn.sourceBranch.name}
+          Only before {stn.destinationBranch.name} generates an SRN. Units taken off go back into {stn.sourceBranch.name}
           &rsquo;s stock{stn.indents.length ? " and the indent's back order" : ""}; extra units come from{" "}
           {stn.indents.length ? "the indent's back order" : "free stock"}. Set a quantity to 0 to take the part off the STN.
           Reprint the STN and packing list after the change.
@@ -118,7 +120,7 @@ export function EditStnDialog({ stn, onClose }: { stn: StnDetail; onClose: () =>
               {stn.lines.map((l) => (
                 <tr key={l.id} className="border-t border-slate-100">
                   <td className={tdCls}>
-                    <p className="font-mono font-medium">{l.part.partNumber}</p>
+                    <p className="font-mono font-medium">{l.part.partNumber}<PartSourceBadge flag={l.part.partFlag} /></p>
                     <p className="text-slate-500">
                       {l.part.name}
                       {l.indentLine ? ` · indent ${l.indentLine.indent.indentNumber}` : ""}

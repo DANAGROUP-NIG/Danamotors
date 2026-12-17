@@ -5,15 +5,39 @@ import { PageHeader } from "@/components/headers/page-header";
 import { DataTable } from "@/components/ui/table-components/DataTable";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/hooks/use-auth";
+import { formatDate } from "@/lib/format";
 import { INVENTORY_PERMISSIONS } from "@/features/auth/roles";
 import { usePendingDiscrepancies } from "../hooks";
-import { receiptLink, type PendingDiscrepancy } from "../types";
+import { receiptKind, receiptLink, type PendingDiscrepancy } from "../types";
 import { ApproveDiscrepancyButton } from "./DiscrepancyPanel";
 
 const documentLabel = (row: PendingDiscrepancy) =>
   row.source === "MOBIS"
     ? `MIT ${row.mit?.mitNumber ?? ""}${row.mit?.invoiceNumber ? ` · invoice ${row.mit.invoiceNumber}` : ""}`
     : `STN ${row.stn?.stnNumber ?? ""}${row.sourceBranch ? ` from ${row.sourceBranch.name}` : ""}`;
+
+const EXPORT_COLUMNS = [
+  { key: "receipt", label: "MRN / SRN" },
+  { key: "against", label: "Received against" },
+  { key: "branch", label: "Branch" },
+  { key: "date", label: "Date" },
+  { key: "received", label: "Received" },
+  { key: "damaged", label: "Damaged" },
+  { key: "short", label: "Short" },
+  { key: "receivedBy", label: "Received by" },
+];
+
+const exportRows = (items: PendingDiscrepancy[]) =>
+  items.map((row) => ({
+    receipt: `${receiptKind(row.source)} ${row.mrnNumber}`,
+    against: documentLabel(row),
+    branch: row.receivingBranch.name,
+    date: formatDate(row.receiptDate),
+    received: row.totalReceived,
+    damaged: row.totalDamaged,
+    short: row.totalShort,
+    receivedBy: row.receivedBy ? `${row.receivedBy.firstName} ${row.receivedBy.lastName}` : "",
+  }));
 
 /** Legacy S/E approval: Mobis and branch-transfer receipts whose shortage or damage still waits for approval. */
 export function DiscrepanciesPage() {
@@ -41,17 +65,23 @@ export function DiscrepanciesPage() {
         <DataTable
           data={items}
           rowKey={(row) => row.id}
+          bulk={{
+            noun: "shortage",
+            filename: () => `shortage-approvals-${new Date().toISOString().split("T")[0]}`,
+            columns: EXPORT_COLUMNS,
+            rows: exportRows,
+          }}
           isLoading={query.isLoading}
           isFetching={query.isFetching}
           emptyMessage="Nothing waiting: every shortage has been approved."
           columns={[
-            { header: "MRN", className: "whitespace-nowrap font-mono text-sm", render: (row) => row.mrnNumber },
+            { header: "MRN / SRN", className: "whitespace-nowrap font-mono text-sm", render: (row) => `${receiptKind(row.source)} ${row.mrnNumber}` },
             {
               header: "Received against",
               render: (row) => <Link href={receiptLink(row)} className="text-primary hover:underline">{documentLabel(row)}</Link>,
             },
             { header: "Branch", render: (row) => row.receivingBranch.name },
-            { header: "Date", className: "whitespace-nowrap", render: (row) => new Date(row.receiptDate).toLocaleDateString() },
+            { header: "Date", className: "whitespace-nowrap", render: (row) => formatDate(row.receiptDate) },
             { header: "Received", className: "text-right tabular-nums", headerClassName: "text-right", render: (row) => row.totalReceived },
             { header: "Damaged", className: "text-right tabular-nums text-amber-700", headerClassName: "text-right", render: (row) => row.totalDamaged },
             { header: "Short", className: "text-right tabular-nums text-amber-700", headerClassName: "text-right", render: (row) => row.totalShort },

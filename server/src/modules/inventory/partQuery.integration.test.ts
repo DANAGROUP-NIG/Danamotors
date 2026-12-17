@@ -53,6 +53,14 @@ describeDb('Part Query (database)', () => {
     await prisma?.$disconnect();
   });
 
+  it('lists every Part Master part and alternate, stocked at a branch or not', async () => {
+    // The alternate has no stock anywhere; Part Master is one catalogue shared by every branch.
+    const list = await inventory.listPartsWithFilters({ search: `PQ${run}` });
+    expect(list.items.map((p) => p.id).sort()).toEqual([ids.main, ids.alt].sort());
+    const alternates = await inventory.listAlternates(ids.main);
+    expect(alternates.map((p) => p.id)).toEqual([ids.alt]);
+  });
+
   it('enforces a one-level branch hierarchy', async () => {
     await expect(
       branchService.createBranch({ name: `Nested ${run}`, parentBranchId: ids.qs }),

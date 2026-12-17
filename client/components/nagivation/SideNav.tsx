@@ -9,7 +9,7 @@ import { usePathname } from "next/navigation";
 import { X, ChevronLeft, ChevronRight, Building2, Loader2 } from "lucide-react";
 
 //store
-import { useBranchStore } from "@/store/branch.store";
+import { switcherBranches, useBranchStore } from "@/store/branch.store";
 
 //types
 import type { NavGroup } from "@/type";
@@ -153,7 +153,8 @@ export default function SideNav({
   const branchConfig: SideNavBranchConfig =
     branchSource === "store"
       ? {
-          branches,
+          // Branches only: store locations inside a branch (Scrap Godown, Virtual Godown...) have showInSwitcher off.
+          branches: switcherBranches(branches),
           activeBranch,
           isLoading: branchLoading,
           canSwitch: chooseBranch,

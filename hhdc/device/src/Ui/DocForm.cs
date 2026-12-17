@@ -56,7 +56,8 @@ namespace Danamotors.Hhdc.Device
         public DocForm(DocSession session)
         {
             this.session = session;
-            Theme.SetUp(this, DocTypes.Short(session.Doc.Type) + " " + session.Doc.Reference);
+            // The title bar has the width for the full name; the header below keeps the short one beside the party.
+            Theme.SetUp(this, DocTypes.Long(session.Doc.Type) + " " + session.Doc.Reference);
             Controls.Add(header);
             keys.Tapped = delegate(Keys k) { if (k == Keys.None) return; if (showingLines) LinesKey(k); else WorkKey(k); };
             Controls.Add(keys);
@@ -145,7 +146,7 @@ namespace Danamotors.Hhdc.Device
             lblProgress.ForeColor = session.Finished ? Good : Theme.Muted;
             string sub = session.Picking ? session.Substitute(current) : "";
             int q = session.Quantity(current), dm = session.Damaged(current);
-            lblWhere.Text = session.Picking ? (l.Bin.Length > 0 ? "Bin " + l.Bin : "No bin") + FlagText(l, sub)
+            lblWhere.Text = session.Picking ? (l.Bin.Length > 0 ? "Bin " + l.Bin : "No bin") + FlagText(l, sub, session.SubstituteFlag(current))
                                             : "Case " + (l.Case.Length > 0 ? l.Case : "-") + (l.Bin.Length > 0 ? "  bin " + l.Bin : "");
             // The part being picked is the big one; the ordered part stays in view when it differs.
             lblPart.Text = sub.Length > 0 ? sub : l.PartNumber;
@@ -162,7 +163,8 @@ namespace Danamotors.Hhdc.Device
             string note = "";
             if (r != null && r.Reason.Length > 0) note = "Short: " + ShortReasons.Label(r.Reason);
             if (r != null && r.Scanned.Length > 0)
-                note += (note.Length > 0 ? "\r\n" : "") + (q > 0 || r.Reason.Length == 0 ? "Picking " + r.Scanned + " in place of " + l.PartNumber
+                note += (note.Length > 0 ? "\r\n" : "") + (q > 0 || r.Reason.Length == 0 ? "Picking " + session.SubstituteText(current) + " in place of " + l.PartNumber +
+                                                                                             (r.ScannedFlag.Length > 0 && l.Flag.Length > 0 ? " flag " + l.Flag : "")
                                                                                          : "Found " + r.Scanned + " instead (not picked)");
             if (r != null && r.Note.Length > 0) note += (note.Length > 0 ? "  " : "") + r.Note;
             lblNote.Text = note;
@@ -177,10 +179,10 @@ namespace Danamotors.Hhdc.Device
         }
 
         /// <summary>"  Flag O", or "  Flag O > L" when another source of the part is picked (legacy flag ordered and flag picked).</summary>
-        static string FlagText(DocLine l, string sub)
+        static string FlagText(DocLine l, string sub, string subFlag)
         {
             if (l.Flag.Length == 0) return "";
-            string picked = sub.Length > 0 ? l.FlagOf(sub) : "";
+            string picked = subFlag.Length > 0 ? subFlag : sub.Length > 0 ? l.FlagOf(sub) : "";
             return "   Flag " + l.Flag + (picked.Length > 0 && picked != l.Flag ? " > " + picked : "");
         }
 
@@ -211,7 +213,7 @@ namespace Danamotors.Hhdc.Device
                 string where = session.Picking ? l.Bin : l.Case;
                 int got = session.Quantity(i) + session.Damaged(i);
                 LineResult res = session.Result(i);
-                ListItem row = new ListItem(l.PartNumber + (session.Picking && session.Substitute(i).Length > 0 && got > 0 ? " > " + session.Substitute(i) : ""));
+                ListItem row = new ListItem(l.PartNumber + (session.Picking && session.Substitute(i).Length > 0 && got > 0 ? " > " + session.SubstituteText(i) : ""));
                 row.Detail = (session.Picking ? "Bin " : "Case ") + (where.Length > 0 ? where : "-") +
                              (res != null && res.Reason.Length > 0 ? "  ·  short: " + ShortReasons.Label(res.Reason) : "  ·  " + l.Description);
                 row.Badge = got + "/" + l.Expected;
@@ -336,16 +338,19 @@ namespace Danamotors.Hhdc.Device
         void AskFlag()
         {
             DocLine l = session.Line(current);
+            // A source record carries its main part's number: the flag tells the choices apart.
             List<string> parts = new List<string>();
+            List<string> flags = new List<string>();
             List<string> labels = new List<string>();
             parts.Add(l.PartNumber);
+            flags.Add(l.Flag);
             labels.Add((l.Flag.Length > 0 ? l.Flag + "  " : "") + l.PartNumber + "  (ordered)");
-            foreach (FlagPart p in l.FlagParts) { parts.Add(p.PartNumber); labels.Add(p.Flag + "  " + p.PartNumber); }
+            foreach (FlagPart p in l.FlagParts) { parts.Add(p.PartNumber); flags.Add(p.Flag); labels.Add(p.Flag + "  " + p.PartNumber); }
             int c = ChoiceDialog.Ask(this, "Flag picked", "Ordered: " + l.PartNumber + (l.Flag.Length > 0 ? ", flag " + l.Flag : "") + ".\r\nWhich one are you picking?", labels.ToArray());
-            if (c >= 0 && Try(delegate { session.SetSubstitute(current, parts[c]); }))
+            if (c >= 0 && Try(delegate { session.SetSubstitute(current, parts[c], flags[c]); }))
             {
                 Redraw(false);
-                SetStatus(c == 0 ? "Picking the ordered part" : "Picking " + parts[c] + ": scan it", Good);
+                SetStatus(c == 0 ? "Picking the ordered part" : "Picking " + parts[c] + " flag " + flags[c] + ": scan it", Good);
                 return;
             }
             Redraw(true);

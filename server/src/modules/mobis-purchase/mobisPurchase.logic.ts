@@ -4,6 +4,7 @@
  * Database-free so it can be unit tested directly.
  */
 import { BadRequestError } from "../../shared/errors/appError";
+import { isQty } from "../../shared/quantity";
 
 export const MOBIS_VENDOR = "MOBIS";
 /** Only for MITs saved before the rate was recorded; new MITs carry Finance's rate (finance/mobis-pricing). */
@@ -61,8 +62,8 @@ export function cleanImportLines(lines: ImportLineInput[]): CleanImportLine[] {
     const row = index + 1;
     const partNumber = normalizePartNumber(line.partNumber ?? "");
     if (!partNumber) errors.push(`Line ${row}: part number is missing`);
-    if (!Number.isInteger(line.quantity) || line.quantity <= 0) {
-      errors.push(`Line ${row} (${partNumber || "?"}): quantity must be a whole number above zero`);
+    if (!isQty(line.quantity) || line.quantity <= 0) {
+      errors.push(`Line ${row} (${partNumber || "?"}): quantity must be above zero, with at most 2 decimals`);
     }
     if (!Number.isFinite(line.unitPrice) || line.unitPrice < 0) {
       errors.push(`Line ${row} (${partNumber || "?"}): unit price must be zero or more`);

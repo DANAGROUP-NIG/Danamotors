@@ -19,9 +19,14 @@ const controller = new BranchController();
  *   get:
  *     tags:
  *       - Branches
- *     summary: List all branches (public)
- *     description: Returns all branches. No authentication required.
+ *     summary: List branches (public)
+ *     description: >
+ *       Active branches by default: every branch dropdown uses this. The Branches page passes status=all (or
+ *       inactive) to manage them. No authentication required.
  *     security: []
+ *     parameters:
+ *       - { in: query, name: status, schema: { type: string, enum: [active, inactive, all], default: active } }
+ *       - { in: query, name: search, schema: { type: string } }
  *     responses:
  *       200:
  *         description: List of branches

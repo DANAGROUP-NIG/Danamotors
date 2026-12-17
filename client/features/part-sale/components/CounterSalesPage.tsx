@@ -19,6 +19,31 @@ import type { CounterSaleListItem } from "../types/part-sale.types";
 
 const PAGE_SIZE = 10;
 
+const EXPORT_COLUMNS = [
+  { key: "billNumber", label: "Bill #" },
+  { key: "customer", label: "Customer" },
+  { key: "customerCode", label: "Customer code" },
+  { key: "date", label: "Date" },
+  { key: "lines", label: "Lines" },
+  { key: "returns", label: "Returns" },
+  { key: "netAmount", label: "Net amount (NGN)" },
+  { key: "outstanding", label: "Outstanding (NGN)" },
+  { key: "status", label: "Status" },
+];
+
+const exportRows = (items: CounterSaleListItem[]) =>
+  items.map((s) => ({
+    billNumber: s.invoice.invoiceNumber,
+    customer: customerName(s.invoice.customer),
+    customerCode: s.invoice.customer.code ?? "",
+    date: fmtDate(s.invoice.issuedDate),
+    lines: s.invoice._count.lines,
+    returns: s._count.returns,
+    netAmount: s.invoice.total,
+    outstanding: s.invoice.outstandingAmount,
+    status: s.invoice.status,
+  }));
+
 /** CPD counter-sale bills (legacy Counter Sale screen). */
 export function CounterSalesPage() {
   const router = useRouter();
@@ -107,6 +132,12 @@ export function CounterSalesPage() {
           isFetching={isFetching}
           emptyMessage={committed ? "No counter sales match." : "No counter sales yet. Bill an open customer order to create one."}
           rowKey={(s) => s.id}
+          bulk={{
+            noun: "counter sale",
+            filename: () => `counter-sales-${new Date().toISOString().split("T")[0]}`,
+            columns: EXPORT_COLUMNS,
+            rows: exportRows,
+          }}
           page={page}
           pageSize={PAGE_SIZE}
           total={items.length}

@@ -45,7 +45,6 @@ import {
   PackageSearch,
   Ship,
   Truck,
-  ShieldAlert,
   Landmark,
   Megaphone,
   ShoppingCart,
@@ -378,7 +377,7 @@ export const NAV_GROUPS: NavGroup[] = [
         permissions: [PART_SALE_PERMISSIONS.READ, CHALLAN_PERMISSIONS.READ, INVENTORY_PERMISSIONS.TRANSFER_READ],
         children: [
           {
-            label: "Customer Orders",
+            label: "CPO",
             href: "/part-sale/orders",
             icon: ClipboardList,
             permissions: [PART_SALE_PERMISSIONS.READ],
@@ -423,7 +422,8 @@ export const NAV_GROUPS: NavGroup[] = [
             permissions: [INVENTORY_PERMISSIONS.TRANSFER_DISPATCH],
           },
           {
-            label: "Dispatch to Branch (cases, packing list)",
+            // Legacy "Case Creation for STN" + "Packing List Cum Gate PASS for STN".
+            label: "Case & Pass",
             href: "/transfers/stn/dispatch",
             icon: Truck,
             permissions: [INVENTORY_PERMISSIONS.TRANSFER_DISPATCH],
@@ -432,19 +432,19 @@ export const NAV_GROUPS: NavGroup[] = [
       },
       {
         // Legacy Part Purchase menu, in its order, with only what is built: Purchase Order Entry is not (no POs
-        // since 2009-2013); Branch In Transit and Stock Receipt Note are one STN screen (receive = Generate MRN).
+        // since 2009-2013); Branch In Transit and Stock Receipt Note are one STN screen (receive = Generate SRN).
         label: "Part Purchase",
-        href: "/parts-reports/stock-levels",
+        href: "/inventory/reorder",
         icon: Truck,
         permissions: [
           INVENTORY_PERMISSIONS.STOCK_READ,
-          INVENTORY_PERMISSIONS.STOCK_DISCREPANCY_APPROVE,
           INVENTORY_PERMISSIONS.TRANSFER_READ,
         ],
         children: [
           {
-            label: "Re-order Calculation",
-            href: "/parts-reports/stock-levels",
+            // The Minimum / Maximum Level report, opened on the re-order formula.
+            label: "Re-order Calc",
+            href: "/inventory/reorder",
             icon: FileBarChart,
             permissions: [INVENTORY_PERMISSIONS.STOCK_READ],
           },
@@ -467,20 +467,13 @@ export const NAV_GROUPS: NavGroup[] = [
             permissions: [INVENTORY_PERMISSIONS.STOCK_READ],
           },
           {
-            // Upgrade: the legacy S/E Approval button on MIT and Branch In Transit, as one queue.
-            label: "Shortage Approvals",
-            href: "/inventory/discrepancies",
-            icon: ShieldAlert,
-            permissions: [INVENTORY_PERMISSIONS.STOCK_DISCREPANCY_APPROVE],
-          },
-          {
             label: "Branch Indent To Other Branch",
             href: "/transfers/new",
             icon: ArrowLeftRight,
             permissions: [INVENTORY_PERMISSIONS.TRANSFER_CREATE],
           },
           {
-            label: "Branch In Transit / SRN",
+            label: "BIT / SRN",
             href: "/transfers/stn",
             icon: ClipboardCheck,
             permissions: [INVENTORY_PERMISSIONS.TRANSFER_READ],
@@ -588,6 +581,7 @@ export const NAV_GROUPS: NavGroup[] = [
           "creditnote:read",
           "debitnote:create",
           "creditnote:create",
+          "bank:manage",
         ],
         children: [
           {
@@ -605,6 +599,7 @@ export const NAV_GROUPS: NavGroup[] = [
               "creditnote:read",
               "debitnote:create",
               "creditnote:create",
+              "bank:manage",
             ],
           },
           {
@@ -636,6 +631,12 @@ export const NAV_GROUPS: NavGroup[] = [
             href: "/finance/receipts/advance-adjustment",
             icon: Wallet,
             permissions: ["receipt:adjust"],
+          },
+          {
+            label: "Banks",
+            href: "/finance/banks",
+            icon: Landmark,
+            permissions: ["bank:manage"],
           },
         ],
       },

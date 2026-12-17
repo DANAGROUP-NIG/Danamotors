@@ -13,7 +13,6 @@ import {
   Link2,
   Eye,
   Filter,
-  FileSpreadsheet,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -21,12 +20,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
 import { DataTable, type Column } from "@/components/ui/table-components/DataTable";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
-import { useDataTableSelection } from "@/hooks/use-data-table-selection";
 import {
   downloadCsv,
-  downloadExcel,
   shareItems,
   openMailto,
   openWhatsApp,
@@ -40,6 +36,7 @@ import { EditInvoiceModal } from "./EditInvoiceModal";
 import { PaymentReceiptModal } from "./PaymentReceiptModal";
 import { CancelJobBillModal } from "./CancelJobBillModal";
 import { useAuth } from "@/features/auth/hooks/use-auth";
+import { formatDate as sharedFormatDate } from "@/lib/format";
 
 const PAGE_SIZE = 10;
 
@@ -59,12 +56,7 @@ function formatCurrency(amount: number) {
 
 function formatDate(dateStr?: string) {
   if (!dateStr) return "—";
-  return new Date(dateStr).toLocaleDateString("en-NG", {
-    timeZone: "Africa/Lagos",
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  return sharedFormatDate(dateStr);
 }
 
 function exportColumns() {
@@ -167,10 +159,6 @@ export function InvoicesTable() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const invoices = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-  const selection = useDataTableSelection<Invoice>({
-    data: invoices,
-    rowKey: (inv) => inv.id,
-  });
 
   function commitSearch() {
     setPage(1);
@@ -192,31 +180,6 @@ export function InvoicesTable() {
 
   function exportSelected(items: Invoice[]) {
     downloadCsv(filename(), items.map(invoiceToExportable), exportColumns());
-  }
-
-  function exportSelectedExcel(items: Invoice[]) {
-    downloadExcel(filename(), items.map(invoiceToExportable), exportColumns());
-  }
-
-  function shareSelected(items: Invoice[]) {
-    const text = items.map(formatInvoiceText).join("\n\n---\n\n");
-    shareItems({
-      title: `${items.length} Dana Motors Invoice${items.length === 1 ? "" : "s"}`,
-      text,
-    });
-  }
-
-  function emailSelected(items: Invoice[]) {
-    const body = items.map(formatInvoiceText).join("\n\n---\n\n");
-    openMailto({
-      subject: `${items.length} Invoice${items.length === 1 ? "" : "s"} from Dana Motors`,
-      body,
-    });
-  }
-
-  function whatsappSelected(items: Invoice[]) {
-    const message = items.map(formatInvoiceText).join("\n\n---\n\n");
-    openWhatsApp({ message });
   }
 
   const columns: Column<Invoice>[] = [
@@ -423,12 +386,18 @@ export function InvoicesTable() {
             : "No invoices yet."
         }
         rowKey={(inv) => inv.id}
+        bulk={{
+          noun: "invoice",
+          filename: () => filename(),
+          columns: exportColumns(),
+          rows: (items) => items.map(invoiceToExportable),
+          formatText: formatInvoiceText,
+        }}
         page={page}
         pageSize={PAGE_SIZE}
         total={total}
         totalPages={totalPages}
         onPageChange={setPage}
-        selection={selection}
       >
         <div className="flex flex-col gap-4">
           <DataTableToolbar
@@ -466,49 +435,6 @@ export function InvoicesTable() {
             </motion.div>
           )}
 
-          <DataTableBulkToolbar
-            selectedCount={selection.selectedIds.size}
-            totalCount={total}
-            selectedItems={selection.selectedItems}
-            onClear={selection.clear}
-            actions={[
-              {
-                id: "export",
-                label: "CSV",
-                icon: <Download className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelected,
-              },
-              {
-                id: "excel",
-                label: "Excel",
-                icon: <FileSpreadsheet className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelectedExcel,
-              },
-              {
-                id: "share",
-                label: "Share",
-                icon: <Share2 className="size-3.5" />,
-                variant: "ghost",
-                onClick: shareSelected,
-              },
-              {
-                id: "email",
-                label: "Email",
-                icon: <Mail className="size-3.5" />,
-                variant: "ghost",
-                onClick: emailSelected,
-              },
-              {
-                id: "whatsapp",
-                label: "WhatsApp",
-                icon: <MessageCircle className="size-3.5" />,
-                variant: "ghost",
-                onClick: whatsappSelected,
-              },
-            ]}
-          />
         </div>
       </DataTable>
 

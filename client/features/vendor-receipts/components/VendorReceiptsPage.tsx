@@ -18,6 +18,37 @@ import type { VendorReceiptListItem } from "../types/vendor-receipt.types";
 
 const PAGE_SIZE = 10;
 
+const EXPORT_COLUMNS = [
+  { key: "mrnNumber", label: "MRN #" },
+  { key: "vendor", label: "Vendor" },
+  { key: "invoiceNumber", label: "Vendor invoice" },
+  { key: "invoiceDate", label: "Invoice date" },
+  { key: "received", label: "Received" },
+  { key: "branch", label: "Branch" },
+  { key: "lines", label: "Lines" },
+  { key: "quantity", label: "Qty" },
+  { key: "taxForm", label: "Tax form" },
+  { key: "netAmount", label: "Net amount (NGN)" },
+  { key: "returns", label: "Returns" },
+  { key: "status", label: "Status" },
+];
+
+const exportRows = (items: VendorReceiptListItem[]) =>
+  items.map((r) => ({
+    mrnNumber: r.mrnNumber,
+    vendor: r.vendor,
+    invoiceNumber: r.invoiceNumber,
+    invoiceDate: r.invoiceDate ? fmtDate(r.invoiceDate) : "",
+    received: r.receiptDate ? fmtDate(r.receiptDate) : "",
+    branch: r.receivingBranch.name,
+    lines: r._count.lines,
+    quantity: r.totalReceived,
+    taxForm: r.taxForm ?? "",
+    netAmount: r.netAmount,
+    returns: r._count.returns,
+    status: r.cancelledAt ? "Cancelled" : "Posted",
+  }));
+
 /** Local, used and repaired parts (and CPD's non-Mobis purchases) received from vendors on an MRN. */
 export function VendorReceiptsPage() {
   const router = useRouter();
@@ -35,9 +66,12 @@ export function VendorReceiptsPage() {
     {
       header: "MRN #",
       render: (r) => (
-        <Link href={`/inventory/mrn/${r.id}`} className="font-mono text-sm font-medium hover:underline">
-          {r.mrnNumber}
-        </Link>
+        <span className="whitespace-nowrap">
+          <Link href={`/inventory/mrn/${r.id}`} className={`font-mono text-sm font-medium hover:underline ${r.cancelledAt ? "text-muted-foreground line-through" : ""}`}>
+            {r.mrnNumber}
+          </Link>
+          {r.cancelledAt && <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 text-xs font-medium text-red-700">Cancelled</span>}
+        </span>
       ),
     },
     { header: "Vendor", render: (r) => <span>{r.vendor}</span> },
@@ -98,6 +132,12 @@ export function VendorReceiptsPage() {
           isFetching={isFetching}
           emptyMessage={committed ? "No MRNs match." : "No MRNs yet. Use New receipt to post one."}
           rowKey={(r) => r.id}
+          bulk={{
+            noun: "MRN",
+            filename: () => `mrns-${new Date().toISOString().split("T")[0]}`,
+            columns: EXPORT_COLUMNS,
+            rows: exportRows,
+          }}
           page={page}
           pageSize={PAGE_SIZE}
           total={items.length}

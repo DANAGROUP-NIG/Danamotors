@@ -4,6 +4,7 @@ import { inventoryKeys } from "@/features/inventory/api/inventory.keys";
 import { notificationKeys } from "@/features/notification/api/notification.keys";
 import { indentKeys } from "../api/indent.keys";
 import {
+  cancelSrnRequest,
   cancelStnRequest,
   editStnRequest,
   directStnRequest,
@@ -62,6 +63,13 @@ export const useDirectStn = () =>
     "Failed to send the direct STN",
   );
 
+export const useCancelSrn = () =>
+  useStnMutation(
+    ({ stnId, srnId, reason }: { stnId: string; srnId: string; reason: string }) => cancelSrnRequest(stnId, srnId, reason),
+    (stn) => `SRN cancelled. STN ${stn.stnNumber} is open to be received again`,
+    "Failed to cancel the SRN",
+  );
+
 export const useCancelStn = () =>
   useStnMutation(
     ({ id, reason }: { id: string; reason: string }) => cancelStnRequest(id, reason),
@@ -82,8 +90,8 @@ export const useReceiveStn = () =>
     (stn) => {
       const mrn = stn.mrns[stn.mrns.length - 1];
       return stn.status === "RECEIVED"
-        ? `MRN ${mrn?.mrnNumber} generated. STN ${stn.stnNumber} is fully received`
-        : `MRN ${mrn?.mrnNumber} generated. Some items are still outstanding`;
+        ? `SRN ${mrn?.mrnNumber} generated. STN ${stn.stnNumber} is fully received`
+        : `SRN ${mrn?.mrnNumber} generated. Some items are still outstanding`;
     },
     "Failed to receive",
   );

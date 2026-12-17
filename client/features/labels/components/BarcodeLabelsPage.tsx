@@ -16,6 +16,7 @@ import { useCancelLabelJob, useLabelJobs, useLabelPrinters, usePrintLabels, useR
 import { JobStatusBadge, LabelPreview, PrinterLine } from "./label-parts";
 import type { LabelPart } from "../types/labels.types";
 import { NumberInput } from "@/components/forms/NumberInput";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 const thCls = "px-3 py-2 text-left text-sm font-medium uppercase tracking-wider text-slate-400 whitespace-nowrap";
 const tdCls = "px-3 py-2 whitespace-nowrap";
@@ -142,7 +143,10 @@ export function BarcodeLabelsPage() {
                       className={cn("cursor-pointer border-t border-slate-100", preview?.part.id === l.part.id && "bg-slate-50")}
                       onClick={() => setPreviewId(l.part.id)}
                     >
-                      <td className={cn(tdCls, "font-mono font-medium")}>{l.part.partNumber}</td>
+                      <td className={cn(tdCls, "font-mono font-medium")}>
+                        {l.part.partNumber}
+                        <PartSourceBadge flag={l.part.partFlag} />
+                      </td>
                       <td className="px-3 py-2">{l.part.name}</td>
                       <td className={tdCls}>{l.part.bin ?? <span className="text-slate-400">—</span>}</td>
                       <td className="px-3 py-1.5">

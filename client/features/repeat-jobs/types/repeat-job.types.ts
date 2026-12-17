@@ -1,4 +1,4 @@
-export type RepeatStatus = "PENDING_REVIEW" | "CONFIRMED" | "NOT_REPEAT";
+export type RepeatStatus = "PENDING_REVIEW" | "CONFIRMED" | "NOT_REPEAT" | "NOT_REVIEWED";
 export type RepeatSource = "AUTOMATIC" | "MANUAL";
 export type RepeatStatusFilter = RepeatStatus | "ALL";
 

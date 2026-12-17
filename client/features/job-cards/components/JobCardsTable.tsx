@@ -8,13 +8,12 @@ import {
 
 import { jobStepBadge } from "@/features/job-cards/lib/job-stage.logic";
 import { listOwnerText } from "@/features/job-cards/lib/board.logic";
-import { NOT_PROVIDED } from "@/lib/format";
+import { NOT_PROVIDED, formatDateTime } from "@/lib/format";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Download,
   Eye,
-  FileSpreadsheet,
   Link2,
   Mail,
   MessageCircle,
@@ -28,12 +27,9 @@ import { DateInput } from "@/components/forms/DateInput";
 import { DataTable, Column } from "@/components/ui/table-components/DataTable";
 import { StatusBadge } from "@/components/ui/table-components/StatusBadge";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
-import { useDataTableSelection } from "@/hooks/use-data-table-selection";
 import {
   copyToClipboard,
   downloadCsv,
-  downloadExcel,
   openMailto,
   openWhatsApp,
   shareItems,
@@ -74,7 +70,7 @@ function exportRows(jobCards: JobCard[]) {
       ? `${jobCard.createdBy.firstName} ${jobCard.createdBy.lastName}`
       : "",
     status: STATUS_LABELS[jobCard.status],
-    createdAt: jobCard.createdAt,
+    createdAt: formatDateTime(jobCard.createdAt),
   }));
 }
 
@@ -140,35 +136,9 @@ export function JobCardsTable({ filters }: { filters?: JobCardsTableFilters } = 
   const total = data?.meta?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const router = useRouter();
-  const selection = useDataTableSelection<JobCard>({
-    data: jobCards,
-    rowKey: (jobCard) => jobCard.id,
-  });
 
   function exportSelected(items: JobCard[]) {
     downloadCsv(exportFilename(), exportRows(items), exportColumns());
-  }
-
-  function exportSelectedExcel(items: JobCard[]) {
-    downloadExcel(exportFilename(), exportRows(items), exportColumns());
-  }
-
-  function shareSelected(items: JobCard[]) {
-    void shareItems({
-      title: `${items.length} Dana Motors Job Card${items.length === 1 ? "" : "s"}`,
-      text: items.map(formatJobCardText).join("\n\n---\n\n"),
-    });
-  }
-
-  function emailSelected(items: JobCard[]) {
-    openMailto({
-      subject: `${items.length} Job Card${items.length === 1 ? "" : "s"} from Dana Motors`,
-      body: items.map(formatJobCardText).join("\n\n---\n\n"),
-    });
-  }
-
-  function whatsappSelected(items: JobCard[]) {
-    openWhatsApp({ message: items.map(formatJobCardText).join("\n\n---\n\n") });
   }
 
   function changeFilter(s: string) {
@@ -368,7 +338,13 @@ export function JobCardsTable({ filters }: { filters?: JobCardsTableFilters } = 
           (statusFilter === UNASSIGNED_TECHNICIAN ? "Unassigned technician" : undefined)
         }
         rowKey={(jc) => jc.id}
-        selection={selection}
+        bulk={{
+          noun: "job card",
+          filename: () => exportFilename(),
+          columns: exportColumns(),
+          rows: (items) => exportRows(items),
+          formatText: formatJobCardText,
+        }}
         page={page}
         pageSize={PAGE_SIZE}
         total={total}
@@ -415,49 +391,6 @@ export function JobCardsTable({ filters }: { filters?: JobCardsTableFilters } = 
               onChange={changeFilter}
             />
           </DataTableSearchHeader>
-          <DataTableBulkToolbar
-            selectedCount={selection.selectedIds.size}
-            totalCount={total}
-            selectedItems={selection.selectedItems}
-            onClear={selection.clear}
-            actions={[
-              {
-                id: "export",
-                label: "CSV",
-                icon: <Download className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelected,
-              },
-              {
-                id: "excel",
-                label: "Excel",
-                icon: <FileSpreadsheet className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportSelectedExcel,
-              },
-              {
-                id: "share",
-                label: "Share",
-                icon: <Share2 className="size-3.5" />,
-                variant: "ghost",
-                onClick: shareSelected,
-              },
-              {
-                id: "email",
-                label: "Email",
-                icon: <Mail className="size-3.5" />,
-                variant: "ghost",
-                onClick: emailSelected,
-              },
-              {
-                id: "whatsapp",
-                label: "WhatsApp",
-                icon: <MessageCircle className="size-3.5" />,
-                variant: "ghost",
-                onClick: whatsappSelected,
-              },
-            ]}
-          />
         </div>
       </DataTable>
     </div>

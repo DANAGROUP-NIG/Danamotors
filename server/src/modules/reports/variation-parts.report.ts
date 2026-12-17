@@ -43,7 +43,7 @@ export async function estimateVsJob(input: ReportInput): Promise<ReportResult> {
     const scope = jobScope(input);
     const estimates = await prisma.estimate.findMany({ where: { status: { notIn: inactiveStatuses, mode: 'insensitive' }, AND: [{ OR: [{ jobCard: { is: scope } }, { jobCardId: null, branchId: input.branchId }] }, input.basedOn === 'JOB' ? { jobCard: { is: { ...scope, createdAt: bounds } } } : { OR: [{ estimateDate: bounds }, { estimateDate: null, createdAt: bounds }] }] }, include: { jobCard: { include: jobInclude }, lines: true, vehicle: true, customer: true }, orderBy: { createdAt: 'asc' } });
     const refs = [...new Set(estimates.flatMap(e => e.lines.flatMap(l => l.referenceId ? [l.referenceId] : [])))];
-    const [parts, operations] = refs.length ? await Promise.all([prisma.sparePart.findMany({ where: { id: { in: refs } }, select: { id: true, partNumber: true } }), prisma.labourItem.findMany({ where: { id: { in: refs } }, select: { id: true, code: true } })]) : [[], []];
+    const [parts, operations] = refs.length ? await Promise.all([prisma.sparePart.findMany({ where: { id: { in: refs } }, select: { id: true, partNumber: true, partFlag: true } }), prisma.labourItem.findMany({ where: { id: { in: refs } }, select: { id: true, code: true } })]) : [[], []];
     const codes = new Map([...parts.map(p => [p.id, p.partNumber] as const), ...operations.map(p => [p.id, p.code] as const)]);
     const rows: ReportRow[] = [];
     for (const e of estimates) {

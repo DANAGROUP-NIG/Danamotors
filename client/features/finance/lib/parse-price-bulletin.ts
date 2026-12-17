@@ -6,9 +6,10 @@
  *         |          |           |              | Old                     | New  |
  *   K     | 223112X200 | GASKET-CYLINDER HEAD | PT | 29.33               | 32.26 | 06-Nov-2026
  *
- * Every sheet with that header is read (MAIN and NO SALES). Only the part number and the new USD list
- * price are used; the server turns the price into naira at Finance's rate. Columns are found by their
- * headers, so extra or reordered columns do not matter.
+ * Only the WITH SALES sheet is read (older bulletins call it MAIN); the NO SALES sheet and any other
+ * sheet are ignored. Only the part number and the new USD list price are used; the server turns the
+ * price into naira at Finance's rate. Columns are found by their headers, so extra or reordered columns
+ * do not matter.
  */
 import * as XLSX from "xlsx";
 
@@ -108,15 +109,22 @@ export function mergeBulletinSheets(sheets: { name: string; result: NonNullable<
   };
 }
 
+/** The sheet of parts with sales: "WITH SALES", or "MAIN" in older bulletins. NO SALES is never used. */
+const isWithSalesSheet = (name: string) => /^(with\s*sales|main)$/i.test(text(name));
+
 export async function parseBulletinFile(file: File): Promise<ParsedBulletin> {
   const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+  const names = workbook.SheetNames.filter(isWithSalesSheet);
+  if (!names.length) {
+    throw new Error(`This bulletin has no WITH SALES sheet (sheets: ${workbook.SheetNames.join(", ")}). Only the WITH SALES sheet is used.`);
+  }
   const sheets: { name: string; result: NonNullable<SheetResult> }[] = [];
-  for (const name of workbook.SheetNames) {
+  for (const name of names) {
     // raw: prices stay full numbers whatever the cell format; part numbers are read as text below.
     const rows = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets[name], { header: 1, raw: true, defval: "", blankrows: false });
     const result = parseBulletinSheet(rows, name);
     if (result) sheets.push({ name, result });
   }
-  if (!sheets.length) throw new Error('This is not a Mobis price bulletin: no sheet has a "Part No." header.');
+  if (!sheets.length) throw new Error('This is not a Mobis price bulletin: the WITH SALES sheet has no "Part No." header.');
   return mergeBulletinSheets(sheets);
 }

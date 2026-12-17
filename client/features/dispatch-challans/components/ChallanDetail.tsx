@@ -17,6 +17,8 @@ import { cn } from "@/lib/utils";
 import { useChallan, useCreateChallanReturn } from "../hooks/use-challans";
 import type { Challan } from "../types/challan.types";
 import { ChallanPrint } from "./ChallanPrint";
+import { isQty, QTY_STEP } from "@/lib/quantity";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 const thCls = "px-3 py-2 text-left text-sm font-medium uppercase tracking-wider text-slate-400 whitespace-nowrap";
 const tdCls = "px-3 py-2 whitespace-nowrap";
@@ -38,7 +40,7 @@ function ReturnDialog({ challan, onClose }: { challan: Challan; onClose: () => v
   const values = open.map((line) => {
     const left = outstanding(line);
     const q = qty[line.id] ?? 0;
-    return { line, left, q, ok: Number.isInteger(q) && q >= 0 && q <= left };
+    return { line, left, q, ok: isQty(q) && q >= 0 && q <= left };
   });
   const invalid = values.some((v) => !v.ok);
   const chosen = values.filter((v) => v.ok && v.q > 0);
@@ -64,7 +66,7 @@ function ReturnDialog({ challan, onClose }: { challan: Challan; onClose: () => v
               {values.map(({ line, left, ok }) => (
                 <tr key={line.id} className="border-t border-slate-100">
                   <td className={tdCls}>
-                    <p className="font-mono font-medium">{line.part.partNumber}</p>
+                    <p className="font-mono font-medium">{line.part.partNumber}<PartSourceBadge flag={line.part.partFlag} /></p>
                     <p className="max-w-56 truncate text-slate-500">{line.part.name}</p>
                   </td>
                   <td className={cn(tdCls, "text-right")}>{line.quantity}</td>
@@ -73,7 +75,7 @@ function ReturnDialog({ challan, onClose }: { challan: Challan; onClose: () => v
                     <NumberInput
                       min={0}
                       max={left}
-                      step={1}
+                      step={QTY_STEP}
                       placeholder="0"
                       aria-label={`Return quantity of ${line.part.partNumber}`}
                       className={cn(inputCls, "ml-auto h-9 w-24 text-right", !ok && "border-red-400")}
@@ -87,7 +89,7 @@ function ReturnDialog({ challan, onClose }: { challan: Challan; onClose: () => v
             </tbody>
           </table>
         </div>
-        {invalid && <p className="text-sm text-red-500">Enter whole quantities, no more than is still out on each line.</p>}
+        {invalid && <p className="text-sm text-red-500">Enter quantities (at most 2 decimals), no more than is still out on each line.</p>}
         <Field label="Reason (optional)">
           <input className={inputCls} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
@@ -206,7 +208,7 @@ export function ChallanDetail({ id }: { id: string }) {
               <tbody>
                 {challan.lines.map((l) => (
                   <tr key={l.id} className="border-t border-slate-100">
-                    <td className={cn(tdCls, "font-mono font-medium")}>{l.part.partNumber}</td>
+                    <td className={cn(tdCls, "font-mono font-medium")}>{l.part.partNumber}<PartSourceBadge flag={l.part.partFlag} /></td>
                     <td className={cn(tdCls, "max-w-64 truncate")}>{l.part.name}</td>
                     <td className={cn(tdCls, "text-slate-500")}>{l.part.uom}</td>
                     <td className={cn(tdCls, "text-right")}>{l.quantity}</td>

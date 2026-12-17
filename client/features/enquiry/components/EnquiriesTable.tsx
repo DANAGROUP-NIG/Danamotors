@@ -9,18 +9,14 @@ import {
   Mail,
   MessageCircle,
   Link2,
-  FileSpreadsheet,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { DataTable, type Column } from '@/components/ui/table-components/DataTable';
 import { DataTableToolbar } from '@/components/ui/table-components/DataTableToolbar';
 import { DataTableFilterChips } from '@/components/ui/table-components/DataTableFilterChips';
-import { DataTableBulkToolbar } from '@/components/ui/table-components/DataTableBulkToolbar';
 import { DataTableRowActions } from '@/components/ui/table-components/DataTableRowActions';
-import { useDataTableSelection } from '@/hooks/use-data-table-selection';
 import {
   downloadCsv,
-  downloadExcel,
   shareItems,
   openMailto,
   openWhatsApp,
@@ -30,7 +26,7 @@ import { DateInput } from '@/components/forms/DateInput';
 import { useBranchStore } from '@/store/branch.store';
 import { useEnquiries } from '../hooks/use-enquires';
 import type { Enquiry, EnquiryStatus } from '../types/enquiry.types';
-import { NOT_PROVIDED } from '@/lib/format';
+import { NOT_PROVIDED, formatDate as sharedFormatDate } from '@/lib/format';
 
 const PAGE_SIZE = 10;
 
@@ -60,7 +56,7 @@ type ExportableEnquiryRow = Record<string, string | number | boolean | null | un
 
 function formatDate(value: string | null | undefined): string {
   if (!value) return '';
-  return new Date(value).toLocaleDateString(undefined, { dateStyle: 'medium' });
+  return sharedFormatDate(value);
 }
 
 function vehicleLabel(e: Enquiry): string {
@@ -139,42 +135,12 @@ export function EnquiriesTable() {
   const total = data?.meta?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  const selection = useDataTableSelection<Enquiry>({
-    data: enquiries,
-    rowKey: (e) => e.id,
-  });
 
   function commitSearch() { setDebouncedSearch(search); setPage(1); }
   function clearSearch()  { setSearch(''); setDebouncedSearch(''); setPage(1); }
 
   function exportSelected(items: Enquiry[]) {
-    const rows = items.map(toExportableRow);
-    const filename = `enquiries-${new Date().toISOString().split('T')[0]}`;
-    downloadCsv(filename, rows, exportColumns());
-  }
-
-  function exportSelectedExcel(items: Enquiry[]) {
-    const rows = items.map(toExportableRow);
-    const filename = `enquiries-${new Date().toISOString().split('T')[0]}`;
-    downloadExcel(filename, rows, exportColumns());
-  }
-
-  function shareSelected(items: Enquiry[]) {
-    const text = items.map(formatEnquiryText).join('\n\n---\n\n');
-    shareItems({ title: `${items.length} Dana Motors Enquiries`, text });
-  }
-
-  function emailSelected(items: Enquiry[]) {
-    const body = items.map(formatEnquiryText).join('\n\n---\n\n');
-    openMailto({
-      subject: `${items.length} Enquir${items.length === 1 ? 'y' : 'ies'} from Dana Motors`,
-      body,
-    });
-  }
-
-  function whatsappSelected(items: Enquiry[]) {
-    const message = items.map(formatEnquiryText).join('\n\n---\n\n');
-    openWhatsApp({ message });
+    downloadCsv(`enquiries-${new Date().toISOString().split('T')[0]}`, items.map(toExportableRow), exportColumns());
   }
 
   const columns: Column<Enquiry>[] = [
@@ -319,12 +285,19 @@ export function EnquiriesTable() {
           : `No ${statusFilter.toLowerCase()} enquiries found.`
       }
       rowKey={(e) => e.id}
+      bulk={{
+        noun: 'enquiry',
+        nounPlural: 'enquiries',
+        filename: () => `enquiries-${new Date().toISOString().split('T')[0]}`,
+        columns: exportColumns(),
+        rows: (items) => items.map(toExportableRow),
+        formatText: formatEnquiryText,
+      }}
       page={page}
       pageSize={PAGE_SIZE}
       total={total}
       totalPages={totalPages}
       onPageChange={setPage}
-      selection={selection}
     >
       <div className='flex flex-col gap-4'>
         <DataTableToolbar
@@ -347,49 +320,6 @@ export function EnquiriesTable() {
           }
         />
 
-        <DataTableBulkToolbar
-          selectedCount={selection.selectedIds.size}
-          totalCount={total}
-          selectedItems={selection.selectedItems}
-          onClear={selection.clear}
-          actions={[
-            {
-              id: 'export',
-              label: 'CSV',
-              icon: <Download className='size-3.5' />,
-              variant: 'ghost',
-              onClick: exportSelected,
-            },
-            {
-              id: 'excel',
-              label: 'Excel',
-              icon: <FileSpreadsheet className='size-3.5' />,
-              variant: 'ghost',
-              onClick: exportSelectedExcel,
-            },
-            {
-              id: 'share',
-              label: 'Share',
-              icon: <Share2 className='size-3.5' />,
-              variant: 'ghost',
-              onClick: shareSelected,
-            },
-            {
-              id: 'email',
-              label: 'Email',
-              icon: <Mail className='size-3.5' />,
-              variant: 'ghost',
-              onClick: emailSelected,
-            },
-            {
-              id: 'whatsapp',
-              label: 'WhatsApp',
-              icon: <MessageCircle className='size-3.5' />,
-              variant: 'ghost',
-              onClick: whatsappSelected,
-            },
-          ]}
-        />
       </div>
     </DataTable>
   );

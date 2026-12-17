@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Field, inputCls } from "@/components/forms/FormField";
 import { useUpdateStockLocation } from "../hooks/use-part-mutations";
 import { NumberInput } from "@/components/forms/NumberInput";
+import { isQty } from "@/lib/quantity";
 
 interface StockLocationFormProps {
   branchId: string;
@@ -29,8 +30,8 @@ export function StockLocationForm({ branchId, branchName, partId, initial, onDon
 
   const min = Number(minStock);
   const max = maxStock === "" ? null : Number(maxStock);
-  const minInvalid = !Number.isInteger(min) || min < 0;
-  const maxInvalid = max !== null && (!Number.isInteger(max) || max < 0);
+  const minInvalid = !isQty(min) || min < 0;
+  const maxInvalid = max !== null && (!isQty(max) || max < 0);
   const rangeInvalid = !minInvalid && !maxInvalid && max !== null && max < min;
 
   return (
@@ -65,12 +66,12 @@ export function StockLocationForm({ branchId, branchName, partId, initial, onDon
             onChange={(e) => setBinCard(e.target.value.toUpperCase())}
           />
         </Field>
-        <Field label="Minimum stock" error={minInvalid ? "Enter a whole number of 0 or more" : undefined}>
+        <Field label="Minimum stock" error={minInvalid ? "Enter 0 or more (at most 2 decimals)" : undefined}>
           <NumberInput min={0} className={inputCls} value={minStock} onChange={(e) => setMinStock(e.target.value)} />
         </Field>
         <Field
           label="Maximum stock (optional)"
-          error={maxInvalid ? "Enter a whole number of 0 or more" : rangeInvalid ? "Must be at least the minimum" : undefined}
+          error={maxInvalid ? "Enter 0 or more (at most 2 decimals)" : rangeInvalid ? "Must be at least the minimum" : undefined}
         >
           <NumberInput min={0} className={inputCls} value={maxStock} onChange={(e) => setMaxStock(e.target.value)} />
         </Field>

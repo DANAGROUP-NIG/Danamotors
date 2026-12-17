@@ -1280,7 +1280,7 @@ router.get(
                 .filter(Boolean),
             },
           },
-          select: { id: true, partNumber: true },
+          select: { id: true, partNumber: true, partFlag: true },
         }),
         prisma.labourItem.findMany({
           where: {

@@ -1,4 +1,4 @@
-import { BranchRepository } from './branch.repository';
+import { BranchRepository, type BranchListStatus } from './branch.repository';
 import { NotFoundError, ConflictError, BadRequestError } from '../../shared/errors/appError';
 
 export class BranchService {
@@ -8,12 +8,13 @@ export class BranchService {
     this.branchRepository = new BranchRepository();
   }
 
-  async listBranches(params: { page: number; limit: number; search?: string }) {
+  async listBranches(params: { page: number; limit: number; search?: string; status?: BranchListStatus }) {
     const skip = (params.page - 1) * params.limit;
     const { branches, total } = await this.branchRepository.listBranches({
       skip,
       take: params.limit,
       search: params.search,
+      status: params.status,
     });
 
     return {
@@ -31,6 +32,8 @@ export class BranchService {
         code: branch.code,
         shortName: branch.shortName,
         roundMrnTotal: branch.roundMrnTotal,
+        isCentralStore: branch.isCentralStore,
+        showInSwitcher: branch.showInSwitcher,
         parentBranchId: branch.parentBranchId,
         parentBranch: branch.parentBranch,
         isActive: branch.isActive,
@@ -67,6 +70,8 @@ export class BranchService {
       code: branch.code,
       shortName: branch.shortName,
       roundMrnTotal: branch.roundMrnTotal,
+      isCentralStore: branch.isCentralStore,
+      showInSwitcher: branch.showInSwitcher,
       parentBranchId: branch.parentBranchId,
       parentBranch: branch.parentBranch,
       subLocations: branch.subLocations,
@@ -100,7 +105,8 @@ export class BranchService {
     await this.assertCodeFree(data.code);
     await this.assertValidParent(null, data.parentBranchId);
 
-    const branch = await this.branchRepository.createBranch(data);
+    // A store location inside a branch stays out of the sidebar switcher; staff work at the branch.
+    const branch = await this.branchRepository.createBranch({ ...data, showInSwitcher: !data.parentBranchId });
 
     return {
       id: branch.id,
@@ -116,6 +122,8 @@ export class BranchService {
       code: branch.code,
       shortName: branch.shortName,
       roundMrnTotal: branch.roundMrnTotal,
+      isCentralStore: branch.isCentralStore,
+      showInSwitcher: branch.showInSwitcher,
       parentBranchId: branch.parentBranchId,
       isActive: branch.isActive,
       createdAt: branch.createdAt,
@@ -136,6 +144,9 @@ export class BranchService {
     code?: string | null;
     shortName?: string | null;
     roundMrnTotal?: boolean;
+    isCentralStore?: boolean;
+    showInSwitcher?: boolean;
+    isActive?: boolean;
     parentBranchId?: string | null;
   }) {
     const branch = await this.branchRepository.findBranchById(id);
@@ -144,6 +155,7 @@ export class BranchService {
     }
     if (data.code && data.code !== branch.code) await this.assertCodeFree(data.code);
     if (data.parentBranchId !== undefined) await this.assertValidParent(id, data.parentBranchId);
+    if (data.isCentralStore && !branch.isCentralStore) await this.assertNoOtherCentralStore(id);
 
     if (data.name && data.name !== branch.name) {
       const existingBranch = await this.branchRepository.findBranchByName(data.name);
@@ -168,11 +180,21 @@ export class BranchService {
       code: updatedBranch.code,
       shortName: updatedBranch.shortName,
       roundMrnTotal: updatedBranch.roundMrnTotal,
+      isCentralStore: updatedBranch.isCentralStore,
+      showInSwitcher: updatedBranch.showInSwitcher,
       parentBranchId: updatedBranch.parentBranchId,
       isActive: updatedBranch.isActive,
       createdAt: updatedBranch.createdAt,
       updatedAt: updatedBranch.updatedAt,
     };
+  }
+
+  /** Only one branch is the central store; the current one must be unticked first. */
+  private async assertNoOtherCentralStore(branchId: string) {
+    const current = await this.branchRepository.findCentralStore();
+    if (current && current.id !== branchId) {
+      throw new ConflictError(`${current.name} is already the central store; untick it there first`);
+    }
   }
 
   private async assertCodeFree(code?: string | null) {

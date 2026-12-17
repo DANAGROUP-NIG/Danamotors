@@ -4,6 +4,7 @@ import { inventoryKeys } from "@/features/inventory/api/inventory.keys";
 import { useBranchStore } from "@/store/branch.store";
 import { mobisErrorMessage } from "@/features/mobis-receipts/hooks/use-mobis";
 import {
+  cancelVendorReceiptRequest,
   createVendorReceiptRequest,
   createVendorReturnRequest,
   editVendorReceiptRequest,
@@ -85,6 +86,20 @@ export function useEditVendorReceipt(id: string) {
       toast.success(`MRN ${receipt.mrnNumber} corrected`);
     },
     onError: (error) => toast.error(mobisErrorMessage(error, "Failed to correct the MRN")),
+  });
+}
+
+export function useCancelVendorReceipt(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (reason: string) => cancelVendorReceiptRequest(id, reason),
+    onSuccess: (receipt) => {
+      queryClient.setQueryData(vendorReceiptKeys.detail(receipt.id), receipt);
+      queryClient.invalidateQueries({ queryKey: vendorReceiptKeys.all });
+      queryClient.invalidateQueries({ queryKey: inventoryKeys.all });
+      toast.success(`MRN ${receipt.mrnNumber} cancelled. Its stock was taken back out of ${receipt.receivingBranch.name}`);
+    },
+    onError: (error) => toast.error(mobisErrorMessage(error, "Failed to cancel the MRN")),
   });
 }
 

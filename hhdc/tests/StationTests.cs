@@ -295,6 +295,53 @@ public static class StationTests
         Check.Equal("OK", r.Run(app).AppStatus, "same app: left alone");
     }
 
+    /// <summary>An exe-like assembly stamped with a build version, as build.ps1 stamps KMHH.exe.</summary>
+    static byte[] AppBuilt(string version)
+    {
+        string dir = DeviceTests.Temp();
+        Directory.CreateDirectory(dir);
+        System.Reflection.AssemblyName name = new System.Reflection.AssemblyName("KMHH");
+        name.Version = new Version(version);
+        System.Reflection.Emit.AssemblyBuilder ab =
+            AppDomain.CurrentDomain.DefineDynamicAssembly(name, System.Reflection.Emit.AssemblyBuilderAccess.Save, dir);
+        ab.DefineDynamicModule("KMHH", "KMHH.dll");
+        ab.Save("KMHH.dll");
+        return File.ReadAllBytes(Path.Combine(dir, "KMHH.dll"));
+    }
+
+    public static void TestNeverPutsAnOlderAppOverANewerOne()
+    {
+        // 2026-12-07: the installed tray (23 Nov app) kept swapping its app back over the 1 Dec one.
+        Rig r = new Rig();
+        byte[] newer = AppBuilt("2026.12.7.1630"), older = AppBuilt("2026.11.23.1605");
+        Check.Equal("UPDATED", r.Run(newer).AppStatus, "the newer app installed");
+        StationReport rep = r.Run(older);
+        Check.Equal("OK", rep.AppStatus, "an older station leaves the newer app (OK: old servers know only OK/UPDATED/INSTALL_FAILED)");
+        Check.Equal(StationCycle.Hash(newer), StationCycle.Hash(r.Device.ReadFile(Root + "\\" + DeviceLayout.AppFileName)), "the newer app is still on the handheld");
+        Check.Equal("2026.12.7.1630", (string)Docked(r.Api, 1)["appVersion"], "the build version is reported, not a hash");
+        Check.True(r.Log.Recent().Exists(delegate (string l) { return l.Contains("newer app (2026.12.7.1630)") && l.Contains("(2026.11.23.1605)"); }), "logged for IT");
+        // A newer station still updates the handheld.
+        byte[] newest = AppBuilt("2026.12.8.900");
+        Check.Equal("UPDATED", r.Run(newest).AppStatus, "a newer station updates");
+        Check.Equal("2026.12.8.900", (string)Docked(r.Api, 2)["appVersion"], "now the newest");
+    }
+
+    public static void TestAnAppWithoutAVersionIsStillReplaced()
+    {
+        // No build stamp on either side (a broken copy, or a very old build): the station keeps its app as before.
+        Rig r = new Rig();
+        r.Device.WriteFile(Root + "\\" + DeviceLayout.AppFileName, Encoding.ASCII.GetBytes("broken copy"));
+        Check.Equal("UPDATED", r.Run(AppBuilt("2026.11.23.1605")).AppStatus, "unversioned app on the handheld: replaced");
+        Check.Equal("UPDATED", r.Run(Encoding.ASCII.GetBytes("unversioned station app")).AppStatus, "unversioned station app: replaces as before");
+    }
+
+    public static void TestStationVersionNamesTheAppItHandsOut()
+    {
+        Check.Equal("2026.12.07.1630 app 2026.12.7.1630", AppBuild.StationVersion("2026.12.07.1630", AppBuilt("2026.12.7.1630")), "link and app");
+        Check.Equal("2026.12.07.1630", AppBuild.StationVersion("2026.12.07.1630", null), "no bundled app");
+        Check.True(AppBuild.StationVersion(new string('x', 60), AppBuilt("2026.12.7.1630")).Length <= 40, "never over the server's 40 characters");
+    }
+
     public static void TestRunnerHeartbeatsWithoutAHandheldAndPassesWhenOneDocks()
     {
         Rig r = new Rig();

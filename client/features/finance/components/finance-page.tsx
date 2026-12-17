@@ -82,6 +82,12 @@ const FINANCE_SECTIONS: { title: string; cards: FinanceCard[] }[] = [
         permissions: ["mobispricing:manage", "audit:read"],
       },
       {
+        title: "Banks",
+        href: "/finance/banks",
+        description: "Receiving banks and accounts offered on POS, transfer and cheque receipts.",
+        permissions: ["bank:manage"],
+      },
+      {
         title: "Tally",
         href: "/finance/tally",
         description: "Prepare voucher XML, import ledgers, and record confirmed voucher references.",

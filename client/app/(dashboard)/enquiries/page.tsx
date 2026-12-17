@@ -12,12 +12,13 @@ import { getEnquiriesRequest } from "@/features/enquiry/api/enquiry.api";
 import { downloadCsv, downloadExcel } from "@/lib/table-actions";
 import type { Enquiry } from "@/features/enquiry/types/enquiry.types";
 import { EnquiriesTable } from "@/features/enquiry/components/EnquiriesTable";
+import { formatDate as sharedFormatDate } from "@/lib/format";
 
 type ExportableEnquiryRow = Record<string, string | number | boolean | null | undefined>;
 
 function formatDate(value: string | null | undefined): string {
   if (!value) return "";
-  return new Date(value).toLocaleDateString(undefined, { dateStyle: "medium" });
+  return sharedFormatDate(value);
 }
 
 function vehicleLabel(e: Enquiry): string {

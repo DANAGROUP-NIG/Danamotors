@@ -88,7 +88,7 @@ async function main() {
   const parts = [];
   for (const [partNumber, name, partType, partFlag, category, taxable, dealer, multiplier] of PARTS) {
     const data = { partNumber, name, partType, partFlag, priceCategoryCode: category, taxable, unitPrice: dealer, retailRate: Math.round(dealer * multiplier * 100) / 100 };
-    parts.push(await prisma.sparePart.upsert({ where: { partNumber }, update: {}, create: data }));
+    parts.push(await prisma.sparePart.upsert({ where: { partNumber_partFlag: { partNumber, partFlag } }, update: {}, create: data }));
   }
   const ids = parts.map((p) => p.id);
   const demo = { partId: { in: ids } };

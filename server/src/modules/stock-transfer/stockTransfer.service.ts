@@ -21,7 +21,10 @@
  * UPDATE, so a double click or two users acting at once can never deduct or
  * post stock twice. Notifications are sent after the transaction commits.
  */
+import { isQty, roundQty } from "../../shared/quantity";
+import { findPartIdByNumber } from "../inventory/partNumber";
 import { discrepancyStatusFor, notifyDiscrepancyPending } from "../inventory/stockDiscrepancy";
+import { cancelReason, lockReceipt, markReceiptCancelled, takeReceiptStockBack } from "../inventory/receiptCancel";
 import {
   IndentStatus,
   MobisOrderMode,
@@ -36,11 +39,12 @@ import {
 } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { BadRequestError, ConflictError, NotFoundError } from "../../shared/errors/appError";
-import { ROLES } from "../../shared/constants/roles";
+import { PERMISSIONS } from "../../shared/constants/roles";
+import { storeStaffIds, usersForAudiences, type PermissionAudience } from "../../shared/notificationAudience";
 import { NotificationPayload, NotificationService } from "../notification/notification.service";
 import { reportEnd, reportStart } from "../finance/party-report";
 import { cancelSentHandheldDocuments } from "../handheld/handheld.hooks";
-import { indentablePartWhere, indentProblem } from "../inventory/partSource";
+import { indentablePartWhere, indentProblem, isOtherRecord, sourceLabel } from "../inventory/partSource";
 import { config } from "../../config";
 import {
   DEFAULT_STN_TAX_FORM,
@@ -144,7 +148,7 @@ const indentDetailInclude = {
       packingList: true,
       mrns: {
         orderBy: { createdAt: "asc" },
-        include: { receivedBy: userSelect, discrepancyApprovedBy: userSelect, lines: { include: { part: partSelect } } },
+        include: { receivedBy: userSelect, discrepancyApprovedBy: userSelect, cancelledBy: userSelect, lines: { include: { part: partSelect } } },
       },
     },
   },
@@ -242,6 +246,11 @@ export interface ListFilters {
   search?: string;
   page?: number;
   limit?: number;
+  /**
+   * Submitted indents (waiting for the supplier's approval) first, longest-waiting at the top, then the
+   * rest newest first. Ignored when a status filter is given.
+   */
+  pendingFirst?: boolean;
 }
 
 export interface PendingLineFilters {
@@ -290,6 +299,74 @@ export async function nextDocumentNumber(tx: Tx, docType: DocType, at = new Date
     update: { value: { increment: 1 } },
   });
   return formatDocumentNumber(year, sequence.value);
+}
+
+/** A case line holds part of an STN line or of a counter-sale bill line. */
+export type PackedLine = { stnLineId: string; quantity: number } | { invoiceLineId: string; quantity: number };
+
+export interface PackingArgs {
+  /** The document packed: an STN at dispatch, or a billed counter sale (legacy CaseHeader CB/PB or CC/PC). */
+  document: { stnId: string } | { counterSaleId: string };
+  branchId: string;
+  now: Date;
+  actorId: string;
+  input: {
+    transportMode?: TransportMode;
+    waybillNumber?: string;
+    courierName?: string;
+    consignmentWeight?: number;
+    courierDate?: Date;
+    remarks?: string;
+  };
+  cases: { packerName?: string; weight?: number; lines: PackedLine[] }[];
+}
+
+/**
+ * Creates the packing list cum gate pass and its cases. Packing, case and gate pass numbers come from the same
+ * series for STNs and counter sales, as in legacy.
+ */
+export async function createPacking(tx: Tx, args: PackingArgs) {
+  const { now, input } = args;
+  const packingNumber = await nextDocumentNumber(tx, DOC_TYPES.PACKING, now);
+  // Gate passes share one series, whichever document they are printed on.
+  const gatePassNumber = await nextDocumentNumber(tx, DOC_TYPES.GATE_PASS, now);
+  const caseWeights = args.cases.map((c) => c.weight ?? 0);
+  const packing = await tx.packingList.create({
+    data: {
+      packingNumber,
+      gatePassNumber,
+      ...args.document,
+      branchId: args.branchId,
+      status: PackingListStatus.DISPATCHED,
+      dispatchMode: input.transportMode,
+      waybillNumber: input.waybillNumber,
+      courierName: input.courierName,
+      courierDate: input.courierDate ?? now,
+      consignmentWeight:
+        input.consignmentWeight ?? (caseWeights.some((w) => w > 0) ? caseWeights.reduce((a, b) => a + b, 0) : null),
+      packingDate: now,
+      dispatchedAt: now,
+      remarks: input.remarks,
+      createdById: args.actorId,
+    },
+  });
+  for (const plan of args.cases) {
+    await tx.transferCase.create({
+      data: {
+        caseNumber: await nextDocumentNumber(tx, DOC_TYPES.CASE, now),
+        ...args.document,
+        packingListId: packing.id,
+        branchId: args.branchId,
+        status: TransferCaseStatus.DISPATCHED,
+        packerName: plan.packerName,
+        weight: plan.weight,
+        totalQuantity: roundQty(plan.lines.reduce((sum, l) => sum + l.quantity, 0)),
+        createdById: args.actorId,
+        lines: { create: plan.lines },
+      },
+    });
+  }
+  return { packingId: packing.id, packingNumber, gatePassNumber, waybillNumber: input.waybillNumber ?? null };
 }
 
 /** Atomically move an indent from one of the allowed statuses to a new one. */
@@ -475,8 +552,8 @@ export class StockTransferService {
   async listIndents(filters: ListFilters) {
     const page = filters.page ?? 1;
     const limit = filters.limit ?? 20;
-    const where: Prisma.BranchIndentWhereInput = {
-      ...(filters.status && { status: filters.status }),
+    // Every filter except status; the pending count and the pending-first runs build on it.
+    const withoutStatus: Prisma.BranchIndentWhereInput = {
       ...(filters.requestingBranchId && { requestingBranchId: filters.requestingBranchId }),
       ...(filters.sourceBranchId && { sourceBranchId: filters.sourceBranchId }),
       ...(filters.scopeBranchId && {
@@ -500,23 +577,44 @@ export class StockTransferService {
         ],
       }),
     };
-    const [items, total] = await Promise.all([
-      prisma.branchIndent.findMany({
-        where,
-        skip: (page - 1) * limit,
-        take: limit,
-        orderBy: { createdAt: "desc" },
-        include: {
-          requestingBranch: branchSelect,
-          sourceBranch: branchSelect,
-          requestedBy: userSelect,
-          stns: { select: { id: true, stnNumber: true, status: true }, orderBy: { createdAt: "asc" } },
-          _count: { select: { lines: true } },
-        },
-      }),
-      prisma.branchIndent.count({ where }),
-    ]);
-    return { items, total, page, limit };
+    const where: Prisma.BranchIndentWhereInput = { ...withoutStatus, ...(filters.status && { status: filters.status }) };
+    const include = {
+      requestingBranch: branchSelect,
+      sourceBranch: branchSelect,
+      requestedBy: userSelect,
+      stns: { select: { id: true, stnNumber: true, status: true }, orderBy: { createdAt: "asc" as const } },
+      _count: { select: { lines: true } },
+    } satisfies Prisma.BranchIndentInclude;
+    // Waiting for approval, counted without the status filter so the count stays put when the list is narrowed to them.
+    const pendingWhere: Prisma.BranchIndentWhereInput = { ...withoutStatus, status: IndentStatus.SUBMITTED };
+    const skip = (page - 1) * limit;
+    const [total, pendingCount] = await Promise.all([prisma.branchIndent.count({ where }), prisma.branchIndent.count({ where: pendingWhere })]);
+
+    if (!filters.pendingFirst || filters.status) {
+      const items = await prisma.branchIndent.findMany({ where, skip, take: limit, orderBy: { createdAt: "desc" }, include });
+      return { items, total, page, limit, pendingCount };
+    }
+    // Two runs paged as one list: the pending indents, then everything else.
+    const pending = skip < pendingCount
+      ? await prisma.branchIndent.findMany({
+          where: pendingWhere,
+          skip,
+          take: limit,
+          orderBy: [{ submittedAt: { sort: "asc", nulls: "first" } }, { createdAt: "asc" }],
+          include,
+        })
+      : [];
+    const room = limit - pending.length;
+    const rest = room > 0
+      ? await prisma.branchIndent.findMany({
+          where: { ...withoutStatus, status: { not: IndentStatus.SUBMITTED } },
+          skip: Math.max(0, skip - pendingCount),
+          take: room,
+          orderBy: { createdAt: "desc" },
+          include,
+        })
+      : [];
+    return { items: [...pending, ...rest], total, page, limit, pendingCount };
   }
 
   /**
@@ -529,10 +627,9 @@ export class StockTransferService {
     requestingBranchId?: string;
     sourceBranchId?: string;
   }) {
-    const part = await prisma.sparePart.findFirst({
-      where: params.partId ? { id: params.partId } : { partNumber: params.partNumber },
-      ...partSelect,
-    });
+    // A typed number means its main part: CPD supplies main (Mobis) parts, never a branch's source records.
+    const partId = params.partId ?? (params.partNumber ? await findPartIdByNumber(prisma, params.partNumber) : null);
+    const part = partId ? await prisma.sparePart.findFirst({ where: { id: partId }, ...partSelect }) : null;
     if (!part) throw new NotFoundError("Part not found");
     // CPD supplies Mobis parts; local, used and repaired records are bought by the branch.
     const problem = indentProblem(part);
@@ -599,7 +696,8 @@ export class StockTransferService {
           { name: { contains: params.search, mode: "insensitive" } },
         ],
       },
-      orderBy: { partNumber: "asc" },
+      // A main part and its source records share a number: the main part first, then its sources.
+      orderBy: [{ partNumber: "asc" }, { sourceOfPartId: { sort: "asc", nulls: "first" } }, { partFlag: "asc" }],
       take: params.limit ?? 15,
       ...partSelect,
     });
@@ -785,7 +883,7 @@ export class StockTransferService {
         // A line cancelled before approval can only be approved for what is left of it.
         const approvable = line.requestedQuantity - line.cancelledQuantity;
         const approved = overrides.get(line.id)?.approvedQuantity ?? approvable;
-        if (!Number.isInteger(approved) || approved < 0 || approved > approvable) {
+        if (!isQty(approved) || approved < 0 || approved > approvable) {
           throw new BadRequestError(`Line ${line.lineNumber}: approved quantity must be between 0 and ${approvable}`);
         }
         await tx.branchIndentLine.update({ where: { id: line.id }, data: { approvedQuantity: approved } });
@@ -962,7 +1060,7 @@ export class StockTransferService {
     };
     await this.notifyAudience(payload, {
       userIds: [full.requestedById],
-      roles: [{ role: ROLES.BRANCH_STORE_MANAGER, branchId: full.requestingBranchId }],
+      permissions: [{ permission: PERMISSIONS.TRANSFER_RECEIVE, branchId: full.requestingBranchId }],
     });
     return this.getIndent(id);
   }
@@ -988,10 +1086,14 @@ export class StockTransferService {
     };
     await this.notifyAudience(payload, {
       userIds: [full.requestedById],
-      roles:
+      // The supplying branch only hears of indents it has been sent.
+      permissions:
         indent.status === IndentStatus.DRAFT
           ? []
-          : [{ role: ROLES.BRANCH_STORE_MANAGER, branchId: full.sourceBranchId }],
+          : [
+              { permission: PERMISSIONS.TRANSFER_APPROVE, branchId: full.sourceBranchId },
+              { permission: PERMISSIONS.TRANSFER_DISPATCH, branchId: full.sourceBranchId },
+            ],
     });
     return this.getIndent(id);
   }
@@ -1086,7 +1188,7 @@ export class StockTransferService {
   async applyHandheldPickInTx(
     tx: Tx,
     pickingListId: string,
-    picked: { pickingLineId: string; quantity: number; supplyPartNumber?: string | null }[],
+    picked: { pickingLineId: string; quantity: number; supplyPartNumber?: string | null; supplyPartFlag?: string | null }[],
     pickerName: string,
     actorId: string,
   ): Promise<{ short: number; cancelled: boolean; substituted: number }> {
@@ -1095,7 +1197,7 @@ export class StockTransferService {
     const from = await lockIndent(tx, head.indentId);
     const picking = await tx.pickingList.findUniqueOrThrow({
       where: { id: pickingListId },
-      include: { lines: { include: { part: { select: { partNumber: true } } } }, indent: { select: { indentNumber: true } } },
+      include: { lines: { include: { part: { select: { partNumber: true, partFlag: true } } } }, indent: { select: { indentNumber: true } } },
     });
     if (picking.status !== PickingListStatus.OPEN) {
       throw new ConflictError(`Picking list ${picking.pickingNumber} is ${picking.status.toLowerCase()}; the handheld result cannot be applied`);
@@ -1110,11 +1212,15 @@ export class StockTransferService {
         throw new ConflictError(`${line.part.partNumber}: ${entry.quantity} picked but only ${line.pickedQuantity} reserved now`);
       }
       const supplyNumber = entry.supplyPartNumber?.trim();
-      if (entry.quantity > 0 && supplyNumber && supplyNumber.toUpperCase() !== line.part.partNumber.toUpperCase()) {
+      if (entry.quantity > 0 && supplyNumber && isOtherRecord(line.part, supplyNumber, entry.supplyPartFlag)) {
         // Legacy HHDC: a different part picked after the "does not match, continue?" prompt is what ships
         // (TICKETDETAIL.part, with the ordered part kept in partordered). Its reservation moves to it.
-        const alt = await tx.sparePart.findFirst({ where: { partNumber: { equals: supplyNumber, mode: "insensitive" } } });
-        const label = `${line.part.partNumber}: the picker picked ${supplyNumber} in its place`;
+        // A scanned number means the main part of that number (source records share it), unless the picker chose
+        // another source with "Pick another flag".
+        const altId = await findPartIdByNumber(tx, supplyNumber, entry.supplyPartFlag);
+        const alt = altId ? await tx.sparePart.findUnique({ where: { id: altId } }) : null;
+        const picked = entry.supplyPartFlag ? `${supplyNumber} (${sourceLabel(entry.supplyPartFlag)})` : supplyNumber;
+        const label = `${line.part.partNumber}: the picker picked ${picked} in its place`;
         if (!alt) throw new BadRequestError(`${label}, which is not in Part Master. Add it first, or cancel this job and pick again.`);
         if (alt.partStatus !== PartStatus.ACTIVE) throw new BadRequestError(`${label}, which is blocked in Part Master`);
         const problem = indentProblem(alt);
@@ -1143,7 +1249,11 @@ export class StockTransferService {
         const left = line.pickedQuantity - entry.quantity;
         if (left > 0) await tx.branchIndentLine.update({ where: { id: line.indentLineId }, data: { backOrderQuantity: { increment: left } } });
         short += left;
-        substitutions.push(`${alt.partNumber} for ${line.part.partNumber}`);
+        substitutions.push(
+          alt.partNumber === line.part.partNumber
+            ? `${alt.partNumber} ${sourceLabel(alt.partFlag)} for ${sourceLabel(line.part.partFlag)}`
+            : `${alt.partNumber} for ${line.part.partNumber}`,
+        );
         continue;
       }
       const released = line.pickedQuantity - entry.quantity;
@@ -1200,7 +1310,7 @@ export class StockTransferService {
       },
       {
         userIds: [full.requestedById],
-        roles: [{ role: ROLES.BRANCH_STORE_MANAGER, branchId: full.requestingBranchId }],
+        permissions: [{ permission: PERMISSIONS.TRANSFER_RECEIVE, branchId: full.requestingBranchId }],
       },
     );
     return this.getIndent(id);
@@ -1227,7 +1337,7 @@ export class StockTransferService {
       include: {
         requestingBranch: branchSelect,
         sourceBranch: branchSelect,
-        lines: { orderBy: { lineNumber: "asc" }, include: { part: { select: { partNumber: true, name: true } } } },
+        lines: { orderBy: { lineNumber: "asc" }, include: { part: { select: { partNumber: true, partFlag: true, name: true } } } },
         pickingLists: {
           where: { status: PickingListStatus.OPEN },
           select: { lines: { select: { indentLineId: true, pickedQuantity: true } } },
@@ -1298,9 +1408,9 @@ export class StockTransferService {
         },
         {
           userIds: [indent.requestedById],
-          roles: [
-            { role: ROLES.BRANCH_STORE_MANAGER, branchId: indent.requestingBranchId },
-            { role: ROLES.BRANCH_STORE_MANAGER, branchId: indent.sourceBranchId },
+          permissions: [
+            { permission: PERMISSIONS.TRANSFER_RECEIVE, branchId: indent.requestingBranchId },
+            { permission: PERMISSIONS.TRANSFER_DISPATCH, branchId: indent.sourceBranchId },
           ],
         },
       );
@@ -1516,8 +1626,8 @@ export class StockTransferService {
       if (!part) throw new NotFoundError(`Part ${line.partId} not found`);
       if (part.partStatus !== PartStatus.ACTIVE) throw new BadRequestError(`Part ${part.partNumber} is blocked`);
       // Any source can go on a direct STN: Kia Plaza sends its local (L) stock to VI, QS and UG this way.
-      if (!Number.isInteger(line.quantity) || line.quantity <= 0) {
-        throw new BadRequestError(`${part.partNumber}: quantity must be a whole number above zero`);
+      if (!isQty(line.quantity) || line.quantity <= 0) {
+        throw new BadRequestError(`${part.partNumber}: quantity must be above zero, with at most 2 decimals`);
       }
     }
 
@@ -1620,66 +1730,14 @@ export class StockTransferService {
     return this.getStn(result.stnId);
   }
 
-  /** Creates the packing list cum gate pass and the cases for a dispatched STN. */
-  private async packAndDispatch(
+  private packAndDispatch(
     tx: Tx,
-    args: {
+    args: Omit<PackingArgs, "document" | "cases"> & {
       stnId: string;
-      branchId: string;
-      now: Date;
-      actorId: string;
-      input: {
-        transportMode?: TransportMode;
-        waybillNumber?: string;
-        courierName?: string;
-        consignmentWeight?: number;
-        courierDate?: Date;
-        remarks?: string;
-      };
       cases: { packerName?: string; weight?: number; lines: { stnLineId: string; quantity: number }[] }[];
     },
   ) {
-    const { now, input } = args;
-    const packingNumber = await nextDocumentNumber(tx, DOC_TYPES.PACKING, now);
-    // Gate passes share one series, whichever document they are printed on.
-    const gatePassNumber = await nextDocumentNumber(tx, DOC_TYPES.GATE_PASS, now);
-    const caseWeights = args.cases.map((c) => c.weight ?? 0);
-    const packing = await tx.packingList.create({
-      data: {
-        packingNumber,
-        gatePassNumber,
-        stnId: args.stnId,
-        branchId: args.branchId,
-        status: PackingListStatus.DISPATCHED,
-        dispatchMode: input.transportMode,
-        waybillNumber: input.waybillNumber,
-        courierName: input.courierName,
-        courierDate: input.courierDate ?? now,
-        consignmentWeight:
-          input.consignmentWeight ?? (caseWeights.some((w) => w > 0) ? caseWeights.reduce((a, b) => a + b, 0) : null),
-        packingDate: now,
-        dispatchedAt: now,
-        remarks: input.remarks,
-        createdById: args.actorId,
-      },
-    });
-    for (const plan of args.cases) {
-      await tx.transferCase.create({
-        data: {
-          caseNumber: await nextDocumentNumber(tx, DOC_TYPES.CASE, now),
-          stnId: args.stnId,
-          packingListId: packing.id,
-          branchId: args.branchId,
-          status: TransferCaseStatus.DISPATCHED,
-          packerName: plan.packerName,
-          weight: plan.weight,
-          totalQuantity: plan.lines.reduce((sum, l) => sum + l.quantity, 0),
-          createdById: args.actorId,
-          lines: { create: plan.lines },
-        },
-      });
-    }
-    return { packingNumber, gatePassNumber, waybillNumber: input.waybillNumber ?? null };
+    return createPacking(tx, { ...args, document: { stnId: args.stnId } });
   }
 
   // ── 4b. Cancel or edit an STN before anything is received (legacy STN Cancel / Edit) ──
@@ -1697,15 +1755,16 @@ export class StockTransferService {
     const stn = await tx.stockTransferNote.findUniqueOrThrow({
       where: { id: stnId },
       include: {
-        lines: { include: { part: { select: { id: true, partNumber: true, taxable: true } } } },
+        lines: { include: { part: { select: { id: true, partNumber: true, partFlag: true, taxable: true } } } },
         cases: { orderBy: { caseNumber: "asc" }, include: { lines: true } },
         packingList: { select: { id: true } },
         indents: { select: { id: true, indentNumber: true, requestedById: true } },
-        _count: { select: { mrns: true } },
+        // A cancelled SRN no longer holds the STN: it was reopened to be received again.
+        _count: { select: { mrns: { where: { cancelledAt: null } } } },
       },
     });
     if (stn._count.mrns > 0 || stn.lines.some((l) => l.receivedQuantity + l.damagedQuantity + l.shortQuantity > 0)) {
-      throw new ConflictError(`An MRN has been generated against STN ${stn.stnNumber}; it can no longer be ${action}`);
+      throw new ConflictError(`An SRN has been generated against STN ${stn.stnNumber}; it can no longer be ${action}`);
     }
     // Indents next, in id order, as dispatch locks them.
     for (const indent of [...stn.indents].sort((a, b) => a.id.localeCompare(b.id))) await lockIndent(tx, indent.id);
@@ -1920,7 +1979,7 @@ export class StockTransferService {
       },
       {
         userIds: stn.indents.map((i) => i.requestedById),
-        roles: [{ role: ROLES.BRANCH_STORE_MANAGER, branchId: stn.destinationBranchId }],
+        permissions: [{ permission: PERMISSIONS.TRANSFER_RECEIVE, branchId: stn.destinationBranchId }],
       },
     );
   }
@@ -1979,7 +2038,8 @@ export class StockTransferService {
         input.closeShort === true,
       );
       const now = new Date();
-      const mrnNumber = await nextDocumentNumber(tx, DOC_TYPES.MRN, now);
+      // Transfer receipts are SRNs with their own number series (legacy Stock Receipt From Branches).
+      const mrnNumber = await nextDocumentNumber(tx, DOC_TYPES.SRN, now);
       const stnLineMap = new Map(stn.lines.map((l) => [l.id, l]));
 
       const mrnLines = plan.lines.map((l) => {
@@ -2042,7 +2102,7 @@ export class StockTransferService {
               type: "TRANSFER_IN",
               quantity: line.receivedQuantity,
               referenceId: mrn.id,
-              notes: `MRN ${mrnNumber} against STN ${stn.stnNumber}`,
+              notes: `SRN ${mrnNumber} against STN ${stn.stnNumber}`,
               recordedById: actorId,
             },
           });
@@ -2060,7 +2120,7 @@ export class StockTransferService {
       const totalsText = `received ${plan.totals.received}, damaged ${plan.totals.damaged}, short ${plan.totals.short}`;
       for (const indent of [...stn.indents].sort((a, b) => a.id.localeCompare(b.id))) {
         await refreshIndentStatus(tx, indent.id, actorId, [
-          { to: IndentStatus.MRN_CREATED, remarks: `MRN ${mrnNumber} against STN ${stn.stnNumber}: ${totalsText}` },
+          { to: IndentStatus.MRN_CREATED, remarks: `SRN ${mrnNumber} against STN ${stn.stnNumber}: ${totalsText}` },
         ]);
       }
 
@@ -2081,6 +2141,66 @@ export class StockTransferService {
     // Stock that just arrived may cover back orders this branch owes to others.
     await this.notifyBackOrdersPickable(result.receivingBranchId, result.receivedPartIds);
     return this.getStn(stnId);
+  }
+
+  /**
+   * Cancels an SRN posted in error (legacy SRN cancel = Y: wrong store, recorded twice). Its stock comes back out of
+   * the receiving branch, the STN lines give back what it recorded and the STN reopens (dispatched, or partly received
+   * if other SRNs stand), so the goods can be received again on a new SRN. The SRN keeps its number. Only while every
+   * received unit is still in stock. A migrated SRN with no STN just has its stock taken back out.
+   */
+  async cancelSrn(id: string, actorId: string, rawReason: string) {
+    const reason = cancelReason(rawReason);
+    const head = await prisma.materialReceiptNote.findUnique({ where: { id }, select: { source: true, stnId: true } });
+    if (!head || head.source !== MrnSource.BRANCH_TRANSFER) throw new NotFoundError("SRN not found");
+
+    await prisma.$transaction(async (tx) => {
+      // STN first, then the SRN, then its indents: the order receiveStn locks them in.
+      if (head.stnId) await tx.$queryRaw`SELECT id FROM "StockTransferNote" WHERE id = ${head.stnId} FOR UPDATE`;
+      await lockReceipt(tx, id);
+      const srn = await tx.materialReceiptNote.findUniqueOrThrow({
+        where: { id },
+        include: {
+          lines: { include: { part: { select: { partNumber: true } } } },
+          stn: { select: { id: true, stnNumber: true, indents: { select: { id: true } } } },
+        },
+      });
+      const label = `SRN ${srn.mrnNumber}`;
+      await takeReceiptStockBack(tx, srn, { type: "TRANSFER_IN", label, reason, actorId });
+      await markReceiptCancelled(tx, srn, reason, actorId);
+      if (!srn.stn) return;
+
+      for (const line of srn.lines) {
+        if (!line.stnLineId) continue;
+        await tx.stockTransferNoteLine.update({
+          where: { id: line.stnLineId },
+          data: {
+            receivedQuantity: { decrement: line.receivedQuantity },
+            damagedQuantity: { decrement: line.damagedQuantity },
+            shortQuantity: { decrement: line.shortQuantity },
+          },
+        });
+      }
+      const left = await tx.stockTransferNoteLine.findMany({
+        where: { stnId: srn.stn.id },
+        select: { receivedQuantity: true, damagedQuantity: true, shortQuantity: true },
+      });
+      const stillAccounted = left.some((l) => l.receivedQuantity + l.damagedQuantity + l.shortQuantity > 0);
+      await tx.stockTransferNote.update({
+        where: { id: srn.stn.id },
+        data: { status: stillAccounted ? StnStatus.PARTIALLY_RECEIVED : StnStatus.DISPATCHED },
+      });
+      // The cases are in the receiving branch's hands again, waiting to be received.
+      await tx.transferCase.updateMany({
+        where: { stnId: srn.stn.id, status: TransferCaseStatus.RECEIVED },
+        data: { status: TransferCaseStatus.DISPATCHED },
+      });
+      for (const indent of [...srn.stn.indents].sort((a, b) => a.id.localeCompare(b.id))) {
+        await refreshIndentStatus(tx, indent.id, actorId, [], `${label} against STN ${srn.stn.stnNumber} cancelled: ${reason}. To be received again.`);
+      }
+    }, TX_OPTIONS);
+
+    return this.getTransferMrn(id);
   }
 
   // ── Document views ─────────────────────────────────────────────────────────
@@ -2159,7 +2279,12 @@ export class StockTransferService {
         packingList: true,
         mrns: {
           orderBy: { createdAt: "asc" },
-          include: { receivedBy: userSelect, discrepancyApprovedBy: userSelect, lines: { include: { part: partSelect } } },
+          include: {
+            receivedBy: userSelect,
+            discrepancyApprovedBy: userSelect,
+            cancelledBy: userSelect,
+            lines: { include: { part: partSelect } },
+          },
         },
         cancelledBy: userSelect,
         edits: { orderBy: { createdAt: "asc" }, include: { editedBy: userSelect } },
@@ -2175,8 +2300,14 @@ export class StockTransferService {
       include: {
         branch: branchSelect,
         stn: { select: { id: true, stnNumber: true, sourceBranchId: true, destinationBranchId: true } },
+        counterSale: { select: { id: true, branchId: true, invoice: { select: { invoiceNumber: true } } } },
         packingList: { select: { id: true, packingNumber: true } },
-        lines: { include: { stnLine: { include: { part: partSelect, requestedPart: partSelect } } } },
+        lines: {
+          include: {
+            stnLine: { include: { part: partSelect, requestedPart: partSelect } },
+            invoiceLine: { select: { id: true, quantity: true, part: partSelect } },
+          },
+        },
       },
     });
     if (!doc) throw new NotFoundError("Case not found");
@@ -2190,7 +2321,11 @@ export class StockTransferService {
         branch: branchSelect,
         createdBy: userSelect,
         stn: { select: { id: true, stnNumber: true, sourceBranchId: true, destinationBranchId: true } },
-        cases: { include: { lines: { include: { stnLine: { include: { part: partSelect } } } } } },
+        counterSale: { select: { id: true, branchId: true, invoice: { select: { invoiceNumber: true } } } },
+        cases: {
+          orderBy: { caseNumber: "asc" },
+          include: { lines: { include: { stnLine: { include: { part: partSelect } }, invoiceLine: { select: { id: true, part: partSelect } } } } },
+        },
       },
     });
     if (!doc) throw new NotFoundError("Packing list not found");
@@ -2221,11 +2356,12 @@ export class StockTransferService {
         receivingBranch: branchSelect,
         sourceBranch: branchSelect,
         receivedBy: userSelect,
+        cancelledBy: userSelect,
         stn: { select: { id: true, stnNumber: true, indents: { select: { id: true, indentNumber: true } } } },
         lines: { include: { part: partSelect, stnLine: true } },
       },
     });
-    if (!doc || doc.source !== MrnSource.BRANCH_TRANSFER) throw new NotFoundError("MRN not found");
+    if (!doc || doc.source !== MrnSource.BRANCH_TRANSFER) throw new NotFoundError("SRN not found");
     return doc;
   }
 
@@ -2239,22 +2375,20 @@ export class StockTransferService {
    * Sends one notification per person, even when someone qualifies twice
    * (for example the requester is also the branch store manager).
    */
+  /**
+   * Sends to the named users plus everyone who holds the permission needed to act, at the branch that acts
+   * (see notificationAudience.ts), or to store staff for low stock. Role names do not decide who is told.
+   */
   private async notifyAudience(
     payload: NotificationPayload,
-    audience: { userIds?: string[]; roles?: { role: string; branchId?: string }[] },
+    audience: { userIds?: string[]; permissions?: PermissionAudience[]; storeStaffAt?: string },
   ) {
-    const roles = audience.roles ?? [];
-    const roleUsers = roles.length
-      ? await prisma.user.findMany({
-          where: {
-            isActive: true,
-            OR: roles.map((r) => ({ role: { name: r.role }, ...(r.branchId ? { branchId: r.branchId } : {}) })),
-          },
-          select: { id: true },
-        })
-      : [];
+    const [permitted, store] = await Promise.all([
+      usersForAudiences(audience.permissions ?? []),
+      audience.storeStaffAt ? storeStaffIds(audience.storeStaffAt) : Promise.resolve([]),
+    ]);
     await this.notifications.notifyUsers(
-      [...(audience.userIds ?? []), ...roleUsers.map((u) => u.id)],
+      [...new Set([...(audience.userIds ?? []), ...permitted, ...store])],
       { ...payload, branchId: payload.branchId ?? null },
     );
   }
@@ -2272,12 +2406,7 @@ export class StockTransferService {
     };
     await this.notifyAudience(
       { ...payload, branchId: indent.sourceBranchId },
-      {
-        roles: [
-          { role: ROLES.BRANCH_STORE_MANAGER, branchId: indent.sourceBranchId },
-          { role: ROLES.GENERAL_STORE_MANAGER },
-        ],
-      },
+      { permissions: [{ permission: PERMISSIONS.TRANSFER_APPROVE, branchId: indent.sourceBranchId, crossBranch: true }] },
     );
   }
 
@@ -2302,25 +2431,33 @@ export class StockTransferService {
       };
       await this.notifyAudience(approved, {
         userIds: [indent.requestedById],
-        roles: [{ role: ROLES.BRANCH_STORE_MANAGER, branchId: indent.requestingBranchId }],
+        permissions: [{ permission: PERMISSIONS.TRANSFER_RECEIVE, branchId: indent.requestingBranchId }],
       });
     }
     if (outcome.pickingNumber) {
-      await this.notifications.notifyRole(ROLES.BRANCH_STORE_MANAGER, indent.sourceBranchId, {
-        type: TRANSFER_NOTIFICATION_TYPES.PICKING_LIST_READY,
-        title: "Picking list ready",
-        message: `Picking list ${outcome.pickingNumber} for indent ${indent.indentNumber} (${outcome.pickedTotal} unit(s)) is ready to dispatch to ${indent.requestingBranch.name}.`,
-        link: this.link(id),
-      });
+      await this.notifyAudience(
+        {
+          type: TRANSFER_NOTIFICATION_TYPES.PICKING_LIST_READY,
+          title: "Picking list ready",
+          message: `Picking list ${outcome.pickingNumber} for indent ${indent.indentNumber} (${outcome.pickedTotal} unit(s)) is ready to dispatch to ${indent.requestingBranch.name}.`,
+          link: this.link(id),
+          branchId: indent.sourceBranchId,
+        },
+        { permissions: [{ permission: PERMISSIONS.TRANSFER_DISPATCH, branchId: indent.sourceBranchId }] },
+      );
     }
     if (outcome.missing.length) {
       const list = outcome.missing.map((m) => `${m.partNumber} x${m.quantity}`).join(", ");
-      await this.notifications.notifyRole(ROLES.GENERAL_STORE_MANAGER, undefined, {
-        type: TRANSFER_NOTIFICATION_TYPES.MISSING_PARTS,
-        title: "Parts missing for indent",
-        message: `${indent.sourceBranch.name} cannot supply for indent ${indent.indentNumber}: ${list}. These are on back order.`,
-        link: this.link(id),
-      });
+      await this.notifyAudience(
+        {
+          type: TRANSFER_NOTIFICATION_TYPES.MISSING_PARTS,
+          title: "Parts missing for indent",
+          message: `${indent.sourceBranch.name} cannot supply for indent ${indent.indentNumber}: ${list}. These are on back order.`,
+          link: this.link(id),
+        },
+        // Whoever approves indents across branches (general store managers) arranges supply.
+        { permissions: [{ permission: PERMISSIONS.TRANSFER_APPROVE, crossBranch: true }] },
+      );
     }
   }
 
@@ -2361,13 +2498,13 @@ export class StockTransferService {
           (result.waybillNumber ? `, waybill ${result.waybillNumber}` : "") +
           "." +
           (stillToCome.length ? ` The back order on ${stillToCome.join(", ")} will follow on a later STN.` : "") +
-          " Generate the MRN when the goods arrive.",
+          " Generate the SRN when the goods arrive.",
         link: this.stnLink(result),
         branchId: result.destinationBranchId,
       },
       {
         userIds: indents.map((i) => i.requestedById),
-        roles: [{ role: ROLES.BRANCH_STORE_MANAGER, branchId: result.destinationBranchId }],
+        permissions: [{ permission: PERMISSIONS.TRANSFER_RECEIVE, branchId: result.destinationBranchId }],
       },
     );
 
@@ -2380,12 +2517,8 @@ export class StockTransferService {
           link: `/inventory/${item.partId}`,
           branchId: result.sourceBranchId,
         },
-        {
-          roles: [
-            { role: ROLES.BRANCH_STORE_MANAGER, branchId: result.sourceBranchId },
-            { role: ROLES.GENERAL_STORE_MANAGER },
-          ],
-        },
+        // Minimum-stock alerts are for store staff only.
+        { storeStaffAt: result.sourceBranchId },
       );
     }
   }
@@ -2407,7 +2540,7 @@ export class StockTransferService {
         type: result.fullyAccounted ? TRANSFER_NOTIFICATION_TYPES.TRANSFER_RECEIVED : TRANSFER_NOTIFICATION_TYPES.MRN_CREATED,
         title: result.fullyAccounted ? "Transfer received" : "Transfer partly received",
         message:
-          `${receiving.name} posted MRN ${result.mrnNumber} against STN ${result.stnNumber}: ` +
+          `${receiving.name} posted SRN ${result.mrnNumber} against STN ${result.stnNumber}: ` +
           `${result.totals.received} received` +
           (result.totals.damaged ? `, ${result.totals.damaged} damaged` : "") +
           (result.totals.short ? `, ${result.totals.short} short` : "") +
@@ -2415,12 +2548,7 @@ export class StockTransferService {
         link,
         branchId: result.sourceBranchId,
       },
-      {
-        roles: [
-          { role: ROLES.BRANCH_STORE_MANAGER, branchId: result.sourceBranchId },
-          { role: ROLES.GENERAL_STORE_MANAGER },
-        ],
-      },
+      { permissions: [{ permission: PERMISSIONS.TRANSFER_DISPATCH, branchId: result.sourceBranchId, crossBranch: true }] },
     );
 
     // Damaged or short units: the users who may approve the shortage (general store managers by default) are told.
@@ -2450,7 +2578,7 @@ export class StockTransferService {
         indent: { sourceBranchId: branchId, status: { in: [IndentStatus.APPROVED, IndentStatus.PARTLY_DISPATCHED] } },
       },
       include: {
-        part: { select: { partNumber: true } },
+        part: { select: { partNumber: true, partFlag: true } },
         indent: { select: { id: true, indentNumber: true, requestingBranch: { select: { name: true } } } },
       },
     });
@@ -2469,12 +2597,7 @@ export class StockTransferService {
           link: this.link(indentId),
           branchId,
         },
-        {
-          roles: [
-            { role: ROLES.BRANCH_STORE_MANAGER, branchId },
-            { role: ROLES.GENERAL_STORE_MANAGER },
-          ],
-        },
+        { permissions: [{ permission: PERMISSIONS.TRANSFER_DISPATCH, branchId, crossBranch: true }] },
       );
     }
   }

@@ -17,7 +17,7 @@ import { useBranchStore } from '@/store/branch.store';
 import { useAuth } from '@/features/auth/hooks/use-auth';
 import { useReviewEnquiry } from '../hooks/use-review-enquiry';
 import type { Enquiry } from '../types/enquiry.types';
-import { formatDateTime, NOT_PROVIDED } from '@/lib/format';
+import { formatDateTime, NOT_PROVIDED, formatDate } from '@/lib/format';
 import { bookingHref } from "@/features/appointments/lib/booking-actions";
 
 // ─── Approval form schema ─────────────────────────────────────────────────────
@@ -217,7 +217,7 @@ export function EnquiryReviewModal({
             ['Vehicle', [enquiry.vehicleMake, enquiry.vehicleModel, enquiry.vehicleYear, enquiry.vehicleRegNumber].filter(Boolean).join(' · ') || NOT_PROVIDED],
             ['VIN', enquiry.vin || NOT_PROVIDED],
             ['Preferred Date', enquiry.preferredDate
-              ? new Date(enquiry.preferredDate).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+              ? formatDateTime(enquiry.preferredDate)
               : NOT_PROVIDED],
           ].map(([label, value]) => (
             <div key={label}>
@@ -239,7 +239,7 @@ export function EnquiryReviewModal({
                 ? `${enquiry.reviewedBy.firstName} ${enquiry.reviewedBy.lastName}`
                 : 'staff'}{' '}
               on {enquiry.reviewedAt
-                ? new Date(enquiry.reviewedAt).toLocaleDateString()
+                ? formatDate(enquiry.reviewedAt)
                 : NOT_PROVIDED}
             </p>
             {enquiry.reviewNotes && (

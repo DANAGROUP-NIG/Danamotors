@@ -1,5 +1,7 @@
 # Handheld integration (HHDC)
 
+The store's guide: [doc/handheld-storekeeper-guide.md](../doc/handheld-storekeeper-guide.md). The MC3190 itself (what survives a cold boot, where the app keeps its files, DataWedge): [doc/handheld-device.md](../doc/handheld-device.md).
+
 - `device/` Kia Motors Handheld (KMHH, `KMHH.exe`; "Danamotors Count" before 2026-11-10): the app for the MC3190 (.NET Compact Framework 3.5, WinForms). `src/Core` is plain logic (scan detection, counting rules, files), `src/Ui` the forms.
 - `link/` HHDC Link: the PC tool (.NET Framework 4.8, x86). `src/Core` is the logic (API, device access, upload record), `src/Ui` the window, `cli/` the command-line twin.
 - `shared/` the file formats, compiled into both (`.sheet` PC to device, `.counts` device to PC). Compact Framework lacks `int.TryParse`, `Func<>`, `MethodInvoker`, LINQ: build the device app to find out what else.

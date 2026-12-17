@@ -80,7 +80,7 @@ const caseDetailInclude = {
     include: {
       defectCode: true,
       positionCode: true,
-      sparePart: { select: { id: true, partNumber: true, name: true, warrantyApplicable: true } },
+      sparePart: { select: { id: true, partNumber: true, partFlag: true, name: true, warrantyApplicable: true } },
     },
   },
   statusHistory: { orderBy: { createdAt: "desc" }, include: { actor: { select: personSelect } } },
@@ -159,7 +159,7 @@ async function loadIssuedParts(detail: WarrantyCaseDetail) {
       description: true,
       quantity: true,
       amount: true,
-      sparePart: { select: { partNumber: true } },
+      sparePart: { select: { partNumber: true, partFlag: true } },
       partIssuance: { select: { quantity: true, returns: { select: { quantity: true, status: true } } } },
     },
     orderBy: { createdAt: "asc" },
@@ -513,7 +513,7 @@ export class WarrantyCaseService {
       const [jobLines, existing] = await Promise.all([
         tx.jobCardLine.findMany({
           where: { jobCardId: current.jobCardId, chargeType: ChargeType.WARRANTY },
-          include: { sparePart: { select: { partNumber: true, warrantyApplicable: true } } },
+          include: { sparePart: { select: { partNumber: true, partFlag: true, warrantyApplicable: true } } },
           orderBy: { createdAt: "asc" },
         }),
         tx.warrantyCaseLine.findMany({ where: { caseId }, select: { jobCardLineId: true, role: true, seq: true } }),

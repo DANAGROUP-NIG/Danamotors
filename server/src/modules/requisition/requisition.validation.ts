@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ChargeType } from "@prisma/client";
+import { qtyNumber } from "../../shared/quantity";
 
 const id = z.string().uuid();
 const percent = z.number().finite().min(0).max(100);
@@ -21,8 +22,8 @@ export const requisitionBody = z
             sparePartId: id,
             requestedSparePartId: id.optional(),
             substitutionReason: z.string().trim().min(1).max(2000).optional(),
-            quantityRequired: z.number().int().positive().max(2147483647),
-            quantityIssued: z.number().int().nonnegative().max(2147483647),
+            quantityRequired: qtyNumber().positive().max(2147483647),
+            quantityIssued: qtyNumber().nonnegative().max(2147483647),
             approvalPercent: percent.optional(),
             customerPercent: percent.optional(),
           })

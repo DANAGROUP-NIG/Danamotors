@@ -20,11 +20,9 @@ import ModalFame from "@/components/modals/ModalFame";
 import { PageHeader } from "@/components/headers/page-header";
 import { DataTable } from "@/components/ui/table-components/DataTable";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { ActionMenuItem } from "@/components/ui/ActionMenuItem";
-import { useDataTableSelection } from "@/hooks/use-data-table-selection";
 import {
   copyToClipboard,
   downloadCsv,
@@ -110,10 +108,6 @@ export function RolesPage() {
     [page, filteredRoles],
   );
 
-  const selection = useDataTableSelection<RoleListItem>({
-    data: paginatedRoles,
-    rowKey: (role) => role.id,
-  });
 
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
@@ -232,8 +226,14 @@ export function RolesPage() {
         isLoading={isLoading}
         isFetching={isFetching}
         rowKey={(role) => role.id}
+        bulk={{
+          noun: "role",
+          filename: () => `roles-${new Date().toISOString().split("T")[0]}`,
+          columns: exportColumns(),
+          rows: (items) => toExportRows(items),
+          formatText: formatRoleText,
+        }}
         searchQuery={committedSearch || undefined}
-        selection={selection}
         columns={[
           {
             header: "Role Name",
@@ -365,49 +365,6 @@ export function RolesPage() {
             isFetching={isFetching}
           />
 
-          <DataTableBulkToolbar
-            selectedCount={selection.selectedIds.size}
-            totalCount={filteredRoles.length}
-            selectedItems={selection.selectedItems}
-            onClear={selection.clear}
-            actions={[
-              {
-                id: "export",
-                label: "CSV",
-                icon: <Download className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportRolesCsv,
-              },
-              {
-                id: "excel",
-                label: "Excel",
-                icon: <FileSpreadsheet className="size-3.5" />,
-                variant: "ghost",
-                onClick: exportRolesExcel,
-              },
-              {
-                id: "share",
-                label: "Share",
-                icon: <Share2 className="size-3.5" />,
-                variant: "ghost",
-                onClick: shareRoles,
-              },
-              {
-                id: "email",
-                label: "Email",
-                icon: <Mail className="size-3.5" />,
-                variant: "ghost",
-                onClick: emailRoles,
-              },
-              {
-                id: "whatsapp",
-                label: "WhatsApp",
-                icon: <MessageCircle className="size-3.5" />,
-                variant: "ghost",
-                onClick: whatsappRoles,
-              },
-            ]}
-          />
         </div>
       </DataTable>
 

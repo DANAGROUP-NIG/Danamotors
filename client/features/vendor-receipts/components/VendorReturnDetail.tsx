@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { fmtDate, fmtNaira } from "@/features/mobis-receipts/lib/mobis-labels";
 import { useVendorReturn } from "../hooks/use-vendor-receipts";
 import { MRN_TAX_FORM_LABELS } from "../lib/mrn-calc";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 /** One MRN return, printable as the return note that goes with the parts. */
 export function VendorReturnDetail({ id }: { id: string }) {
@@ -91,7 +92,7 @@ export function VendorReturnDetail({ id }: { id: string }) {
               {ret.lines.map((line) => (
                 <tr key={line.id} className="border-t border-slate-100">
                   <td className="px-3 py-2">
-                    <span className="font-mono font-medium">{line.part.partNumber}</span>
+                    <span className="font-mono font-medium">{line.part.partNumber}<PartSourceBadge flag={line.part.partFlag} /></span>
                     <span className="block text-xs text-muted-foreground">{line.part.name}</span>
                   </td>
                   <td className="px-3 py-2 text-slate-600">{line.sourceLabel}</td>

@@ -138,6 +138,33 @@ export type SaleReturn = {
   lines: { id: string; invoiceLineId: string; quantity: number; rate: number; amount: number; part: SalePart }[];
 };
 
+/** Legacy Case Creation for Counter Sale (CaseHeader CC): what one case holds of the bill lines. */
+export type SaleCase = {
+  id: string;
+  caseNumber: string;
+  status: "PACKED" | "DISPATCHED" | "RECEIVED" | "CANCELLED";
+  packerName: string | null;
+  weight: number | null;
+  totalQuantity: number;
+  lines: { id: string; invoiceLineId: string; quantity: number }[];
+};
+
+/** Legacy Packing List Cum Gate Pass for Counter Sale (CaseHeader PC): one per bill, its own gate pass. */
+export type SalePackingList = {
+  id: string;
+  packingNumber: string;
+  status: "PACKED" | "DISPATCHED" | "CANCELLED";
+  dispatchMode: TransportMode | null;
+  gatePassNumber: string | null;
+  waybillNumber: string | null;
+  courierName: string | null;
+  consignmentWeight: number | null;
+  courierDate: string | null;
+  packingDate: string;
+  remarks: string | null;
+  createdBy: UserRef;
+};
+
 export type CounterSale = {
   id: string;
   branchId: string;
@@ -177,6 +204,8 @@ export type CounterSale = {
     lines: SaleInvoiceLine[];
   };
   returns: SaleReturn[];
+  packingList: SalePackingList | null;
+  cases: SaleCase[];
 };
 
 export type CounterSaleListItem = {
@@ -224,6 +253,18 @@ export type CreateCounterSalePayload = {
 export type CreateReturnPayload = {
   reason?: string;
   lines: { invoiceLineId: string; quantity: number }[];
+};
+
+export type PackCounterSalePayload = {
+  transportMode?: TransportMode;
+  waybillNumber?: string;
+  courierName?: string;
+  consignmentWeight?: number;
+  courierDate?: string;
+  packerName?: string;
+  remarks?: string;
+  /** Left out: everything in one case. */
+  cases?: { weight?: number; lines: { invoiceLineId: string; quantity: number }[] }[];
 };
 
 export type SaleReturnListItem = Omit<SaleReturn, "lines" | "creditNote"> & {

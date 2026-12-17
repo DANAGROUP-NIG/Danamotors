@@ -14,6 +14,7 @@ import { CancelJobBillModal } from "./CancelJobBillModal";
 import { useState } from "react";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { DocumentTermsBlock } from "@/components/DocumentTermsBlock";
+import { formatDate } from "@/lib/format";
 import { usePrintOnLoad } from "@/hooks/use-print-on-load";
 
 const currency = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" });
@@ -43,7 +44,7 @@ export function InvoiceDetailPage() {
       <section className="grid gap-5 border-y py-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div><p className="text-sm font-medium uppercase text-muted-foreground">{invoice.billType === "WARRANTY" ? "Warranty job bill" : "Job bill"}</p><h1 className="mt-1 text-xl font-semibold">{invoice.invoiceNumber}</h1><p className="mt-1 text-sm text-muted-foreground">{invoice.jobCards?.map(card => card.jobNumber).join(", ") || invoice.jobCard?.jobNumber || "Job card"} · {invoice.customer.companyName || `${invoice.customer.firstName} ${invoice.customer.lastName}`}</p></div>
-          <div className="text-right"><span className="inline-flex border px-2 py-1 text-sm font-medium">{invoice.status}</span><p className="mt-2 text-sm">Issued {new Date(invoice.issuedDate).toLocaleDateString("en-NG", { timeZone: "Africa/Lagos" })}</p>{invoice.dueDate && <p className="text-sm">Due {new Date(invoice.dueDate).toLocaleDateString("en-NG", { timeZone: "Africa/Lagos" })}</p>}</div>
+          <div className="text-right"><span className="inline-flex border px-2 py-1 text-sm font-medium">{invoice.status}</span><p className="mt-2 text-sm">Issued {formatDate(invoice.issuedDate)}</p>{invoice.dueDate && <p className="text-sm">Due {formatDate(invoice.dueDate)}</p>}</div>
         </div>
         <dl className="grid gap-4 sm:grid-cols-3">
           <div><dt className="text-sm text-muted-foreground">Service advisor</dt><dd className="mt-1 text-sm">{invoice.serviceAdvisor ? `${invoice.serviceAdvisor.firstName} ${invoice.serviceAdvisor.lastName}` : "-"}</dd></div>
@@ -82,7 +83,7 @@ export function InvoiceDetailPage() {
       <VatBreakdownTable rows={invoice.vatBreakdown}/>
       <section className="grid gap-3 border-t pt-4">
         <h2 className="font-semibold">Receipts allocated</h2>
-        {activeAllocations.length === 0 ? <p className="text-sm text-muted-foreground">No credits have been applied.</p> : activeAllocations.map((allocation) => <div key={allocation.id} className="flex flex-wrap justify-between gap-2 text-sm"><span>{allocation.receipt ? <Link href={`/finance/receipts/${allocation.receipt.id}/print`} className="text-primary underline">{allocation.receipt.receiptNumber}</Link> : allocation.creditNote?.number ?? "Credit"} · {allocation.receipt?.mode ?? allocation.creditNote?.status ?? ""} · {new Date(allocation.receipt?.issuedAt ?? allocation.creditNote?.date ?? invoice.issuedDate).toLocaleDateString("en-NG", { timeZone: "Africa/Lagos" })}</span><span>{currency.format(allocation.amount)}</span></div>)}
+        {activeAllocations.length === 0 ? <p className="text-sm text-muted-foreground">No credits have been applied.</p> : activeAllocations.map((allocation) => <div key={allocation.id} className="flex flex-wrap justify-between gap-2 text-sm"><span>{allocation.receipt ? <Link href={`/finance/receipts/${allocation.receipt.id}/print`} className="text-primary underline">{allocation.receipt.receiptNumber}</Link> : allocation.creditNote?.number ?? "Credit"} · {allocation.receipt?.mode ?? allocation.creditNote?.status ?? ""} · {formatDate(allocation.receipt?.issuedAt ?? allocation.creditNote?.date ?? invoice.issuedDate)}</span><span>{currency.format(allocation.amount)}</span></div>)}
       </section>
 
       {invoice.tallyPostedAt && <p className="border-t pt-4 text-sm text-muted-foreground">Posted to Tally as {invoice.tallyVoucherNo ?? "voucher"} on {new Date(invoice.tallyPostedAt).toLocaleString("en-NG")}.</p>}

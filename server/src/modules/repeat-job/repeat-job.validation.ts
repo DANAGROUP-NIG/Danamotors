@@ -5,7 +5,7 @@ import { MAX_REPEAT_REASONS } from './repeat-job.logic';
 const uuid = z.string().uuid();
 const day = z.string().regex(DATE_PATTERN, 'Use the format YYYY-MM-DD');
 
-export const REPEAT_STATUS_FILTERS = ['PENDING_REVIEW', 'CONFIRMED', 'NOT_REPEAT', 'ALL'] as const;
+export const REPEAT_STATUS_FILTERS = ['PENDING_REVIEW', 'CONFIRMED', 'NOT_REPEAT', 'NOT_REVIEWED', 'ALL'] as const;
 
 export const repeatListSchema = z.object({
   query: z

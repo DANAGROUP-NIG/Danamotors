@@ -14,6 +14,7 @@ import { mobisErrorMessage } from "@/features/mobis-receipts/hooks/use-mobis";
 import { errorStatus, useCreateVendorReceipt, useMrnSettings, useVendorSearch } from "../hooks/use-vendor-receipts";
 import type { MrnTaxForm, Vendor } from "../types/vendor-receipt.types";
 import { EditorLine, ReceiptLinesEditor, TaxFormSelect, useDebounced } from "./ReceiptLinesEditor";
+import { isQty } from "@/lib/quantity";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -99,7 +100,7 @@ export function VendorReceiptForm() {
   if (!invoiceDate) errors.push("Enter the vendor invoice date");
   if (!(rate > 0)) errors.push("Enter the conversion rate (1 for a naira invoice)");
   if (!lines.length) errors.push("Add at least one part");
-  if (lines.some((l) => !Number.isInteger(l.quantity) || l.quantity <= 0)) errors.push("Quantities must be whole numbers above zero");
+  if (lines.some((l) => !isQty(l.quantity) || l.quantity <= 0)) errors.push("Quantities must be above zero (at most 2 decimals)");
   if (lines.some((l) => !(l.unitPrice > 0))) errors.push("Unit prices must be above zero");
   if (duplicate && duplicateReason.trim().length < 3) errors.push("Give the reason for receiving this invoice again");
 

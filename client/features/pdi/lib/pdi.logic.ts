@@ -1,5 +1,6 @@
 // Pure display helpers for the PDI screens. Money is summed in kobo (integers) so totals never drift;
 // the server recalculates every amount that is saved.
+import { formatDate as sharedFormatDate, formatDateTime as sharedFormatDateTime } from "@/lib/format";
 import type { StatusTone } from "@/components/ui/table-components/StatusBadge";
 import type { ChargeType, DefectDraft, Money, PdiBillType, PdiStatus } from "../types/pdi.types";
 
@@ -94,11 +95,11 @@ export function formatMoney(value: Money | null | undefined) {
 }
 
 export function formatDate(value?: string | null) {
-  return value ? new Date(value).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "Africa/Lagos" }) : "—";
+  return value ? sharedFormatDate(value) : "—";
 }
 
 export function formatDateTime(value?: string | null) {
-  return value ? new Date(value).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }) : "—";
+  return value ? sharedFormatDateTime(value) : "—";
 }
 
 export const personName = (person?: { firstName: string; lastName: string } | null) => person ? `${person.firstName} ${person.lastName}`.trim() : "—";

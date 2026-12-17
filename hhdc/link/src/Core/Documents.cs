@@ -282,7 +282,7 @@ namespace Danamotors.Hhdc.Link
                     s.Short.Add(l.PartNumber + " " + r.Quantity + " of " + l.Expected + (r.Reason.Length > 0 ? " (" + ShortReasons.Label(r.Reason) + ")" : ""));
                 if (!s.Picking && r.Quantity + r.Damaged < l.Expected)
                     s.Short.Add(l.PartNumber + " case " + l.Case + ": " + r.Quantity + (r.Damaged > 0 ? " + " + r.Damaged + " damaged" : "") + " of " + l.Expected);
-                if (r.Scanned.Length > 0) s.Substitutes.Add(l.PartNumber + " -> " + r.Scanned);
+                if (r.Scanned.Length > 0) s.Substitutes.Add(l.PartNumber + " -> " + r.Scanned + (r.ScannedFlag.Length > 0 ? " flag " + r.ScannedFlag : ""));
             }
             foreach (ExtraPart e in state.Extras) s.Extras.Add(e.PartNumber + " x" + e.Quantity + (e.Damaged > 0 ? " + " + e.Damaged + " damaged" : ""));
             return s;
@@ -318,6 +318,8 @@ namespace Danamotors.Hhdc.Link
                 if (!doc.Picking && r.Damaged > 0) row["damagedQuantity"] = r.Damaged;
                 if (r.Reason.Length > 0 && (doc.Picking ? r.Quantity < l.Expected : true)) row["shortReason"] = r.Reason;
                 if (r.Scanned.Length > 0) row["scannedPartNumber"] = r.Scanned;
+                // The source chosen with "Pick another flag": a source record shares its main part's number.
+                if (r.Scanned.Length > 0 && r.ScannedFlag.Length > 0) row["scannedPartFlag"] = r.ScannedFlag;
                 if (r.Note.Length > 0) row["note"] = r.Note;
                 lines.Add(row);
             }

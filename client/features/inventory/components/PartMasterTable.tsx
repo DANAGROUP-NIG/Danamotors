@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Ban, CheckCircle, Download, Eye, FileSpreadsheet, Link2, Pencil, Trash2, X } from "lucide-react";
+import { Ban, CheckCircle, Download, Eye, Link2, Pencil, Trash2, X } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import ModalFame from "@/components/modals/ModalFame";
 import { ConfirmDeleteModal } from "@/components/modals/ConfirmDeleteModal";
@@ -12,7 +12,6 @@ import { DataTable, Column } from "@/components/ui/table-components/DataTable";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
 import { DataTableFilterChips } from "@/components/ui/table-components/DataTableFilterChips";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { useDataTableSelection } from "@/hooks/use-data-table-selection";
 import { copyToClipboard, downloadCsv, downloadExcel, pluralize } from "@/lib/table-actions";
 import { cn } from "@/lib/utils";
@@ -24,6 +23,8 @@ import { useBulkDeleteParts } from "../hooks/use-bulk-delete-inventory";
 import { PartForm } from "./PartForm";
 import { PartRoleBadge, PartStatusBadge, fmtNaira } from "./PartStatusBadge";
 import type { PartMaster, PartRole, PartStatus } from "../types/inventory.types";
+import { PartSourceBadge } from "./PartNumber";
+import { partNumberText } from "../lib/part-codes";
 
 const PAGE_SIZE = 10;
 
@@ -133,9 +134,12 @@ export function PartMasterTable() {
       headerClassName: "whitespace-nowrap",
       className: "whitespace-nowrap",
       render: (p) => (
-        <Link href={`/part-master/${p.id}`} className="font-mono font-medium text-foreground hover:underline">
-          {p.partNumber}
-        </Link>
+        <>
+          <Link href={`/part-master/${p.id}`} className="font-mono font-medium text-foreground hover:underline">
+            {p.partNumber}
+          </Link>
+          <PartSourceBadge flag={p.partFlag} />
+        </>
       ),
     },
     {
@@ -235,6 +239,21 @@ export function PartMasterTable() {
           committedSearch || filtersActive ? "No parts match your search or filters." : "No parts yet. Add one to get started."
         }
         rowKey={(p) => p.id}
+        bulk={{
+          noun: "part",
+          filename: () => `part-master-${new Date().toISOString().split("T")[0]}`,
+          columns: PART_EXPORT_COLUMNS,
+          rows: (items) => items.map(partExportRow),
+          actions: [
+            canDelete && {
+              id: "delete",
+              label: "Delete",
+              icon: <Trash2 className="size-3.5" />,
+              variant: "destructive",
+              onClick: (l) => setDeleting(l),
+            },
+          ],
+        }}
         page={page}
         pageSize={PAGE_SIZE}
         total={total}
@@ -299,27 +318,10 @@ export function PartMasterTable() {
           }
         />
 
-        <DataTableBulkToolbar
-          selectedCount={selection.selectedIds.size}
-          totalCount={total}
-          selectedItems={selection.selectedItems}
-          onClear={selection.clear}
-          actions={[
-            { id: "export", label: "CSV", icon: <Download className="size-3.5" />, variant: "ghost", onClick: (l) => exportParts(l, "csv") },
-            { id: "excel", label: "Excel", icon: <FileSpreadsheet className="size-3.5" />, variant: "ghost", onClick: (l) => exportParts(l, "excel") },
-            canDelete && {
-              id: "delete",
-              label: "Delete",
-              icon: <Trash2 className="size-3.5" />,
-              variant: "destructive",
-              onClick: (l) => setDeleting(l),
-            },
-          ]}
-        />
       </DataTable>
 
-      <ModalFame isOpen={!!editing} onClose={() => setEditing(null)} title={`Edit ${editing?.partNumber ?? "part"}`}>
-        {editing && <PartForm part={editing} onSuccess={() => setEditing(null)} />}
+      <ModalFame isOpen={!!editing} onClose={() => setEditing(null)} title={`Edit ${editing ? partNumberText(editing.partNumber, editing.partFlag) : "part"}`}>
+        {editing && <PartForm part={editing} onSuccess={() => setEditing(null)} onCancel={() => setEditing(null)} />}
       </ModalFame>
 
       <ConfirmDeleteModal

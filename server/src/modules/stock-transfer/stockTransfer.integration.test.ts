@@ -59,15 +59,28 @@ describeDb("Stock transfer workflow (database)", () => {
       prisma.role.upsert({ where: { name }, update: {}, create: { name } });
     const gsmRole = await role("GeneralStoreManager");
     const bsmRole = await role("StoreOfficer");
-    // General store managers approve shortages on any branch's receipts (seeded role grants).
-    for (const name of ["stock:discrepancy:approve", "inventory:cross-branch"]) {
-      const permission = await prisma.permission.upsert({ where: { name }, update: {}, create: { name } });
-      await prisma.rolePermission.upsert({
-        where: { roleId_permissionId: { roleId: gsmRole.id, permissionId: permission.id } },
-        update: {},
-        create: { roleId: gsmRole.id, permissionId: permission.id },
-      });
-    }
+    // Seeded role grants. Notifications go to whoever holds the permission to act, so the roles need them:
+    // general store managers approve, dispatch and approve shortages on any branch; store officers raise and receive.
+    const grant = async (roleId: string, names: string[]) => {
+      for (const name of names) {
+        const permission = await prisma.permission.upsert({ where: { name }, update: {}, create: { name } });
+        await prisma.rolePermission.upsert({
+          where: { roleId_permissionId: { roleId, permissionId: permission.id } },
+          update: {},
+          create: { roleId, permissionId: permission.id },
+        });
+      }
+    };
+    await grant(gsmRole.id, [
+      "stock:discrepancy:approve",
+      "inventory:cross-branch",
+      "transfer:read",
+      "transfer:create",
+      "transfer:approve",
+      "transfer:dispatch",
+      "transfer:receive",
+    ]);
+    await grant(bsmRole.id, ["transfer:read", "transfer:create", "transfer:receive"]);
 
     cpd = await prisma.branch.create({ data: { name: `CPD ${run}` } });
     branch = await prisma.branch.create({ data: { name: `Kia Plaza ${run}` } });
@@ -170,7 +183,14 @@ describeDb("Stock transfer workflow (database)", () => {
 
     // The requester is also the branch store manager but gets each alert once.
     const alerts = await prisma.notification.findMany({
-      where: { userId: requester.id, message: { contains: created.indentNumber } },
+      // "Indent N was approved", "STN x for indent N: ...": the bare number would also match an STN with the same digits.
+      where: {
+        userId: requester.id,
+        OR: [
+          { message: { contains: `Indent ${created.indentNumber} ` } },
+          { message: { contains: `indent ${created.indentNumber}:` } },
+        ],
+      },
       select: { type: true },
     });
     expect(alerts.map((a) => a.type).sort()).toEqual(["INDENT_APPROVED", "STN_DISPATCHED"]);
@@ -255,7 +275,7 @@ describeDb("Stock transfer workflow (database)", () => {
     expect(hornLine.summary).toMatchObject({ picked: 0, backOrder: 1 });
 
     const alert = await prisma.notification.findFirst({
-      where: { userId: gsm.id, type: "INDENT_MISSING_PARTS", message: { contains: indent.indentNumber } },
+      where: { userId: gsm.id, type: "INDENT_MISSING_PARTS", message: { contains: `indent ${indent.indentNumber}:` } },
     });
     expect(alert).not.toBeNull();
     await service.cancelIndent(indent.id, cpdManager.id);
@@ -366,9 +386,10 @@ describeDb("Stock transfer workflow (database)", () => {
     expect(stn.cases).toHaveLength(1);
     expect(await stockOf(cpd.id, filter.id)).toMatchObject({ quantity: 47, reservedQuantity: 0 });
 
-    // One message names both indents.
+    // One message names both indents. Match "STN <number> ": indent numbers share the STN number format,
+    // so the bare number also matches an earlier STN's message that names an indent with the same digits.
     const alert = await prisma.notification.findFirst({
-      where: { userId: requester.id, type: "STN_DISPATCHED", message: { contains: stn.stnNumber } },
+      where: { userId: requester.id, type: "STN_DISPATCHED", message: { contains: `STN ${stn.stnNumber} ` } },
     });
     expect(alert?.message).toContain(a.indentNumber);
     expect(alert?.message).toContain(b.indentNumber);
@@ -413,13 +434,20 @@ describeDb("Stock transfer workflow (database)", () => {
     expect(stn.packingList?.gatePassNumber).toMatch(/^\d{10}$/);
     expect(await stockOf(cpd.id, unrelated.id)).toMatchObject({ quantity: 8 });
     const alert = await prisma.notification.findFirst({
-      where: { userId: requester.id, type: "DIRECT_STN_DISPATCHED", message: { contains: stn.stnNumber } },
+      where: { userId: requester.id, type: "DIRECT_STN_DISPATCHED", message: { contains: `STN ${stn.stnNumber} ` } },
     });
     expect(alert?.message).toContain("direct STN");
 
     const received = await service.receiveStn(stn.id, requester.id);
     expect(received.status).toBe("RECEIVED");
     expect(await stockOf(branch.id, unrelated.id)).toMatchObject({ quantity: 2 });
+
+    // The receipt is an SRN, numbered in its own series rather than the vendor/Mobis MRN series.
+    const srn = await prisma.materialReceiptNote.findFirstOrThrow({ where: { stnId: stn.id } });
+    expect(srn.source).toBe("BRANCH_TRANSFER");
+    const year = srn.mrnNumber.slice(0, 4);
+    const srnSeries = await prisma.documentSequence.findUniqueOrThrow({ where: { key: `SRN_${year}` } });
+    expect(Number(srn.mrnNumber.slice(4))).toBe(srnSeries.value);
   });
 
   it("closes a back order and completes once the shipped STN is received", async () => {
@@ -429,13 +457,16 @@ describeDb("Stock transfer workflow (database)", () => {
     const partly = await service.dispatchIndent(indent.id, cpdManager.id);
     expect(partly.status).toBe("PARTLY_DISPATCHED");
 
-    // Stock for the back order arrives at CPD: the supplier is told it can now pick.
+    // Stock for the back order arrives at CPD: whoever dispatches for CPD is told it can now pick. That is the
+    // general store manager; the CPD store officer cannot dispatch, so is not told.
     await setStock(cpd.id, filter.id, 10);
     await service.notifyBackOrdersPickable(cpd.id, [filter.id]);
-    const pickable = await prisma.notification.findFirst({
-      where: { userId: cpdManager.id, type: "INDENT_BACK_ORDER_PICKABLE", message: { contains: indent.indentNumber } },
-    });
-    expect(pickable).not.toBeNull();
+    const pickable = (who: string) =>
+      prisma.notification.findFirst({
+        where: { userId: who, type: "INDENT_BACK_ORDER_PICKABLE", message: { contains: `indent ${indent.indentNumber} (` } },
+      });
+    expect(await pickable(gsm.id)).not.toBeNull();
+    expect(await pickable(cpdManager.id)).toBeNull();
 
     const closed = await service.closeBackOrder(indent.id, cpdManager.id, "Superseded part");
     expect(closed.status).toBe("IN_TRANSIT");
@@ -540,7 +571,7 @@ describeDb("Stock transfer workflow (database)", () => {
 
     const discrepancy = await prisma.notification.findFirst({
       // Damaged or short units wait for S/E approval; the general store manager may approve them.
-      where: { userId: gsm.id, type: "STOCK_DISCREPANCY_PENDING", message: { contains: second.stns[0].stnNumber } },
+      where: { userId: gsm.id, type: "STOCK_DISCREPANCY_PENDING", message: { contains: `(STN ${second.stns[0].stnNumber})` } },
     });
     expect(discrepancy).not.toBeNull();
   });
@@ -599,5 +630,44 @@ describeDb("Stock transfer workflow (database)", () => {
     expect(picked.status).toBe("PICKED");
     expect(picked.lines[0].backOrderQuantity).toBe(0);
     await service.cancelIndent(indent.id, cpdManager.id);
+  });
+
+  it("lists indents waiting for approval first, longest waiting at the top, and counts them", async () => {
+    // A supplier of its own, so earlier tests' indents do not mix in.
+    const supplier = await prisma.branch.create({ data: { name: `Supplier ${run}` } });
+    const raise = (submit: boolean) =>
+      service.createIndent(
+        { requestingBranchId: branch.id, sourceBranchId: supplier.id, authorisedBy: "SM", submit, lines: [{ partId: filter.id, urgentQuantity: 1 }] },
+        requester.id,
+      );
+    const later = await raise(true);
+    const draft = await raise(false);
+    const earlier = await raise(true);
+    // "earlier" was created last but submitted first: it has waited longest.
+    await prisma.branchIndent.update({ where: { id: earlier.id }, data: { submittedAt: new Date(Date.now() - 3 * 86_400_000) } });
+
+    const list = (page: number, limit: number, status?: "SUBMITTED") =>
+      service.listIndents({ sourceBranchId: supplier.id, pendingFirst: true, page, limit, status });
+    const ids = async (limit: number, pages: number) => {
+      const out: string[] = [];
+      for (let page = 1; page <= pages; page++) out.push(...(await list(page, limit)).items.map((i) => i.id));
+      return out;
+    };
+
+    // Paged one at a time and two at a time, the order is the same across the pending/other boundary.
+    expect(await ids(1, 3)).toEqual([earlier.id, later.id, draft.id]);
+    expect(await ids(2, 2)).toEqual([earlier.id, later.id, draft.id]);
+    const first = await list(1, 10);
+    expect(first.total).toBe(3);
+    expect(first.pendingCount).toBe(2);
+
+    // Narrowed to Submitted: the count stays, and the plain newest-first order applies.
+    const onlyPending = await list(1, 10, "SUBMITTED");
+    expect(onlyPending.total).toBe(2);
+    expect(onlyPending.pendingCount).toBe(2);
+
+    // Without pendingFirst the list stays newest first.
+    const plain = await service.listIndents({ sourceBranchId: supplier.id, page: 1, limit: 10 });
+    expect(plain.items.map((i) => i.id)).toEqual([earlier.id, draft.id, later.id]);
   });
 });

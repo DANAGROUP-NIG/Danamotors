@@ -65,10 +65,6 @@ export function summariseReceipts(receipts: { issuedAt: Date; amount: number; mo
 }
 
 export class ReceiptService {
-  async listBanks() {
-    return prisma.bank.findMany({ where: { active: true }, orderBy: { name: 'asc' } });
-  }
-
   async createReceipt(input: {
     advanceJobCardId?: string;
     customerId: string;

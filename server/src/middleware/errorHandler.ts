@@ -22,8 +22,10 @@ export const errorHandler = (
     | undefined;
   // Raised by the InventoryStock trigger while an annual stock taking is active.
   const freeze = /STOCK_TAKE_FREEZE: (.+? until the count is completed\.)/.exec(err.message ?? '');
+  // Raised by the StockTransaction trigger: a fractional quantity of a part counted in whole units.
+  const wholeUnits = /WHOLE_UNITS: (Part .+? Enter a whole quantity, not [\d.]+\.)/.exec(err.message ?? '');
   // Raised by the books_closed_guard triggers on a write dated in a closed period (doc/books-closed.md).
-  // const booksClosed = /BOOKS_CLOSED: (The books are closed up to [^\n"]+)/.exec(err.message ?? '');
+  const booksClosed = /BOOKS_CLOSED: (The books are closed up to [^\n"]+)/.exec(err.message ?? '');
 
   // Handle Custom AppError
   if (err instanceof AppError) {
@@ -44,6 +46,14 @@ export const errorHandler = (
     statusCode = 409;
     message = freeze[1];
     code = 'STOCK_TAKE_FREEZE';
+  } else if (booksClosed) {
+    statusCode = 409;
+    message = booksClosed[1];
+    code = 'BOOKS_CLOSED';
+  } else if (wholeUnits) {
+    statusCode = 400;
+    message = wholeUnits[1];
+    code = 'WHOLE_UNITS';
   }
   // Handle Prisma Database Errors (codes are always P2xxx/P1xxx style)
   else if (

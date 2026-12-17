@@ -155,7 +155,7 @@ export class RepeatJobService {
       prisma.repeatJob.count({ where }),
       prisma.repeatJob.groupBy({ by: ['status'], where: base, _count: { _all: true } }),
     ]);
-    const statusCounts: Record<string, number> = { PENDING_REVIEW: 0, CONFIRMED: 0, NOT_REPEAT: 0 };
+    const statusCounts: Record<string, number> = { PENDING_REVIEW: 0, CONFIRMED: 0, NOT_REPEAT: 0, NOT_REVIEWED: 0 };
     for (const row of counts) statusCounts[row.status] = row._count._all;
     return {
       items: rows.map((row) => ({
@@ -186,7 +186,7 @@ export class RepeatJobService {
         previousServiceAdvisor: fullName(row.previousServiceAdvisor),
         reasons: reasonView(row.reasons),
       })),
-      statusCounts: { ...statusCounts, ALL: statusCounts.PENDING_REVIEW + statusCounts.CONFIRMED + statusCounts.NOT_REPEAT },
+      statusCounts: { ...statusCounts, ALL: statusCounts.PENDING_REVIEW + statusCounts.CONFIRMED + statusCounts.NOT_REPEAT + statusCounts.NOT_REVIEWED },
       meta: { page: query.page, limit: query.limit, total, totalPages: Math.max(1, Math.ceil(total / query.limit)) },
     };
   }

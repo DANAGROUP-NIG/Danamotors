@@ -12,6 +12,7 @@ import { useInvoices } from "../hooks/use-invoices";
 import { downloadCsv, downloadExcel } from "@/lib/table-actions";
 import type { Invoice } from "../types/invoice.types";
 import { InvoicesTable } from "./InvoicesTable";
+import { formatDate } from "@/lib/format";
 
 function exportColumns() {
   return [
@@ -35,9 +36,9 @@ function invoiceToExportable(
     customerName: `${inv.customer.firstName} ${inv.customer.lastName}`,
     jobCardNumber: inv.jobCard?.jobNumber ?? "",
     issuedDate: inv.issuedDate
-      ? new Date(inv.issuedDate).toLocaleDateString("en-NG", { timeZone: "Africa/Lagos" })
+      ? formatDate(inv.issuedDate)
       : "",
-    dueDate: inv.dueDate ? new Date(inv.dueDate).toLocaleDateString("en-NG", { timeZone: "Africa/Lagos" }) : "",
+    dueDate: inv.dueDate ? formatDate(inv.dueDate) : "",
     subtotal: inv.subtotal,
     tax: inv.tax,
     total: inv.total,

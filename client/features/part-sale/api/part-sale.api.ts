@@ -6,6 +6,7 @@ import type {
   CreateCounterSalePayload,
   CreateOrderPayload,
   CreateReturnPayload,
+  PackCounterSalePayload,
   CustomerOrder,
   CustomerOrderListItem,
   CustomerOrderStatus,
@@ -99,6 +100,10 @@ export async function cancelCounterSaleRequest(id: string, remark: string) {
 
 export async function createReturnRequest(id: string, payload: CreateReturnPayload) {
   return (await apiPost<{ sale: CounterSale }>(`${BASE}/counter-sales/${id}/returns`, payload)).sale;
+}
+
+export async function packCounterSaleRequest(id: string, payload: PackCounterSalePayload) {
+  return (await apiPost<{ sale: CounterSale }>(`${BASE}/counter-sales/${id}/packing`, payload)).sale;
 }
 
 export async function getReturnsRequest(params: { search?: string } = {}) {

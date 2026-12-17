@@ -8,12 +8,17 @@ import type {
   UpdateBranchPayload,
 } from "../types/branch.types";
 
+export type BranchListStatus = "active" | "inactive" | "all";
+
 export async function getBranchesRequest(params?: {
   page?: number;
   limit?: number;
   search?: string;
+  /** Active only by default (dropdowns); the Branches page asks for "all" or "inactive". */
+  status?: BranchListStatus;
 }): Promise<BranchListResponse> {
   const query = new URLSearchParams();
+  if (params?.status) query.set("status", params.status);
   if (params?.page) query.set("page", String(params.page));
   if (params?.limit) query.set("limit", String(params.limit));
   if (params?.search) query.set("search", params.search);

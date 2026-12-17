@@ -20,6 +20,7 @@ export async function getCustomersRequest(params?: {
   search?: string;
   category?: CustomerCategory;
   branchId?: string;
+  deleted?: boolean;
 }): Promise<CustomerListResponse> {
   const query = new URLSearchParams();
   if (params?.page) query.set("page", String(params.page));
@@ -27,6 +28,7 @@ export async function getCustomersRequest(params?: {
   if (params?.search) query.set("search", params.search);
   if (params?.category) query.set("category", params.category);
   if (params?.branchId) query.set("branchId", params.branchId);
+  if (params?.deleted) query.set("deleted", "true");
   const qs = query.toString();
   return apiGet<CustomerListResponse>(
     `${API_ROUTES.customers.base}${qs ? `?${qs}` : ""}`,

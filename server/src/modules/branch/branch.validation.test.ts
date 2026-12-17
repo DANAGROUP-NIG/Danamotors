@@ -12,4 +12,15 @@ describe('updateBranchSchema contact fields', () => {
     expect(() => updateBranchSchema.parse({ params: { id }, body: { email: 'not-an-email' } })).toThrow();
     expect(updateBranchSchema.parse({ params: { id }, body: { name: 'Kia Plaza' } }).body).toEqual({ name: 'Kia Plaza' });
   });
+
+  it('accepts the central store flag and refuses a non-boolean', () => {
+    expect(updateBranchSchema.parse({ params: { id }, body: { isCentralStore: true } }).body).toEqual({ isCentralStore: true });
+    expect(() => updateBranchSchema.parse({ params: { id }, body: { isCentralStore: 'yes' } })).toThrow();
+  });
+
+  it('keeps isActive, so Activate / Deactivate on the Branches page are saved', () => {
+    expect(updateBranchSchema.parse({ params: { id }, body: { isActive: true } }).body).toEqual({ isActive: true });
+    expect(updateBranchSchema.parse({ params: { id }, body: { isActive: false } }).body).toEqual({ isActive: false });
+    expect(() => updateBranchSchema.parse({ params: { id }, body: { isActive: 'yes' } })).toThrow();
+  });
 });

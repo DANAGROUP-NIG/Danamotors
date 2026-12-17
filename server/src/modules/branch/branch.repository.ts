@@ -1,9 +1,13 @@
 import prisma from '../../prisma/client';
 import { Branch } from '@prisma/client';
 
+export type BranchListStatus = 'active' | 'inactive' | 'all';
+
 export class BranchRepository {
-  async listBranches(params: { skip: number; take: number; search?: string }) {
-    const where: Record<string, any> = { isActive: true };
+  /** status: "active" (the default, for every dropdown), "inactive", or "all" (the Branches page). */
+  async listBranches(params: { skip: number; take: number; search?: string; status?: BranchListStatus }) {
+    const status = params.status ?? 'active';
+    const where: Record<string, any> = status === 'all' ? {} : { isActive: status === 'active' };
 
     if (params.search) {
       where.OR = [
@@ -66,6 +70,7 @@ export class BranchRepository {
     code?: string;
     shortName?: string;
     parentBranchId?: string;
+    showInSwitcher?: boolean;
   }): Promise<Branch> {
     return prisma.branch.create({ data });
   }
@@ -83,9 +88,16 @@ export class BranchRepository {
     code: string | null;
     shortName: string | null;
     roundMrnTotal: boolean;
+    isCentralStore: boolean;
+    showInSwitcher: boolean;
+    isActive: boolean;
     parentBranchId: string | null;
   }>): Promise<Branch> {
     return prisma.branch.update({ where: { id }, data });
+  }
+
+  async findCentralStore(): Promise<{ id: string; name: string } | null> {
+    return prisma.branch.findFirst({ where: { isCentralStore: true }, select: { id: true, name: true } });
   }
 
   async deleteBranch(id: string): Promise<{ id: string; name: string }> {

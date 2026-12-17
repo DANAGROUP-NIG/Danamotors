@@ -5,6 +5,7 @@ import { KeyRound, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useManageCustomerAccount } from "../hooks/use-manage-customer-account";
 import type { Customer } from "../types/customer.types";
+import { formatDate } from "@/lib/format";
 
 export function CustomerPortalAccessCard({ customer }: { customer: Customer }) {
   const [password, setPassword] = useState("");
@@ -50,7 +51,7 @@ export function CustomerPortalAccessCard({ customer }: { customer: Customer }) {
               Created
             </dt>
             <dd className="mt-0.5 text-slate-700">
-              {new Date(customer.account.createdAt).toLocaleDateString()}
+              {formatDate(customer.account.createdAt)}
             </dd>
           </div>
           <div>

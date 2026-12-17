@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import {
   Download,
-  FileSpreadsheet,
   Share2,
   Mail,
   MessageCircle,
@@ -16,12 +15,9 @@ import {
   type Column,
 } from "@/components/ui/table-components/DataTable";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
-import { DataTableBulkToolbar } from "@/components/ui/table-components/DataTableBulkToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
-import { useDataTableSelection } from "@/hooks/use-data-table-selection";
 import {
   downloadCsv,
-  downloadExcel,
   shareItems,
   openMailto,
   openWhatsApp,
@@ -30,6 +26,7 @@ import {
 import { useBranchStore } from "@/store/branch.store";
 import { usePayments } from "../hooks/use-payments";
 import type { Payment } from "../types/payment.types";
+import { formatDate as sharedFormatDate } from "@/lib/format";
 
 const PAGE_SIZE = 10;
 
@@ -41,11 +38,7 @@ function formatCurrency(amount: number) {
 }
 
 function formatDate(date: string) {
-  return new Date(date).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+  return sharedFormatDate(date);
 }
 
 function customerName(p: Payment) {
@@ -122,10 +115,6 @@ export function PaymentsTable() {
     page * PAGE_SIZE,
   );
 
-  const selection = useDataTableSelection<Payment>({
-    data: paginatedPayments,
-    rowKey: (p) => p.id,
-  });
 
   const today = new Date().toISOString().split("T")[0];
   const filename = `payments-${today}`;
@@ -146,35 +135,6 @@ export function PaymentsTable() {
       items.map(toPaymentExportRow),
       paymentExportColumns(),
     );
-  }
-
-  function exportSelectedExcel(items: Payment[]) {
-    downloadExcel(
-      filename,
-      items.map(toPaymentExportRow),
-      paymentExportColumns(),
-    );
-  }
-
-  function shareSelected(items: Payment[]) {
-    const text = items.map(formatPaymentText).join("\n\n---\n\n");
-    shareItems({
-      title: `${items.length} Dana Motors Payment${items.length === 1 ? "" : "s"}`,
-      text,
-    });
-  }
-
-  function emailSelected(items: Payment[]) {
-    const body = items.map(formatPaymentText).join("\n\n---\n\n");
-    openMailto({
-      subject: `${items.length} Payment${items.length === 1 ? "" : "s"} from Dana Motors`,
-      body,
-    });
-  }
-
-  function whatsappSelected(items: Payment[]) {
-    const message = items.map(formatPaymentText).join("\n\n---\n\n");
-    openWhatsApp({ message });
   }
 
   const columns: Column<Payment>[] = [
@@ -291,12 +251,18 @@ export function PaymentsTable() {
       emptyMessage="No payments yet."
       searchQuery={debouncedSearch}
       rowKey={(p) => p.id}
+      bulk={{
+        noun: "payment",
+        filename: () => filename,
+        columns: paymentExportColumns(),
+        rows: (items) => items.map(toPaymentExportRow),
+        formatText: formatPaymentText,
+      }}
       page={page}
       pageSize={PAGE_SIZE}
       total={total}
       totalPages={totalPages}
       onPageChange={setPage}
-      selection={selection}
     >
       <div className="flex flex-col gap-4">
         <DataTableToolbar
@@ -309,49 +275,6 @@ export function PaymentsTable() {
           isFetching={isFetching}
         />
 
-        <DataTableBulkToolbar
-          selectedCount={selection.selectedIds.size}
-          totalCount={total}
-          selectedItems={selection.selectedItems}
-          onClear={selection.clear}
-          actions={[
-            {
-              id: "export",
-              label: "CSV",
-              icon: <Download className="size-3.5" />,
-              variant: "ghost",
-              onClick: exportSelected,
-            },
-            {
-              id: "excel",
-              label: "Excel",
-              icon: <FileSpreadsheet className="size-3.5" />,
-              variant: "ghost",
-              onClick: exportSelectedExcel,
-            },
-            {
-              id: "share",
-              label: "Share",
-              icon: <Share2 className="size-3.5" />,
-              variant: "ghost",
-              onClick: shareSelected,
-            },
-            {
-              id: "email",
-              label: "Email",
-              icon: <Mail className="size-3.5" />,
-              variant: "ghost",
-              onClick: emailSelected,
-            },
-            {
-              id: "whatsapp",
-              label: "WhatsApp",
-              icon: <MessageCircle className="size-3.5" />,
-              variant: "ghost",
-              onClick: whatsappSelected,
-            },
-          ]}
-        />
       </div>
     </DataTable>
   );

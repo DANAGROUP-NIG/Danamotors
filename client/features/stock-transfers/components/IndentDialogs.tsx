@@ -1,4 +1,5 @@
 "use client";
+import { PartSourceBadge } from "@/features/inventory/components/PartNumber";
 
 import { useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
@@ -20,6 +21,7 @@ import { TaxFormSelect } from "./StnDespatchFields";
 import { CaseSplitter, NO_SPLIT, StaffNameInput, caseSplitPlan } from "./CaseSplitter";
 import type { DispatchIndentPayload, Indent, IndentLine, Stn, TransportMode } from "../types/indent.types";
 import { NumberInput } from "@/components/forms/NumberInput";
+import { isQty } from "@/lib/quantity";
 
 const textareaCls =
   "min-h-20 w-full resize-none rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring";
@@ -29,7 +31,7 @@ const tdCls = "px-3 py-2 align-top";
 
 const toInt = (v: string) => {
   const n = Number(v);
-  return Number.isInteger(n) && n >= 0 ? n : NaN;
+  return isQty(n) && n >= 0 ? n : NaN;
 };
 
 interface DialogProps {
@@ -72,7 +74,7 @@ function ApproveRow({
   return (
     <tr className="border-t border-slate-100">
       <td className={tdCls}>
-        <p className="font-mono text-sm font-medium">{line.part.partNumber}</p>
+        <p className="font-mono text-sm font-medium">{line.part.partNumber}<PartSourceBadge flag={line.part.partFlag} /></p>
         <p className="text-sm text-slate-500">{line.part.name}</p>
         {alternates.length > 0 && (
           <select
@@ -276,7 +278,7 @@ export function DispatchIndentDialog({ indent, open, onClose }: DialogProps) {
               {pickLines.map((l) => (
                 <tr key={l.id} className="border-t border-slate-100">
                   <td className={tdCls}>
-                    <p className="font-mono text-sm font-medium">{l.part.partNumber}</p>
+                    <p className="font-mono text-sm font-medium">{l.part.partNumber}<PartSourceBadge flag={l.part.partFlag} /></p>
                     <p className="text-sm text-slate-500">
                       {l.part.name}
                       {l.isAlternate && ` · alternate for ${l.requestedPart.partNumber}`}
@@ -362,7 +364,7 @@ export function DispatchIndentDialog({ indent, open, onClose }: DialogProps) {
 
 // ── Receive ──────────────────────────────────────────────────────────────────
 
-/** Generates an MRN against one STN (also used on the STN page for direct and multi-indent STNs). */
+/** Generates an SRN against one STN (also used on the STN page for direct and multi-indent STNs). */
 export function ReceiveStnForm({
   stn,
   receivingBranchName,
@@ -427,8 +429,8 @@ export function ReceiveStnForm({
   return (
     <div className="grid gap-4">
       <p className="text-sm text-slate-600">
-        This generates an MRN for what arrived on STN {stn.stnNumber}. Good units are added to {receivingBranchName}{" "}
-        stock. Damaged units are recorded on the MRN but not added to stock.
+        This generates an SRN for what arrived on STN {stn.stnNumber}. Good units are added to {receivingBranchName}{" "}
+        stock. Damaged units are recorded on the SRN but not added to stock.
       </p>
       <div className="overflow-x-auto rounded-lg border border-slate-200">
         <table className="stack-table w-full text-sm">
@@ -446,7 +448,7 @@ export function ReceiveStnForm({
             {values.map(({ line, ok, left }) => (
               <tr key={line.id} className="border-t border-slate-100">
                 <td className={tdCls}>
-                  <p className="font-mono text-sm font-medium">{line.part.partNumber}</p>
+                  <p className="font-mono text-sm font-medium">{line.part.partNumber}<PartSourceBadge flag={line.part.partFlag} /></p>
                   <p className="text-sm text-slate-500">{line.part.name}</p>
                 </td>
                 <td data-label="Case" className={cn(tdCls, "text-xs text-slate-500")}>
@@ -493,7 +495,7 @@ export function ReceiveStnForm({
           Close
         </Button>
         <Button disabled={receive.isPending || invalid || !anything} onClick={confirm}>
-          {receive.isPending ? "Generating MRN…" : "Generate MRN"}
+          {receive.isPending ? "Generating SRN…" : "Generate SRN"}
         </Button>
       </div>
     </div>

@@ -5,6 +5,7 @@ import { notificationKeys } from "@/features/notification/api/notification.keys"
 import { useBranchStore } from "@/store/branch.store";
 import {
   cancelMitRequest,
+  cancelMobisMrnRequest,
   createMrnRequest,
   getMobisMitRequest,
   getMobisMitsRequest,
@@ -78,5 +79,17 @@ export function useCancelMit(id: string) {
       toast.success(`MIT ${mit.mitNumber} cancelled`);
     },
     onError: (error) => toast.error(mobisErrorMessage(error, "Failed to cancel the MIT")),
+  });
+}
+
+export function useCancelMobisMrn() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ mrnId, reason }: { mrnId: string; reason: string }) => cancelMobisMrnRequest(mrnId, reason),
+    onSuccess: (mit) => {
+      refresh(mit);
+      toast.success(`MRN cancelled. MIT ${mit.mitNumber} is back in transit, to be received again`);
+    },
+    onError: (error) => toast.error(mobisErrorMessage(error, "Failed to cancel the MRN")),
   });
 }

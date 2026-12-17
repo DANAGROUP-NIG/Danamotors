@@ -9,8 +9,8 @@ describe('Return slip rules', () => {
     expect(effectiveReturnedQuantity([{ quantity: 1, status: 'Completed' }, { quantity: 1, status: 'Approved' }, { quantity: 1, status: 'Pending' }, { quantity: 2, status: 'REJECTED' }, { quantity: 2, status: 'CANCELLED' }])).toBe(3);
     expect(() => assertReturnQuantity(5, 3, 2)).not.toThrow();
     expect(() => assertReturnQuantity(5, 3, 3)).toThrow('exceeds issued');
-    expect(() => assertReturnQuantity(5, 0, 0)).toThrow('positive integer');
-    expect(() => assertReturnQuantity(5, 0, 0.5)).toThrow('positive integer');
+    expect(() => assertReturnQuantity(5, 0, 0)).toThrow('above zero');
+    expect(() => assertReturnQuantity(5, 0, 0.555)).toThrow('at most 2 decimals');
   });
 
   it.each([0, 10, 30, 50, 100, 33.33])('reconciles every remaining goodwill quantity at %s percent', percent => {
@@ -32,7 +32,7 @@ describe('Return slip rules', () => {
 
   it('rejects impossible remaining quantities', () => {
     const line = { quantityIssued: 2, rate: decimal(1), approvalPercent: null, customerPercent: null };
-    for (const returned of [-1, 3, 0.5]) expect(() => remainingReturnCharges(line, ChargeType.CUSTOMER, returned)).toThrow('outside the issued');
+    for (const returned of [-1, 3, 0.555]) expect(() => remainingReturnCharges(line, ChargeType.CUSTOMER, returned)).toThrow('outside the issued');
   });
 
   it('uses the saved rate and decimal money helpers for return totals', () => {

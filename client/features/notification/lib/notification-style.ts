@@ -12,6 +12,7 @@ import {
   CircleDollarSign,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { formatDate } from "@/lib/format";
 
 export const NOTIFICATION_TYPE_STYLES: Record<
   string,
@@ -83,5 +84,5 @@ export function formatRelativeTime(dateString: string) {
   if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d ago`;
-  return date.toLocaleDateString();
+  return formatDate(date);
 }

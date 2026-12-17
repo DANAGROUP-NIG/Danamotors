@@ -20,6 +20,33 @@ import type { ChallanListItem } from "../types/challan.types";
 
 const PAGE_SIZE = 10;
 
+const EXPORT_COLUMNS = [
+  { key: "challanNumber", label: "Challan #" },
+  { key: "costCentre", label: "Cost centre" },
+  { key: "costCentreCode", label: "Cost centre code" },
+  { key: "date", label: "Date" },
+  { key: "parts", label: "Parts" },
+  { key: "quantity", label: "Qty" },
+  { key: "returned", label: "Returned qty" },
+  { key: "value", label: "Value (NGN)" },
+  { key: "gatePass", label: "Gate pass" },
+  { key: "status", label: "Status" },
+];
+
+const exportRows = (items: ChallanListItem[]) =>
+  items.map((c) => ({
+    challanNumber: c.challanNumber,
+    costCentre: customerName(c.customer),
+    costCentreCode: c.customer.code ?? "",
+    date: fmtDate(c.challanDate),
+    parts: c.parts.join(", "),
+    quantity: c.totalQuantity,
+    returned: c.returnedQuantity,
+    value: c.totalAmount,
+    gatePass: c.gatePassNumber,
+    status: challanStatus(c.totalQuantity, c.returnedQuantity).label,
+  }));
+
 /** Legacy Dispatch Challan: unbilled issues of fuel and consumables to cost centres. */
 export function ChallansPage() {
   const router = useRouter();
@@ -112,6 +139,12 @@ export function ChallansPage() {
           isFetching={isFetching}
           emptyMessage={committed ? "No challans match." : "No dispatch challans yet."}
           rowKey={(c) => c.id}
+          bulk={{
+            noun: "dispatch challan",
+            filename: () => `dispatch-challans-${new Date().toISOString().split("T")[0]}`,
+            columns: EXPORT_COLUMNS,
+            rows: exportRows,
+          }}
           page={page}
           pageSize={PAGE_SIZE}
           total={items.length}

@@ -16,6 +16,8 @@ export const createUserSchema = z.object({
 
 export const updateUserSchema = z.object({
   body: z.object({
+    /** The sign-in email. Only a super admin may change it, and not their own (admin.service assertCanChangeUser). */
+    email: z.string().trim().email('Invalid email address').optional(),
     firstName: z.string().optional(),
     lastName: z.string().optional(),
     phoneNumber: z.string().optional(),

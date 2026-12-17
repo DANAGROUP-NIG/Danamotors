@@ -89,7 +89,7 @@ describe("Requisition rules", () => {
       "do not take a split",
     );
     expect(() => requisitionAmounts(ChargeType.CUSTOMER, -1, 1)).toThrow(
-      "non-negative integer",
+      "0 or more, with at most 2 decimals",
     );
     expect(() =>
       requisitionAmounts(ChargeType.CUSTOMER, 1, Infinity),
