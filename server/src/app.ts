@@ -21,7 +21,7 @@ const allowedOrigins = [
   "https://danamotors.danagroup.net",
   "https://danamotors.vercel.app",
   "http://localhost:3000",
-  
+
   ...(config.CLIENT_URL
     ? config.CLIENT_URL.split(",")
         .map((origin) => origin.trim())
@@ -30,7 +30,12 @@ const allowedOrigins = [
 ];
 
 if (config.NODE_ENV !== "production") {
-  allowedOrigins.push("http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:5000");
+  allowedOrigins.push(
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:5000",
+    "http://localhost:8001",
+  );
 }
 
 app.use(
@@ -91,7 +96,13 @@ app.get("/api/docs.json", (_req, res) => {
 // sparepart:cost:read (see the middleware).
 // requestContextMiddleware gives each request the context the change-log triggers read the user from.
 // It sits after the body parsers, which can lose an async context.
-app.use("/api", requestContextMiddleware, costVisibility, auditMiddleware, routes);
+app.use(
+  "/api",
+  requestContextMiddleware,
+  costVisibility,
+  auditMiddleware,
+  routes,
+);
 
 // ── Handle 404/Not Found Routes ─────────────────────────────────────────────
 app.use((req, _res, next) => {

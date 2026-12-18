@@ -24,7 +24,7 @@ param(
   [string]$DataDir = (Join-Path $PSScriptRoot "data"),
   # The SQL Server export.ps1 reads from. Empty: LEGACY_SQL_SERVER in server\.env, else LocalDB (README.md).
   [string]$LegacyServer = "",
-  [string]$Target = $(if ($env:MIGRATION_TARGET_URL) { $env:MIGRATION_TARGET_URL } else { "postgresql://postgres:postgres@localhost:5432/danamotors_migration_sim" }),
+  [string]$Target = $env:MIGRATION_TARGET_URL,
   # Another database on the same server, by name: e.g. danamotors_migration_sim_kp for a test run.
   [string]$Database = "",
   # Skip refreshing the review copy after a successful run into danamotors_migration_sim.
@@ -36,6 +36,17 @@ $ErrorActionPreference = "Continue"
 $here = $PSScriptRoot
 $server = Resolve-Path (Join-Path $here "..")
 $simDb = "danamotors_migration_sim"
+
+if (-not $Target) {
+  $envFile = Join-Path $server ".env"
+  if (Test-Path -LiteralPath $envFile) {
+    $Target = node -e "const fs = require('fs'); const dotenv = require(process.argv[1]); process.stdout.write(dotenv.parse(fs.readFileSync(process.argv[2])).MIGRATION_TARGET_URL || '')" (Join-Path $server "node_modules/dotenv") $envFile
+    if ($LASTEXITCODE -ne 0) { throw "Could not read server\.env. Check the file and server dependencies." }
+  }
+}
+if ([string]::IsNullOrWhiteSpace($Target)) {
+  $Target = "postgresql://postgres:postgres@localhost:5432/danamotors_migration_sim"
+}
 
 if ($Database) {
   $builder = New-Object UriBuilder ([Uri]$Target)
