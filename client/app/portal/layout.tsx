@@ -1,6 +1,7 @@
 "use client";
 
 import { PortalNotificationBell } from "@/features/notification/components/PortalNotificationBell";
+import { ThemeToggle } from "@/components/headers/ThemeToggle";
 import { useState } from "react";
 import { Menu } from "lucide-react";
 import {
@@ -58,7 +59,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
 
   return (
     <PortalRouteGuard>
-      <div className="flex h-screen overflow-hidden bg-[#f0f4f8]">
+      <div className="flex h-screen overflow-hidden bg-dashboard">
         <SideNav
           sidebarOpen={sidebarOpen}
           setSidebarOpen={setSidebarOpen}
@@ -76,8 +77,8 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
           exactRoot="/portal"
         />
 
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden text-[#0f172a]">
-          <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border bg-white px-4 lg:px-6">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden text-foreground">
+          <header className="flex h-16 shrink-0 items-center gap-1 border-b border-border bg-card px-3 sm:gap-3 sm:px-4 lg:px-6">
             <button
               className="rounded-md p-1.5 text-muted-foreground hover:bg-muted lg:hidden"
               onClick={() => setSidebarOpen(true)}
@@ -85,12 +86,13 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
             >
               <Menu className="size-5" />
             </button>
-            <div>
-              <p className="text-sm font-bold">DanaMotors — Customer Portal</p>
-              <p className="text-sm text-muted-foreground">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold">DanaMotors customer portal</p>
+              <p className="hidden text-sm text-muted-foreground sm:block">
                 Your vehicles, service and invoices in one place
               </p>
             </div>
+            <ThemeToggle />
             <PortalNotificationBell />
           </header>
 

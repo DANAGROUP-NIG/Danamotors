@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 
 import { Providers } from "@/providers";
 import "./globals.css";
+import "./dark-theme.css";
+import { themeBootstrap } from "@/lib/theme";
 
 export const metadata: Metadata = {
   title: "Dana Motors Limited | Car Service Platform",
@@ -16,6 +18,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning data-scroll-behavior="smooth">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
+      </head>
       <body suppressHydrationWarning>
         <Providers>{children}</Providers>
       </body>

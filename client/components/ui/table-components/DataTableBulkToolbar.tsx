@@ -97,7 +97,7 @@ export function DataTableBulkToolbar<T>({
           exit={{ opacity: 0, y: -12, scale: 0.98 }}
           transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
           className={cn(
-            "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/10 bg-primary px-3 py-2.5 shadow-lg shadow-primary/10",
+            "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/10 bg-brand px-3 py-2.5 shadow-lg shadow-primary/10",
             className,
           )}
         >

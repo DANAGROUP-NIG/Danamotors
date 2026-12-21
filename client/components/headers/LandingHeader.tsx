@@ -7,6 +7,7 @@ import { Menu, X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import HeaderLogo from "./HeaderLogo";
+import { ThemeToggle } from "./ThemeToggle";
 
 export default function LandingHeader() {
   const [isOpen, setIsOpen] = useState(false);
@@ -51,8 +52,8 @@ export default function LandingHeader() {
     <header
       className={`fixed top-0 left-0 right-0 z-50 w-full transition-all duration-300 ${
         isScrolled
-          ? "backdrop-blur-md bg-primary/95 border-b border-white/10 shadow-sm"
-          : "bg-primary shadow-none backdrop-blur-xl"
+          ? "backdrop-blur-md bg-brand/95 border-b border-white/10 shadow-sm"
+          : "bg-brand shadow-none backdrop-blur-xl"
       }`}
     >
       <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
@@ -75,6 +76,7 @@ export default function LandingHeader() {
 
         {/* Desktop CTA Buttons */}
         <div className="flex items-center gap-2 text-white">
+          <ThemeToggle branded />
           <Button
             className="hidden sm:inline-flex bg-white/10 text-white border border-white/20 hover:bg-white/20"
             variant="default"
@@ -129,7 +131,7 @@ export default function LandingHeader() {
                 duration: 0.3, 
                 ease: [0.21, 0.47, 0.32, 0.98] 
               }}
-              className="fixed left-0 top-0 h-screen w-[min(18rem,90vw)] overflow-hidden bg-primary p-6 shadow-2xl"
+              className="fixed left-0 top-0 h-screen w-[min(18rem,90vw)] overflow-hidden bg-brand p-6 shadow-2xl"
             >
               <div className="mb-8 flex items-center justify-between">
                 <HeaderLogo />

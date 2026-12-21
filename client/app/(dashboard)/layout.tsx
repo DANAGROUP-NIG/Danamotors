@@ -166,6 +166,7 @@ export default function DashboardLayout({
   // // Mobile drawer state
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
+  const printView = pathname.endsWith("/print");
   const { user, hasPermission } = useAuth();
   const role = user?.role?.toLowerCase();
   const navGroups = NAV_GROUPS.flatMap(group => {
@@ -181,7 +182,7 @@ export default function DashboardLayout({
 
   return (
     // Printing: the page content alone, on white, flowing over as many pages as it needs.
-    <div className="flex h-screen overflow-hidden bg-[#f0f4f8] print:block print:h-auto print:overflow-visible print:bg-white">
+    <div data-print-view={printView || undefined} className="flex h-screen overflow-hidden bg-dashboard print:block print:h-auto print:overflow-visible print:bg-white">
       {/* ── Mobile backdrop ─────────────────────────────────────────── */}
       {sidebarOpen && (
         <div
@@ -201,10 +202,12 @@ export default function DashboardLayout({
       </div>
 
       {/* ── Right column ────────────────────────────────────────────── */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#f0f4f8] text-[#0f172a] print:block print:overflow-visible print:bg-white">
+      <div
+        className="flex min-w-0 flex-1 flex-col overflow-hidden bg-inherit text-foreground print:block print:overflow-visible print:bg-white"
+      >
         {/* ── Top header ──────────────────────────────────────────── */}
         <div className="contents print:hidden">
-          <MainHeader setSidebarOpen={setSidebarOpen} />
+          <MainHeader setSidebarOpen={setSidebarOpen} printView={printView} />
         </div>
 
         {/* ── Page content ────────────────────────────────────────── */}
