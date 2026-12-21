@@ -18,7 +18,7 @@ import { ROLES } from "../../shared/constants/roles";
 import { NotificationService } from "../notification/notification.service";
 import { cancelSentHandheldDocuments } from "../handheld/handheld.hooks";
 import { nextDocumentNumber, StockTransferService } from "../stock-transfer/stockTransfer.service";
-import { DOC_TYPES, planReceipt } from "../stock-transfer/stockTransfer.logic";
+import { DOC_TYPES, outstandingQuantity, planReceipt } from "../stock-transfer/stockTransfer.logic";
 import { getMobisPricing } from "../finance/mobis-pricing.service";
 import {
   DEFAULT_CONVERSION_RATE,
@@ -188,7 +188,7 @@ export class MobisPurchaseService {
             part: { select: { id: true, partNumber: true, partFlag: true, name: true, partStatus: true, unitPrice: true, uom: true } },
           },
         },
-        mrn: { include: { receivedBy: userSelect, discrepancyApprovedBy: userSelect, lines: true } },
+        mrns: { orderBy: { createdAt: "asc" }, include: { receivedBy: userSelect, discrepancyApprovedBy: userSelect, lines: true } },
         cancelledMrns: {
           orderBy: { createdAt: "asc" },
           include: { receivedBy: userSelect, cancelledBy: userSelect, lines: true },
@@ -217,7 +217,7 @@ export class MobisPurchaseService {
       include: {
         destinationBranch: branchSelect,
         createdBy: userSelect,
-        mrn: { select: { id: true, mrnNumber: true, receiptDate: true, totalValue: true } },
+        mrns: { orderBy: { createdAt: "asc" }, select: { id: true, mrnNumber: true, receiptDate: true, totalValue: true } },
         _count: { select: { lines: true } },
       },
       take: 300,
@@ -226,7 +226,7 @@ export class MobisPurchaseService {
 
   async cancelMit(id: string, actorId: string, reason?: string) {
     const mit = await this.getMobisMit(id);
-    if (mit.mrn) throw new ConflictError(`MIT ${mit.mitNumber} already has MRN ${mit.mrn.mrnNumber} and cannot be cancelled`);
+    if (mit.mrns.length) throw new ConflictError(`MIT ${mit.mitNumber} already has MRN ${mit.mrns[0].mrnNumber} and cannot be cancelled`);
     await prisma.$transaction(async (tx) => {
       const result = await tx.materialInTransit.updateMany({
         where: { id, status: { in: [MitStatus.IN_TRANSIT, MitStatus.VERIFIED] } },
@@ -245,20 +245,24 @@ export class MobisPurchaseService {
   /** Records what arrived and posts accepted quantities to the receiving branch (CPD) once. */
   async createMrn(mitId: string, actorId: string, input: CreateMrnInput = {}) {
     const result = await prisma.$transaction(async (tx) => {
-      // Lock the MIT so two MRN attempts queue here; the unique MRN.mitId is the final guard.
+      // Lock the MIT so two MRN attempts queue here. A partly received MIT (a legacy MIT whose other lines never came on
+      // its first MRN) takes the rest on a further MRN, as in legacy.
       const locked = await tx.$queryRaw<{ status: MitStatus }[]>`
         SELECT "status" FROM "MaterialInTransit" WHERE "id" = ${mitId} FOR UPDATE`;
       if (!locked[0]) throw new NotFoundError("Mobis MIT not found");
-      if (locked[0].status !== MitStatus.IN_TRANSIT && locked[0].status !== MitStatus.VERIFIED) {
+      const receivable: MitStatus[] = [MitStatus.IN_TRANSIT, MitStatus.VERIFIED, MitStatus.PARTIALLY_RECEIVED];
+      if (!receivable.includes(locked[0].status)) {
         throw new ConflictError(`Cannot generate an MRN for an MIT in ${locked[0].status} status`);
       }
       const mit = await tx.materialInTransit.findUniqueOrThrow({
         where: { id: mitId },
-        include: { lines: { include: { part: { select: { partNumber: true, partFlag: true } } } }, mrn: { select: { mrnNumber: true } } },
+        include: { lines: { include: { part: { select: { partNumber: true, partFlag: true } } } }, mrns: { select: { mrnNumber: true } } },
       });
-      if (mit.mrn) throw new ConflictError(`MIT ${mit.mitNumber} already has MRN ${mit.mrn.mrnNumber}`);
+      if (mit.mrns.length && mit.lines.every((l) => outstandingQuantity(l) <= 0)) {
+        throw new ConflictError(`MIT ${mit.mitNumber} already has MRN ${mit.mrns.map((m) => m.mrnNumber).join(", ")}`);
+      }
 
-      // One MRN closes the MIT: anything not received or damaged is recorded as short.
+      // The MRN closes the MIT: anything still outstanding and not received or damaged is recorded as short.
       const plan = planReceipt(
         mit.lines,
         input.lines?.map(({ mitLineId, ...rest }) => ({ lineId: mitLineId, ...rest })),
@@ -375,7 +379,8 @@ export class MobisPurchaseService {
 
   /**
    * Cancels a Mobis MRN posted in error (legacy MRN status C). Its stock comes back out, the MIT lines give back what
-   * the MRN recorded and the MIT goes back in transit, so the invoice can be received again on a new MRN. The MRN keeps
+   * the MRN recorded and the MIT goes back in transit (partly received if another MRN on it stays live), so the invoice
+   * can be received again on a new MRN. The MRN keeps
    * its number and points at the MIT it released. Only while every received unit is still in stock.
    */
   async cancelMrn(id: string, actorId: string, rawReason: string) {
@@ -393,6 +398,8 @@ export class MobisPurchaseService {
         include: { lines: { include: { part: { select: { partNumber: true } } } }, mit: { select: { id: true, mitNumber: true, remarks: true } } },
       });
       if (mrn.cancelledAt || !mrn.mit) throw new ConflictError(`MRN ${mrn.mrnNumber} is already cancelled`);
+      // Another live MRN on the MIT keeps it partly received; with none it goes back in transit.
+      const others = await tx.materialReceiptNote.count({ where: { mitId: mrn.mit.id, id: { not: mrn.id } } });
       const label = `MRN ${mrn.mrnNumber}`;
       await takeReceiptStockBack(tx, mrn, { type: "RECEIVED", label, reason, actorId });
       for (const line of mrn.lines) {
@@ -410,7 +417,7 @@ export class MobisPurchaseService {
       await tx.materialInTransit.update({
         where: { id: mrn.mit.id },
         data: {
-          status: MitStatus.IN_TRANSIT,
+          status: others ? MitStatus.PARTIALLY_RECEIVED : MitStatus.IN_TRANSIT,
           remarks: `${mrn.mit.remarks ? `${mrn.mit.remarks}\n` : ""}${label} cancelled: ${reason}`,
         },
       });

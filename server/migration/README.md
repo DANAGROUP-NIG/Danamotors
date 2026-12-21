@@ -37,7 +37,7 @@ Every set-up also needs:
   the review copy.
 
 **Exports from someone else:** each database's folder is named after the cutover it was exported for
-(`AutoEnhancer_2026-10-06`). Put both folders in one data folder and run with the same cutover; `load.ts` refuses an
+(`AutoEnhancer_2026-12-15`). Put both folders in one data folder and run with the same cutover; `load.ts` refuses an
 export made for another cutover.
 
 ### Restoring a legacy backup into LocalDB (only if you export yourself)
@@ -92,14 +92,14 @@ name). Clearing `LEGACY_SQL_SERVER` from `.env` switches you back to LocalDB.
 
 ### The cutover date
 
-Every database in a run shares one cutover (`-Cutover`, default **2026-10-06**). Stock moves between branches, so the
+Every database in a run shares one cutover (`-Cutover`, default **2026-12-15**). Stock moves between branches, so the
 branches must be cut at the same moment, or transfers are counted twice or lost. Documents after the cutover are left
 out, and the stock they moved is rolled back.
 
-The default matches the team's reference pair: `CPDAutoEnhancer` from the 7 Oct 2026 backup, and `AutoEnhancer` from a
-later backup. Every backup must run to the cutover or past it. The export warns when a database ends more than 14 days
-before it, which usually means an older backup. With older backups, pass their date (`-Cutover 2026-06-05` for the
-June pair).
+The default matches the team's reference pair: `CPDAutoEnhancer` from the backup of 16 Dec 2026 (2:30 pm), and
+`AutoEnhancer` from a backup taken after it. Every backup must run to the cutover or past it. The export warns when a
+database ends more than 14 days before it, which usually means an older backup. With older backups, pass their date:
+`-Cutover 2026-10-06` for CPD's 7 Oct backup, `-Cutover 2026-06-05` for the June pair.
 
 ### Your Postgres login
 

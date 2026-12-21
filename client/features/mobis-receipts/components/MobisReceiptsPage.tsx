@@ -55,7 +55,7 @@ const exportRows = (items: MobisMitListItem[]) =>
     invoiceValue: m.totalAmount,
     conversionRate: m.conversionRate,
     valueNaira: Math.round(m.totalAmount * m.conversionRate * 100) / 100,
-    mrnNumber: m.mrn?.mrnNumber ?? "",
+    mrnNumber: m.mrns.map((r) => r.mrnNumber).join(", "),
     status: MIT_STATUS_LABELS[m.status],
   }));
 const FILTERS = [
@@ -123,7 +123,7 @@ export function MobisReceiptsPage() {
       : []),
     {
       header: "MRN #",
-      render: (m) => <span className="font-mono text-sm text-muted-foreground">{m.mrn?.mrnNumber ?? "—"}</span>,
+      render: (m) => <span className="font-mono text-sm text-muted-foreground">{m.mrns.length ? m.mrns.map((r) => r.mrnNumber).join(", ") : "—"}</span>,
     },
     { header: "Status", render: (m) => <StatusBadge status={MIT_STATUS_LABELS[m.status]} tone={MIT_STATUS_TONES[m.status]} /> },
     {

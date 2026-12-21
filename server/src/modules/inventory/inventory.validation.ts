@@ -83,7 +83,6 @@ const basePartMasterFields = {
   name: z.string().min(1, "Name is required"),
   uom: z.string().min(1, "Unit of measure is required"),
   taxCategory: z.string().optional(),
-  taxForm: z.string().optional(),
   minLevel: z
     .number()
     .nonnegative("Minimum level must be 0 or more")
@@ -152,7 +151,6 @@ export const updatePartMasterSchema = z.object({
       name: basePartMasterFields.name.optional(),
       uom: basePartMasterFields.uom.optional(),
       taxCategory: basePartMasterFields.taxCategory,
-      taxForm: basePartMasterFields.taxForm,
       minLevel: basePartMasterFields.minLevel,
       maxLevel: basePartMasterFields.maxLevel,
       reorderQty: basePartMasterFields.reorderQty,

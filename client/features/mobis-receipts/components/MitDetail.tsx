@@ -49,9 +49,17 @@ function MrnDialog({ mit, verified, onClose }: { mit: MobisMit; verified?: Handh
   const [taxForm, setTaxForm] = useState("P");
   const [receiptDate, setReceiptDate] = useState(new Date().toISOString().slice(0, 10));
   const [remarks, setRemarks] = useState("");
+  // A partly received MIT shows only the lines still to come, at the quantity still to come.
+  const pending = useMemo(
+    () =>
+      mit.lines
+        .map((l) => ({ ...l, quantity: l.quantity - l.receivedQuantity - l.damagedQuantity - l.shortQuantity }))
+        .filter((l) => l.quantity > 0),
+    [mit.lines],
+  );
   const [rows, setRows] = useState<Record<string, { received: string; damaged: string }>>(() =>
     Object.fromEntries(
-      mit.lines.map((l) => {
+      pending.map((l) => {
         // Prefill from the handheld check; a line the checker never reached starts at the invoice quantity.
         const counted = verified?.lines?.find((h) => h.mitLineId === l.id && h.quantity !== null);
         return [l.id, counted ? { received: String(counted.quantity), damaged: String(counted.damagedQuantity) } : { received: String(l.quantity), damaged: "0" }];
@@ -61,7 +69,7 @@ function MrnDialog({ mit, verified, onClose }: { mit: MobisMit; verified?: Handh
   const canSeeCost = useAuth().hasPermission(INVENTORY_PERMISSIONS.SPAREPART_COST_READ);
   const unchecked = verified ? (verified.lines ?? []).filter((h) => !h.extra && h.quantity === null).length : 0;
 
-  const values = mit.lines.map((l) => {
+  const values = pending.map((l) => {
     const r = toInt(rows[l.id]?.received ?? "0");
     const d = toInt(rows[l.id]?.damaged ?? "0");
     const ok = Number.isFinite(r) && Number.isFinite(d) && r + d <= l.quantity;
@@ -124,7 +132,7 @@ function MrnDialog({ mit, verified, onClose }: { mit: MobisMit; verified?: Handh
               <tr>
                 <th className={thCls}>Part</th>
                 <th className={thCls}>Case</th>
-                <th className={cn(thCls, "text-right")}>Invoiced</th>
+                <th className={cn(thCls, "text-right")}>{mit.mrns.length ? "Still to come" : "Invoiced"}</th>
                 <th className={cn(thCls, "text-right")}>Received good</th>
                 <th className={cn(thCls, "text-right")}>Damaged</th>
                 <th className={cn(thCls, "text-right")}>Short</th>
@@ -155,7 +163,7 @@ function MrnDialog({ mit, verified, onClose }: { mit: MobisMit; verified?: Handh
             </tbody>
           </table>
         </div>
-        {invalid && <p className="text-sm text-red-500">Received plus damaged cannot exceed the invoiced quantity.</p>}
+        {invalid && <p className="text-sm text-red-500">Received plus damaged cannot exceed the quantity still to come.</p>}
         <Field label="Remarks (optional)">
           <input className={inputCls} maxLength={500} value={remarks} onChange={(e) => setRemarks(e.target.value)} />
         </Field>
@@ -215,6 +223,7 @@ export function MitDetail({ id }: { id: string }) {
   const canCancelMrn = hasPermission(INVENTORY_PERMISSIONS.MRN_CANCEL);
   const cancelMrn = useCancelMobisMrn();
   const [dialog, setDialog] = useState<"mrn" | "cancel" | "cancelMrn" | null>(null);
+  const [cancelling, setCancelling] = useState<string | null>(null);
   const cases = useMemo(() => new Set((mit?.lines ?? []).map((l) => l.caseNumbers).filter(Boolean)).size, [mit]);
 
   if (isLoading) {
@@ -232,6 +241,10 @@ export function MitDetail({ id }: { id: string }) {
   }
 
   const open = mit.status === "IN_TRANSIT" || mit.status === "VERIFIED";
+  // Lines a legacy MRN left unreceived can still come on a further MRN; the MIT itself can no longer be cancelled.
+  const partly = mit.status === "PARTIALLY_RECEIVED";
+  const anyMrn = mit.mrns.length > 0;
+  const toCancel = mit.mrns.find((m) => m.id === cancelling);
   const newParts = mit.lines.filter((l) => l.newPart);
 
   return (
@@ -244,13 +257,15 @@ export function MitDetail({ id }: { id: string }) {
           <Button size="sm" variant="outline" className="gap-1.5" onClick={() => window.print()}>
             <Printer className="size-4" /> Print
           </Button>
-          {canPost && open && (
+          {canPost && (open || partly) && (
             <>
-              <Button size="sm" variant="outline" className="gap-1.5 text-red-600" onClick={() => setDialog("cancel")}>
-                <Ban className="size-4" /> Cancel
-              </Button>
+              {open && (
+                <Button size="sm" variant="outline" className="gap-1.5 text-red-600" onClick={() => setDialog("cancel")}>
+                  <Ban className="size-4" /> Cancel
+                </Button>
+              )}
               <Button size="sm" className="gap-1.5" onClick={() => setDialog("mrn")}>
-                <ClipboardCheck className="size-4" /> Generate MRN
+                <ClipboardCheck className="size-4" /> {partly ? "Receive the rest" : "Generate MRN"}
               </Button>
             </>
           )}
@@ -302,34 +317,49 @@ export function MitDetail({ id }: { id: string }) {
           )}
         </div>
 
-        {mit.mrn && (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-6">
+        {partly && (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            Partly received: some lines came on {mit.mrns.map((m) => m.mrnNumber).join(", ")} and the rest have not arrived yet.
+            Receive them on a further MRN when they come.
+          </p>
+        )}
+
+        {mit.mrns.map((mrn) => (
+          <div key={mrn.id} className="rounded-xl border border-emerald-200 bg-emerald-50 p-6">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="text-sm">
                 <span className="text-sm font-medium uppercase tracking-wider text-emerald-700">MRN</span>{" "}
-                <span className="font-mono text-lg font-semibold text-emerald-900">{mit.mrn.mrnNumber}</span>
+                <span className="font-mono text-lg font-semibold text-emerald-900">{mrn.mrnNumber}</span>
               </p>
               <p className="text-sm text-emerald-800">
-                {fmtDate(mit.mrn.receiptDate)}
-                {mit.mrn.receivedBy ? ` · ${mit.mrn.receivedBy.firstName} ${mit.mrn.receivedBy.lastName}` : ""} · tax form {mit.mrn.taxForm}
+                {fmtDate(mrn.receiptDate)}
+                {mrn.receivedBy ? ` · ${mrn.receivedBy.firstName} ${mrn.receivedBy.lastName}` : ""} · tax form {mrn.taxForm}
               </p>
             </div>
             {canCancelMrn && (
               <div className="mt-2 flex justify-end print:hidden">
-                <Button size="sm" variant="outline" className="gap-1.5 text-red-600" onClick={() => setDialog("cancelMrn")}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5 text-red-600"
+                  onClick={() => {
+                    setCancelling(mrn.id);
+                    setDialog("cancelMrn");
+                  }}
+                >
                   <Ban className="size-4" /> Cancel MRN
                 </Button>
               </div>
             )}
             <p className="mt-2 text-sm text-emerald-900">
-              {mit.mrn.totalReceived} received into {mit.destinationBranch.name} stock
-              {mit.mrn.totalDamaged ? `, ${mit.mrn.totalDamaged} damaged` : ""}
-              {mit.mrn.totalShort ? `, ${mit.mrn.totalShort} short` : ""}
-              {mit.mrn.totalValue != null ? ` · value ${fmtNaira(mit.mrn.totalValue)}` : ""}
+              {mrn.totalReceived} received into {mit.destinationBranch.name} stock
+              {mrn.totalDamaged ? `, ${mrn.totalDamaged} damaged` : ""}
+              {mrn.totalShort ? `, ${mrn.totalShort} short` : ""}
+              {mrn.totalValue != null ? ` · value ${fmtNaira(mrn.totalValue)}` : ""}
             </p>
-            <DiscrepancyPanel mrn={mit.mrn} />
+            <DiscrepancyPanel mrn={mrn} />
           </div>
-        )}
+        ))}
 
         {(mit.cancelledMrns ?? []).map((c) => (
           <div key={c.id} className="rounded-xl border border-red-200 bg-red-50 px-6 py-4 text-sm text-red-900">
@@ -372,9 +402,10 @@ export function MitDetail({ id }: { id: string }) {
                   <th className={thCls}>Case no.</th>
                   <th className={thCls}>Weight</th>
                   <th className={thCls}>HS code</th>
-                  {mit.mrn && <th className={cn(thCls, "text-right")}>Received</th>}
-                  {mit.mrn && <th className={cn(thCls, "text-right")}>Damaged</th>}
-                  {mit.mrn && <th className={cn(thCls, "text-right")}>Short</th>}
+                  {anyMrn && <th className={cn(thCls, "text-right")}>Received</th>}
+                  {anyMrn && <th className={cn(thCls, "text-right")}>Damaged</th>}
+                  {anyMrn && <th className={cn(thCls, "text-right")}>Short</th>}
+                  {partly && <th className={cn(thCls, "text-right")}>To come</th>}
                 </tr>
               </thead>
               <tbody>
@@ -395,9 +426,14 @@ export function MitDetail({ id }: { id: string }) {
                     <td className={cn(tdCls, "font-mono text-sm")}>{l.caseNumbers ?? ""}</td>
                     <td className={tdCls}>{l.weight ?? ""}</td>
                     <td className={tdCls}>{l.hsCode ?? ""}</td>
-                    {mit.mrn && <td className={cn(tdCls, "text-right font-medium text-emerald-700")}>{l.receivedQuantity}</td>}
-                    {mit.mrn && <td className={cn(tdCls, "text-right", l.damagedQuantity ? "text-red-600" : "text-slate-300")}>{l.damagedQuantity}</td>}
-                    {mit.mrn && <td className={cn(tdCls, "text-right", l.shortQuantity ? "text-red-600" : "text-slate-300")}>{l.shortQuantity}</td>}
+                    {anyMrn && <td className={cn(tdCls, "text-right font-medium text-emerald-700")}>{l.receivedQuantity}</td>}
+                    {anyMrn && <td className={cn(tdCls, "text-right", l.damagedQuantity ? "text-red-600" : "text-slate-300")}>{l.damagedQuantity}</td>}
+                    {anyMrn && <td className={cn(tdCls, "text-right", l.shortQuantity ? "text-red-600" : "text-slate-300")}>{l.shortQuantity}</td>}
+                    {partly && (
+                      <td className={cn(tdCls, "text-right font-medium text-amber-700")}>
+                        {l.quantity - l.receivedQuantity - l.damagedQuantity - l.shortQuantity || ""}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -408,15 +444,15 @@ export function MitDetail({ id }: { id: string }) {
 
       {dialog === "mrn" && <MrnDialog mit={mit} verified={open ? verified : undefined} onClose={() => setDialog(null)} />}
       {dialog === "cancel" && <CancelDialog mit={mit} onClose={() => setDialog(null)} />}
-      {mit.mrn && (
+      {toCancel && (
         <CancelReceiptDialog
           isOpen={dialog === "cancelMrn"}
           onClose={() => setDialog(null)}
-          documentLabel={`MRN ${mit.mrn.mrnNumber}`}
-          description={`Use this when the MRN should never have been posted (wrong quantities, wrong store). The MRN keeps its number and is marked cancelled, its parts are taken back out of ${mit.destinationBranch.name} stock, and MIT ${mit.mitNumber} goes back in transit so it can be received again on a new MRN. Not possible once any of its parts have been used.`}
+          documentLabel={`MRN ${toCancel.mrnNumber}`}
+          description={`Use this when the MRN should never have been posted (wrong quantities, wrong store). The MRN keeps its number and is marked cancelled, its parts are taken back out of ${mit.destinationBranch.name} stock, and its lines on MIT ${mit.mitNumber} go back in transit so they can be received again on a new MRN. Not possible once any of its parts have been used.`}
           placeholder="e.g. Quantities keyed wrongly"
           pending={cancelMrn.isPending}
-          onConfirm={(reason, done) => cancelMrn.mutate({ mrnId: mit.mrn!.id, reason }, { onSuccess: done })}
+          onConfirm={(reason, done) => cancelMrn.mutate({ mrnId: toCancel.id, reason }, { onSuccess: done })}
         />
       )}
     </div>

@@ -124,7 +124,6 @@ router.use(ignoreCostInput);
  *             uom: Litre
  *             unitRate: 4500
  *             taxCategory: VAT
- *             taxForm: Form C
  *             minLevel: 10
  *             maxLevel: 100
  *             reorderQty: 50

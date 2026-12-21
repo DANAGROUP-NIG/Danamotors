@@ -133,6 +133,9 @@ describeDb("Stock transfer workflow (database)", () => {
     expect(created.indentNumber).toMatch(/^\d{10}$/);
     expect(created.lines[0].unitRate).toBe(9056.34);
     expect(created.lines[0].amount).toBe(45281.7);
+    // Legacy authorises per line: the indent's authoriser is on its lines.
+    expect(created.lines[0].authorisedBy).toBe("SM");
+    expect(created.lines[0].authorisedAt).toEqual(created.authorisedAt);
 
     const approved = await service.approveIndent(created.id, cpdManager.id, { remarks: "ok" });
     expect(approved.status).toBe("PICKED");

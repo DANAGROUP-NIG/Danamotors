@@ -64,7 +64,7 @@ export function useCreateMrn(id: string) {
     mutationFn: (payload: CreateMrnPayload) => createMrnRequest(id, payload),
     onSuccess: (mit) => {
       refresh(mit);
-      toast.success(`MRN ${mit.mrn?.mrnNumber} posted. Stock added to ${mit.destinationBranch.name}`);
+      toast.success(`MRN ${mit.mrns.at(-1)?.mrnNumber} posted. Stock added to ${mit.destinationBranch.name}`);
     },
     onError: (error) => toast.error(mobisErrorMessage(error, "Failed to generate the MRN")),
   });

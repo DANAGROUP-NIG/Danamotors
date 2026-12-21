@@ -19,7 +19,6 @@ export const partMasterSchema = z
     name: z.string().trim().min(1, "Part description is required").max(200, "Max 200 characters"),
     uom: z.string().trim().min(1, "Unit of measure is required").max(20, "Max 20 characters"),
     taxCategory: optionalText(50),
-    taxForm: optionalText(10),
     minLevel: optionalNumber("Minimum level"),
     maxLevel: optionalNumber("Maximum level"),
     reorderQty: optionalNumber("Reorder quantity"),

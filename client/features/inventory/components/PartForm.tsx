@@ -53,7 +53,6 @@ function toDefaults(part?: PartMaster): Partial<PartMasterFormInput> {
     name: part.name,
     uom: part.uom,
     taxCategory: part.taxCategory ?? "",
-    taxForm: part.taxForm ?? "",
     minLevel: part.minLevel ?? undefined,
     maxLevel: part.maxLevel ?? undefined,
     reorderQty: part.reorderQty ?? undefined,
@@ -139,7 +138,6 @@ export function PartForm({ part, onSuccess, onCancel }: PartFormProps) {
       // Blank warranty rate falls back to the retail rate on claims.
       warrantyRate: values.warrantyRate ?? (isEdit ? null : undefined),
       taxCategory: text(values.taxCategory),
-      taxForm: text(values.taxForm),
       vehicleSystem: values.vehicleSystem?.trim() || null,
       vehicleGroup: values.vehicleGroup?.trim() || null,
       applicableModels: (values.applicableModels ?? "").split(",").map((code) => code.trim().toUpperCase()).filter(Boolean),
@@ -295,10 +293,6 @@ export function PartForm({ part, onSuccess, onCancel }: PartFormProps) {
                 <option value={part.taxCategory}>{part.taxCategory} (legacy category)</option>
               )}
             </select>
-          </Field>
-          <Field label="Tax form (optional)" error={errors.taxForm?.message}>
-            <input className={inputCls} placeholder="e.g. X" list="part-tax-forms" {...register("taxForm")} />
-            <MasterOptions id="part-tax-forms" kind="TAX_FORM" />
           </Field>
           <label className="flex items-center gap-2 text-sm font-semibold sm:col-span-2">
             <input type="checkbox" className="size-4" {...register("taxable")} />

@@ -346,7 +346,6 @@ export function PartDetail({ id }: { id: string }) {
         <SectionCard icon={<Receipt className="size-4" />} title="Tax">
           <div className="grid grid-cols-2 gap-4">
             <DetailField label="Tax category" value={part.taxCategory} />
-            <DetailField label="Tax form" value={part.taxForm} />
           </div>
         </SectionCard>
 

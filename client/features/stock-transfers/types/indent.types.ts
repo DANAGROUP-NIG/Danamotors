@@ -90,6 +90,9 @@ export type IndentLine = {
   amount: number;
   currentStock: number | null;
   jobCardId?: string | null;
+  // Who authorised this line (legacy per-line authorisation, e.g. SM on an urgent line).
+  authorisedBy?: string | null;
+  authorisedAt?: string | null;
   jobCard?: { id: string; jobNumber: string } | null;
   jobNumber?: string | null;
   jobDate?: string | null;

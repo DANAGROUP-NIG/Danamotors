@@ -56,7 +56,7 @@ export class MobisPurchaseController {
     const current = await this.service.getMobisMit(req.params.id);
     assertInventoryBranchAccess(req, [current.destinationBranchId]);
     const mit = await this.service.createMrn(req.params.id, req.user!.userId, req.body);
-    ok(res, { mit }, `MRN ${mit.mrn?.mrnNumber} posted to stock`, 201);
+    ok(res, { mit }, `MRN ${mit.mrns.at(-1)?.mrnNumber} posted to stock`, 201);
   });
 
   cancelMit = handle(async (req, res) => {

@@ -93,7 +93,6 @@ describe("createPartMasterSchema", () => {
     const input = {
       ...validCreateInput,
       taxCategory: "VAT",
-      taxForm: "Form C",
       minLevel: 10,
       maxLevel: 100,
       reorderQty: 50,

@@ -2,8 +2,8 @@
 # (DataDir defaults to data\ beside this script, which git ignores: the exports are real customer data). See README.md.
 # Read only: SELECT statements against a copy of the legacy database (ApplicationIntent=ReadOnly): LocalDB on this PC,
 # or a SQL Server on another PC (LEGACY_SQL_SERVER / LEGACY_SQL_USER / LEGACY_SQL_PASSWORD in server\.env).
-#   .\export.ps1 -Database AutoEnhancer -Cutover 2026-10-06
-#   .\export.ps1 -Database CPDAutoEnhancer -Cutover 2026-10-06
+#   .\export.ps1 -Database AutoEnhancer -Cutover 2026-12-15
+#   .\export.ps1 -Database CPDAutoEnhancer -Cutover 2026-12-15
 # Run once per database; each export only reads its own database. load.ts joins them (transfers between
 # databases are matched there: the sender's STNs against the receiver's SRNs).
 # Cutover = the shared cutover date. Documents after it are left out; stock moved after it (a backup taken a few
@@ -11,7 +11,7 @@
 # Customers and vehicles are kept if they were active in the $Years years before it; parts and vendors in full.
 param(
   [string]$Database = "AutoEnhancer",
-  [string]$Cutover = "2026-10-06",
+  [string]$Cutover = "2026-12-15",
   [int]$Years = 5,
   [int]$EstimateDays = 30,
   # Every open customer order (type C) is loaded; $OrderMonths only splits recent from older ones in the report.
@@ -25,8 +25,8 @@ param(
   [switch]$AllHistory,
   # Which history to (re-)export with -AllHistory: jobs (workshop), cs (counter sales + returns), receipts, purchases, transfers,
   # indents, cpos (closed customer orders), estimates (closed), adjustments (stock adjustment notes), cases (cases + packing lists),
-  # challans (consumable issues + their returns), catalogue (the Mobis catalogue, FullpartList).
-  [string[]]$History = @("jobs", "cs", "receipts", "purchases", "transfers", "indents", "cpos", "estimates", "adjustments", "cases", "challans", "catalogue")
+  # challans (consumable issues + their returns), catalogue (the Mobis catalogue, FullpartList), rates (PartRateHistory), bins (PartBinHistory), yearend (frozen years' closing stock, PARTBAL opnstock/opnamt).
+  [string[]]$History = @("jobs", "cs", "receipts", "purchases", "transfers", "indents", "cpos", "estimates", "adjustments", "cases", "challans", "catalogue", "rates", "bins", "yearend")
 )
 if ($AllHistory) { $Years = 100 }
 $ErrorActionPreference = "Stop"
@@ -135,14 +135,16 @@ UNION SELECT DISTINCT m.custcode FROM vehiclemaster m JOIN estimate e ON $(& $cl
 $chassis = & $clean "ChassisNo"
 
 Export "stores" "SELECT storelocation, description, ShortName shortname, BranchCode branchcode, withinsamepremises, city, state FROM storelocation"
-Export "categories" "SELECT make, category, categorydesc, multiply FROM Category"
+# The four percentages are this database's own (doc/masters.md: PartCategoryBranchSetting per branch). Reorder / min /
+# max level, reserve, reserve months and conversion factor hold the same default in every database: not exported.
+Export "categories" "SELECT make, category, categorydesc, multiply, discountper, handlingper, DirectCostPer directcostper, OperationalCostPer operationalcostper FROM Category"
 # Units of measure (unitmast): decimalallow = quantities of the unit may carry decimals (litres, kilograms).
 Export "units" "SELECT uom, description, decimalallow FROM unitmast"
 Export "parts" @"
 SELECT make, part, partflag, partdesc, parttype, taxable, partcategory, taxcategory, uom, dlrrate, rtlrate, warrrate, WTYAPPLICABLE wty,
        basicrate, vehiclesystem, vehiclegroup, MOQ moq, MINQTY minqty, MAXQTY maxqty, REORDERQTY reorderqty, NSPDATE nspdate,
-       blockreserve, UnderAMC underamc, ConversionFactor conversionfactor,
-       partmodel, allmodelpart, topnparts, TOP350 top350, CONVERT(char(10), CreationDate, 23) created
+       NCADATE ncadate, blockreserve, UnderAMC underamc, ConversionFactor conversionfactor,
+       partmodel, allmodelpart, topnparts, TOP350 top350, CONVERT(char(10), CreationDate, 23) created, UserId userid
 FROM partmast
 "@
 # Alternate parts: AlterPart links a part to a "root". The links are undirected (pairs often point at each other) and
@@ -162,11 +164,13 @@ $nbspFix = "SELECT LTRIM(RTRIM(REPLACE(d.storelocation, NCHAR(160), ''))) storel
 Export "stock_corrections" $nbspFix
 # Book stock at the backup: the current financial year's PARTBAL row per part per store location
 # (also zero rows a late movement or a correction touches, which had stock at the cutover).
+# Zero-stock rows with a bin are exported too (2026-12-17): legacy keeps a part's bin in its store whatever the stock
+# (e.g. KP store A: 4,671 lines with stock, 25,642 more with a bin and none), and load.ts keeps those bins.
 Export "stock" @"
 SELECT b.storelocation, b.make, b.part, b.partflag, b.curstock, b.QtyBlocked qtyblocked, b.bincard, b.location,
        b.LastIssueDate lastissue, b.LastReceiptDate lastreceipt, p.dlrrate
 FROM PARTBAL b LEFT JOIN partmast p ON p.make = b.make AND p.part = b.part AND p.partflag = b.partflag
-WHERE b.fayear = (SELECT MAX(fayear) FROM PARTBAL) AND (b.curstock <> 0
+WHERE b.fayear = (SELECT MAX(fayear) FROM PARTBAL) AND (b.curstock <> 0 OR NULLIF(LTRIM(RTRIM(b.location)), '') IS NOT NULL
   OR EXISTS (SELECT 1 FROM ($lateCs UNION ALL $lateMrn) l WHERE l.storelocation = b.storelocation AND l.part = b.part AND l.partflag = b.partflag)
   OR EXISTS (SELECT 1 FROM ($nbspFix) f WHERE f.storelocation = b.storelocation AND f.part = b.part AND f.partflag = b.partflag))
 "@
@@ -325,13 +329,13 @@ h.STATUS = 'A' AND h.TRANSITDATE < DATEADD(day, 1, @cutover) AND EXISTS (SELECT 
 Export "mits" @"
 SELECT h.TRANSITDOCNO mit, h.TRANSITDATE transitdate, COALESCE(h.VENDORCODE, h.VEDORCODE) vendor, h.INVOICENO invoice, h.INVOICEDATE invoicedate, h.STORELOCATION storelocation,
        h.conversionfactor conversion, h.TotalCases cases, h.DispatchMode dispatchmode, h.PhysicalyRecDate physicaldate, h.REMARKS remarks, h.USERNAME userid,
-       h.AgentName agent, h.WayBillNo waybill,
+       h.AgentName agent, h.WayBillNo waybill, CONVERT(char(19), h.CREATIONDATE, 120) created,
        CASE WHEN EXISTS (SELECT 1 FROM MATERIALINTRANSITDETAIL x WHERE x.TRANSITDOCNO = h.TRANSITDOCNO AND ISNULL(x.MRNNo, '') <> '') THEN 1 ELSE 0 END hasmrn
 FROM MATERIALINTRANSITHEAD h WHERE $openMit
 "@
 Export "mit_lines" @"
 SELECT d.TRANSITDOCNO mit, d.CASENO caseno, d.PARTNO part, d.PARTFLAG partflag, d.INVQTY qty, d.RATE rate, d.AMOUNTEXTENDED amount, d.[INT] intref, d.WEIGHT weight, d.HSCODE hscode,
-       d.ORDERNO orderno, d.LI li, d.ORDERQTY orderqty, d.RCVDQTY rcvd, d.DMGDQTY dmgd, d.MRNNo mrn, d.Newpart newpart
+       d.ORDERNO orderno, d.LI li, d.ORDERQTY orderqty, d.RCVDQTY rcvd, d.DMGDQTY dmgd, d.MRNNo mrn, d.Newpart newpart, CONVERT(char(10), d.HHDCTOPCDT, 23) hhback
 FROM MATERIALINTRANSITDETAIL d JOIN MATERIALINTRANSITHEAD h ON h.TRANSITDOCNO = d.TRANSITDOCNO WHERE d.STATUS = 'A' AND $openMit
 "@
 # Job cards still open at the cutover: not billed, not cancelled.
@@ -576,12 +580,14 @@ FROM mrndetail d JOIN mrnhead h ON h.storelocation = $(& $clean 'd.storelocation
     ExportJson (Join-Path $hist "p_mits.json") @"
 SELECT h.TRANSITDOCNO mit, $(& $d 'h.TRANSITDATE') transitdate, COALESCE(h.VENDORCODE, h.VEDORCODE) vendor, h.INVOICENO invoice, $(& $d 'h.INVOICEDATE') invoicedate,
        h.STORELOCATION store, h.conversionfactor conversion, h.TotalCases cases, $(& $d 'h.PhysicalyRecDate') physicaldate, h.REMARKS remarks, h.STATUS status,
-       h.CancelRemark cancelremark, h.USERNAME userid, h.DispatchMode dispatchmode, h.AgentName agent, h.WayBillNo waybill
+       h.CancelRemark cancelremark, h.USERNAME userid, h.DispatchMode dispatchmode, h.AgentName agent, h.WayBillNo waybill,
+       CONVERT(char(19), h.CREATIONDATE, 120) created, CONVERT(char(19), h.MODDELDATE, 120) moddel
 FROM MATERIALINTRANSITHEAD h WHERE h.TRANSITDATE $before
 "@
     ExportJson (Join-Path $hist "p_mit_lines.json") @"
 SELECT d.TRANSITDOCNO mit, d.CASENO caseno, $(& $clean 'd.PARTNO') part, d.PARTFLAG partflag, d.INVQTY qty, d.RATE rate, d.AMOUNTEXTENDED amount, d.[INT] intref,
-       d.WEIGHT weight, d.HSCODE hscode, d.ORDERNO orderno, d.LI li, d.ORDERQTY orderqty, d.RCVDQTY rcvd, d.DMGDQTY dmgd, d.MRNNo mrn, d.STATUS status, d.Newpart newpart
+       d.WEIGHT weight, d.HSCODE hscode, d.ORDERNO orderno, d.LI li, d.ORDERQTY orderqty, d.RCVDQTY rcvd, d.DMGDQTY dmgd, d.MRNNo mrn, d.STATUS status, d.Newpart newpart, d.USERNAME username,
+       LTRIM(RTRIM(d.Oldlocation)) oldbin, LTRIM(RTRIM(d.Newlocation)) newbin, CONVERT(char(19), COALESCE(d.HHDCTOPCDT, d.PickDate), 120) binat, d.UploadBy uploadby, d.STORELOCATION store
 FROM MATERIALINTRANSITDETAIL d JOIN MATERIALINTRANSITHEAD h ON h.TRANSITDOCNO = d.TRANSITDOCNO WHERE h.TRANSITDATE $before
 "@
     ExportJson (Join-Path $hist "p_ret.json") @"
@@ -625,7 +631,7 @@ WHERE h.trantype = '$tt' AND h.billdate < DATEADD(day, 1, @cutover)
     Get-ChildItem $hist -Filter "i_*.json" | Remove-Item
     ExportJson (Join-Path $hist "i_heads.json") @"
 SELECT $(& $clean 'h.storelocation') store, h.orderid, h.OrderType t, $(& $d 'h.orderdate') orderdate, $(& $clean 'h.customer') customer, h.status, h.remarks,
-       $(& $d 'h.closedate') closedate, h.Amount amount, h.CancelRemark cancelremark, h.UserID userid
+       $(& $d 'h.closedate') closedate, h.Amount amount, h.CancelRemark cancelremark, h.UserID userid, $(& $bit 'h.Cancelled') cancelled, h.UPDWXlsFileName xlsfile
 FROM CUSTOMERORDERHEAD h WHERE h.OrderType IN ('I', 'B') AND h.orderdate < DATEADD(day, 1, @cutover)
 "@
     ExportJson (Join-Path $hist "i_lines.json") @"
@@ -741,6 +747,71 @@ SELECT part, partflag, parttype, taxable, partdesc, partcategory, uom, dlrrate, 
 SELECT LTRIM(RTRIM(part)) part, COUNT(*) n, MAX(partdesc) partdesc FROM FullpartList GROUP BY LTRIM(RTRIM(part)) HAVING COUNT(*) > 1
 "@
     "  catalogue"
+  }
+
+  # Part rate history (legacy PartRateHistory, 2026-12-17: every year, user decision). 'E' = a dealer/retail rate edit
+  # (by hand or a SUPERVISOR price run), 'D' = a part deleted from Part Master. The 'A' rows are a one-off seed dated
+  # 2011-03-15, not real additions: left out (load.ts writes ADDED rows from partmast.CreationDate). No cutover limit:
+  # the rates load from partmast as the backup has them, so the history runs up to the same point. ChangeDate keeps
+  # its time (Lagos), so a price run at 00:00 is in force from that day on.
+  if ($History -contains "rates") {
+    Get-ChildItem $hist -Filter "rates_*.json" | Remove-Item
+    $c = $conn.CreateCommand(); $c.CommandText = "SELECT YEAR(MIN(ChangeDate)), YEAR(MAX(ChangeDate)) FROM PartRateHistory WHERE AddorEdit IN ('E', 'D')"
+    $r = $c.ExecuteReader(); [void]$r.Read(); $rFirst = $r.GetValue(0); $rLast = $r.GetValue(1); $r.Close()
+    if ($rFirst -isnot [DBNull]) {
+      foreach ($y in $rFirst..$rLast) {
+        ExportJson (Join-Path $hist "rates_$y.json") @"
+SELECT Part part, PartFlag partflag, $(& $d 'ChangeDate') d, CONVERT(char(8), ChangeDate, 108) t, OldDlrRate olddr, NewDlrRate newdr,
+       OldRtlRate oldrr, NewRtlRate newrr, UserId userid, AddorEdit ae, PARTDESC partdesc, PartCategory partcategory
+FROM PartRateHistory WHERE AddorEdit IN ('E', 'D') AND ChangeDate >= '$y-01-01' AND ChangeDate < '$($y + 1)-01-01'
+"@
+      }
+    }
+    "  part rate history"
+  }
+
+  # Part bin history (legacy PartBinHistory, 2026-12-17): every bin change, per store location. ChangeFrom P = Part
+  # Master, B = stock taking. No cutover limit, as for rates: bins load from PARTBAL as the backup has them.
+  if ($History -contains "bins") {
+    Get-ChildItem $hist -Filter "bins.json" | Remove-Item
+    ExportJson (Join-Path $hist "bins.json") @"
+SELECT Storelocation store, Part part, PartFlag partflag, OldBin oldbin, NewBin newbin, $(& $d 'ChangeDateTime') d,
+       CONVERT(char(8), ChangeDateTime, 108) t, UserID userid, ChangeFrom changefrom
+FROM PartBinHistory ORDER BY ChangeDateTime, ID
+"@
+    "  part bin history"
+  }
+
+  # Year-end closing stock (legacy Year End, 2026-12-17: every frozen year, user decision). Legacy froze a year
+  # (Fayear.FinancialYearFreezed) and carried each store's closing stock and its value at that day's dealer rate into
+  # the next year's PARTBAL row as opnstock / opnamt. So the closing of year Y is the opening of the row after it.
+  # yearend_<Y>.json per frozen year; yearend_frozen.json lists the years (the loader closes the books up to the last).
+  if ($History -contains "yearend") {
+    Get-ChildItem $hist -Filter "yearend_*.json" | Remove-Item
+    ExportJson (Join-Path $hist "yearend_frozen.json") "SELECT fayear, $(& $bit 'FinancialYearFreezed') frozen FROM Fayear ORDER BY fayear"
+    $c = $conn.CreateCommand(); $c.CommandText = "SELECT fayear FROM Fayear WHERE FinancialYearFreezed = 1 ORDER BY fayear"
+    $r = $c.ExecuteReader(); $frozen = @(); while ($r.Read()) { $frozen += $r.GetString(0).Trim() }; $r.Close()
+    foreach ($fy in $frozen) {
+      $y = [int]$fy.Substring(0, 4)
+      $next = "$($y + 1)$($y + 2)"
+      ExportJson (Join-Path $hist "yearend_$y.json") @"
+SELECT $(& $clean 'n.storelocation') store, n.part, n.partflag, n.opnstock qty, n.opnamt amt, $(& $clean 'c.location') bin
+FROM PARTBAL n LEFT JOIN PARTBAL c ON c.fayear = '$fy' AND c.storelocation = n.storelocation AND c.part = n.part AND c.partflag = n.partflag
+WHERE n.fayear = '$next' AND (ISNULL(n.opnstock, 0) <> 0 OR ISNULL(n.opnamt, 0) <> 0)
+"@
+    }
+    # Legacy's first year opens with the stock the system started with (KP 2004: 2,603 lines). That year before it was
+    # never frozen, but its closing is this opening: it loads as that year's snapshot too (user, 2026-12-17).
+    $c = $conn.CreateCommand(); $c.CommandText = "SELECT MIN(fayear) FROM Fayear"
+    $firstFy = [string]$c.ExecuteScalar()
+    if ($firstFy) {
+      $firstFy = $firstFy.Trim(); $y = [int]$firstFy.Substring(0, 4) - 1
+      ExportJson (Join-Path $hist "yearend_$y.json") @"
+SELECT $(& $clean 'storelocation') store, part, partflag, opnstock qty, opnamt amt, $(& $clean 'location') bin
+FROM PARTBAL WHERE fayear = '$firstFy' AND (ISNULL(opnstock, 0) <> 0 OR ISNULL(opnamt, 0) <> 0)
+"@
+    }
+    "  year-end closing stock ($($frozen.Count) frozen years, and the opening of the first)"
   }
 
   # Cases and packing lists (CaseHeader / CaseDetail): CB = a case packed for a branch STN, PB = the STN's packing

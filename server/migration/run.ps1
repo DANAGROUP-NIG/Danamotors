@@ -1,6 +1,6 @@
 # Legacy data migration: build the target database's schema, seed reference data, then load the legacy databases
 # in order (CPD first: it owns the Mobis part master). See README.md.
-#   .\run.ps1                                   # simulation: CPD + Kia Plaza, cutover 2026-10-06
+#   .\run.ps1                                   # simulation: CPD + Kia Plaza, cutover 2026-12-15
 #   .\run.ps1 -AllHistory                       # every customer and vehicle plus the transaction history
 #   .\run.ps1 -Export                           # re-extract from the legacy databases first
 #   .\run.ps1 -Export -LegacyServer 10.0.0.5     # ...from a SQL Server on another PC (or set it in server\.env)
@@ -16,7 +16,7 @@
 param(
   [string[]]$Sources = @("CPDAutoEnhancer:A:A,VG,CM", "AutoEnhancer:A:A,QS,AV,RV"),
   [string]$CodesFrom = "AutoEnhancer",
-  [string]$Cutover = "2026-10-06",
+  [string]$Cutover = "2026-12-15",
   [switch]$Export,
   # Every customer and vehicle plus the transaction history (export.ps1 -AllHistory); load.ts loads hist\ when present.
   [switch]$AllHistory,

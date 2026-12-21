@@ -184,6 +184,7 @@ describeDb('Part Query (database)', () => {
         partFlag: 'O',
         partType: 'S',
         taxable: true,
+        taxCategory: 'A',
       });
       const result = await query(catNo, ids.kp);
       expect(result.part.id).toBe(part.id);

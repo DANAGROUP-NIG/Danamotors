@@ -28,7 +28,6 @@ import { isQty } from "../../shared/quantity";
 const INHERITABLE_FIELDS = [
   "uom",
   "taxCategory",
-  "taxForm",
   "minLevel",
   "maxLevel",
   "reorderQty",
@@ -48,7 +47,6 @@ interface CreateMainPartInput {
   name: string;
   uom?: string;
   taxCategory?: string;
-  taxForm?: string;
   minLevel?: number;
   maxLevel?: number;
   mainPartId?: string;
@@ -438,7 +436,6 @@ export class InventoryService {
     name: string;
     uom: string;
     taxCategory?: string;
-    taxForm?: string;
     minLevel?: number;
     maxLevel?: number;
     reorderQty?: number;
@@ -538,7 +535,6 @@ export class InventoryService {
       name?: string;
       uom?: string;
       taxCategory?: string;
-      taxForm?: string;
       minLevel?: number;
       maxLevel?: number;
       reorderQty?: number;
@@ -701,7 +697,6 @@ export class InventoryService {
           name: main.name,
           uom: main.uom,
           taxCategory: main.taxCategory,
-          taxForm: main.taxForm,
           taxable: main.taxable,
           partType: main.partType,
           vehicleSystem: main.vehicleSystem,
@@ -848,6 +843,7 @@ export class InventoryService {
           partId: data.partId,
           type: data.type,
           quantity: data.quantity,
+          rate: part.unitPrice,
           notes: data.notes,
           recordedById: data.recordedById,
         },
@@ -1050,6 +1046,9 @@ export class InventoryService {
         taxable: item.taxable,
         partFlag: item.partFlag,
         partType: item.partType,
+        // Legacy FullpartList gives every Mobis catalogue part tax category A (spares), and Create Part copied it;
+        // a price-list upload carries none. Without it the part reports as UNCLASSIFIED (monthly and VAT reports).
+        taxCategory: "A",
         // A category deactivated since the upload is left off; the rates are still the list's.
         priceCategoryCode: priceCategory?.isActive ? priceCategory.code : undefined,
       },

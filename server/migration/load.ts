@@ -6,7 +6,7 @@
  *
  *   run.ps1 does: recreate danamotors_migration_sim → prisma migrate deploy → reference seed → this file (see README.md).
  *   npx ts-node --transpile-only load.ts <cutover yyyy-mm-dd> <codes from: database> (<data folder> <home store> <stock stores>)...
- *   e.g. load.ts 2026-10-06 AutoEnhancer data\CPDAutoEnhancer_2026-10-06 A A data\AutoEnhancer_2026-10-06 A A,QS
+ *   e.g. load.ts 2026-12-15 AutoEnhancer data\CPDAutoEnhancer_2026-12-15 A A data\AutoEnhancer_2026-12-15 A A,QS
  *
  * Sources load in the order given (CPD first: it owns the Mobis part master). Later sources reuse the branches,
  * parts, categories, vendors, designations and vehicles already loaded and only add what is new; every difference
@@ -116,8 +116,17 @@ const openJobRef = new Map<string, { id: string; customerId: string | null; at: 
 // (C): R road, C courier, A air, S sea, H by hand (counter sales only). Full words are accepted too.
 const stnTransport = (m: any) => ({ R: "ROAD", C: "COURIER", A: "AIR", S: "SEA", H: "HAND_DELIVERY", ROAD: "ROAD", COURIER: "COURIER", AIR: "AIR", SEA: "SEA", HAND: "HAND_DELIVERY", "BY HAND": "HAND_DELIVERY" } as Record<string, string>)[String(m ?? "").trim().toUpperCase()] ?? null;
 // MIT courier details with no field of their own (legacy AgentName, WayBillNo, DispatchMode code 0–7, undocumented): kept in the remarks.
-const mitCourier = (m: R) => [s(m.agent) && `Agent ${s(m.agent)}`, s(m.waybill) && `waybill ${s(m.waybill)}`, m.dispatchmode != null && m.dispatchmode !== "" && `dispatch mode ${m.dispatchmode}`].filter(Boolean).join(", ") || null;
+// MIT received mode (legacy DispatchMode). The code list 1 Sea, 2 Air, 3 Courier holds from 2015 (codes 4, 5, 7 stop in
+// 2014, and before that DHL waybills sit under 0, 3 and 4): earlier MITs keep the code in the remarks. 0 = blank.
+const MIT_MODES: Record<string, string> = { "1": "SEA", "2": "AIR", "3": "COURIER" };
+const mitMode = (m: R): string | null => (String(m.transitdate) >= "2015-01-01" && MIT_MODES[String(m.dispatchmode)]) || null;
+const mitCourier = (m: R) => [s(m.agent) && `Agent ${s(m.agent)}`, s(m.waybill) && `waybill ${s(m.waybill)}`,
+  m.dispatchmode != null && m.dispatchmode !== "" && String(m.dispatchmode) !== "0" && !mitMode(m) && `dispatch mode ${m.dispatchmode}`].filter(Boolean).join(", ") || null;
+// Legacy CREATIONDATE / MODDELDATE keep the time ("yyyy-mm-dd hh:mi:ss", Lagos).
+const lagosTs = (v: any) => (s(v) ? new Date(`${String(v).trim().replace(" ", "T")}+01:00`) : null);
 const stnByLegacy = new Map<string, string>(); // db|store|bill → history STN id (section 19), for the indents and cases
+const stnDateByLegacy = new Map<string, Date>();
+const mitByLegacy = new Map<string, string>(); // db|MIT number → loaded MIT id (sections 13 and 18), for the handheld bin moves // same key → the STN's date (section 20: when a supplied indent was completed)
 const stnInfo = new Map<string, { status: string; branchId: string; at: Date; lines: Map<string, string> }>(); // STN id → status, sender, date, part key → line id
 // Each loaded job card (open and history) by db|trantype|job, for repeat jobs (section 15b) and booking links (15c).
 const jobInfo = new Map<string, { id: string; day: string; at: Date; mileage: number | null; branchId: string; advisorId: string | null; technicianId: string | null }>();
@@ -140,13 +149,14 @@ const bookStock = new Map<string, number>(); // branchId|partId → quantity loa
 const stockBranches = new Set<string>();
 const moves: R[] = [];
 const moveStats = new Map<string, { n: number; q: number; fractions: number }>();
-const move = (branchId: string | undefined, partId: string | null | undefined, type: string, quantity: number, referenceId: string, at: Date, _notes?: string) => {
+// recordedById: the legacy document's maker (its login's staff account), as the app records who posted a movement.
+const move = (branchId: string | undefined, partId: string | null | undefined, type: string, quantity: number, referenceId: string, at: Date, _notes?: string, recordedById?: string | null) => {
   if (!ALL || !branchId || !partId || at < moveSince || at > cutoverAt || !stockBranches.has(branchId)) return false;
   const q = rq(quantity);
   const ms = moveStats.get(type) ?? moveStats.set(type, { n: 0, q: 0, fractions: 0 }).get(type)!;
   if (q !== quantity) ms.fractions++;
   if (q === 0) return false;
-  moves.push({ id: randomUUID(), branchId, partId, type, quantity: q, referenceId, notes: null, createdAt: at });
+  moves.push({ id: randomUUID(), branchId, partId, type, quantity: q, referenceId, notes: null, recordedById: recordedById ?? null, createdAt: at });
   ms.n++; ms.q += q;
   return true;
 };
@@ -181,6 +191,10 @@ for (let i = 0; i < srcArgs.length; i += 3) {
 const codeSource = sources.find((x) => x.db === codesFrom);
 if (!codeSource) throw new Error(`"codes from" database ${codesFrom} is not one of the sources`);
 const codeOrder = [codeSource, ...sources.filter((x) => x !== codeSource)];
+// CPD is the true source for part details (user, 2026-12-17): part master, categories and the Mobis catalogue take CPD's
+// values first, whatever order the sources are given in; other databases only add what CPD lacks, and differences are listed.
+const partAuthority = sources.find((x) => /^CPD/i.test(x.db)) ?? sources[0];
+const partOrder = [partAuthority, ...sources.filter((x) => x !== partAuthority)];
 const dbs = sources.map((x) => x.db).join(" + ");
 
 // Legacy BranchCodes listed in the sidebar branch switcher: Kia Plaza, CPD, Victoria Island, Abuja, Port Harcourt.
@@ -438,6 +452,9 @@ async function main() {
     st.miss.set(l, (st.miss.get(l) ?? 0) + 1);
     return null;
   };
+  // The staff account of a legacy login, without counting it in the "Made by" report (stock movements: the document
+  // that moved the stock already counts its maker).
+  const loginId = (src: Source, login: any): string | null => { const l = s(login)?.toUpperCase(); return (l && loginUser.get(`${src.db}|${l}`)) || null; };
   // The employee's name for a legacy login (else the login itself), for "Prepared by" where our model has no user field.
   const loginName = (src: Source, login: any) => { const l = s(login)?.toUpperCase(); if (!l) return null; const c = loginCode.get(`${src.db}|${l}`); return (c && staffName.get(`${src.db}|${c}`)) || s(login); };
   // Notes and remarks: legacy's own remarks first, then legacy details with plain labels; never generated wording (user, 2026-12-14).
@@ -449,9 +466,9 @@ async function main() {
     return code === undefined ? "login not in legacy UserHead" : code === "" ? "UserHead names no employee code" : `UserHead employee code ${code} is not in legacy Employee`;
   };
 
-  // ── 3. Part categories (Category; one row per code, first database first, KIA make first) ──
+  // ── 3. Part categories (Category; one row per code, CPD first, KIA make first) ──
   const cats = new Map<string, R>();
-  for (const src of sources) {
+  for (const src of partOrder) {
     for (const c of [...src.read("categories")].sort((a, b) => (a.make === "KIA" ? 0 : 1) - (b.make === "KIA" ? 0 : 1))) {
       const first = cats.get(c.category);
       if (first) { if (first.multiply !== c.multiply) add("Part master", `- Category ${c.category}: ${src.db} make ${c.make} has multiplier ${c.multiply}; ${first.db} make ${first.make} (${first.multiply}) is kept.`); continue; }
@@ -459,6 +476,22 @@ async function main() {
     }
   }
   await prisma.partCategory.createMany({ data: [...cats.values()].map((c) => ({ code: c.category, description: c.categorydesc ?? c.category, markupMultiplier: c.multiply ?? 1 })), skipDuplicates: true });
+  // ── 3a. Each database's own category percentages (Category.discountper, handlingper, DirectCostPer,
+  // OperationalCostPer) → PartCategoryBranchSetting for that database's home branch (2026-12-17). The counter sale
+  // takes its default handling % from here (Lagos 9% on most categories). Legacy values as they are; KIA make first.
+  for (const src of sources) {
+    const branchId = gb.get(src.homeKey)!.id!;
+    const seen = new Set<string>();
+    const rows: Prisma.PartCategoryBranchSettingCreateManyInput[] = [];
+    for (const c of [...src.read("categories")].sort((a, b) => (a.make === "KIA" ? 0 : 1) - (b.make === "KIA" ? 0 : 1))) {
+      if (seen.has(c.category) || !cats.has(c.category)) continue;
+      seen.add(c.category);
+      rows.push({ categoryCode: c.category, branchId, discountPercent: c.discountper ?? 0, handlingPercent: c.handlingper ?? 0, directCostPercent: c.directcostper ?? 0, operationalCostPercent: c.operationalcostper ?? 0 });
+    }
+    await prisma.partCategoryBranchSetting.createMany({ data: rows, skipDuplicates: true });
+    const pct = (k: keyof Prisma.PartCategoryBranchSettingCreateManyInput) => rows.filter((r) => Number(r[k])).length;
+    counts.push(["Part category percentages (Category)", src.db, src.read("categories").length, rows.length, `for ${src.name}: discount on ${pct("discountPercent")}, handling on ${pct("handlingPercent")}, direct cost on ${pct("directCostPercent")}, operational cost on ${pct("operationalCostPercent")} categories`]);
+  }
 
   // ── 4. Part master: every database's partmast, one record per number + flag. ──
   // The first database to have a number + flag wins (CPD: Mobis price list); later ones are compared and differences listed.
@@ -472,7 +505,7 @@ async function main() {
   // partCode is unique: a numbered suffix covers a clash, as InventoryService.generatePartCode does.
   const codesUsed = new Set<string>();
   const partCode = (want: string) => { let c = want; for (let i = 2; codesUsed.has(c.toUpperCase()); i++) c = `${want}-${i}`; codesUsed.add(c.toUpperCase()); return c; };
-  const srcIdx = new Map(sources.map((x, i) => [x, i]));
+  const srcIdx = new Map(partOrder.map((x, i) => [x, i]));
   const allParts = sources.flatMap((src) => src.read("parts").map((p): R => ({ ...p, src })));
   allParts.sort((a, b) => (a.partflag === "O" ? 0 : 1) - (b.partflag === "O" ? 0 : 1) || srcIdx.get(a.src)! - srcIdx.get(b.src)! || (a.make === "KIA" ? 0 : 1) - (b.make === "KIA" ? 0 : 1));
   const mains: R[] = [], sourceRecs: R[] = [];
@@ -518,6 +551,8 @@ async function main() {
       // Our source records are never warranty parts (SparePart_source_record_check).
       warrantyApplicable: !main && !!p.wty, warrantyRate: p.warrrate || null, vehicleSystem: s(p.vehiclesystem), vehicleGroup: s(p.vehiclegroup),
       basicRate: p.basicrate || null, nspDate: p.nspdate ? lagos(p.nspdate) : null, blockReserve: !!p.blockreserve, underAmc: !!p.underamc,
+      // Legacy NCADATE (the part is no longer available from Mobis) is our nlaDate (doc/masters.md).
+      nlaDate: p.ncadate && p.ncadate > "1900-01-01" ? lagos(p.ncadate) : null,
       conversionFactor: p.conversionfactor || 1,
       // Models the part fits (legacy partmodel: Mobis model codes, comma-separated, as legacy has them); "all models"
       // (allmodelpart) or none given loads blank, which the app reads as all models. Top-N and top-350 mover flags.
@@ -529,7 +564,26 @@ async function main() {
   }
   for (const c of chunk(mains)) await prisma.sparePart.createMany({ data: c as Prisma.SparePartCreateManyInput[] });
   for (const c of chunk(sourceRecs)) await prisma.sparePart.createMany({ data: c as Prisma.SparePartCreateManyInput[] });
-  const partName = new Map([...mains, ...sourceRecs].map((p) => [p.id as string, p.name as string]));
+  // "Added by" for migrated parts (user, 2026-12-17): SparePart has no created-by column; the app records who added a
+  // part as a PartRateHistory ADDED row (and in ChangeLog, whose triggers are paused during the load). Legacy keeps the
+  // login on partmast.UserId and the date on CreationDate, so each part gets one ADDED row on that date. Legacy's own
+  // PartRateHistory 'A' rows are a one-off 2011-03-15 seed, not real additions, so they are not used here. Rates are
+  // left blank: legacy does not keep the rate a part was added at (only today's), and a blank old rate leaves dated
+  // stock valuation on the current rate (dealerRateOn). UserId may be the last login to save the part, not the first.
+  const addedRows: Prisma.PartRateHistoryCreateManyInput[] = [];
+  let addedNoDate = 0;
+  for (const r of [...mains, ...sourceRecs]) {
+    const p = partFirst.get(`${String(r.partNumber).toUpperCase()}|${r.partFlag}`);
+    if (!p) continue;
+    if (!(p.created && p.created > "1900-01-01")) { addedNoDate++; continue; }
+    addedRows.push({
+      partId: r.id, partNumber: r.partNumber, description: r.name, partFlag: r.partFlag, priceCategoryCode: r.priceCategoryCode,
+      action: "ADDED", changedById: madeBy(p.src, p.userid, "Parts added (partmast.UserId)"), changedAt: lagos(p.created),
+    });
+  }
+  for (const c of chunk(addedRows)) await prisma.partRateHistory.createMany({ data: c });
+  counts.push(["Parts added (rate history ADDED rows)", dbs, mains.length + sourceRecs.length, addedRows.length, `one per part dated partmast.CreationDate, by partmast.UserId (matched logins: see "Made by"); ${addedNoDate} part(s) have no creation date and get no row`]);
+  const partName =new Map([...mains, ...sourceRecs].map((p) => [p.id as string, p.name as string]));
   // Legacy PARTBAL rows whose part number does not equal partmast's because of a legacy fault: a hidden NBSP or a
   // space (PARTBAL "REFINISH COMP5000", partmast "Refinish comp<NBSP>5000"), or the number cut short (PARTBAL
   // "SAE 0W-20 MOTOR OI", partmast "SAE 0W-20 MOTOR OIL"). Matched without spaces and case, then as the start of
@@ -599,10 +653,10 @@ async function main() {
   counts.push(["Alternate part families", dbs, parent.size, altCount, `${families.size} families of ${parent.size} part numbers: ${families.size} main parts + ${altCount} alternates (largest family ${largest}); ${crossDb} families joined from links in more than one database. Main part = latest NSP date, then highest dealer rate (${[...families.values()].filter((m) => m.some((n) => mainRec.get(mainOf.get(n)!)!.nspDate)).length} families have an NSP date; the rest go by dealer rate). Which part is main changes no lookup: every part finds its whole family`]);
 
   // ── 4c. Mobis catalogue (2026-12-14): legacy FullpartList (the same list in every database) → PartCatalogueItem,
-  // field for field, as the app's price-list upload stores it. Taken from the first database that exported it (codes
-  // database first). One row per part number (our key): the latest; numbers legacy lists twice are reported. ──
+  // field for field, as the app's price-list upload stores it. Taken from CPD's copy (the true source for part
+  // details), else the next database that exported it. One row per part number (our key): the latest; numbers legacy lists twice are reported. ──
   {
-    const catSrc = codeOrder.find((x) => existsSync(join(x.dir, "hist", "catalogue.json")));
+    const catSrc = partOrder.find((x) => existsSync(join(x.dir, "hist", "catalogue.json")));
     if (catSrc) {
       const rows: R[] = JSON.parse(readFileSync(join(catSrc.dir, "hist", "catalogue.json"), "utf8"));
       const seen = new Set<string>();
@@ -619,9 +673,125 @@ async function main() {
       const dupFile = join(catSrc.dir, "hist", "catalogue_dups.json");
       const dups: R[] = existsSync(dupFile) ? JSON.parse(readFileSync(dupFile, "utf8")) : [];
       for (const d of dups) add("Mobis catalogue — part number listed more than once (latest kept)", `| ${d.part} | ${d.n} | ${d.partdesc ?? ""} |`);
+      // The other databases hold their own copy of the list (2026-12-17 on 10.1.172.133: KP and CPD have the same
+      // 606,376 parts, descriptions and dealer rates; CPD moved 19 wheels to category X/Z, changing their retail rate).
+      // CPD's copy is kept (true source for part details); every difference is listed, as for partmast.
+      const loaded = new Map(data.map((d) => [String(d.partNumber), d]));
+      for (const other of partOrder.filter((x) => x !== catSrc && existsSync(join(x.dir, "hist", "catalogue.json")))) {
+        const seenOther = new Set<string>();
+        let onlyThere = 0, differ = 0;
+        for (const r of JSON.parse(readFileSync(join(other.dir, "hist", "catalogue.json"), "utf8")) as R[]) {
+          const no = s(r.part);
+          if (!no || seenOther.has(no)) continue;
+          seenOther.add(no);
+          const d = loaded.get(no);
+          if (!d) { onlyThere++; add(`Mobis catalogue — part only in ${other.db}'s copy (not loaded)`, `| ${no} | ${s(r.partdesc) ?? ""} | ${money(Number(r.dlrrate) || 0)} |`); continue; }
+          const diffs: string[] = [];
+          if (norm(d.name) !== norm(s(r.partdesc) ?? no)) diffs.push(`description ${d.name} / ${s(r.partdesc) ?? ""}`);
+          if ((d.priceCategoryCode ?? "") !== (s(r.partcategory) ?? "")) diffs.push(`category ${d.priceCategoryCode ?? "-"} / ${s(r.partcategory) ?? "-"}`);
+          if (Math.abs(Number(d.dealerRate) - (Number(r.dlrrate) || 0)) >= 0.01) diffs.push(`dealer rate ${money(Number(d.dealerRate))} / ${money(Number(r.dlrrate) || 0)}`);
+          if (Math.abs(Number(d.retailRate ?? 0) - (Number(r.rtlrate) || 0)) >= 0.01) diffs.push(`retail rate ${money(Number(d.retailRate ?? 0))} / ${money(Number(r.rtlrate) || 0)}`);
+          if (diffs.length) { differ++; add(`Mobis catalogue — ${catSrc.db} (loaded) differs from ${other.db}`, `| ${no} | ${diffs.join("; ")} |`); }
+        }
+        counts.push(["Mobis catalogue — other copy compared", other.db, seenOther.size, 0, `${differ} part(s) differ from ${catSrc.db}'s copy (kept), ${onlyThere} only in ${other.db}'s copy: listed`]);
+      }
       const last = rows.reduce((m, r) => (r.created && r.created > m ? r.created : m), "");
       counts.push(["Mobis catalogue (FullpartList)", catSrc.db, rows.length, data.length, `every part in legacy's Mobis catalogue, last updated ${last || "-"}; ${dups.length} part numbers listed more than once (latest kept, listed). Later Mobis bulletins are uploaded on the Mobis Catalogue page`]);
     } else add("Warnings", "- Mobis catalogue not loaded: no database exported it (export.ps1 -AllHistory -History catalogue).");
+  }
+
+  // ── 4d. Part rate history (2026-12-17, user: every year): legacy PartRateHistory 'E' (rate edits, by hand or a
+  // SUPERVISOR price run) → EDITED, 'D' (part deleted from Part Master) → DELETED, as legacy has them. Each part's
+  // history comes from the database its details were loaded from (CPD first), so it chains to the rate we loaded: the
+  // stock reports value a date at the old rate of the first change after it (dealerRateOn). A part no longer in any
+  // Part Master takes the first database (in partOrder) that has history for it. The 'A' seed of 2011-03-15 is not
+  // exported (section 4 writes ADDED rows). Legacy price runs are not rebuilt as PartPriceAdjustment rows (user,
+  // 2026-12-17): legacy kept no record of a run, so these rows carry no adjustment. ──
+  // partFirst keys are legacy numbers as exported (upper-cased, untrimmed); history tables may space them differently.
+  const keyTrim = new Map([...partFirst.keys()].map((k) => { const [n, f] = k.split("|"); return [`${n.trim()}|${f.trim().toUpperCase()}`, k]; }));
+  const histPartKey = (part: any, flag: any) => {
+    const exact = `${String(part ?? "").toUpperCase()}|${flag}`;
+    return partFirst.has(exact) ? exact : keyTrim.get(`${String(part ?? "").toUpperCase().trim()}|${String(flag ?? "O").trim().toUpperCase()}`);
+  };
+  {
+    const loadedPart = new Map([...mains, ...sourceRecs].map((p) => [p.id as string, p]));
+    const goneFrom = new Map<string, Source>();
+    let total = 0;
+    for (const src of partOrder) {
+      const dir = join(src.dir, "hist");
+      const years = existsSync(dir) ? readdirSync(dir).map((f) => /^rates_(\d{4})\.json$/.exec(f)?.[1]).filter(Boolean).sort() as string[] : [];
+      if (!years.length) continue;
+      const st = { rows: 0, edited: 0, deleted: 0, otherDb: 0, gone: 0, goneOtherDb: 0, afterCutover: 0, noRate: 0 };
+      for (const y of years) {
+        const data: Prisma.PartRateHistoryCreateManyInput[] = [];
+        for (const r of JSON.parse(readFileSync(join(dir, `rates_${y}.json`), "utf8")) as R[]) {
+          st.rows++;
+          const flag = s(r.partflag) ?? "O";
+          const key = histPartKey(r.part, r.partflag);
+          const first = key ? partFirst.get(key) : undefined;
+          if (first && first.src !== src) { st.otherDb++; continue; }
+          if (!first) {
+            const gk = `${String(r.part ?? "").toUpperCase().trim()}|${flag.toUpperCase()}`;
+            const from = goneFrom.get(gk) ?? goneFrom.set(gk, src).get(gk)!;
+            if (from !== src) { st.goneOtherDb++; continue; }
+            st.gone++;
+          }
+          const pid = key ? partId.get(key) ?? null : null;
+          const part = pid ? loadedPart.get(pid) : undefined;
+          const deleted = String(r.ae).toUpperCase() === "D";
+          const at = new Date(`${r.d}T${/^\d{2}:\d{2}:\d{2}$/.test(String(r.t)) ? r.t : "00:00:00"}+01:00`);
+          if (at > cutoverAt) st.afterCutover++;
+          const num = (v: any) => (v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v));
+          if (num(r.olddr) === num(r.newdr) && num(r.oldrr) === num(r.newrr) && !deleted) st.noRate++;
+          data.push({
+            partId: pid, partNumber: (part?.partNumber as string) ?? s(r.part) ?? "", description: s(r.partdesc) ?? (part?.name as string) ?? s(r.part) ?? "",
+            partFlag: flag, priceCategoryCode: s(r.partcategory), action: deleted ? "DELETED" : "EDITED",
+            oldDealerRate: num(r.olddr), newDealerRate: num(r.newdr), oldRetailRate: num(r.oldrr), newRetailRate: num(r.newrr),
+            changedById: madeBy(src, r.userid, "Part rate history (PartRateHistory)"), changedAt: at,
+          });
+          if (deleted) st.deleted++; else st.edited++;
+        }
+        for (const c of chunk(data, 5000)) await prisma.partRateHistory.createMany({ data: c });
+        total += data.length;
+      }
+      counts.push(["Part rate history (PartRateHistory)", src.db, st.rows, st.edited + st.deleted, `${years[0]}–${years[years.length - 1]}: ${st.edited} rate edits (${st.noRate} saved with no rate change, as legacy logged them) and ${st.deleted} deletions; ${st.otherDb} rows of parts whose details came from another database not loaded (that database's history is); ${st.gone} rows of parts in no Part Master (no part link)${st.goneOtherDb ? `, ${st.goneOtherDb} more already taken from an earlier database` : ""}${st.afterCutover ? `; ${st.afterCutover} dated after the cutover (the rates load as the backup has them)` : ""}. Legacy 'A' rows (one-off 2011-03-15 seed) not exported`]);
+    }
+    if (ALL && !total) add("Warnings", "- Part rate history not loaded: no database exported it (export.ps1 -AllHistory -History rates).");
+  }
+
+  // ── 4e. Part bin history (2026-12-17): legacy PartBinHistory, every row, as legacy has it. Bins belong to a store,
+  // so each database's history loads for its own stores (store → branch as everywhere; not subject to the CPD rule
+  // for part details). ChangeFrom P = Part Master, B = stock taking "Update Bin Location in Part Master". Legacy stock
+  // takes are not migrated, so a B row has no stockTake link (its batch is lost; 2011–2012 and four rows in 2021). ──
+  {
+    let total = 0;
+    for (const src of sources) {
+      const file = join(src.dir, "hist", "bins.json");
+      if (!existsSync(file)) continue;
+      const st = { rows: 0, noPart: 0, noBranch: 0, stockTake: 0, afterCutover: 0 };
+      const data: Prisma.PartBinHistoryCreateManyInput[] = [];
+      for (const r of JSON.parse(readFileSync(file, "utf8")) as R[]) {
+        st.rows++;
+        const key = histPartKey(r.part, r.partflag);
+        const pid = key ? partId.get(key) : undefined;
+        if (!pid) { st.noPart++; add("Part bin history — not loaded (part not in the part master)", `| ${src.db} | ${r.store} | ${r.part} | ${r.partflag} | ${r.d} |`); continue; }
+        const branchId = branchOf(src, r.store);
+        if (!branchId) { st.noBranch++; add("Part bin history — not loaded (store not a branch)", `| ${src.db} | ${r.store} | ${r.part} | ${r.partflag} | ${r.d} |`); continue; }
+        const at = new Date(`${r.d}T${/^\d{2}:\d{2}:\d{2}$/.test(String(r.t)) ? r.t : "00:00:00"}+01:00`);
+        if (at > cutoverAt) st.afterCutover++;
+        const fromCount = String(r.changefrom ?? "").trim().toUpperCase() === "B";
+        if (fromCount) st.stockTake++;
+        data.push({
+          partId: pid, branchId, oldBin: s(r.oldbin), newBin: s(r.newbin),
+          changedById: madeBy(src, r.userid, "Part bin history (PartBinHistory)"), changedAt: at,
+          source: fromCount ? "STOCK_TAKE" : "PART_MASTER",
+        });
+      }
+      for (const c of chunk(data, 5000)) await prisma.partBinHistory.createMany({ data: c });
+      total += data.length;
+      counts.push(["Part bin history (PartBinHistory)", src.db, st.rows, data.length, `every bin change in legacy, each store's under its branch: ${data.length - st.stockTake} from Part Master, ${st.stockTake} from stock taking (no stock take link: legacy stock takes are not migrated); ${st.noPart} rows with a part not in the part master and ${st.noBranch} with a store that is not a branch (listed)${st.afterCutover ? `; ${st.afterCutover} dated after the cutover (bins load as the backup has them)` : ""}`]);
+    }
+    if (ALL && !total) add("Warnings", "- Part bin history not loaded: no database exported it (export.ps1 -AllHistory -History bins).");
   }
 
   // ── 5. Vendors (all), one per code. Vendor codes reuse customer codes, so they get a V- prefix. ──
@@ -841,7 +1011,7 @@ async function main() {
     const fractions: string[] = [];
     const inv = new Map<string, R>(), txRows: R[] = [];
     const sums = new Map<string, { n: number; q: number; v: number; lateQ: number; fixQ: number; cq: number; cv: number; lq: number; lv: number; ov: number }>();
-    let blocked = 0, seenLate = 0, scopeLines = 0;
+    let blocked = 0, seenLate = 0, scopeLines = 0, binOnly = 0;
     const neg = { n: 0, q: 0, v: 0 }, fixed = { n: 0, q: 0, v: 0 };
     const stock = src.read("stock");
     for (const b of stock) {
@@ -868,7 +1038,13 @@ async function main() {
       if (!pid) { if (atCut) add("Opening stock — part not in part master", `| ${src.db} | ${st} | ${b.part} | ${b.partflag} | ${qty(atCut)} |`); continue; }
       let q = atCut;
       if (rq(q) !== q) { const r = rq(q); fractions.push(`| ${src.db} | ${st} | ${b.part} | ${b.partflag} | ${q} | ${r} | ${money((r - q) * rate)} |`); q = r; }
-      if (q === 0) continue;
+      // A part with no stock keeps its bin in the store (legacy PARTBAL.location; 2026-12-17): a zero-quantity stock
+      // record, as the app keeps one when stock runs out. Without a bin there is nothing to keep (bincard alone holds
+      // placeholders such as "Bincard", "AUTO", "LOC").
+      if (q === 0) {
+        if (!s(b.location)) continue;
+        binOnly++;
+      }
       if (q < 0) { add("Opening stock — negative", `| ${src.db} | ${st} | ${b.part} | ${q} |`); neg.n++; neg.q += q; neg.v += q * rate; }
       blocked += b.qtyblocked ?? 0;
       sum.lq += q; sum.lv += q * rate; sum.ov += q * (partRate.get(key) ?? 0);
@@ -879,9 +1055,38 @@ async function main() {
       inv.set(ik, { branchId: br, partId: pid, quantity: q, binCard: s(b.bincard), rackLocation: s(b.location) });
     }
     if (late.size) for (const [k, q] of late) add("Opening stock — movements after the cutover with no PARTBAL row", `| ${src.db} | ${k.replace(/\|/g, " | ")} | ${qty(q)} |`);
+    // Each legacy database is one branch, so its partmast MINQTY / MAXQTY are that branch's stock levels. The part
+    // carries the levels of the database its details came from (CPD first); where another database has its own,
+    // different levels, they load as its home branch's levels (InventoryStock.minimumStock / maximumStock, which the
+    // re-order report prefers to the part's), on a zero-quantity record if the part has none there (user, 2026-12-17).
+    // REORDERQTY has no branch column: a differing one is listed, not kept.
+    let lvlSet = 0, lvlNewRow = 0, lvlNoneHere = 0, roDiff = 0;
+    {
+      const home = homeId(src);
+      for (const p of src.read("parts")) {
+        const key = `${String(p.part).toUpperCase()}|${p.partflag}`;
+        const first = partFirst.get(key);
+        if (!first || first.src === src || p.make !== first.make) continue;
+        const pid = partId.get(key)!;
+        const min = p.minqty || 0, max = p.maxqty || 0, ro = p.reorderqty || 0;
+        const fMin = first.minqty || 0, fMax = first.maxqty || 0, fRo = first.reorderqty || 0;
+        if (!min && !max) { if (fMin || fMax) lvlNoneHere++; continue; }
+        if (min !== fMin || max !== fMax) {
+          const ik = `${home}|${pid}`;
+          let row = inv.get(ik);
+          if (!row) { row = { branchId: home, partId: pid, quantity: 0, binCard: null, rackLocation: null }; inv.set(ik, row); lvlNewRow++; }
+          row.minimumStock = min;
+          row.maximumStock = max || null;
+          lvlSet++;
+          add("Part levels — branch's own levels kept (differ from the part's)", `| ${src.db} | ${p.part} | ${p.partflag} | ${qty(min)} / ${qty(max)} | ${first.src.db}: ${qty(fMin)} / ${qty(fMax)} |`);
+        }
+        if (ro !== fRo) { roDiff++; add("Part levels — re-order quantity differs (part's kept)", `| ${src.db} | ${p.part} | ${p.partflag} | ${qty(ro)} | ${first.src.db}: ${qty(fRo)} |`); }
+      }
+    }
+    if (lvlSet || roDiff || lvlNoneHere) counts.push(["Branch stock levels (partmast MINQTY / MAXQTY)", src.db, lvlSet, lvlSet, `${lvlSet} parts whose levels here differ from the part's (from another database) keep them as ${src.name}'s own (${lvlNewRow} on a new zero-quantity record); ${roDiff} re-order quantities differ and are not kept (listed); ${lvlNoneHere} parts have no levels here but the part has some, which ${src.name} now sees as its default`]);
     // With the history, section 24 writes the opening entries (at the start of the movement window) instead.
     for (const r of inv.values()) { bookStock.set(`${r.branchId}|${r.partId}`, r.quantity); stockBranches.add(r.branchId); }
-    if (!ALL) for (const r of inv.values()) txRows.push({ branchId: r.branchId, partId: r.partId, type: "ADJUSTMENT", quantity: r.quantity, referenceId: `MIGRATION-OPENING-${cutover}`, notes: null, createdAt: cutoverAt });
+    if (!ALL) for (const r of inv.values()) if (r.quantity !== 0) txRows.push({ branchId: r.branchId, partId: r.partId, type: "ADJUSTMENT", quantity: r.quantity, referenceId: `MIGRATION-OPENING-${cutover}`, notes: null, createdAt: cutoverAt });
     for (const c of chunk([...inv.values()])) await prisma.inventoryStock.createMany({ data: c as Prisma.InventoryStockCreateManyInput[] });
     for (const c of chunk(txRows)) await prisma.stockTransaction.createMany({ data: c as Prisma.StockTransactionCreateManyInput[] });
     const legacyTotals = new Map(src.read("legacy_totals").filter((t) => t.k === "stock_lines").map((t) => [clean(t.s), t]));
@@ -896,7 +1101,8 @@ async function main() {
     if (fixRows.length) add("Warnings", `- ${src.db}: this backup predates the 2026-10-07 fix of the MRN store-code fault (hidden CHAR(160) in mrndetail.storelocation; dana_projects/Fix_MRN_Storelocation_NBSP.sql). ${fixRows.length} MRN lines received in ${cutover.slice(0, 4)} never posted to PARTBAL; they were added to stock as the fix did: ${fixed.n} stock lines, ${qty(fixed.q)} units, ₦${money(fixed.v)}${fix.size ? `; ${fix.size} with no PARTBAL row (not added)` : ""}. A backup taken after the fix needs no correction.`);
     if (neg.n) add("Warnings", `- ${src.db}: ${neg.n} stock lines are **negative** at the cutover (${qty(neg.q)} units, ₦${money(neg.v)}). They loaded as negative quantities so the totals reconcile with legacy; correct them in legacy (or at the count) before go-live. Listed under "Opening stock — negative".`);
     if (blocked) add("Warnings", `- ${src.db}: legacy had ${blocked} units blocked (reserved) in the loaded stores. Reservations are not migrated; they belong to open job cards and orders.`);
-    counts.push(["Opening stock lines", src.db, scopeLines, inv.size, `stores ${[...src.stockStores].join(", ")}; ${fractions.length} fractional quantities rounded${lateDocs.size ? `; ${lateDocs.size} documents after the cutover rolled back (${seenLate} stock lines)` : ""}`]);
+    const zeroRows = [...inv.values()].filter((r) => r.quantity === 0).length;
+    counts.push(["Opening stock lines", src.db, scopeLines + binOnly, inv.size, `stores ${[...src.stockStores].join(", ")}; ${inv.size - zeroRows} with stock, ${zeroRows - lvlNewRow} with no stock but a bin (kept; legacy has ${binOnly} such lines in these stores), ${lvlNewRow} with only the branch's stock levels; ${fractions.length} fractional quantities rounded${lateDocs.size ? `; ${lateDocs.size} documents after the cutover rolled back (${seenLate} stock lines)` : ""}`]);
   }
 
   // ── 9. Job cards open at the cutover: every one, whatever its age and type (workshop J, PDI P). The migration is a
@@ -1077,7 +1283,8 @@ async function main() {
     counts.push(["Customer orders (CPO type C)", src.db, orders.length, loadedOrders, orders.length ? `active with an open line at ${cutover}; ${loadedLines} lines loaded; every open order loaded whatever its age (${stale} older than ${orderSince} months)` : "none open"]);
 
     // ── 13. Material in transit: every MIT with no MRN yet, however old (replica); older than 12 months only counted ──
-    // An MIT with an MRN is received (our MRN closes the MIT); lines it left short are listed, not loaded.
+    // An MIT with an MRN is section 18's (purchases history): lines no MRN took load still to come, the MIT partly
+    // received and receivable on a further MRN; lines an MRN took short were accepted short. Here they are only counted.
     const mits = src.read("mits"), mitLines = groupBy(src.read("mit_lines"), (l) => String(l.mit));
     const vendorName = new Map(src.read("vendors").map((v) => [v.customer, s(v.custname) ?? v.customer]));
     const mitSince = monthsBefore(cutover, MIT_MONTHS);
@@ -1085,34 +1292,36 @@ async function main() {
     for (const m of mits.sort((a, b) => a.transitdate.localeCompare(b.transitdate))) {
       const ls = mitLines.get(String(m.mit)) ?? [];
       const invQ = ls.reduce((a, l) => a + (l.qty ?? 0), 0), rcv = ls.reduce((a, l) => a + (l.rcvd ?? 0) + (l.dmgd ?? 0), 0);
-      if (m.hasmrn) {
-        shortMits++;
-        const short = ls.filter((l) => (l.rcvd ?? 0) + (l.dmgd ?? 0) < (l.qty ?? 0));
-        add("MITs — received short (MRN posted; not migrated)", `| ${src.db} | ${m.mit} | ${m.transitdate} | ${m.invoice ?? ""} | ${short.length} of ${ls.length} | ${qty(short.reduce((a, l) => a + (l.qty ?? 0) - (l.rcvd ?? 0) - (l.dmgd ?? 0), 0))} |`);
-        continue;
-      }
+      if (m.hasmrn) { shortMits++; continue; }
       if (lagos(m.transitdate) < mitSince) {
         staleMits++;
         add("MITs — never received, older than 12 months (loaded in transit, as legacy has them)", `| ${src.db} | ${m.mit} | ${m.transitdate} | ${vendorName.get(m.vendor) ?? m.vendor ?? ""} | ${m.invoice ?? ""} | ${ls.length} | ${qty(invQ)} | ${qty(rcv)} |`);
       }
       const lines: R[] = [];
+      // Checked on the handheld but no MRN made yet (legacy RCVDQTY with no MRN): loads VERIFIED, the count in remarks.
+      const counted = ls.filter((l) => (l.rcvd ?? 0) > 0), mitAt = lagosTs(m.created) ?? lagos(m.transitdate);
+      const checked = counted.length ? `Handheld counted ${qty(counted.reduce((a, l) => a + (l.rcvd ?? 0), 0))} of ${qty(invQ)}${counted[0].hhback ? ` (uploaded ${counted[0].hhback})` : ""}; no MRN made` : null;
       for (const l of ls) {
         const pid = partId.get(`${String(l.part).toUpperCase()}|${l.partflag}`);
         if (!pid) { add("MITs — line not loaded", `| ${src.db} | ${m.mit} | ${l.part} | ${l.partflag} | part not in the part master |`); continue; }
-        lines.push({ partId: pid, caseNumbers: s(l.caseno), quantity: rq(l.qty ?? 0), unitPrice: l.rate ?? 0, amount: l.amount ?? (l.qty ?? 0) * (l.rate ?? 0), orderNumber: s(l.orderno), lineNumber: int(l.li), weight: l.weight ?? null, hsCode: s(l.hscode), orderedQuantity: int(l.orderqty), intRef: s(l.intref), filePartNumber: l.part, newPart: !!l.newpart });
+        lines.push({ partId: pid, caseNumbers: s(l.caseno), quantity: rq(l.qty ?? 0), unitPrice: l.rate ?? 0, amount: l.amount ?? (l.qty ?? 0) * (l.rate ?? 0), orderNumber: s(l.orderno), lineNumber: int(l.li), weight: l.weight ?? null, hsCode: s(l.hscode), orderedQuantity: int(l.orderqty), intRef: s(l.intref), filePartNumber: l.part, newPart: !!l.newpart, createdAt: mitAt });
       }
-      await prisma.materialInTransit.create({
+      if (checked) add("MITs — checked on the handheld, no MRN yet (loaded VERIFIED)", `| ${src.db} | ${m.mit} | ${m.transitdate} | ${m.invoice ?? ""} | ${checked} |`);
+      const created = await prisma.materialInTransit.create({
+        select: { id: true },
         data: {
-          mitNumber: number("MIT", src, String(m.mit)), status: "IN_TRANSIT", destinationBranchId: branchOf(src, m.storelocation) ?? homeId(src), vendor: vendorName.get(m.vendor) ?? s(m.vendor),
+          mitNumber: number("MIT", src, String(m.mit)), status: checked ? "VERIFIED" : "IN_TRANSIT", destinationBranchId: branchOf(src, m.storelocation) ?? homeId(src), vendor: vendorName.get(m.vendor) ?? s(m.vendor),
           invoiceNumber: s(m.invoice), invoiceDate: m.invoicedate ? lagos(m.invoicedate) : null, conversionRate: m.conversion || null, physicalReceiptDate: m.physicaldate ? lagos(m.physicaldate) : null,
           transitDate: lagos(m.transitdate), totalCases: int(m.cases) ?? 0, totalQuantity: lines.reduce((a, l) => a + l.quantity, 0), totalAmount: lines.reduce((a, l) => a + l.amount, 0),
-          remarks: [s(m.remarks), mitCourier({ ...m, dispatchmode: null })].filter(Boolean).join(". ") || null, createdById: madeBy(src, m.userid, "MITs (in transit)"), createdAt: lagos(m.transitdate), lines: { create: lines as Prisma.MaterialInTransitLineUncheckedCreateWithoutMitInput[] },
+          receivedMode: mitMode(m) as any,
+          remarks: [s(m.remarks), mitCourier(m), checked].filter(Boolean).join(". ") || null, createdById: madeBy(src, m.userid, "MITs (in transit)"), createdAt: mitAt, lines: { create: lines as Prisma.MaterialInTransitLineUncheckedCreateWithoutMitInput[] },
         },
       });
+      mitByLegacy.set(`${src.db}|${m.mit}`, created.id);
       add("MITs — in transit at the cutover (loaded)", `| ${src.db} | ${m.mit} | ${m.transitdate} | ${m.invoice ?? ""} | ${lines.length} | ${qty(invQ)} |`);
       loadedMits++;
     }
-    counts.push(["Material in transit (MIT)", src.db, mits.length, loadedMits, mits.length ? `active MITs with a line not received; ${staleMits} of them older than ${MIT_MONTHS} months (loaded, listed), ${shortMits} received short (MRN posted): listed` : "none"]);
+    counts.push(["Material in transit (MIT)", src.db, mits.length, loadedMits, mits.length ? `active MITs with a line not received; ${staleMits} of them older than ${MIT_MONTHS} months (loaded, listed), ${shortMits} with an MRN and a line short or still to come: loaded by purchases history (section 18)` : "none"]);
   }
 
   // ── 14. Stock transfers in transit at the cutover, between any two loaded branches ──
@@ -1223,7 +1432,7 @@ async function main() {
         },
       });
       // The stock left the sender when the STN was made (stockDeducted): its movement out, like a received STN's.
-      for (const l of lines as R[]) move(gb.get(from)!.id!, l.partId, "TRANSFER_OUT", -l.quantity, stn.id, lagos(t.billdate), `Legacy STN ${clean(t.storelocation)} ${t.bill} (in transit)`);
+      for (const l of lines as R[]) move(gb.get(from)!.id!, l.partId, "TRANSFER_OUT", -l.quantity, stn.id, lagos(t.billdate), `Legacy STN ${clean(t.storelocation)} ${t.bill} (in transit)`, stnBy);
       const age = Math.round(days(cutover, t.billdate));
       add("Transfers — in transit at the cutover (loaded as dispatched)", `| ${pair.from} → ${pair.to} | ${src.label}-${t.bill} | ${t.billdate} | ${age > 30 ? `**${age}**` : age} | ${money(t.billamount ?? 0)} | ${t.lines.length} | ${s(t.remarks) ?? ""} |`);
       pair.loaded++;
@@ -1395,7 +1604,7 @@ async function main() {
           // The store the requisition drew from (QS for Quick Service Bay jobs), not the job's branch.
           const issueBranch = branchOf(src, p.store) ?? homeId(src);
           if (!branchOf(src, p.store)) st.issueStoreUnknown++;
-          const moved = move(issueBranch, sparePartId, "ISSUED", -qty, iid, createdAt, `Legacy job issue ${p.t} ${p.job}`);
+          const moved = move(issueBranch, sparePartId, "ISSUED", -qty, iid, createdAt, `Legacy job issue ${p.t} ${p.job}`, loginId(src, p.userid));
           // A job still open at the cutover shows its issued parts on the repair stage from its part issues, whatever
           // their age: an issue before the movement window gets the issue record without a stock movement (the stock
           // left before the window's opening balance).
@@ -1578,7 +1787,7 @@ async function main() {
             returnedQuantity: Math.max(0, Math.min(rq(ret), DECIMAL_QTY ? rq(qty) : Math.floor(qty))), createdAt: issued });
         }
         const cancelled = !!b.cancelled, total = b.billamount ?? 0, round = b.roundoff ?? 0, cash = b.cashdisc ?? 0;
-        if (!cancelled) for (const l of ls) move(branchId, partId.get(`${String(l.part).toUpperCase()}|${l.partflag}`), "ISSUED", -(l.qtyissued ?? 0), invoiceId, issued, `Legacy counter sale ${b.cashinv} ${b.bill}`);
+        if (!cancelled) for (const l of ls) move(branchId, partId.get(`${String(l.part).toUpperCase()}|${l.partflag}`), "ISSUED", -(l.qtyissued ?? 0), invoiceId, issued, `Legacy counter sale ${b.cashinv} ${b.bill}`, loginId(src, b.userid));
         const vat = b.fatax ?? Math.round((total - round - (gross - trade - cash + handling)) * 100) / 100;
         st.sales++; st.lines += ls.length; if (cancelled) st.cancelled++; else st.value += total;
         const form = taxForms[String(b.taxform ?? "L").toUpperCase()];
@@ -1630,7 +1839,7 @@ async function main() {
       const total = r.amount ?? 0, round = r.roundoff ?? 0;
       const vat = Math.round((total - round - (gross - trade + handling)) * 100) / 100;
       const retId = randomUUID();
-      for (const l of lines) move(sale.branchId, l.partId, "RETURNED", l.quantity, retId, lagos(r.dt, "13:00"), `Legacy sale return ${r.cashinv} ${r.billreturn}`);
+      for (const l of lines) move(sale.branchId, l.partId, "RETURNED", l.quantity, retId, lagos(r.dt, "13:00"), `Legacy sale return ${r.cashinv} ${r.billreturn}`, loginId(src, r.userid));
       await prisma.counterSaleReturn.create({ data: {
         id: retId, returnNumber: number("Sale return", src, `${r.cashinv === "C" ? "C" : ""}${r.billreturn}`, true), counterSaleId: sale.csId, branchId: sale.branchId, customerId: sale.customerId,
         returnDate: lagos(r.dt, "13:00"), reason: null,
@@ -1677,8 +1886,10 @@ async function main() {
     counts.push(["Receipts history", src.db, st.n + st.noCustomer, st.n, `${years[0]}–${years[years.length - 1]}: ${st.n - st.cancelled} active (₦${money(st.value)}) + ${st.cancelled} cancelled; modes ${[...st.modes].map(([m, n]) => `${m} ${n}`).join(", ")}. Loaded fully used, with no allocation (legacy had none; the remarks name the bill). ${st.placeholder} linked to a placeholder customer (customer deleted in legacy). ${st.noCustomer} with a customer not in our masters not loaded (₦${money(st.noCustomerValue)}, listed). Banks kept in the notes (legacy bank codes are not in our bank master)`]);
   }
   // ── 18. Purchases history: MITs (received or cancelled), MRNs and MRN returns. Stock movements: last 24 months (section 24).
-  // Our rules: a Mobis MRN closes exactly one MIT, so the first MRN of an MIT is its Mobis MRN and any later one loads as
-  // a vendor MRN (vendor Mobis); MRNs have no cancelled state (cancelled ones are listed); quantities are whole units.
+  // Every live MRN of an MIT links to it as a Mobis MRN (2026-12-17, user: "receive the rest"): legacy receives an MIT's
+  // lines on one or more MRNs. A line no live MRN took is still to come: it loads with nothing short and the MIT loads
+  // partly received, so the app can take it on a further MRN. A line an MRN took short was accepted short. Legacy-
+  // cancelled MRNs load cancelled (listed); quantities are whole units.
   if (ALL) {
     const vendorIds = new Map((await prisma.customer.findMany({ where: { code: { startsWith: "V-" } }, select: { id: true, code: true } })).map((v) => [v.code!.slice(2), v.id]));
     for (const src of sources) {
@@ -1687,16 +1898,19 @@ async function main() {
       const readF = (name: string): R[] => JSON.parse(readFileSync(join(dir, `${name}.json`), "utf8"));
       const vendorName = new Map(src.read("vendors").map((v) => [v.customer, s(v.custname) ?? v.customer]));
       const pk = (part: any, flag: any) => `${String(part).toUpperCase()}|${flag}`;
-      const st = { mits: 0, mitCancelled: 0, mitPartial: 0, mitLines: 0, mitNoPart: 0, mitSkipOpen: 0, mrns: 0, mobis: 0, laterMrn: 0, mrnValue: 0, mrnCancelled: 0, mrnNoVendor: 0,
+      const st = { mits: 0, mitCancelled: 0, mitPartial: 0, mitShort: 0, mitNoLiveMrn: 0, pendingQty: 0, mitLines: 0, mitLineRows: 0, overLines: 0, overQty: 0, mitNoPart: 0, mitSkipOpen: 0, mrns: 0, mobis: 0, laterMrn: 0, mrnValue: 0, mrnCancelled: 0, mrnNoVendor: 0,
         mrnLines: 0, lineNoPart: 0, lineEmpty: 0, fractions: 0, rets: 0, retValue: 0, retNoMrn: 0, retLines: 0, retLineSkip: 0 };
       // MITs. Open ones (no MRN yet) are section 13's: all loaded in transit, however old.
       const openMits = new Set(src.read("mits").filter((m) => !m.hasmrn).map((m) => String(m.mit)));
-      const mitLinesBy = groupBy(readF("p_mit_lines").filter((l) => l.status !== "C"), (l) => String(l.mit));
+      // A cancelled MIT's lines are cancelled with it (status C, USERNAME = who cancelled): they load with it, as legacy
+      // keeps them. Elsewhere a cancelled line is not part of the MIT.
+      const mitHead = new Map(readF("p_mits").map((m) => [String(m.mit), m.status]));
+      const mitLinesBy = groupBy(readF("p_mit_lines").filter((l) => l.status !== "C" || mitHead.get(String(l.mit)) === "C"), (l) => String(l.mit));
       // Cancelled MRNs (status C) never close an MIT: the first live MRN does.
       const mrnDates = new Map(readF("p_mrn").filter((m) => m.status !== "C").map((m) => [String(m.mrn), String(m.mrndate)]));
       const mitOfMrn = new Map<string, string>(), firstMrnOf = new Map<string, string>();
       for (const [mit, ls] of mitLinesBy) for (const l of ls) {
-        const mrn = s(l.mrn); if (!mrn || !mrnDates.has(mrn)) continue;
+        const mrn = s(l.mrn); if (!mrn || !mrnDates.has(mrn) || l.status === "C") continue;
         if (!mitOfMrn.has(mrn)) mitOfMrn.set(mrn, mit);
         const f = firstMrnOf.get(mit);
         if (!f || (mrnDates.get(mrn) ?? "") < (mrnDates.get(f) ?? "") || ((mrnDates.get(mrn) ?? "") === (mrnDates.get(f) ?? "") && mrn < f)) firstMrnOf.set(mit, mrn);
@@ -1708,12 +1922,20 @@ async function main() {
         if (openMits.has(no)) { st.mitSkipOpen++; continue; }
         const cancelled = m.status === "C", ls = mitLinesBy.get(no) ?? [];
         const id = randomUUID(), lines = new Map<string, string>();
-        let partial = false, tq = 0, ta = 0;
+        let pending = 0, shortQ = 0, taken = 0, tq = 0, ta = 0;
+        const canceller = cancelled ? ls.map((l) => s(l.username)).find(Boolean) : null;
         for (const l of ls) {
           const pid = partId.get(pk(l.part, l.partflag));
           if (!pid) { st.mitNoPart++; continue; }
-          const q = rq(l.qty ?? 0), r = Math.min(rq(l.rcvd ?? 0), q), dmg = Math.min(rq(l.dmgd ?? 0), q - r), short = cancelled ? 0 : Math.max(0, q - r - dmg);
-          if (short > 0) partial = true;
+          // Taken = on a live MRN. A line no live MRN took is still to come (no short); one an MRN took short was accepted short.
+          const onMrn = !!s(l.mrn) && mrnDates.has(String(s(l.mrn)));
+          const q = rq(l.qty ?? 0), r = Math.min(rq(l.rcvd ?? 0), q), dmg = Math.min(rq(l.dmgd ?? 0), q - r);
+          const rest = Math.max(0, q - r - dmg), short = cancelled || !onMrn ? 0 : rest;
+          if ((l.rcvd ?? 0) + (l.dmgd ?? 0) > (l.qty ?? 0)) { st.overLines++; st.overQty += (l.rcvd ?? 0) + (l.dmgd ?? 0) - (l.qty ?? 0);
+            add("Purchases history — MIT lines received beyond the invoice (MIT line capped; the MRN keeps the full receipt)", `| ${src.db} | ${no} | ${l.part} | ${qty(l.qty ?? 0)} | ${qty(l.rcvd ?? 0)} | ${qty(l.dmgd ?? 0)} | ${s(l.mrn) ?? ""} |`); }
+          if (onMrn) taken++;
+          else if (!cancelled) pending += rest;
+          shortQ += short;
           const lid = randomUUID();
           if (!lines.has(pk(l.part, l.partflag))) lines.set(pk(l.part, l.partflag), lid);
           mitLineRows.push({ id: lid, mitId: id, partId: pid, caseNumbers: s(l.caseno), quantity: q, unitPrice: l.rate ?? 0, amount: l.amount ?? q * (l.rate ?? 0),
@@ -1721,16 +1943,46 @@ async function main() {
             receivedQuantity: r, damagedQuantity: dmg, shortQuantity: short, createdAt: lagos(m.transitdate) });
           tq += q; ta += l.amount ?? 0;
         }
-        st.mits++; st.mitLines += lines.size; if (cancelled) st.mitCancelled++; else if (partial) st.mitPartial++;
-        mitIds.set(no, { id, lines });
-        mitRows.push({ id, mitNumber: number("MIT", src, no, true), status: cancelled ? "CANCELLED" : partial ? "PARTIALLY_RECEIVED" : "RECEIVED",
+        const status = cancelled ? "CANCELLED" : !taken ? "IN_TRANSIT" : pending > 0 ? "PARTIALLY_RECEIVED" : "RECEIVED";
+        st.mits++; st.mitLines += lines.size; st.mitLineRows += ls.length;
+        if (cancelled) st.mitCancelled++;
+        else if (!taken) st.mitNoLiveMrn++;
+        else if (pending > 0) { st.mitPartial++; st.pendingQty += pending; }
+        else if (shortQ > 0) st.mitShort++;
+        if (status === "PARTIALLY_RECEIVED" || status === "IN_TRANSIT")
+          add("Purchases history — MITs with lines still to come (receivable on a further MRN)", `| ${src.db} | ${no} | ${m.transitdate} | ${s(m.invoice) ?? ""} | ${status === "IN_TRANSIT" ? "in transit (its MRNs cancelled)" : "partly received"} | ${qty(pending)} |`);
+        mitIds.set(no, { id, lines }); mitByLegacy.set(`${src.db}|${no}`, id);
+        mitRows.push({ id, mitNumber: number("MIT", src, no, true), status,
           destinationBranchId: branchOf(src, m.store) ?? homeId(src), vendor: vendorName.get(m.vendor) ?? s(m.vendor), invoiceNumber: s(m.invoice),
           invoiceDate: m.invoicedate ? lagos(m.invoicedate) : null, conversionRate: m.conversion || null, physicalReceiptDate: m.physicaldate ? lagos(m.physicaldate) : null,
-          cancelledAt: cancelled ? lagos(m.transitdate) : null, transitDate: lagos(m.transitdate), totalCases: int(m.cases) ?? 0, totalQuantity: tq, totalAmount: ta,
-          remarks: [s(m.remarks), s(m.cancelremark), mitCourier(m)].filter(Boolean).join(". ") || null, createdById: madeBy(src, m.userid, "MITs (history)"), createdAt: lagos(m.transitdate) });
+          // Cancelled: legacy MODDELDATE is the cancellation (set on every cancelled MIT).
+          cancelledAt: cancelled ? lagosTs(m.moddel) ?? lagos(m.transitdate) : null, transitDate: lagos(m.transitdate), totalCases: int(m.cases) ?? 0, totalQuantity: tq, totalAmount: ta,
+          receivedMode: mitMode(m),
+          remarks: [s(m.remarks), s(m.cancelremark), canceller && `Cancelled by ${canceller}`, mitCourier(m)].filter(Boolean).join(". ") || null, createdById: madeBy(src, m.userid, "MITs (history)"), createdAt: lagosTs(m.created) ?? lagos(m.transitdate) });
       }
       for (const c of chunk(mitRows, 1000)) await prisma.materialInTransit.createMany({ data: c as any });
       for (const c of chunk(mitLineRows, 2000)) await prisma.materialInTransitLine.createMany({ data: c as any });
+
+      // Bin moves made on the old handheld while checking an MIT (2011–2019; user 2026-12-17: "Add to bin history").
+      // Legacy never wrote them to PartBinHistory, so they join it here as MIT_RECEIPT, dated when the handheld result
+      // was uploaded (else picked), by the login that uploaded it. The same part moved twice on one MIT counts once.
+      const binSeen = new Set<string>(), binRows: Prisma.PartBinHistoryCreateManyInput[] = [];
+      let binNoPart = 0, binNoMit = 0;
+      for (const l of readF("p_mit_lines")) {
+        const nb = s(l.newbin), ob = s(l.oldbin);
+        if (l.status === "C" || !nb || nb === ob || !l.binat) continue;
+        const key = `${l.mit}|${pk(l.part, l.partflag)}|${ob}|${nb}`;
+        if (binSeen.has(key)) continue;
+        binSeen.add(key);
+        const pid = partId.get(pk(l.part, l.partflag)), mitId = mitByLegacy.get(`${src.db}|${l.mit}`);
+        const branchId = branchOf(src, l.store) ?? homeId(src);
+        if (!pid) { binNoPart++; continue; }
+        if (!mitId) binNoMit++;
+        binRows.push({ partId: pid, branchId: branchId as string, oldBin: ob, newBin: nb, changedAt: lagosTs(l.binat)!, source: "MIT_RECEIPT",
+          mitId: mitId ?? null, changedById: madeBy(src, l.uploadby, "Part bin history (MIT receipt)") });
+      }
+      for (const c of chunk(binRows, 5000)) await prisma.partBinHistory.createMany({ data: c });
+      if (binRows.length || binNoPart) counts.push(["Part bin history: MIT receipt moves", src.db, binRows.length + binNoPart, binRows.length, `bins moved on the old handheld while checking an MIT, not in legacy PartBinHistory; ${binNoPart} with a part not in our part master left out${binNoMit ? `, ${binNoMit} whose MIT is not loaded kept without the MIT link` : ""}`]);
 
       // MRNs and their lines.
       const mrnLinesBy = groupBy(readF("p_mrn_lines"), (l) => `${l.store}|${l.mrn}`);
@@ -1743,10 +1995,10 @@ async function main() {
         const cancelled = m.status === "C";
         if (cancelled) { st.mrnCancelled++; add("Purchases history — cancelled MRNs (loaded cancelled)", `| ${src.db} | ${m.store} | ${no} | ${m.mrndate} | ${vName ?? ""} | ${money(m.total ?? 0)} |`); }
         const mit = cancelled ? undefined : mitOfMrn.get(no), mitRec = mit ? mitIds.get(mit) : undefined;
-        const mobis = !!mitRec && firstMrnOf.get(mit!) === no;
+        const mobis = !!mitRec;
         const vendorId = vendorIds.get(m.vendor) ?? null;
         if (!mobis && !vendorId) { if (cancelled) st.mrnCancelled--; st.mrnNoVendor++; add("Purchases history — MRNs not loaded (vendor not in our masters)", `| ${src.db} | ${m.store} | ${no} | ${m.mrndate} | ${m.vendor ?? ""} | ${money(m.total ?? 0)} |`); continue; }
-        if (mitRec && !mobis) st.laterMrn++;
+        if (mobis && firstMrnOf.get(mit!) !== no) st.laterMrn++;
         const id = randomUUID(), branchId = branchOf(src, m.store) ?? homeId(src), at = lagos(m.mrndate, "12:00");
         const lines = new Map<string, { id: string; partId: string; received: number }>();
         let tr = 0, td = 0, ts = 0, tv = 0;
@@ -1760,7 +2012,7 @@ async function main() {
           const amount = Math.round((rec * (l.rate ?? 0) - (l.discount ?? 0)) * 100) / 100;
           const lid = randomUUID();
           lines.set(pk(l.part, l.partflag), { id: lid, partId: pid, received: r });
-          if (!cancelled) move(branchId, pid, "RECEIVED", r, id, at, `Legacy MRN ${m.store} ${no}`);
+          if (!cancelled) move(branchId, pid, "RECEIVED", r, id, at, `Legacy MRN ${m.store} ${no}`, loginId(src, m.userid));
           lineRows.push({ id: lid, mrnId: id, mitLineId: mobis ? mitRec!.lines.get(pk(l.part, l.partflag)) ?? null : null, partId: pid, receivedQuantity: r, damagedQuantity: dmg,
             shortQuantity: short, unitPrice: l.rate ?? 0, unitCost: l.actrate || l.rate || 0, amount, vatPercent: l.taxper ?? 0, taxAmount: l.tax ?? 0,
             returnedQuantity: Math.min(r, Math.max(0, rq(l.qtyreturned ?? 0))) });
@@ -1792,7 +2044,7 @@ async function main() {
           lines.push({ mrnLineId: ml.id, partId: ml.partId, quantity: q, unitCost: cost, amount: Math.round(q * cost * 100) / 100, vatPercent: l.taxper ?? 0, taxAmount: l.tax ?? 0 });
         }
         const at = lagos(r.retdate, "12:00"), vrId = randomUUID();
-        for (const l of lines) move(mrn.branchId, l.partId, "VENDOR_RETURN", -l.quantity, vrId, at, `Legacy MRN return ${r.store} ${r.ret}`);
+        for (const l of lines) move(mrn.branchId, l.partId, "VENDOR_RETURN", -l.quantity, vrId, at, `Legacy MRN return ${r.store} ${r.ret}`, loginId(src, r.userid));
         await prisma.vendorReturn.create({ data: {
           id: vrId, returnNumber: number("MRN return", src, String(r.ret), true), mrnId: mrn.id, branchId: mrn.branchId, vendorId, returnDate: at, taxForm: s(r.formtype),
           remarks: null,
@@ -1801,8 +2053,8 @@ async function main() {
         } as any });
         st.rets++; st.retLines += lines.length; st.retValue += r.total ?? 0;
       }
-      if (st.mits || st.mitSkipOpen) counts.push(["Purchases history: MITs", src.db, st.mits + st.mitSkipOpen, st.mits, `received or cancelled (${st.mitCancelled} cancelled, ${st.mitPartial} received short); ${st.mitLines} lines (${st.mitNoPart} with a part not in our part master left out); ${st.mitSkipOpen} with no MRN yet are section 13's`]);
-      counts.push(["Purchases history: MRNs", src.db, st.mrns + st.mrnCancelled + st.mrnNoVendor, st.mrns + st.mrnCancelled, `₦${money(st.mrnValue)}; ${st.mobis} Mobis (closing their MIT), ${st.laterMrn} later MRNs of an MIT loaded as vendor MRNs, the rest vendor MRNs; ${st.mrnLines} lines (${st.lineNoPart} with a part not in our part master and ${st.lineEmpty} with no quantity left out; ${st.fractions} fractional quantities rounded). ${st.mrnCancelled} cancelled in legacy loaded cancelled (no stock movement, listed); ${st.mrnNoVendor} with a vendor not in our masters not loaded (listed). Stock movements for the last 24 months only (section 24)`]);
+      if (st.mits || st.mitSkipOpen) counts.push(["Purchases history: MITs", src.db, st.mits + st.mitSkipOpen, st.mits, `received or cancelled (${st.mitCancelled} cancelled; ${st.mitPartial} partly received with ${qty(st.pendingQty)} units still to come and ${st.mitNoLiveMrn} whose MRNs were all cancelled, both receivable on a further MRN (listed); ${st.mitShort} received with accepted shortages); ${st.mitLineRows} lines, cancelled MITs' lines included (${st.mitNoPart} with a part not in our part master left out; ${st.overLines} received beyond the invoice by ${qty(st.overQty)} units, capped on the MIT line, listed); ${st.mitSkipOpen} with no MRN yet are section 13's`]);
+      counts.push(["Purchases history: MRNs", src.db, st.mrns + st.mrnCancelled + st.mrnNoVendor, st.mrns + st.mrnCancelled, `₦${money(st.mrnValue)}; ${st.mobis} linked to their MIT as Mobis MRNs (${st.laterMrn} of them a later MRN of the same MIT), the rest vendor MRNs; ${st.mrnLines} lines (${st.lineNoPart} with a part not in our part master and ${st.lineEmpty} with no quantity left out; ${st.fractions} fractional quantities rounded). ${st.mrnCancelled} cancelled in legacy loaded cancelled (no stock movement, listed); ${st.mrnNoVendor} with a vendor not in our masters not loaded (listed). Stock movements for the last 24 months only (section 24)`]);
       counts.push(["Purchases history: MRN returns", src.db, st.rets + st.retNoMrn, st.rets, `₦${money(st.retValue)}, ${st.retLines} lines (${st.retLineSkip} left out: part not on the MRN or no quantity); ${st.retNoMrn} whose MRN was not loaded (listed). Stock movements for the last 24 months only (section 24)`]);
     }
   }
@@ -1906,6 +2158,7 @@ async function main() {
         for (const x of rs) for (const l of x.lines) got.set(pkey(l), (got.get(pkey(l)) ?? 0) + (l.qty ?? 0));
         const id = randomUUID(), at = lagos(t.billdate, "10:00");
         stnByLegacy.set(`${src.db}|${clean(t.store)}|${t.bill}`, id);
+        stnDateByLegacy.set(`${src.db}|${clean(t.store)}|${t.bill}`, at);
         const lineIdBy = new Map<string, string>();
         let tq = 0, tv = 0, short = false;
         for (const l of lines) {
@@ -1916,7 +2169,7 @@ async function main() {
           if (rs.length && rec < q) short = true;
           const lid = randomUUID(), rate = l.dealerrate ?? 0, amount = Math.round(q * rate * 100) / 100;
           if (!lineIdBy.has(pkey(l))) lineIdBy.set(pkey(l), lid);
-          if (!t.cancelled) move(gb.get(from)!.id!, pid, "TRANSFER_OUT", -q, id, at, `Legacy STN ${clean(t.store)} ${t.bill}`);
+          if (!t.cancelled) move(gb.get(from)!.id!, pid, "TRANSFER_OUT", -q, id, at, `Legacy STN ${clean(t.store)} ${t.bill}`, loginId(src, t.userid));
           const asked = s(l.partordered) ? partId.get(pkey({ part: l.partordered, partflag: l.flagordered ?? l.partflag })) : undefined;
           stnLines.push({ id: lid, stnId: id, requestedPartId: asked ?? pid, partId: pid, isAlternate: !!asked && asked !== pid, quantity: q, unitRate: rate, amount, vatPercent: l.taxper ?? 0,
             receivedQuantity: rec, shortQuantity: rs.length ? q - rec : 0, createdAt: at });
@@ -1942,7 +2195,7 @@ async function main() {
             srnLineRows.push({ mrnId: rid, stnLineId: lineIdBy.get(pkey(l)) ?? null, partId: pid, receivedQuantity: q, unitPrice: l.dealerrate ?? 0, unitCost: l.dealerrate ?? 0,
               amount: Math.round(q * (l.dealerrate ?? 0) * 100) / 100, vatPercent: l.taxper ?? 0 });
             srnQty += q; st.srnLines++;
-            move(gb.get(to)!.id!, pid, "TRANSFER_IN", q, rid, rat, `Legacy SRN ${clean(x.store)} ${x.bill}`);
+            move(gb.get(to)!.id!, pid, "TRANSFER_IN", q, rid, rat, `Legacy SRN ${clean(x.store)} ${x.bill}`, loginId(x.src, x.userid));
           }
           st.srns++;
           srnRows.push({ id: rid, mrnNumber: number("SRN", x.src, String(x.bill), true), source: "BRANCH_TRANSFER", stnId: id, sourceBranchId: gb.get(from)!.id!,
@@ -1972,7 +2225,7 @@ async function main() {
         if (!pid || lq <= 0) { st.srnLineNoPart += pid ? 0 : 1; continue; }
         noStnLines.push({ mrnId: rid, partId: pid, receivedQuantity: lq, unitPrice: l.dealerrate ?? 0, unitCost: l.dealerrate ?? 0, amount: Math.round(lq * (l.dealerrate ?? 0) * 100) / 100, vatPercent: l.taxper ?? 0 });
         q += lq; st.srnLines++;
-        move(toId, pid, "TRANSFER_IN", lq, rid, rat, `Legacy SRN ${clean(x.store)} ${x.bill} (no STN)`);
+        move(toId, pid, "TRANSFER_IN", lq, rid, rat, `Legacy SRN ${clean(x.store)} ${x.bill} (no STN)`, loginId(x.src, x.userid));
       }
       const ref = s(x.remarks) ?? "Not recorded";
       noStnRows.push({ id: rid, mrnNumber: number("SRN", x.src, String(x.bill), true), source: "BRANCH_TRANSFER", stnId: null, stnReference: ref, sourceBranchId: fromId,
@@ -1993,23 +2246,35 @@ async function main() {
   const pk = (l: R) => partId.get(`${String(l.part).toUpperCase()}|${l.partflag}`);
   const r2 = (n: number) => Math.round(n * 100) / 100;
 
-  // ── 20. Indents history: CPD's I orders (the indents it supplied) and branch B orders no I order answers. Indents
-  // still open, placed in the last 12 months, load as approved back orders; every other open quantity is closed as
-  // cancelled ("closed at migration"). Each indent is linked to the history STNs its lines name (legacy STNno, also kept in the line remarks).
+  // ── 20. Indents history: CPD's I orders (the indents it supplied) and branch B orders no I order answers. Every
+  // indent legacy still has active with unsent quantity loads open, whatever its age (user 2026-12-17, as for jobs /
+  // CPOs / MITs): an I order as an approved back order, an unanswered B order as submitted (waiting for the supplier),
+  // or partly dispatched where some was sent. Quantity legacy cancelled stays cancelled. Each indent is linked to the history STNs its lines name (legacy STNno, also kept in the line remarks).
   if (ALL && superAdmin && sources.some((x) => existsSync(histFile(x, "i_heads")))) {
     const requester = stableId("user:migration");
-    const liveSince = monthsBefore(cutover, 12);
-    const st = { heads: 0, loaded: 0, live: 0, completed: 0, cancelled: 0, answered: 0, noRoute: 0, sameBranch: 0, noLines: 0, lines: 0, lineNoPart: 0, lineZero: 0, closedQty: 0, oversupplied: 0, value: 0, stnLinked: 0, stnMissing: 0 };
+    const st = { jobLinked: 0, jobMissing: 0, heads: 0, loaded: 0, live: 0, waiting: 0, completed: 0, cancelled: 0, answered: 0, noRoute: 0, sameBranch: 0, noLines: 0, lines: 0, lineNoPart: 0, lineZero: 0, oversupplied: 0, value: 0, stnLinked: 0, stnMissing: 0 };
     const missing = new Map<string, number>();
     // B orders an I order answers: requesting branch key | B order id (INDENTRECNO, or "BI<id>" in the I order's remarks).
     const answered = new Set<string>();
     const all = sources.map((src) => ({ src, heads: readH(src, "i_heads"), lines: groupBy(readH(src, "i_lines"), (l) => `${l.store}|${l.t}|${l.orderid}`) }));
+    // The branch's own B orders (requesting branch key | order id), so an I order can name who asked for it: its own
+    // UserID is the supplier's clerk who entered it (the approver here).
+    const bOrders = new Map<string, { src: Source; userid: any }>();
+    for (const { src, heads } of all) for (const h of heads) if (h.t === "B") bOrders.set(`${src.storeKey.get(h.store) ?? src.homeKey}|${h.orderid}`, { src, userid: h.userid });
+    const askedBy = new Map<string, { src: Source; userid: any }>(); // db|store|I order id → the B order that asked for it
     for (const { src, heads, lines } of all) for (const h of heads) {
       if (h.t !== "I") continue;
       const to = src.storeKey.get(clean(h.customer));
       const ids = new Set((lines.get(`${h.store}|I|${h.orderid}`) ?? []).map((l) => s(l.indentrecno)).filter(Boolean) as string[]);
       for (const m of String(h.remarks ?? "").matchAll(/BI\s*(\d{10})/gi)) ids.add(m[1]);
-      for (const n of ids) answered.add(`${to}|${n}`);
+      // The branch's indent file the supplier loaded (BI<number>-1.xls): the only link on some older orders.
+      const file = /^BI(\d{10})/i.exec(String(h.xlsfile ?? "").trim());
+      if (file) ids.add(file[1]);
+      for (const n of ids) {
+        answered.add(`${to}|${n}`);
+        const bo = bOrders.get(`${to}|${n}`);
+        if (bo && !askedBy.has(`${src.db}|${h.store}|${h.orderid}`)) askedBy.set(`${src.db}|${h.store}|${h.orderid}`, bo);
+      }
     }
     const perDb = new Map<string, [number, number, number]>();
     for (const { src, heads, lines } of all) {
@@ -2039,40 +2304,70 @@ async function main() {
           built.push({ l, pid, urgent, stockOrder, req, sent, open: lst === "A" && hs === "A" ? req - sent - legacyCancelled : 0, legacyCancelled, lineStatus: lst });
         }
         if (!built.length) { st.noLines++; add("Indents history — not loaded (no line with a known part and a quantity)", `| ${src.db} | ${h.t} ${h.orderid} | ${h.orderdate} | ${ls.length} |`); continue; }
-        const live = h.t === "I" && hs === "A" && at >= liveSince && built.some((b) => b.open > 0);
-        const status = hs === "C" ? "CANCELLED" : live ? (built.some((b) => b.sent > 0) ? "PARTLY_DISPATCHED" : "APPROVED") : "COMPLETED";
-        const first = ls[0] ?? {};
+        // Cancelled: status C, or the Cancelled flag (CPD has one active order flagged cancelled, 2020).
+        const isCancelled = hs === "C" || !!h.cancelled;
+        const live = !isCancelled && hs === "A" && built.some((b) => b.open > 0);
+        const anySent = built.some((b) => b.sent > 0);
+        // An unanswered B order nothing was sent against is still waiting for the supplier's approval.
+        const waiting = live && h.t === "B" && !anySent;
+        const status = isCancelled ? "CANCELLED" : waiting ? "SUBMITTED" : live ? (anySent ? "PARTLY_DISPATCHED" : "APPROVED") : "COMPLETED";
+        // Legacy authorises per line (SM on urgent lines); the indent's authoriser is the first line that has one.
+        const first = ls.find((l) => s(l.authorisedby)) ?? {};
+        // Job cards live in the requesting branch's database.
+        const reqDb = owned.get(reqKey);
+        // Legacy keeps the job number without its year ("002829" = job 2026002829): the year comes from JobDate.
+        const fullJob = (l: R) => { const raw = s(l.jobno); return !raw ? null : raw.length >= 10 || !l.jobdate ? raw : `${String(l.jobdate).slice(0, 4)}${raw}`; };
         built.forEach((b, i) => {
           // Live: the open quantity stays on back order. Otherwise whatever was not sent is cancelled.
           const cancelled = live ? b.legacyCancelled : b.req - b.sent;
-          if (!live && hs === "A" && b.lineStatus === "A") st.closedQty += cancelled - b.legacyCancelled;
-          const approved = b.req - cancelled;
+          const approved = waiting ? null : b.req - cancelled;
           lineRows.push({
-            id: randomUUID(), indentId: id, lineNumber: i + 1, partId: b.pid, partFlag: s(b.l.partflag), urgentQuantity: b.urgent, stockOrderQuantity: b.stockOrder, requestedQuantity: b.req,
-            approvedQuantity: approved, backOrderQuantity: live ? approved - b.sent : 0, dispatchedQuantity: b.sent, unitRate: b.l.rate ?? 0, amount: r2(b.req * (b.l.rate ?? 0)),
-            currentStock: int(b.l.currstock), jobNumber: s(b.l.jobno), jobDate: b.l.jobdate ? lagos(b.l.jobdate) : null, vin: s(b.l.vin), registrationNumber: s(b.l.regno), vehicleModel: s(b.l.model),
+            // Legacy has one urgent column: urgent for a vehicle when the line names one, otherwise urgent for stock.
+            id: randomUUID(), indentId: id, lineNumber: i + 1, partId: b.pid, partFlag: s(b.l.partflag),
+            urgentQuantity: s(b.l.vin) ? b.urgent : 0, stockQuantity: s(b.l.vin) ? 0 : b.urgent, stockOrderQuantity: b.stockOrder, requestedQuantity: b.req,
+            approvedQuantity: approved, backOrderQuantity: live && approved !== null ? approved - b.sent : 0, dispatchedQuantity: b.sent, unitRate: b.l.rate ?? 0, amount: r2(b.req * (b.l.rate ?? 0)),
+            currentStock: b.l.currstock === null || b.l.currstock === undefined ? null : rq(b.l.currstock), jobNumber: fullJob(b.l), jobDate: b.l.jobdate ? lagos(b.l.jobdate) : null, vin: s(b.l.vin), registrationNumber: s(b.l.regno), vehicleModel: s(b.l.model),
+            jobCardId: (() => {
+              const j = fullJob(b.l);
+              if (!j) return null;
+              const jc = reqDb ? legacyJob.get(`${reqDb.db}|J|${j}`) ?? null : null;
+              if (jc) st.jobLinked++; else st.jobMissing++;
+              return jc;
+            })(),
+            authorisedBy: s(b.l.authorisedby), authorisedAt: s(b.l.authorisedby) && b.l.approvaldate ? lagos(b.l.approvaldate) : null,
             remarks: s(b.l.stn) ? `STN ${s(b.l.stn)}` : null, cancelledQuantity: cancelled,
             cancelledAt: cancelled > 0 ? (b.l.canceldate && b.l.canceldate > "1900-01-01" ? lagos(b.l.canceldate) : lagos(h.closedate ?? cutover)) : null,
             cancelRemark: cancelled > 0 ? s(b.l.cancelremark) : null,
+            cancelledById: cancelled > 0 && s(b.l.cancelby) ? madeBy(src, b.l.cancelby, "Indent line cancellations") : null,
             createdAt: at,
           });
           st.value += b.req * (b.l.rate ?? 0); d[2] += b.req * (b.l.rate ?? 0);
         });
         st.lines += built.length;
         // The STNs that supplied it (legacy STNno on the line; the I order's store is the sender).
+        let lastStn: Date | undefined;
         if (h.t === "I") for (const sn of new Set(built.map((b) => s(b.l.stn)).filter(Boolean) as string[])) {
           const stnId = stnByLegacy.get(`${src.db}|${h.store}|${sn}`);
           if (stnId) { stnLinks.push(`('${id}','${stnId}')`); st.stnLinked++; } else st.stnMissing++;
+          const sd = stnDateByLegacy.get(`${src.db}|${h.store}|${sn}`);
+          if (sd && (!lastStn || sd > lastStn)) lastStn = sd;
         }
+        // Who asked: the B order's maker for an I order (when that branch's database is loaded); the I order's own
+        // maker is the supplier's clerk, so it approves. A B order's maker asked for it.
+        const asker = h.t === "I" ? askedBy.get(`${src.db}|${h.store}|${h.orderid}`) : { src, userid: h.userid };
+        const approvedById = h.t === "I" && status !== "CANCELLED" ? loginId(src, h.userid) : null;
+        // Legacy keeps no completion date (closedate on 25 of ~30,000): the last STN that supplied it, else the order date.
+        const completedAt = status !== "COMPLETED" ? null : h.closedate ? lagos(h.closedate, "17:00") : lastStn ?? lagos(h.orderdate, "17:00");
         indRows.push({
           id, indentNumber: number("Indent", src, `${h.t === "B" ? "B" : ""}${h.orderid}`, true), requestingBranchId: gb.get(reqKey)!.id!, sourceBranchId: gb.get(srcKey)!.id!, status, orderDate: at,
           remarks: s(h.remarks),
-          authorisedBy: s(first.authorisedby), authorisedAt: first.approvaldate ? lagos(first.approvaldate) : null, requestedById: madeBy(src, h.userid, "Indents") ?? requester, submittedAt: at, approvedAt: status === "CANCELLED" ? null : at,
+          authorisedBy: s(first.authorisedby), authorisedAt: first.approvaldate ? lagos(first.approvaldate) : null, requestedById: (asker ? madeBy(asker.src, asker.userid, "Indents") : null) ?? requester, submittedAt: at,
+          approvedById, approvedAt: status === "CANCELLED" || waiting ? null : at,
           cancelledAt: status === "CANCELLED" ? lagos(h.closedate ?? h.orderdate) : null, cancellationReason: status === "CANCELLED" ? s(h.cancelremark) : null,
-          completedAt: status === "COMPLETED" ? lagos(h.closedate ?? h.orderdate, "17:00") : null, createdAt: at,
+          completedAt, createdAt: at,
         });
-        st.loaded++; d[1]++; if (live) st.live++; else if (status === "CANCELLED") st.cancelled++; else st.completed++;
-        if (live) add("Indents history — loaded as open back orders (placed in the last 12 months)", `| ${src.db} | ${h.orderid} | ${h.orderdate} | ${h.customer} | ${built.filter((b) => b.open > 0).length} of ${built.length} | ${qty(built.reduce((a, b) => a + b.open, 0))} |`);
+        st.loaded++; d[1]++; if (live) { st.live++; if (waiting) st.waiting++; } else if (status === "CANCELLED") st.cancelled++; else st.completed++;
+        if (live) add("Indents history — loaded open (active in legacy with unsent quantity)", `| ${src.db} | ${h.t} ${h.orderid} | ${h.orderdate} | ${status} | ${h.customer} | ${built.filter((b) => b.open > 0).length} of ${built.length} | ${qty(built.reduce((a, b) => a + b.open, 0))} |`);
       }
       for (const c of chunk(indRows, 1000)) await prisma.branchIndent.createMany({ data: c as any });
       for (const c of chunk(lineRows, 2000)) await prisma.branchIndentLine.createMany({ data: c as any });
@@ -2081,9 +2376,9 @@ async function main() {
     for (const [k, n] of [...missing].sort((a, b) => b[1] - a[1]).slice(0, 50)) add("Indents history — lines not loaded (part not in the part master, top 50)", `| ${k} | ${n} |`);
     for (const [db, [n, l, v]] of perDb) counts.push(["Indents history", db, n, l, `₦${money(v)} requested on the loaded lines`]);
     counts.push(["Indents history — lines (all databases)", dbs, "", st.lines,
-      `${st.completed} completed, ${st.cancelled} cancelled, ${st.live} open back orders (last 12 months); ${st.answered} branch indents skipped (the supplier's order loaded instead); ` +
+      `${st.completed} completed, ${st.cancelled} cancelled, ${st.live} open (any age; ${st.waiting} branch indents still waiting for the supplier); ${st.answered} branch indents skipped (the supplier's order loaded instead); ` +
       `${st.noRoute} store not a branch, ${st.sameBranch} same branch, ${st.noLines} no usable line; ${st.lineNoPart} lines part not in master, ${st.lineZero} zero quantity, ` +
-      `${st.oversupplied} supplied more than ordered (requested raised to supplied); ${qty(st.closedQty)} open units closed at migration; ${st.stnLinked} links to the STNs that supplied them (${st.stnMissing} STN numbers on the lines not found among the loaded STNs)`]);
+      `${st.oversupplied} supplied more than ordered (requested raised to supplied); ${st.jobLinked} lines linked to their job card (${st.jobMissing} job numbers not among the loaded job cards); ${st.stnLinked} links to the STNs that supplied them (${st.stnMissing} STN numbers on the lines not found among the loaded STNs)`]);
   }
 
   // ── 21. Customer orders history (CPO type C): executed, cancelled, or with nothing left to bill. Not linked to the
@@ -2226,7 +2521,7 @@ async function main() {
           if (q === 0) continue;
           rows.push({
             id: randomUUID(), branchId, partId: pid, type: "ADJUSTMENT", quantity: sign * q, referenceId: `LEGACY-SAN-${src.db}-${h.store}-${h.t}-${h.san}`,
-            notes: s(h.remarks),
+            rate: l.rate ?? null, notes: s(h.remarks),
             recordedById: sanBy, createdAt: lagos(h.sandate),
           });
           if (sign > 0) { st.add += q; st.addValue += l.amount ?? 0; } else { st.sub += q; st.subValue += l.amount ?? 0; }
@@ -2377,7 +2672,7 @@ async function main() {
           const prev = ls.get(key);
           if (prev) { prev.out = rq(prev.out + q); const row = lineRows.find((r) => r.id === prev.id)!; row.quantity = prev.out; row.amount = Math.round(prev.out * prev.rate * 100) / 100; }
           else { const lid = randomUUID(); ls.set(key, { id: lid, partId: pid, rate: l.rate ?? 0, out: q }); lineRows.push({ id: lid, challanId: id, partId: pid, quantity: q, returnedQuantity: 0, rate: l.rate ?? 0, amount: Math.round(q * (l.rate ?? 0) * 100) / 100 }); }
-          move(branchId, pid, "ISSUED", -q, id, at);
+          move(branchId, pid, "ISSUED", -q, id, at, undefined, loginId(src, h.userid));
           st.lines++; st.qtyOut += q; st.value += q * (l.rate ?? 0);
         }
         if (!ls.size) { st.noLines++; continue; }
@@ -2410,7 +2705,7 @@ async function main() {
           row.returnedQuantity = rq(row.returnedQuantity + q);
           const amount = Math.round(q * line.rate * 100) / 100;
           retLineRows.push({ returnId: id, challanLineId: line.id, partId: line.partId, quantity: q, rate: line.rate, amount });
-          move(ch.branchId, line.partId, "RETURNED", q, id, at);
+          move(ch.branchId, line.partId, "RETURNED", q, id, at, undefined, loginId(src, r.userid));
           tq += q; ta += amount; st.retLines++; st.retQty += q;
         }
         if (!tq) continue;
@@ -2500,8 +2795,104 @@ async function main() {
     "| Sale returns, MRN returns, part issues, job card lines, stock movements, opening balances | — | legacy has no remarks: left empty |"].join("\n"));
   add("Made by — records with no user field (maker in the notes as Prepared by)", ["| Record | Legacy column | Why |", "|---|---|---|",
     "| Estimates (open and history) | estimate.UserID | Estimate has only reviewedById (the reviewer), no creator: remarks say Prepared by |",
-    "| Job bills and counter-sale bills (Invoice) | jobbill.UserID, countersale.UserID | Invoice has serviceAdvisorId, cancelledById and tallyPostedById, no creator: job bill notes say Prepared by; a counter sale's maker shows as its sales executive only when legacy names no executive |",
-    "| Stock movements (StockTransaction other than SANs) | the document's UserID | not filled: the movement belongs to its document, which carries the maker |"].join("\n"));
+    "| Job bills and counter-sale bills (Invoice) | jobbill.UserID, countersale.UserID | Invoice has serviceAdvisorId, cancelledById and tallyPostedById, no creator: job bill notes say Prepared by; a counter sale's maker shows as its sales executive only when legacy names no executive |"].join("\n"));
+
+  // ── 27. Year-end closing stock (2026-12-17, user: every frozen year). Legacy Year End froze each year's closing
+  // stock per store at that day's dealer rate as the next year's PARTBAL opnstock / opnamt (export.ps1 "yearend").
+  // Our ledger only rebuilds year-ends inside the movement window, so each frozen year loads as one company
+  // YearEndSnapshot (all loaded branches, as the app saves one when the books close), with legacy's figures as they
+  // are: one "Closing stock at dealer rate" section in the Current Stock Balance columns with a Branch column. No FIFO section (legacy valued at dealer rate only) and no party section (party balances are Tally's). The opening of legacy's first year loads as the year before's snapshot (KP 2003).
+  // Then the books close up to the last year frozen in every database, as legacy has it. This is the last write: the
+  // books-closed triggers refuse anything dated on or before that day.
+  if (ALL) {
+    const branchName = new Map((await prisma.branch.findMany({ select: { id: true, name: true } })).map((b) => [b.id, b.name]));
+    const columns = [["group", "Branch"], ["partNumber", "Part Number"], ["description", "Description"], ["flag", "Flag"], ["category", "Category"], ["bin", "Bin"],
+      ["quantity", "Stock"], ["rate", "Rate"], ["value", "Value"]].map(([key, label]) => ({ key, label }));
+    const lastFrozen: number[] = [];
+    type YearLine = { group: string; partNumber: string; description: string; flag: string; category: string | null; bin: string | null; quantity: number; rate: number; value: number };
+    const yearRows = new Map<string, YearLine[]>();
+    const yearFrom = new Map<string, Set<string>>();
+    for (const src of sources) {
+      const dir = join(src.dir, "hist");
+      const years = existsSync(dir) ? (readdirSync(dir).map((f) => /^yearend_(\d{4})\.json$/.exec(f)?.[1]).filter(Boolean) as string[]).sort() : [];
+      const frozenRows = readH(src, "yearend_frozen");
+      // The last year of the unbroken run of frozen years (legacy freezes them in order).
+      let last: number | undefined;
+      for (const f of frozenRows.map((x) => ({ y: Number(String(x.fayear).slice(0, 4)), frozen: !!x.frozen })).sort((a, b) => a.y - b.y)) {
+        if (!f.frozen) break;
+        last = f.y;
+      }
+      if (last !== undefined) lastFrozen.push(last);
+      if (!years.length) continue;
+      const st = { rows: 0, loaded: 0, noBranch: 0, noPart: 0, zeroQty: 0 };
+      const ids = new Set<string>();
+      const perYear = new Map<string, R[]>();
+      for (const y of years) {
+        const rows = readH(src, `yearend_${y}`);
+        perYear.set(y, rows);
+        for (const r of rows) { const k = histPartKey(r.part, s(r.partflag) ?? "O"); const pid = k ? partId.get(k) : undefined; if (pid) ids.add(pid); }
+      }
+      const parts = new Map<string, { partNumber: string; name: string; partFlag: string; priceCategoryCode: string | null }>();
+      for (const c of chunk([...ids], 5000))
+        for (const p of await prisma.sparePart.findMany({ where: { id: { in: c } }, select: { id: true, partNumber: true, name: true, partFlag: true, priceCategoryCode: true } })) parts.set(p.id, p);
+      const noBranch = new Map<string, number>();
+      for (const y of years) {
+        // branch → part (or legacy number when not in the part master) → summed closing
+        const byBranch = new Map<string, Map<string, { partNumber: string; description: string; flag: string; category: string | null; bin: string | null; quantity: number; value: number }>>();
+        for (const r of perYear.get(y)!) {
+          st.rows++;
+          const branchId = branchOf(src, r.store);
+          if (!branchId) { const k = `${y}|${s(r.store)}`; noBranch.set(k, (noBranch.get(k) ?? 0) + 1); st.noBranch++; continue; }
+          const flag = s(r.partflag) ?? "O";
+          const k = histPartKey(r.part, flag);
+          const pid = k ? partId.get(k) : undefined;
+          const p = pid ? parts.get(pid) : undefined;
+          if (!p) st.noPart++;
+          const key = pid ?? `${String(r.part ?? "").trim().toUpperCase()}|${flag}`;
+          const lines = byBranch.get(branchId) ?? byBranch.set(branchId, new Map()).get(branchId)!;
+          const line = lines.get(key) ?? lines.set(key, {
+            partNumber: p?.partNumber ?? String(r.part ?? "").trim(), description: p?.name ?? "", flag: p?.partFlag ?? flag,
+            category: p?.priceCategoryCode ?? null, bin: s(r.bin) ?? null, quantity: 0, value: 0,
+          }).get(key)!;
+          line.quantity += Number(r.qty ?? 0);
+          line.value += Number(r.amt ?? 0);
+          if (!line.bin && s(r.bin)) line.bin = s(r.bin)!;
+        }
+        for (const [branchId, lines] of byBranch) {
+          const group = branchName.get(branchId) ?? branchId;
+          const rows = [...lines.values()].sort((a, b) => a.partNumber.localeCompare(b.partNumber) || a.flag.localeCompare(b.flag)).map((l) => {
+            if (!l.quantity) st.zeroQty++;
+            return { group, ...l, quantity: r2(l.quantity), rate: l.quantity ? r2(l.value / l.quantity) : 0, value: r2(l.value) };
+          });
+          (yearRows.get(y) ?? yearRows.set(y, []).get(y)!).push(...rows);
+          (yearFrom.get(y) ?? yearFrom.set(y, new Set()).get(y)!).add(src.db);
+          st.loaded += rows.length;
+        }
+      }
+      for (const [k, n] of noBranch) { const [y, store] = k.split("|"); add("Year-end closing stock — not loaded (store not a branch)", `| ${src.db} | ${y} | ${store} | ${n} |`); }
+      const used = years.filter((y) => perYear.get(y)!.length);
+      counts.push(["Year-end closing stock (YearEndSnapshot)", src.db, st.rows, st.loaded, `${used[0]}–${used[used.length - 1]}: lines in the company snapshot of each frozen year (and of the year before the first, from its opening), legacy's closing quantity and value (PARTBAL opnstock / opnamt of the next year); ${st.noPart} lines of parts in no Part Master kept under the legacy number; ${st.zeroQty} lines with a value but no quantity, as legacy has them${st.noBranch ? `; ${st.noBranch} lines of stores not loaded as branches` : ""}`]);
+    }
+    for (const [y, rows] of [...yearRows].sort(([a], [b]) => a.localeCompare(b))) {
+      await prisma.yearEndSnapshot.create({
+        data: {
+          closedUpTo: new Date(`${y}-12-31T00:00:00Z`), branchId: null, branchName: null,
+          sections: [{ key: "stock-dealer", title: "Closing stock at dealer rate", columns, rows,
+            totals: { quantity: r2(rows.reduce((a, x) => a + x.quantity, 0)), value: r2(rows.reduce((a, x) => a + x.value, 0)) }, truncated: false }],
+          takenById: null, takenByName: `Legacy Year End (migrated from ${[...yearFrom.get(y)!].join(", ")})`,
+        },
+      });
+    }
+    const snaps = yearRows.size;
+    if (snaps) counts.push(["Year-end snapshots", sources.map((x) => x.db).join(", "), snaps, snaps, `One per frozen year, ${[...yearRows.keys()].sort()[0]}–${[...yearRows.keys()].sort().pop()}, all loaded branches; dealer-rate section only (legacy had no FIFO; party balances are Tally's)`]);
+    if (!snaps) add("Warnings", "- No year-end closing stock loaded: export.ps1 -AllHistory with the \"yearend\" history was not run.");
+    if (lastFrozen.length) {
+      const date = `${Math.min(...lastFrozen)}-12-31`;
+      await prisma.financeSetting.upsert({ where: { key: "booksClosedUpTo" }, create: { key: "booksClosedUpTo", value: { date } }, update: { value: { date } } });
+      await prisma.auditLog.create({ data: { action: "BOOKS_CLOSED", details: JSON.stringify({ scope: "COMPANY", from: null, to: date, reason: "Migrated: legacy Year End froze every year up to this date" }) } });
+      counts.push(["Books closed (FinanceSetting booksClosedUpTo)", sources.map((x) => x.db).join(", "), lastFrozen.length, 1, `Closed up to ${date}: the last year frozen in every database (legacy Fayear.FinancialYearFreezed; ${lastFrozen.join(" / ")})`]);
+    }
+  }
 
   for (const [k, c] of clashes) { const [kind, db] = k.split("|"); add("Warnings", `- ${c.n} ${kind.toLowerCase()} numbers from ${db} were already used (by an earlier database or another legacy series) and got the database label (e.g. ${c.example}).`); }
 
@@ -2528,17 +2919,25 @@ function writeReport(ms: number) {
     "Workshop history — issued parts not in the part master (line kept, no part link; top 200)": "| Database | Part | Flag | Lines |\n|---|---|---|---|",
     "Counter sales history — not loaded (customer not in our masters)": "| Database | Store | Bill | Date | Customer | Amount (₦) |\n|---|---|---|---|---|---|",
     "Counter sales history — returns not loaded (sale not loaded)": "| Database | Store | Return | Date | Sale | Amount (₦) |\n|---|---|---|---|---|---|",
+    "Purchases history — MITs with lines still to come (receivable on a further MRN)": "| Database | MIT | Date | Invoice | Loaded as | Qty to come |\n|---|---|---|---|---|---|",
+    "Purchases history — MIT lines received beyond the invoice (MIT line capped; the MRN keeps the full receipt)": "| Database | MIT | Part | Invoiced | Received | Damaged | MRN |\n|---|---|---|---|---|---|---|",
+    "MITs — checked on the handheld, no MRN yet (loaded VERIFIED)": "| Database | MIT | Date | Invoice | Check |\n|---|---|---|---|---|",
     "Purchases history — cancelled MRNs (loaded cancelled)": "| Database | Store | MRN | Date | Vendor | Amount (₦) |\n|---|---|---|---|---|---|",
     "Purchases history — MRNs not loaded (vendor not in our masters)": "| Database | Store | MRN | Date | Vendor code | Amount (₦) |\n|---|---|---|---|---|---|",
     "Purchases history — MRN returns not loaded (MRN or vendor not loaded)": "| Database | Store | Return | Date | MRN | Amount (₦) |\n|---|---|---|---|---|---|",
     "Transfers history — SRNs with no STN (loaded without one)": "| Receiver's database | Why | SRNs | Loaded | Amount (₦) |\n|---|---|---|---|---|",
     "Indents history — not loaded (store not a branch)": "| Database | Order | Date | Store → counterparty | Amount (₦) |\n|---|---|---|---|---|",
     "Indents history — not loaded (no line with a known part and a quantity)": "| Database | Order | Date | Legacy lines |\n|---|---|---|---|",
-    "Indents history — loaded as open back orders (placed in the last 12 months)": "| Database | Order | Date | Requesting store | Open lines | Open qty |\n|---|---|---|---|---|---|",
+    "Indents history — loaded open (active in legacy with unsent quantity)": "| Database | Order | Date | Status | Other store | Open lines | Open qty |\n|---|---|---|---|---|---|---|",
     "Indents history — lines not loaded (part not in the part master, top 50)": "| Database | Part | Flag | Lines |\n|---|---|---|---|",
     "Customer orders history — not loaded (customer not loaded)": "| Database | Order | Date | Customer | Type | Amount (₦) |\n|---|---|---|---|---|---|",
     "Estimates history — job card not loaded (estimate loaded without the link)": "| Database | Estimate | Job |\n|---|---|---|",
     "Stock adjustments history — not loaded (store not a branch)": "| Database | SAN | Date | Store |\n|---|---|---|---|",
+    "Part levels — branch's own levels kept (differ from the part's)": "| Database | Part | Flag | Min / max here | Part's (database) |\n|---|---|---|---|---|",
+    "Part levels — re-order quantity differs (part's kept)": "| Database | Part | Flag | Re-order qty here | Part's (database) |\n|---|---|---|---|---|",
+    "Part bin history — not loaded (part not in the part master)": "| Database | Store | Part | Flag | Date |\n|---|---|---|---|---|",
+    "Part bin history — not loaded (store not a branch)": "| Database | Store | Part | Flag | Date |\n|---|---|---|---|---|",
+    "Year-end closing stock — not loaded (store not a branch)": "| Database | Year | Store | Lines |\n|---|---|---|---|",
     "Stock adjustments history — line not loaded (part not in the part master)": "| Database | SAN | Part | Flag | Qty |\n|---|---|---|---|---|",
     "Receipts history — not loaded (customer not in our masters)": "| Database | Receipt | Date | Customer | Amount (₦) | Remarks |\n|---|---|---|---|---|---|",
     "Alternate parts — part not in any part master (link not loaded)": "| Database | Missing part | Linked to |\n|---|---|---|",
@@ -2575,7 +2974,6 @@ function writeReport(ms: number) {
     "Customer orders — same part on two lines (merged)": "| Database | Order | Part | Flag |\n|---|---|---|---|",
     "MITs — in transit at the cutover (loaded)": "| Database | MIT | Date | Invoice | Lines | Qty |\n|---|---|---|---|---|---|",
     "MITs — never received, older than 12 months (loaded in transit, as legacy has them)": "| Database | MIT | Date | Vendor | Invoice | Lines | Invoiced qty | Received qty |\n|---|---|---|---|---|---|---|---|",
-    "MITs — received short (MRN posted; not migrated)": "| Database | MIT | Date | Invoice | Lines short | Qty short |\n|---|---|---|---|---|---|",
     "MITs — line not loaded": "| Database | MIT | Part | Flag | Reason |\n|---|---|---|---|---|",
     "Transfers by route": "| Sender's database | From | To | STNs (year) | Cancelled | Received (matched) | In transit (loaded) | Note |\n|---|---|---|---|---|---|---|---|",
     "Transfers — received, but check the match": "| Route | STN | Date | Amount (₦) | SRN | Date | Amount (₦) | Note | SRN remarks |\n|---|---|---|---|---|---|---|---|---|",

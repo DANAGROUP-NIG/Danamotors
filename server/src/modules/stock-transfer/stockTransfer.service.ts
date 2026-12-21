@@ -821,7 +821,14 @@ export class StockTransferService {
           authorisedAt: input.authorisedAt ?? (input.authorisedBy ? now : undefined),
           requestedById: actorId,
           submittedAt: submit ? now : undefined,
-          lines: { create: lineData },
+          // Legacy authorises per line: the indent's authoriser authorises every line raised with it.
+          lines: {
+            create: lineData.map((l) => ({
+              ...l,
+              authorisedBy: input.authorisedBy ?? null,
+              authorisedAt: input.authorisedBy ? input.authorisedAt ?? now : null,
+            })),
+          },
         },
       });
       await recordHistory(

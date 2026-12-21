@@ -355,6 +355,12 @@ export function IndentDetail({ id }: { id: string }) {
                         {l.mobisOrderMode && (
                           <p className="mt-1 text-amber-700">Mobis order by {MOBIS_ORDER_MODE_LABELS[l.mobisOrderMode]}</p>
                         )}
+                        {l.authorisedBy && (
+                          <p className="mt-1">
+                            Authorised by {l.authorisedBy}
+                            {l.authorisedAt ? ` · ${fmtDate(l.authorisedAt)}` : ""}
+                          </p>
+                        )}
                       </td>
                       <td className={cn(tdCls, "text-right")}><Qty n={l.urgentQuantity} /></td>
                       <td className={cn(tdCls, "text-right")}><Qty n={l.stockQuantity} /></td>

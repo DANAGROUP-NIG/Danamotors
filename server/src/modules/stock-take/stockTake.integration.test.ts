@@ -20,7 +20,7 @@ describeDb("Physical stock taking (database)", () => {
   const run = `${Date.now()}${Math.floor(Math.random() * 1000)}`.slice(-8);
   let branch: { id: string };
   let user: { id: string };
-  const parts: Record<string, { id: string; partNumber: string }> = {};
+  const parts: Record<string, { id: string; partNumber: string; unitPrice: number }> = {};
   let takeId = "";
 
   const stockOf = async (key: string) =>
@@ -145,6 +145,9 @@ describeDb("Physical stock taking (database)", () => {
 
     const adjustments = await prisma.stockTransaction.findMany({ where: { referenceId: takeId, type: "ADJUSTMENT" } });
     expect(adjustments.map((a) => a.quantity).sort((a, b) => a - b)).toEqual([-39, -3, 13, 30]);
+    // Each keeps the dealer rate it was posted at, as a legacy SAN line.
+    const rates = new Map(Object.values(parts).map((p) => [p.id, p.unitPrice]));
+    for (const a of adjustments) expect(a.rate).toBe(rates.get(a.partId));
     // Movements since the batch: the bolt's addition after completion and the four adjustments.
     const movements = await service.listMovements(takeId);
     expect(movements.map((m) => m.quantity).sort((a, b) => a - b)).toEqual([-39, -3, 1, 13, 30]);
