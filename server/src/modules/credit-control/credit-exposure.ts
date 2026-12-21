@@ -20,27 +20,27 @@ export async function creditExposure(
   const rows = await tx.$queryRaw<ExposureRow[]>(Prisma.sql`
     WITH unpaid AS (
       SELECT "customerId", SUM(ROUND("outstandingAmount"::numeric, 2)) AS balance,
-        COUNT(*) FILTER (WHERE UPPER(status) = 'OVERDUE')::int AS overdue_count,
+        COUNT(*) FILTER (WHERE ("dueDate" + interval '1 hour')::date < (now() AT TIME ZONE 'Africa/Lagos')::date)::int AS overdue_count,
         SUM(ROUND("outstandingAmount"::numeric, 2)) FILTER (
-          WHERE UPPER(status) = 'OVERDUE'
+          WHERE ("dueDate" + interval '1 hour')::date < (now() AT TIME ZONE 'Africa/Lagos')::date
         ) AS overdue_amount
       FROM "Invoice"
       WHERE "customerId" IN (${ids})
-        AND "cancelledAt" IS NULL
+        AND "billType" = 'CREDIT' AND "cancelledAt" IS NULL
         AND UPPER(status) NOT IN ('CANCELLED', 'CANCELED', 'VOID')
         AND ROUND("outstandingAmount"::numeric, 2) > 0
       GROUP BY "customerId"
     ), reserved AS (
-      SELECT check_record."customerId", SUM(check_record.amount) AS balance
-      FROM "CreditCheck" check_record
-      JOIN "Estimate" estimate ON estimate.id = check_record."estimateId"
+      SELECT job."customerId", SUM(estimate."creditPortion") AS balance
+      FROM "Estimate" estimate
       JOIN "JobCard" job ON job.id = estimate."jobCardId"
-      WHERE check_record."customerId" IN (${ids})
-        AND check_record.status = 'APPROVED'
-        AND job."customerId" = check_record."customerId"
+      WHERE job."customerId" IN (${ids})
+        AND estimate."payWithCredit" AND estimate."grantId" IS NULL
+        AND NOT EXISTS (SELECT FROM "Estimate" newer WHERE newer."jobCardId"=job.id AND
+          (newer.version,newer."createdAt",newer.id) > (estimate.version,estimate."createdAt",estimate.id))
         AND job."billedAt" IS NULL
         AND UPPER(job.status) NOT IN ('BILLED', 'CANCELLED', 'CANCELED', 'DELIVERED', 'CLOSED')
-      GROUP BY check_record."customerId"
+      GROUP BY job."customerId"
     )
     SELECT customer.id AS "customerId",
       ROUND(COALESCE(customer."creditLimit", 0)::numeric, 2) AS "creditLimit",

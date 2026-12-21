@@ -96,16 +96,3 @@ export function useCreateJobInvoice(id: string) {
     },
   });
 }
-
-/** Delivery on credit, with the reason kept in the audit trail. */
-export function useApproveCredit(id: string, jobNumber: string) {
-  const refresh = useRefresh(id);
-  return useMutation({
-    networkMode: "always",
-    mutationFn: (remarks: string) => apiPost(`/service/job-cards/${id}/credit-approval`, { remarks }),
-    onSuccess: async () => {
-      toast.success(`Delivery on credit approved for job ${jobNumber}.`);
-      await refresh();
-    },
-  });
-}

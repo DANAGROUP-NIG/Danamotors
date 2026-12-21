@@ -1288,7 +1288,7 @@ export class ServiceService {
                 }),
               },
             });
-          return tx.estimate.update({
+          const saved = await tx.estimate.update({
             where: { id: previous.id },
             data: {
               description: data.description,
@@ -1307,14 +1307,16 @@ export class ServiceService {
             },
             include: { lines: true },
           });
+          if (card.customerId) await recordEstimateCreditCheck(tx, card.customerId, saved.id, previous.id,
+            Number(approvedCustomerTotal(saved)), data.payWithCredit, data.acceptCashBalance);
+          return tx.estimate.findUniqueOrThrow({ where: { id: saved.id }, include: { lines: true } });
         }
-        // A new scope needs a fresh QC result and fresh credit authorization.
+        // A new scope needs a fresh QC result. Keep earlier credit approvals for history.
         const reopening = canonicalJobStatus(card.status) === "READY";
         await supersedeCurrentInspection(tx, jobCardId);
         await tx.jobCard.update({
           where: { id: jobCardId },
           data: {
-            creditApprovedById: null,
             ...(reopening
               ? {
                   status: "QC",
@@ -1388,7 +1390,7 @@ export class ServiceService {
             card.customerId,
             estimate.id,
             previous?.id,
-            quoteTotal,
+            quoteTotal, data.payWithCredit, data.acceptCashBalance, actorId ?? card.createdById,
           );
         }
         return estimate;
@@ -1562,6 +1564,10 @@ export class ServiceService {
           }
         }
         const status = approved ? "Approved" : "Declined";
+        if (estimate.payWithCredit && card.customerId) {
+          await recordEstimateCreditCheck(tx, card.customerId, estimate.id, estimate.id,
+            Number(approvedCustomerTotal({ ...estimate, lines: decided })), approved, true);
+        }
         if (approved) {
           await assertEstimateCreditApproved(tx, card.customerId, estimate.id);
           const services = estimate.lines.filter(

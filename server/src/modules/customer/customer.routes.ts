@@ -23,7 +23,6 @@ import { PERMISSIONS } from "../../shared/constants/roles";
 import {
   createCustomerSchema,
   updateCustomerSchema,
-  createCustomerDocumentSchema,
   createServiceHistorySchema,
   customerIdParamSchema,
   customerAccountSchema,
@@ -487,9 +486,9 @@ router.put(
 
 router.post(
   "/:id/documents",
-  requirePermission(PERMISSIONS.CUSTOMER_DOCUMENT_CREATE),
-  validateRequest(createCustomerDocumentSchema),
-  controller.addCustomerDocument,
+  requireRole(ROLES.CREDIT_CONTROL),
+  requirePermission(PERMISSIONS.CREDIT_DOCUMENT_UPLOAD),
+  (_req, res) => { res.status(410).json({ message: "Upload a PDF, JPG or PNG from Credit Control." }); },
 );
 router.get(
   "/:id/documents",

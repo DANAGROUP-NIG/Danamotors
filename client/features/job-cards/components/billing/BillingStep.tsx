@@ -13,16 +13,15 @@ import { StageActionBar } from "../workspace/StageActionBar";
 import { StageCard } from "../workspace/StageCard";
 import { ComparisonCard, CustomerNoticeCard, InvoiceCard } from "./BillingCards";
 import { CreateInvoiceDialog } from "./CreateInvoiceDialog";
-import { CreditApprovalDialog } from "./CreditApprovalDialog";
 import { ReadyNoticeDialog } from "./ReadyNoticeDialog";
 
 const statusOf = (error: unknown) => (error as { response?: { status?: number } } | null)?.response?.status;
-type Dialog = "ready" | "again" | "invoice" | "payment" | "credit" | null;
+type Dialog = "ready" | "again" | "invoice" | "payment" | null;
 
 /**
  * Step 7: Billing. The advisor marks the vehicle ready and records how the customer was told (the storage
  * counter starts), ticks the wash, and compares estimated with actual; billing staff create the invoice,
- * cashiers record payment, managers may approve credit. "Send to delivery" waits for payment, credit or
+ * cashiers record payment. "Send to delivery" waits for payment, credit or
  * nothing to pay. Everyone else sees the same figures, read only.
  */
 export function BillingStep({ job, workspace, bar }: { job: JobCard; workspace: JobWorkspace; bar: StageBarProps }) {
@@ -100,7 +99,6 @@ export function BillingStep({ job, workspace, bar }: { job: JobCard; workspace: 
           readOnly={readOnly}
           onCreateInvoice={() => open("invoice")}
           onRecordPayment={() => open("payment")}
-          onApproveCredit={() => open("credit")}
         />
       </div>
       {washed.isError && (
@@ -135,9 +133,6 @@ export function BillingStep({ job, workspace, bar }: { job: JobCard; workspace: 
           otherJobs={step.otherVehicleJobs}
           onClose={() => setDialog(null)}
         />
-      )}
-      {dialog === "credit" && (
-        <CreditApprovalDialog job={{ id: job.id, jobNumber: job.jobNumber }} balanceDue={step.invoice?.balanceDue ?? step.draft?.balanceDue ?? null} onClose={() => setDialog(null)} />
       )}
       <PaymentReceiptModal isOpen={dialog === "payment" && !!step.invoice} invoiceId={step.invoice?.id} onClose={() => setDialog(null)} />
     </>

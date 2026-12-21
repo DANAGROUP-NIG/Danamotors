@@ -160,7 +160,7 @@ export function ComparisonCard({ step }: { step: JobBillingStep }) {
 
 /**
  * "Invoice": customer total, advance, balance due (largest) and the payment badge; Create invoice for
- * billing staff, Record payment for cashiers and the credit approval for managers, each disabled with
+ * billing staff, Record payment for cashiers, each disabled with
  * its reason. Also the warranty claim note, a cancelled bill and readiness reasons.
  */
 export function InvoiceCard({
@@ -168,13 +168,11 @@ export function InvoiceCard({
   readOnly,
   onCreateInvoice,
   onRecordPayment,
-  onApproveCredit,
 }: {
   step: JobBillingStep;
   readOnly: boolean;
   onCreateInvoice?: () => void;
   onRecordPayment?: () => void;
-  onApproveCredit?: () => void;
 }) {
   const figures = invoiceFigures(step);
   const badge = PAYMENT_BADGE[step.paymentStatus];
@@ -240,7 +238,7 @@ export function InvoiceCard({
         <p className="text-sm">Jobs on this invoice: {step.invoice.jobs.map((job) => job.jobNumber).join(", ")}</p>
       )}
 
-      {!readOnly || step.access.canCreateInvoice || step.access.canRecordPayment || step.access.canApproveCredit ? (
+      {!readOnly || step.access.canCreateInvoice || step.access.canRecordPayment ? (
         <div className="space-y-2">
           <div className="grid gap-2 sm:grid-cols-2">
             {showCreate && (
@@ -273,11 +271,6 @@ export function InvoiceCard({
             <p id="payment-blocked" className="text-sm text-muted-foreground">
               {paymentReason}
             </p>
-          )}
-          {step.access.canApproveCredit && onApproveCredit && !step.nothingToPay && (
-            <button type="button" className="rounded font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={onApproveCredit}>
-              Approve delivery on credit
-            </button>
           )}
         </div>
       ) : null}

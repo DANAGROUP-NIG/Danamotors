@@ -37,20 +37,19 @@ afterAll(() => new Promise<void>((resolve, reject) => {
   server.close(error => error ? reject(error) : resolve());
 }));
 
-it("allows Credit Manager to open all Credit Control views", async () => {
+it("allows Credit Officer to open all Credit Control views", async () => {
   for (const path of ["/checks", "/customers", "/requests", "/customers/export"]) {
-    expect((await fetch(base + path, { headers: { "x-test-role": ROLES.CREDIT_MANAGER } })).status).toBe(200);
+    expect((await fetch(base + path, { headers: { "x-test-role": ROLES.CREDIT_CONTROL } })).status).toBe(200);
   }
 });
 
-it.each(["/checks", "/customers", "/requests"])("allows an Admin to view %s", async path => {
+it.each(["/checks", "/customers", "/requests"])("denies an Admin to view %s", async path => {
   const result = await fetch(base + path, { headers: { "x-test-role": ROLES.ADMIN } });
-  expect(result.status).toBe(200);
+  expect(result.status).toBe(403);
 });
 
 it.each([
   ["/customers/export", undefined],
-  [`/checks/${id}/decision`, { approve: true, comment: "Approve" }],
   ["/requests", { kind: "SIGNED_MOU", customerId: id, amount: 100, reason: "Terms" }],
   [`/requests/${id}/decision`, { status: "APPROVED", comment: "Approve" }],
 ])("denies an Admin access to %s", async (path, body) => {
@@ -62,6 +61,13 @@ it.each([
   expect(result.status).toBe(403);
 });
 
-it.each([ROLES.COO, ROLES.ACCOUNTANT, ROLES.SERVICE_ADVISOR])("denies %s access to the customer list", async role => {
+it.each([ROLES.VP, ROLES.ACCOUNTANT, ROLES.SERVICE_ADVISOR])("denies %s access to the customer list", async role => {
   expect((await fetch(base + "/customers", { headers: { "x-test-role": role } })).status).toBe(403);
+});
+
+it.each([ROLES.ADMIN, ROLES.SUPER_ADMIN, ROLES.VP, ROLES.CCU_OFFICER])("denies %s access to ageing and uploads", async role => {
+  const headers = { "x-test-role": role, "content-type": "application/json" };
+  expect((await fetch(base + "/ageing?asOf=2026-10-31", { headers })).status).toBe(403);
+  const body = JSON.stringify({ customerId: id, type: "MOU", mimeType: "application/pdf", fileName: "terms.pdf", contentBase64: "JVBERi0=" });
+  expect((await fetch(base + "/documents", { method: "POST", headers, body })).status).toBe(403);
 });

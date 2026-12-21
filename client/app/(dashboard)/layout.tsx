@@ -113,7 +113,8 @@ const ROUTE_PERMISSIONS: Record<string, string[]> = {
     "debitnote:create",
     "creditnote:create",
   ],
-  "/credit-control": ["creditcontrol:view", "creditcontrol:request:approve", "creditcontrol:request:raise"],
+  "/credit-control": ["creditcontrol:view", "creditcontrol:approve", "creditcontrol:request:raise"],
+  "/apply-advance": ["credit:application:create"],
   "/credit-applications": ["credit:application:create"],
   "/reports/billing-settings": ["role:permission:update"],
   "/reports/corporate-groups": ["corporate:manage"],
@@ -169,10 +170,10 @@ export default function DashboardLayout({
   const role = user?.role?.toLowerCase();
   const navGroups = NAV_GROUPS.flatMap(group => {
     if (!group.items.some(item => item.href === "/credit-control")) return [group];
-    if (role === "coo") return [{
+    if (role === "vp") return [{
       ...group, label: undefined, items: group.items.map(item => ({ ...item, label: "Credit approvals" })),
     }];
-    return hasPermission("creditcontrol:view") ? [group] : [];
+    return (hasPermission("creditcontrol:view") || hasPermission("creditcontrol:approve")) ? [group] : [];
   });
   const csiDeniedMessage = pathname.startsWith('/csi') || pathname.startsWith('/reports/csi')
     ? 'You do not have permission to open this CSI screen. Ask your service manager to review your CSI access.'

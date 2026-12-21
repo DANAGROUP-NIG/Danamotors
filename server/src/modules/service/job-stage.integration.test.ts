@@ -151,9 +151,8 @@ describeDb('Staged job card on isolated local PostgreSQL', () => {
     expect(await expectAt(card.id, 'REPAIR', 'OPEN')).toMatchObject({ stageOwnerId: null, stageOwnerRole: 'WorkshopManager' });
     await act(card.id, 'START_WORK', 'supervisor');
     expect(await expectAt(card.id, 'REPAIR', 'IN_PROGRESS')).toMatchObject({ stageOwnerId: users.technician.id, stageOwnerRole: 'Technician' });
-    await act(card.id, 'PAUSE_FOR_PARTS', 'technician');
-    await expectAt(card.id, 'REPAIR', 'WAITING_PARTS');
-    await act(card.id, 'RESUME_REPAIR', 'technician');
+    // This labour-only job has no outstanding requisition.
+    await expect(act(card.id, 'PAUSE_FOR_PARTS', 'technician')).rejects.toMatchObject({ statusCode: 409 });
     await expectAt(card.id, 'REPAIR', 'IN_PROGRESS');
 
     await labour.addJobCardLine(card.id, { labourItemId, technicianId: users.technician.id }, users.technician.id);
@@ -176,7 +175,9 @@ describeDb('Staged job card on isolated local PostgreSQL', () => {
     // The billing officer holds an invoiced job with a balance until it is paid or credit is approved.
     expect(await expectAt(card.id, 'BILLING', 'BILLED')).toMatchObject({ stageOwnerId: null, stageOwnerRole: 'BillingOfficer' });
 
-    await workflow.approveCredit(card.id, users.admin.id, 'Fleet account on credit terms');
+    await db.invoice.updateMany({ where: { jobCardId: card.id }, data: { outstandingAmount: 0, status: "Paid" } });
+    const { followJobOwners } = require("./job-stage.writer") as typeof import("./job-stage.writer");
+    await followJobOwners([card.id], users.billing.id);
     expect(await expectAt(card.id, 'BILLING', 'BILLED')).toMatchObject({ stageOwnerId: users.advisor.id, stageOwnerRole: 'ServiceAdviser' });
     await act(card.id, 'SEND_TO_DELIVERY', 'advisor');
     expect(await expectAt(card.id, 'DELIVERY', 'BILLED')).toMatchObject({ stageOwnerId: users.advisor.id, stageOwnerRole: 'ServiceAdviser' });
@@ -193,23 +194,23 @@ describeDb('Staged job card on isolated local PostgreSQL', () => {
     const closed = await stages.workspace(card.id, users.advisor);
     expect(closed).toMatchObject({ stage: 'CLOSED', readOnly: true, actions: [], owner: null });
     expect(closed.summaries.map(s => [s.stage, s.state])).toEqual([
-      ['CHECK_IN', 'COMPLETED'], ['DIAGNOSIS', 'COMPLETED'], ['WARRANTY', 'SKIPPED'], ['ESTIMATE', 'COMPLETED'],
+      ['CHECK_IN', 'COMPLETED'], ['DIAGNOSIS', 'COMPLETED'], ['PARTS_CHECK', 'SKIPPED'], ['WARRANTY', 'SKIPPED'], ['ESTIMATE', 'COMPLETED'],
       ['REPAIR', 'COMPLETED'], ['QUALITY_CHECK', 'COMPLETED'], ['BILLING', 'COMPLETED'], ['DELIVERY', 'COMPLETED'],
     ]);
     expect(closed.summaries[0].by).toBe('Advisor Synthetic');
 
     const events = await db.jobStageEvent.findMany({ where: { jobCardId: card.id }, orderBy: { createdAt: 'asc' } });
     expect(events.map(e => e.toStage)).toEqual([
-      // Repair: released to the supervisor, started by them, paused and resumed.
-      'DIAGNOSIS', 'DIAGNOSIS', 'DIAGNOSIS', 'ESTIMATE', 'REPAIR', 'REPAIR', 'REPAIR', 'REPAIR', 'QUALITY_CHECK', 'BILLING', 'BILLING', 'BILLING', 'DELIVERY', 'CLOSED',
+      // Repair: released to the supervisor, started by them.
+      'DIAGNOSIS', 'DIAGNOSIS', 'DIAGNOSIS', 'ESTIMATE', 'REPAIR', 'REPAIR', 'QUALITY_CHECK', 'BILLING', 'BILLING', 'BILLING', 'DELIVERY', 'CLOSED',
     ]);
     const audits = await db.auditLog.count({ where: { action: 'JOB_STAGE_CHANGED', details: { contains: card.id } } });
     expect(audits).toBe(events.length);
     const history = await db.jobCardStatusHistory.findMany({ where: { jobCardId: card.id }, orderBy: { createdAt: 'asc' }, select: { toStatus: true } });
-    expect(history.map(h => h.toStatus)).toEqual(['IN_PROGRESS', 'WAITING_PARTS', 'IN_PROGRESS', 'QC', 'READY', 'BILLED', 'DELIVERED']);
+    expect(history.map(h => h.toStatus)).toEqual(['IN_PROGRESS', 'QC', 'READY', 'BILLED', 'DELIVERED']);
   });
 
-  it('keeps an invoiced job at billing, back to ready when the bill is cancelled, and on to delivery on credit', async () => {
+  it('keeps an invoiced job at billing, back to ready when the bill is cancelled, and rejects a legacy credit override', async () => {
     const card = await job('REPAIR', 'IN_PROGRESS');
     await labour.addJobCardLine(card.id, { labourItemId, technicianId: users.technician.id }, users.technician.id);
     await db.$transaction(tx => lines.syncLines(tx, card.id));
@@ -225,9 +226,9 @@ describeDb('Staged job card on isolated local PostgreSQL', () => {
     await billing.cancelJobBill(bill.id, users.billing.id, 'Wrong discount');
     await expectAt(card.id, 'BILLING', 'READY');
 
-    await workflow.approveCredit(card.id, users.admin.id, 'Fleet account on credit terms');
-    await act(card.id, 'SEND_TO_DELIVERY', 'advisor');
-    await expectAt(card.id, 'DELIVERY', 'READY');
+    await db.jobCard.update({ where: { id: card.id }, data: { creditApprovedById: users.admin.id } });
+    await expect(act(card.id, 'SEND_TO_DELIVERY', 'advisor')).rejects.toMatchObject({ statusCode: 409 });
+    await expectAt(card.id, 'BILLING', 'READY');
   });
 
   it('routes a warranty vehicle through the warranty officer and tells them through the outbox', async () => {

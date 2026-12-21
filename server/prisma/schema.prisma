@@ -1055,6 +1055,10 @@ enum EstimateDiscountType {
 }
 
 model Estimate {
+  payWithCredit Boolean @default(false)
+  creditPortion Decimal @default(0) @db.Decimal(18,2)
+  cashPortion Decimal @default(0) @db.Decimal(18,2)
+  grantId String?
   reviewStatus EstimateReviewStatus @default(DRAFT)
   reviewRevision Int @default(0)
   reviewedById String?
@@ -1830,6 +1834,12 @@ model VehicleOwnership {
 // ============================================================
 
 model CustomerDocument {
+  contentBase64 String?
+  fileName String?
+  mimeType String?
+  sizeBytes Int?
+  documentType String?
+  uploadedById String?
   id String @id @default(uuid())
 
   customerId String
@@ -6397,6 +6407,7 @@ model CreditCheck {
 }
 
 model CreditControlRequest {
+  isDraft Boolean @default(false)
   id           String              @id @default(uuid())
   customerId   String
   customer     Customer            @relation(fields: [customerId], references: [id], onDelete: Restrict)
@@ -6468,4 +6479,27 @@ model YearEndSnapshot {
   takenAt     DateTime @default(now())
 
   @@index([closedUpTo])
+}
+
+model OneTimeCreditGrant {
+  id String @id
+  customerId String
+  jobCardId String
+  estimateId String?
+  amount Decimal @db.Decimal(18,2)
+  paymentDays Int
+  reason String
+  status String @default("REQUESTED")
+  creditOfficerRecommendation String?
+  recommendedById String?
+  vpRemark String?
+  decidedById String?
+  createdById String
+  createdAt DateTime @default(now())
+  decidedAt DateTime?
+  usedAt DateTime?
+  settledAt DateTime?
+  closedAt DateTime?
+  invoiceId String? @unique
+  @@index([customerId,status])
 }

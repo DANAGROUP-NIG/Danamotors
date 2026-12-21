@@ -263,6 +263,8 @@ export const updateJobCardSchema = z.object({
 export const estimateBody = z
   .object({
     description: z.string().trim().min(1).max(2000),
+    payWithCredit: z.boolean().optional(),
+    acceptCashBalance: z.boolean().optional(),
     upfrontPaymentPercent: advancePercent.optional(),
 
     lines: z

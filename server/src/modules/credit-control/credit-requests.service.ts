@@ -1,3 +1,4 @@
+import { creditDocuments } from "./document-storage";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import prisma from "../../prisma/client";
@@ -7,15 +8,12 @@ import { lockParty } from "../finance/party-account.service";
 import { money } from "../finance/money";
 import { creditControlBranch, creditControlViewBranch, type CreditActor } from "./credit-check.service";
 import { notifyCreditRecipients } from "./credit-notifications";
-import { recordEstimateCreditCheck } from "./estimate-credit";
 
-// TODO(confirm): Replace this placeholder checklist once the business confirms the required documents.
-const placeholderCreditDocuments = ["MOU", "CAC certificate", "TIN certificate", "ID of signatory"];
 const configuredCreditDocuments = process.env.CREDIT_CONTROL_REQUIRED_DOCUMENTS
   ?.split(",").map(type => type.trim()).filter(Boolean) ?? [];
 export const requiredCreditDocuments = configuredCreditDocuments.length
   ? [...new Map(configuredCreditDocuments.map(type => [type.toLowerCase(), type])).values()]
-  : placeholderCreditDocuments;
+  : [];
 type RequestKind = "ONE_TIME" | "SIGNED_MOU";
 type Decision = "UNDER_REVIEW" | "RECOMMENDED" | "NOT_RECOMMENDED" | "APPROVED" | "DECLINED";
 
@@ -27,15 +25,14 @@ interface RequestInput {
   reason: string;
   jobCardId?: string;
   estimateId?: string;
-  documents?: Array<{ type: string; url?: string; pdf?: string }>;
+  draft?: boolean;
 }
 
-const cooTarget = { label: "COO", roles: [ROLES.COO], allBranches: true };
-const controlTarget = { label: "Credit Control", roles: [ROLES.CREDIT_CONTROL, ROLES.CREDIT_MANAGER, ROLES.ACCOUNT_MANAGER] };
+const vpTarget = { label: "VP", roles: [ROLES.VP], allBranches: true };
+const controlTarget = { label: "Credit Control", roles: [ROLES.CREDIT_CONTROL] };
 
 const raiseRoles = new Set<string>([
   ROLES.CCU_MANAGER, ROLES.GENERAL_CCU_MANAGER, ROLES.CCU_OFFICER,
-  ROLES.SERVICE_MANAGER, ROLES.SERVICE_ADVISOR,
 ]);
 
 function raiseBranch(actor: CreditActor, kind: RequestKind) {
@@ -48,7 +45,7 @@ function raiseBranch(actor: CreditActor, kind: RequestKind) {
 
 async function assertOnboardingDocuments(tx: Prisma.TransactionClient, customerId: string) {
   const documents = await tx.customerDocument.findMany({
-    where: { customerId, url: { not: "" } },
+    where: { customerId, OR: [{ mimeType: { not: null } }, { creditFile: { isNot: null } }] },
     select: { type: true },
   });
   const present = new Set(documents.map(document => document.type.trim().toLowerCase()));
@@ -58,6 +55,7 @@ async function assertOnboardingDocuments(tx: Prisma.TransactionClient, customerI
 
 export async function raiseCreditRequest(input: RequestInput, actor: CreditActor) {
   const branch = raiseBranch(actor, input.kind);
+  if (input.kind === "SIGNED_MOU" && (input.jobCardId || input.estimateId)) throw new BadRequestError("Submit the MOU against the corporate customer only.");
   const amount = money(input.amount);
   if (amount <= 0) throw new BadRequestError("Credit amount must be at least 0.01.");
   if (input.kind === "ONE_TIME" && (!Number.isInteger(input.creditDays) || input.creditDays < 10 || input.creditDays > 15)) {
@@ -73,12 +71,13 @@ export async function raiseCreditRequest(input: RequestInput, actor: CreditActor
   return prisma.$transaction(async tx => {
     await lockParty(tx, input.customerId);
     if (jobCardId) await tx.$queryRaw`SELECT id FROM "JobCard" WHERE id = ${jobCardId} FOR UPDATE`;
-    const [customer] = await tx.$queryRaw<Array<{ id: string; creditType: string; branchId: string }>>(Prisma.sql`
-      SELECT id, "branchId", "creditType"::text FROM "Customer" WHERE id = ${input.customerId}
+    const [customer] = await tx.$queryRaw<Array<{ id: string; type: string; creditType: string; branchId: string }>>(Prisma.sql`
+      SELECT id, type, "branchId", "creditType"::text FROM "Customer" WHERE id = ${input.customerId}
         AND "mergedIntoId" IS NULL
         ${branch ? Prisma.sql`AND "branchId" = ${branch}` : Prisma.empty}
     `);
     if (!customer) throw new NotFoundError("Customer not found.");
+    if (customer.type !== "CORPORATE") throw new BadRequestError("Only corporate customers can request credit.");
     if (customer.creditType !== "NONE") throw new ConflictError("The customer already has credit terms.");
     if (jobCardId) {
       const job = await tx.jobCard.findFirst({
@@ -98,28 +97,10 @@ export async function raiseCreditRequest(input: RequestInput, actor: CreditActor
       FROM "CreditControlRequest"
       WHERE "customerId" = ${customer.id} AND status NOT IN ('DECLINED', 'CLOSED')
     `;
-    if (existing?.replay) return { id: existing.id };
+    if (existing?.replay && input.kind === "SIGNED_MOU" && input.draft) return { id: existing.id };
     if (existing) throw new ConflictError("This customer already has an open credit request.");
     if (input.kind === "SIGNED_MOU") {
-      for (const document of input.documents ?? []) {
-        if (document.pdf) {
-          const pdf = Buffer.from(document.pdf, "base64");
-          if (pdf.length > 1536 * 1024 || !pdf.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
-            throw new BadRequestError(`${document.type} must be a PDF file no larger than 1.5 MB.`);
-          }
-          const documentId = randomUUID();
-          await tx.customerDocument.create({
-            data: { id: documentId, type: document.type, customerId: customer.id,
-              url: `/credit-control/documents/${documentId}` },
-          });
-          await tx.$executeRaw`INSERT INTO "CreditDocumentFile" ("documentId", pdf) VALUES (${documentId}, ${pdf})`;
-        } else if (document.url) {
-          await tx.customerDocument.create({
-            data: { customerId: customer.id, type: document.type, url: document.url },
-          });
-        }
-      }
-      await assertOnboardingDocuments(tx, customer.id);
+      if (!input.draft) await assertOnboardingDocuments(tx, customer.id);
     }
     const id = randomUUID();
     await tx.$executeRaw`
@@ -129,9 +110,13 @@ export async function raiseCreditRequest(input: RequestInput, actor: CreditActor
         ${new Prisma.Decimal(amount)}, ${input.creditDays}, ${input.reason}, ${actor.userId})
     `;
     await recordRequestDecision(tx, id, "RAISED", actor.userId, input.reason);
+    if (input.draft && input.kind === "SIGNED_MOU") {
+      await tx.$executeRaw`UPDATE "CreditControlRequest" SET "isDraft"=true WHERE id=${id}`;
+      return { id, warning: null };
+    }
     const warning = await notifyCreditRecipients(tx, {
       eventId: id, branchId: customer.branchId, actorId: actor.userId,
-      targets: input.kind === "SIGNED_MOU" ? [cooTarget] : [controlTarget],
+      targets: input.kind === "SIGNED_MOU" ? [vpTarget] : [controlTarget, vpTarget],
       type: "CREDIT_REQUEST_RAISED", title: "Credit request raised",
       message: "A credit request is waiting for review.", link: "/credit-control",
     });
@@ -161,6 +146,7 @@ interface RequestRow {
   amount: Prisma.Decimal;
   creditDays: number;
   branchId: string;
+  customerType: string;
   currentType: string;
 }
 
@@ -168,23 +154,24 @@ export function canTransitionCreditRequest(kind: RequestKind, status: RequestRow
   const final = target === "APPROVED" || target === "DECLINED";
   if (kind === "SIGNED_MOU") return final && status === "RAISED";
   if (target === "UNDER_REVIEW") return status === "RAISED";
-  if (final) return status === "RECOMMENDED" || status === "NOT_RECOMMENDED";
+  if (final) return status === "RAISED" || status === "UNDER_REVIEW" || status === "RECOMMENDED" || status === "NOT_RECOMMENDED";
   return status === "UNDER_REVIEW";
 }
 
 export async function decideCreditRequest(id: string, target: Decision, comment: string, actor: CreditActor) {
   const final = target === "APPROVED" || target === "DECLINED";
-  if (final && actor.role !== ROLES.COO) throw new ForbiddenError("Only the COO can decide credit requests.");
+  if (final && actor.role !== ROLES.VP) throw new ForbiddenError("Only the VP can decide credit requests.");
+  if (!comment.trim()) throw new BadRequestError("Enter a remark for this decision.");
   const branch = final ? null : creditControlBranch(actor);
   return prisma.$transaction(async tx => {
     const load = async () => {
       const [row] = await tx.$queryRaw<RequestRow[]>(Prisma.sql`
         SELECT request.id, request.kind::text, request.status::text, request.amount,
           request."creditDays", request."customerId", request."jobCardId",
-          customer."branchId", customer."creditType"::text AS "currentType"
+          customer.type AS "customerType", customer."branchId", customer."creditType"::text AS "currentType"
         FROM "CreditControlRequest" request
         JOIN "Customer" customer ON customer.id = request."customerId"
-        WHERE request.id = ${id} AND customer."mergedIntoId" IS NULL
+        WHERE request.id = ${id} AND NOT request."isDraft" AND customer."mergedIntoId" IS NULL
           ${branch ? Prisma.sql`AND customer."branchId" = ${branch} AND (
           request."jobCardId" IS NULL OR EXISTS (
             SELECT 1 FROM "JobCard" job WHERE job.id = request."jobCardId" AND job."branchId" = ${branch}
@@ -209,21 +196,25 @@ export async function decideCreditRequest(id: string, target: Decision, comment:
     await tx.$executeRaw`UPDATE "CreditControlRequest" SET status = ${target}::"CreditRequestStatus" WHERE id = ${id}`;
     if (target === "APPROVED") await activateCredit(tx, request, actor.userId);
     await recordRequestDecision(tx, id, target, actor.userId, comment);
+    if (request.kind === "ONE_TIME") {
+      if (final) await tx.$executeRaw`UPDATE "OneTimeCreditGrant" SET "vpRemark"=${comment}, "decidedById"=${actor.userId}, "decidedAt"=CURRENT_TIMESTAMP WHERE id=${id}`;
+      else if (target !== "UNDER_REVIEW") await tx.$executeRaw`UPDATE "OneTimeCreditGrant" SET "creditOfficerRecommendation"=${comment}, "recommendedById"=${actor.userId} WHERE id=${id}`;
+    }
     const targets = final
       ? request.kind === "SIGNED_MOU"
         ? [controlTarget]
         : [
             controlTarget,
-            { label: "CCU", roles: [ROLES.CCU_OFFICER, ROLES.CCU_MANAGER] },
+            { label: "CCU", roles: [ROLES.CCU_OFFICER, ROLES.CCU_MANAGER, ROLES.GENERAL_CCU_MANAGER] },
             { label: "Service manager", roles: [ROLES.SERVICE_MANAGER] },
             { label: "Service advisors", roles: [ROLES.SERVICE_ADVISOR] },
             ...(target === "APPROVED" ? [
               { label: "Workshop manager", roles: [ROLES.WORKSHOP_MANAGER] },
-              { ...cooTarget, userId: actor.userId },
+              { ...vpTarget, userId: actor.userId },
             ] : []),
           ]
-      : target === "UNDER_REVIEW" ? [] : [cooTarget];
-    const wording = target === "APPROVED" ? "approved" : target === "DECLINED" ? "declined" : "ready for COO review";
+      : target === "UNDER_REVIEW" ? [] : [vpTarget];
+    const wording = target === "APPROVED" ? "approved" : target === "DECLINED" ? "declined" : "ready for VP review";
     const warning = targets.length ? await notifyCreditRecipients(tx, {
       eventId: id, branchId: request.branchId, actorId: actor.userId, targets,
       type: `CREDIT_REQUEST_${target}`, title: `Credit request ${wording}`,
@@ -235,6 +226,7 @@ export async function decideCreditRequest(id: string, target: Decision, comment:
 
 async function activateCredit(tx: Prisma.TransactionClient, request: RequestRow, actorId: string) {
   const { customerId, jobCardId, amount, creditDays } = request;
+  if (request.customerType !== "CORPORATE") throw new BadRequestError("Only corporate customers can receive credit.");
   if (request.currentType !== "NONE") throw new ConflictError("The customer already has credit terms.");
   if (request.kind === "SIGNED_MOU") {
     await assertOnboardingDocuments(tx, customerId);
@@ -255,40 +247,18 @@ async function activateCredit(tx: Prisma.TransactionClient, request: RequestRow,
       throw new ConflictError("The linked job is closed or already billed.");
     }
   }
-  const type = request.kind === "ONE_TIME" ? "ONE_TIME_APPROVED" : "SIGNED_MOU";
+  if (request.kind === "ONE_TIME") return;
+  const type = "SIGNED_MOU";
   await tx.$queryRaw`SELECT set_config('danamotors.credit_terms_actor', ${actorId}, true)`;
   await tx.$executeRaw`
     UPDATE "Customer" SET "creditType" = ${type}::"CreditType", "creditLimit" = ${amount.toNumber()},
       "creditDays" = ${creditDays}, "updatedAt" = CURRENT_TIMESTAMP WHERE id = ${customerId}
   `;
-  if (request.kind === "SIGNED_MOU") {
-    await tx.$executeRaw`
-      INSERT INTO "CreditCheck" (id, "estimateId", "customerId", amount)
-      SELECT gen_random_uuid()::text, latest.id, ${customerId}, ROUND(latest.amount::numeric, 2)
-      FROM "JobCard" job
-      CROSS JOIN LATERAL (
-        SELECT estimate.id, estimate.amount FROM "Estimate" estimate
-        WHERE estimate."jobCardId" = job.id
-        ORDER BY estimate.version DESC, estimate."createdAt" DESC, estimate.id DESC LIMIT 1
-      ) latest
-      WHERE job."customerId" = ${customerId} AND job."billedAt" IS NULL
-        AND UPPER(job.status) NOT IN ('BILLED', 'DELIVERED', 'CLOSED', 'CANCELLED', 'CANCELED')
-      ON CONFLICT ("estimateId") DO NOTHING
-    `;
-  }
-  if (jobCardId) {
-    const latest = await tx.estimate.findFirst({
-      where: { jobCardId },
-      orderBy: [{ version: "desc" }, { createdAt: "desc" }, { id: "desc" }],
-      select: { id: true, amount: true },
-    });
-    if (latest) await recordEstimateCreditCheck(tx, customerId, latest.id, undefined, latest.amount.toNumber());
-  }
 }
 
 export async function listCreditRequests(actor: CreditActor, page: number, limit: number) {
-  const coo = actor.role === ROLES.COO;
-  const branch = coo ? null : creditControlViewBranch(actor);
+  const vp = actor.role === ROLES.VP;
+  const branch = vp ? null : creditControlBranch(actor);
   const rows = await prisma.$queryRaw<Array<{
     id: string;
     customerId: string;
@@ -301,7 +271,8 @@ export async function listCreditRequests(actor: CreditActor, page: number, limit
     jobCardId: string | null;
     decisionComment: string | null;
   }>>(Prisma.sql`
-    SELECT request.id, request."customerId", request.kind::text, request.status::text,
+    SELECT request.id, request."isDraft", request."customerId", request.kind::text,
+      CASE WHEN grant_record.status IN ('USED','SETTLED','CLOSED','CANCELLED') THEN grant_record.status ELSE request.status::text END AS status,
       request.amount, request."creditDays", request.reason, request."jobCardId",
       (SELECT decision.comment FROM "CreditRequestDecision" decision
         WHERE decision."requestId" = request.id AND decision.status =
@@ -309,6 +280,7 @@ export async function listCreditRequests(actor: CreditActor, page: number, limit
         AND decision.status <> 'RAISED') AS "decisionComment",
       COALESCE(NULLIF(customer."companyName", ''), CONCAT_WS(' ', customer."firstName", customer."lastName")) AS "customerName"
     FROM "CreditControlRequest" request
+    LEFT JOIN "OneTimeCreditGrant" grant_record ON grant_record.id=request.id
     JOIN "Customer" customer ON customer.id = request."customerId"
     WHERE customer."mergedIntoId" IS NULL
     ${branch ? Prisma.sql`AND customer."branchId" = ${branch} AND (
@@ -316,8 +288,8 @@ export async function listCreditRequests(actor: CreditActor, page: number, limit
             SELECT 1 FROM "JobCard" job WHERE job.id = request."jobCardId" AND job."branchId" = ${branch}
           )
         )` : Prisma.empty}
-    ${coo ? Prisma.sql`AND (
-      (request.kind = 'SIGNED_MOU' AND request.status = 'RAISED')
+    ${vp ? Prisma.sql`AND NOT request."isDraft" AND (
+      request.status IN ('RAISED', 'UNDER_REVIEW')
       OR request.status IN ('RECOMMENDED', 'NOT_RECOMMENDED')
       OR EXISTS (
         SELECT 1 FROM "CreditRequestDecision" decision
@@ -332,15 +304,15 @@ export async function listCreditRequests(actor: CreditActor, page: number, limit
   const documentCustomers = requests.filter(row => row.kind === "SIGNED_MOU").map(row => row.customerId);
   const documents = documentCustomers.length ? await prisma.customerDocument.findMany({
     where: { customerId: { in: documentCustomers } },
-    select: { customerId: true, type: true, url: true },
+    select: { customerId: true, type: true, url: true, mimeType: true, fileName: true, sizeBytes: true, uploadedAt: true, uploadedById: true, documentType: true },
     orderBy: [{ uploadedAt: "desc" }, { id: "desc" }],
   }) : [];
   const byCustomer = new Map<string, Array<{ type: string; url: string }>>();
   for (const document of documents) {
     const officialType = requiredCreditDocuments.find(type => type.toLowerCase() === document.type.trim().toLowerCase());
-    if (!officialType || !(document.url.startsWith("https://") || /^\/credit-control\/documents\/[a-f0-9-]{36}$/.test(document.url))) continue;
+    if ((!officialType && !document.mimeType) || !(document.url.startsWith("https://") || /^\/credit-control\/documents\/[a-f0-9-]{36}$/.test(document.url))) continue;
     const list = byCustomer.get(document.customerId) ?? [];
-    if (!list.some(item => item.type === officialType)) list.push({ type: officialType, url: document.url });
+    list.push({ ...document, type: officialType ?? document.type });
     byCustomer.set(document.customerId, list);
   }
   return {
@@ -350,17 +322,16 @@ export async function listCreditRequests(actor: CreditActor, page: number, limit
 }
 
 export async function getCreditDocument(id: string, actor: CreditActor) {
-  const coo = actor.role === ROLES.COO;
-  const branch = coo ? null : creditControlViewBranch(actor);
-  const [file] = await prisma.$queryRaw<Array<{ pdf: Buffer }>>(Prisma.sql`
-    SELECT file.pdf FROM "CreditDocumentFile" file
-    JOIN "CustomerDocument" doc ON doc.id = file."documentId"
+  const vp = actor.role === ROLES.VP;
+  const branch = vp ? null : creditControlViewBranch(actor);
+  const [file] = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+    SELECT doc.id FROM "CustomerDocument" doc
     JOIN "Customer" customer ON customer.id = doc."customerId"
     WHERE doc.id = ${id} AND customer."mergedIntoId" IS NULL
       ${branch ? Prisma.sql`AND customer."branchId" = ${branch}` : Prisma.empty}
-      ${coo ? Prisma.sql`AND EXISTS (
+      ${vp ? Prisma.sql`AND EXISTS (
         SELECT 1 FROM "CreditControlRequest" request
-        WHERE request."customerId" = customer.id AND request.kind = 'SIGNED_MOU'
+        WHERE request."customerId" = customer.id AND NOT request."isDraft" AND request.kind = 'SIGNED_MOU'
           AND (request.status = 'RAISED' OR EXISTS (
             SELECT 1 FROM "CreditRequestDecision" decision WHERE decision."requestId" = request.id
               AND decision."actorId" = ${actor.userId} AND decision.status IN ('APPROVED', 'DECLINED')
@@ -368,5 +339,23 @@ export async function getCreditDocument(id: string, actor: CreditActor) {
       )` : Prisma.empty}
   `);
   if (!file) throw new NotFoundError("Credit document not found.");
-  return Buffer.from(file.pdf);
+  const result = await creditDocuments.read(prisma, id);
+  if (!result) throw new NotFoundError("Credit document not found.");
+  return result;
+}
+
+export async function submitDraft(id: string, actor: CreditActor) {
+  const branchId = creditControlBranch(actor);
+  return prisma.$transaction(async tx => {
+    const [draft] = await tx.$queryRaw<Array<{ customerId: string }>>`
+      SELECT r."customerId" FROM "CreditControlRequest" r JOIN "Customer" c ON c.id=r."customerId"
+      WHERE r.id=${id} AND r."isDraft" AND r.kind='SIGNED_MOU' AND c."branchId"=${branchId}
+      AND c.type='CORPORATE' AND c."mergedIntoId" IS NULL AND c."creditType"='NONE' FOR UPDATE`;
+    if (!draft) throw new BadRequestError("Select an unsubmitted draft for a corporate customer in your branch.");
+    await assertOnboardingDocuments(tx, draft.customerId);
+    await tx.$executeRaw`UPDATE "CreditControlRequest" SET "isDraft"=false WHERE id=${id}`;
+    const warning = await notifyCreditRecipients(tx, { eventId: id, branchId, actorId: actor.userId, targets: [vpTarget],
+      type: "CREDIT_REQUEST_RAISED", title: "Credit profile submitted", message: "Review the signed MOU request.", link: "/credit-control" });
+    return { id, warning };
+  });
 }

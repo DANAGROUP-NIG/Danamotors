@@ -295,51 +295,6 @@
  *       }
  *     }
  *   },
- *   "/service/job-cards/{id}/credit-approval": {
- *     "post": {
- *       "tags": [
- *         "Workshop"
- *       ],
- *       "summary": "Branch admin: approve credit delivery for a READY job with an audit reason",
- *       "security": [
- *         {
- *           "BearerAuth": []
- *         }
- *       ],
- *       "responses": {
- *         "200": {
- *           "description": "Successful operation"
- *         },
- *         "400": {
- *           "description": "Validation or business-rule failure"
- *         },
- *         "403": {
- *           "description": "Insufficient permission"
- *         }
- *       },
- *       "requestBody": {
- *         "required": true,
- *         "content": {
- *           "application/json": {
- *             "example": {
- *               "remarks": "Approved corporate credit terms"
- *             }
- *           }
- *         }
- *       },
- *       "parameters": [
- *         {
- *           "in": "path",
- *           "name": "id",
- *           "required": true,
- *           "schema": {
- *             "type": "string",
- *             "format": "uuid"
- *           }
- *         }
- *       ]
- *     }
- *   },
  *   "/portal/catalogue": {
  *     "get": {
  *       "tags": [

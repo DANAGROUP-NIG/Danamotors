@@ -648,7 +648,7 @@ export const NAV_GROUPS: NavGroup[] = [
       },
       {
         label: "Apply advance",
-        href: "/credit-applications",
+        href: "/apply-advance",
         icon: Wallet,
         permissions: ["credit:application:create"],
       },
@@ -656,12 +656,12 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "Credit Control",
-    permissions: ["creditcontrol:view", "creditcontrol:request:approve"],
+    permissions: ["creditcontrol:view", "creditcontrol:approve"],
     items: [{
       label: "Credit Control",
       href: "/credit-control",
       icon: Wallet,
-      permissions: ["creditcontrol:view", "creditcontrol:request:approve"],
+      permissions: ["creditcontrol:view", "creditcontrol:approve"],
     }],
   },
   {

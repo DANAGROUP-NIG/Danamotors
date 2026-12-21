@@ -299,7 +299,7 @@ describeDb("Billing: ready, notify, invoice, pay and delivery on isolated local 
     await expect(step.setWashed(jobId, ADVISOR_ACTOR(), false)).rejects.toMatchObject({ statusCode: 409 });
   });
 
-  it("accepts a storage charge as a bill line, cancels the bill back to ready, and lets credit through unpaid", async () => {
+  it("accepts a storage charge as a bill line, cancels the bill back to ready, and rejects manual credit approval", async () => {
     const jobId = await jobAtBilling();
     await step.markReady(jobId, ADVISOR_ACTOR(), { requestId: randomUUID(), channel: "SMS", note: null });
     await db.customerContact.updateMany({ where: { jobCardId: jobId }, data: { contactedAt: new Date(Date.now() - 3 * DAY - 60_000) } });
@@ -317,17 +317,9 @@ describeDb("Billing: ready, notify, invoice, pay and delivery on isolated local 
     expect(view).toMatchObject({ status: "READY", invoice: null, cancelledBill: { number: invoice.invoiceNumber, reason: "Wrong labour hours, rebilling.", by: "biller Synthetic" } });
     expect(await db.jobCard.findUniqueOrThrow({ where: { id: jobId }, select: { stage: true } })).toEqual({ stage: "BILLING" });
 
-    // Credit: the service manager approves; the screen names who and when; delivery is allowed unpaid.
-    expect((await step.view(jobId, managerActor())).access.canApproveCredit).toBe(true);
-    expect((await step.view(jobId, ADVISOR_ACTOR())).access.canApproveCredit).toBe(false);
-    await workflow.approveCredit(jobId, users.manager.id, "Fleet customer on 30-day terms.");
-    view = await step.view(jobId, ADVISOR_ACTOR());
-    expect(view.credit).toMatchObject({ by: "manager Synthetic", role: "ServiceManager" });
-    expect(view.credit!.at).toBeInstanceOf(Date);
-    expect(view.deliveryProblem).toBeNull();
-    const workspace = await sendToDelivery(jobId);
-    expect(workspace.stage).toBe("DELIVERY");
-    expect(await db.jobCard.findUniqueOrThrow({ where: { id: jobId }, select: { status: true } })).toEqual({ status: "READY" });
+    expect((await step.view(jobId, managerActor())).access.canApproveCredit).toBe(false);
+    await expect(workflow.approveCredit(jobId, users.manager.id, "Fleet")).rejects.toThrow("Manual job credit approval");
+    await expect(sendToDelivery(jobId)).rejects.toMatchObject({ statusCode: 409 });
   });
 
   it("refuses ready and notice actions off the Billing step", async () => {

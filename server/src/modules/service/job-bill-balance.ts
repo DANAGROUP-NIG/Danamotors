@@ -1,3 +1,4 @@
+import { coveredDelivery } from "../credit-control/estimate-credit";
 import type { Prisma } from "@prisma/client";
 import type prisma from "../../prisma/client";
 import { money } from "../finance/money";
@@ -22,8 +23,7 @@ export async function activeBillFor(db: Db, jobCardId: string) {
  * holds such a job.
  */
 export async function hasBalanceToCollect(db: Db, jobCardId: string): Promise<boolean> {
-  const job = await db.jobCard.findUniqueOrThrow({ where: { id: jobCardId }, select: { creditApprovedById: true } });
-  if (job.creditApprovedById) return false;
+  if (await coveredDelivery(db, jobCardId)) return false;
   const bill = await activeBillFor(db, jobCardId);
   return !!bill && money(bill.outstandingAmount) > 0;
 }
