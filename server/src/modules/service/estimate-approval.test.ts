@@ -1,3 +1,8 @@
+jest.mock("../credit-control/estimate-credit", () => ({
+  ...jest.requireActual("../credit-control/estimate-credit"),
+  assertEstimateCreditApproved: jest.fn().mockResolvedValue(undefined),
+}));
+
 import { Prisma } from '@prisma/client';
 import { assertApprovedOperation, latestEstimateQuery, reviewApprovedScope, type ApprovalEstimate, type ScopeLine } from './estimate-approval';
 import { estimateContentHash } from './estimate-signature';

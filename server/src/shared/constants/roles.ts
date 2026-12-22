@@ -1261,6 +1261,8 @@ export const ROLE_PERMISSIONS: Record<RoleType, PermissionType[]> = Object.fromE
   Object.entries<PermissionType[]>({
     ...existingRolePermissions,
     ...newRolePermissions,
+    // TODO(confirm) Keep Credit Manager on shared grants until its duties are defined.
+    [ROLES.CREDIT_MANAGER]: [],
     [ROLES.CREDIT_CONTROL]: creditReviewerPermissions,
     [ROLES.VP]: [PERMISSIONS.CREDIT_CONTROL_REQUEST_APPROVE],
     ...Object.fromEntries([ROLES.CCU_MANAGER, ROLES.GENERAL_CCU_MANAGER, ROLES.CCU_OFFICER].map(role => [

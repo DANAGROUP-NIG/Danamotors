@@ -1,3 +1,8 @@
+jest.mock("../credit-control/estimate-credit", () => ({
+  ...jest.requireActual("../credit-control/estimate-credit"),
+  assertEstimateCreditApproved: jest.fn().mockResolvedValue(undefined),
+}));
+
 jest.mock('../../prisma/client', () => ({ __esModule: true, default: { documentTerms: { findFirst: jest.fn().mockResolvedValue(null) },
   $transaction: jest.fn(), $queryRaw: jest.fn(),
   estimate: { findUnique: jest.fn(), findMany: jest.fn(), update: jest.fn() },

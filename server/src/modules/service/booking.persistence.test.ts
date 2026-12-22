@@ -47,13 +47,15 @@ it('uses the vehicle lock to reject missing vehicles before reading related reco
     return callback({ $queryRaw: lock } as unknown as Prisma.TransactionClient);
   });
   await expect(createBooking(input)).rejects.toThrow('Vehicle not found');
-  expect(lock).toHaveBeenCalledTimes(2);
+  expect(lock).toHaveBeenCalledTimes(1);
+  expect(lock).toHaveBeenCalledWith(expect.arrayContaining([expect.stringContaining('FROM "Vehicle"'), " FOR UPDATE"]), input.vehicleId);
 });
 
 it('rejects a duplicate under the vehicle lock before allocating a number or writing', async () => {
   const lock = jest.fn().mockResolvedValue([{ id: input.vehicleId }]);
   const duplicate = jest.fn().mockImplementation(async () => {
-    expect(lock).toHaveBeenCalledTimes(2);
+    expect(lock).toHaveBeenCalledTimes(1);
+    expect(lock).toHaveBeenCalledWith(expect.arrayContaining([expect.stringContaining('FROM "Vehicle"'), " FOR UPDATE"]), input.vehicleId);
     return { id: 'existing-booking' };
   });
   transaction.mockImplementation(async callback => {
