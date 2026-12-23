@@ -2715,6 +2715,14 @@ async function main() {
         }
         const portions = new Map<R, { lid: string | null; q: number }[]>();
         for (const x of rs) for (const l of x.lines) portions.set(l, spread(slots.get(pkey(l)), rq(l.qty ?? 0)));
+        // Short on the STN line = only what legacy's SRNs declared short (on the line's last portion, as the SRN lines
+        // carry it). The rest of a shortfall stays outstanding and can still be received, as legacy allowed a further
+        // SRN on an STN (user 2026-12-23: 690 STNs were partly received with nothing left to receive).
+        const declaredShort = new Map<string, number>();
+        for (const x of rs) for (const l of x.lines) {
+          const lid = portions.get(l)?.at(-1)?.lid ?? slots.get(pkey(l))?.at(-1)?.lid;
+          if (lid) declaredShort.set(lid, (declaredShort.get(lid) ?? 0) + srnShortOf(l));
+        }
         const id = randomUUID(), { at, created } = stnTimes(t, "10:00");
         // Billed rate and VAT as legacy has them (stnRetail, stnVat): over every legacy line, as the bill amount was.
         const retail = stnRetail(t, lines, "qty"), rateOf = (l: R) => stnDisc(l, retail ? l.retailrate : l.dealerrate);
@@ -2731,7 +2739,8 @@ async function main() {
           const q = rq(l.qty ?? 0);
           if (!pid || q <= 0) { st.lineNoPart += pid ? 0 : 1; continue; }
           const rec = rs.length ? Math.min(q, slotOf.get(l)!.got) : 0;
-          if (rs.length && rec < q) short = true;
+          const shortQty = rs.length ? rq(Math.min(q - rec, declaredShort.get(slotOf.get(l)!.lid) ?? 0)) : 0;
+          if (rs.length && rec + shortQty < q) short = true; // something still to receive
           const lid = slotOf.get(l)!.lid, rate = rateOf(l), amount = Math.round(q * rate * 100) / 100, tax = Math.round(amount * vat) / 100;
           if (!lineIdBy.has(pkey(l))) lineIdBy.set(pkey(l), lid);
           const xk = stnLineKey(l.part, l.partflag, l.orderno, l.partordered, l.flagordered);
@@ -2739,7 +2748,7 @@ async function main() {
           if (!t.cancelled) move(gb.get(from)!.id!, pid, "TRANSFER_OUT", -q, id, at, `Legacy STN ${clean(t.store)} ${t.bill}`, loginId(src, t.userid));
           const asked = s(l.partordered) ? partId.get(pkey({ part: l.partordered, partflag: l.flagordered ?? l.partflag })) : undefined;
           stnLines.push({ id: lid, stnId: id, requestedPartId: asked ?? pid, partId: pid, isAlternate: !!asked && asked !== pid, quantity: q, unitRate: rate, amount, vatPercent: vat || (l.taxper ?? 0),
-            taxAmount: tax, receivedQuantity: rec, shortQuantity: rs.length ? q - rec : 0, createdAt: created });
+            taxAmount: tax, receivedQuantity: rec, shortQuantity: shortQty, createdAt: created });
           const ok = stnOrderKey(src.db, t.store, l);
           if (ok) stnLineOrders.push({ lineId: lid, stnId: id, key: ok });
           tq += q; tv += amount; tt += tax;

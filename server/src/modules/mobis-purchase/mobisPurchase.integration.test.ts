@@ -88,6 +88,14 @@ describeDb("Mobis purchase receiving (database)", () => {
     await expect(service.importMit(invoice(), user.id)).rejects.toThrow(/already imported/);
   });
 
+  it("refuses a Mobis invoice already on a migrated MIT saved under legacy's Mobis name", async () => {
+    // Migrated MITs carry "MOBIS PARTS MIDDLE EAST", new ones "MOBIS": one vendor (found on the migrated data, 2026-12-23).
+    await prisma.materialInTransit.create({
+      data: { mitNumber: `L${run}`, destinationBranchId: cpd.id, vendor: "MOBIS PARTS MIDDLE EAST", invoiceNumber: `C6KA${run}`, status: "RECEIVED" },
+    });
+    await expect(service.importMit({ ...invoice(), invoiceNumber: `c6ka${run}` }, user.id)).rejects.toThrow(`Mobis invoice c6ka${run} was already imported as MIT L${run}`);
+  });
+
   it("generates one MRN, posts accepted stock to CPD and records damaged and short", async () => {
     const [mitRow] = await service.listMobisMits({ search: `A6EA${run}` });
     const mit = await service.getMobisMit(mitRow.id);

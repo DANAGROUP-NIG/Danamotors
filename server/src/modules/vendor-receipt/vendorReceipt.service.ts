@@ -301,7 +301,7 @@ export class VendorReceiptService {
 
       // Lines: the corrected set, or the current lines re-costed at a new rate.
       const wanted = input.lines ?? mrn.lines.map((l) => ({ partId: l.partId, quantity: l.receivedQuantity, unitPrice: l.unitPrice, remarks: l.remarks ?? undefined }));
-      const checked = checkReceiptLines(wanted, conversionRate);
+      const checked = checkReceiptLines(wanted, conversionRate, new Map(mrn.lines.map((l) => [l.partId, l.unitPrice])));
       const changes = diffReceiptLines(
         mrn.lines.map((l) => ({ id: l.id, partId: l.partId, partNumber: l.part.partNumber, receivedQuantity: l.receivedQuantity, unitPrice: l.unitPrice, returnedQuantity: l.returnedQuantity })),
         checked,

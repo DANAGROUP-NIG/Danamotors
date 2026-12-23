@@ -1894,7 +1894,8 @@ export class StockTransferService {
         const caseLines = stn.cases.flatMap((c) =>
           c.lines.filter((cl) => cl.stnLineId === line.id).map((cl) => ({ id: cl.id, caseId: c.id, quantity: cl.quantity })),
         );
-        for (const cl of resizeCaseLines(caseLines, newQuantity)) {
+        // Legacy STNs were not always packed in cases (e.g. CPD-2026000375): a line in no case has no case to resize.
+        for (const cl of caseLines.length ? resizeCaseLines(caseLines, newQuantity) : []) {
           if (cl.quantity === 0) await tx.transferCaseLine.delete({ where: { id: cl.id } });
           else await tx.transferCaseLine.update({ where: { id: cl.id }, data: { quantity: cl.quantity } });
         }

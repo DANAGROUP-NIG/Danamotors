@@ -431,4 +431,19 @@ describeDb("STN changes (database)", () => {
     expect(opening.quantity).toBe(5);
     await prisma.inventoryStock.update({ where: { branchId_partId: { branchId: cpd.id, partId: filter.id } }, data: { reservedQuantity: 0 } });
   });
+
+  it("edits a quantity on an STN with no cases, as legacy STNs often were (found on the migrated data, 2026-12-23)", async () => {
+    await setStock(branch.id, filter.id, 5);
+    const stn = await service.createDirectStn(
+      { sourceBranchId: branch.id, destinationBranchId: abuja.id, remarks: "Legacy-style, unpacked", lines: [{ partId: filter.id, quantity: 4 }] },
+      manager.id,
+    );
+    // A migrated STN carries no case rows.
+    await prisma.transferCaseLine.deleteMany({ where: { stnLineId: { in: stn.lines.map((l) => l.id) } } });
+    await prisma.transferCase.deleteMany({ where: { stnId: stn.id } });
+    const edited = await service.editStn(stn.id, manager.id, { reason: "One short in the store", lines: [{ stnLineId: stn.lines[0].id, quantity: 3 }] });
+    expect(edited.lines[0]).toMatchObject({ quantity: 3 });
+    expect(edited.cases).toHaveLength(0);
+    expect(await stockOf(branch.id, filter.id)).toMatchObject({ quantity: 2 });
+  });
 });

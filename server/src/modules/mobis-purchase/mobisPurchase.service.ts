@@ -140,14 +140,16 @@ export class MobisPurchaseService {
     const branch = await prisma.branch.findUnique({ where: { id: input.destinationBranchId } });
     if (!branch) throw new NotFoundError("Receiving branch not found");
 
-    const duplicate = await prisma.materialInTransit.findFirst({
-      where: {
-        vendor,
-        invoiceNumber: { equals: invoiceNumber, mode: "insensitive" },
-        status: { not: MitStatus.CANCELLED },
-      },
-      select: { mitNumber: true },
-    });
+    // Same invoice from the same vendor. Migrated MITs carry legacy's vendor name ("MOBIS PARTS MIDDLE EAST", or none on
+    // the oldest), new ones "MOBIS": every Mobis spelling is one vendor, or a legacy Mobis invoice could be loaded twice.
+    const sameVendor = (other: string | null) =>
+      isMobisVendor(vendor) ? !other || isMobisVendor(other) : other?.trim().toUpperCase() === vendor.trim().toUpperCase();
+    const duplicate = (
+      await prisma.materialInTransit.findMany({
+        where: { invoiceNumber: { equals: invoiceNumber, mode: "insensitive" }, status: { not: MitStatus.CANCELLED } },
+        select: { mitNumber: true, vendor: true },
+      })
+    ).find((m) => sameVendor(m.vendor));
     if (duplicate) {
       throw new ConflictError(`${vendorLabel} invoice ${invoiceNumber} was already imported as MIT ${duplicate.mitNumber}`);
     }
