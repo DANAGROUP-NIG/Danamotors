@@ -404,7 +404,8 @@ export const updateStockLocationSchema = z.object({
   body: z
     .object({
       rackLocation: optionalLocationText(40),
-      binCard: optionalLocationText(20),
+      // Legacy PARTBAL.bincard holds 40 (CPD keeps several bins in it, e.g. "8C2/20A4/16D1/8C2/16D1/WH-4-KP1").
+      binCard: optionalLocationText(40),
       minimumStock: qtyNumber()
         .nonnegative("Minimum stock must be 0 or more")
         .optional(),

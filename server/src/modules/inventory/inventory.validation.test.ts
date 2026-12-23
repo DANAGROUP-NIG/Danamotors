@@ -3,6 +3,7 @@ import {
   updatePartMasterSchema,
   listPartsQuerySchema,
   stockQuerySchema,
+  updateStockLocationSchema,
 } from "./inventory.validation";
 
 const validCreateInput = {
@@ -174,5 +175,14 @@ describe("legacy part master fields", () => {
   it("rejects a zero MOQ or conversion factor", async () => {
     await expect(createPartMasterSchema.parseAsync({ body: { ...base, moq: 0 } })).rejects.toThrow();
     await expect(createPartMasterSchema.parseAsync({ body: { ...base, conversionFactor: 0 } })).rejects.toThrow();
+  });
+});
+
+describe("updateStockLocationSchema", () => {
+  const params = { branchId: "c92ccb46-d083-5ec1-8e86-ebdd56060439", partId: "c92ccb46-d083-5ec1-8e86-ebdd56060440" };
+  it("takes a 40-character bin card, as legacy PARTBAL.bincard (CPD keeps several bins in it)", () => {
+    const binCard = "8C2/20A4/16D1/8C2/16D1/WH-4-KP1/WH-5-KP2"; // 40
+    expect(updateStockLocationSchema.safeParse({ params, body: { binCard } }).success).toBe(true);
+    expect(updateStockLocationSchema.safeParse({ params, body: { binCard: binCard + "X" } }).success).toBe(false);
   });
 });
