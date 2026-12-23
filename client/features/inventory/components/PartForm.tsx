@@ -13,7 +13,7 @@ import { useFetchBranches } from "@/features/branches/hooks/useFetchBranches";
 import { useCreatePart, useOpeningStock, useUpdatePart } from "../hooks/use-part-mutations";
 import { usePriceCategories } from "../hooks/use-parts";
 import { MasterOptions } from "@/components/forms/MasterOptions";
-import { partMasterSchema, type PartMasterFormInput, type PartMasterFormValues } from "../schemas/inventory.schema";
+import { partMasterSchema, partMasterSchemaKeepingZeroRate, type PartMasterFormInput, type PartMasterFormValues } from "../schemas/inventory.schema";
 import type { PartMaster, PartMasterPayload } from "../types/inventory.types";
 import { codeLabel, PART_FLAG_LABELS, PART_TYPE_LABELS } from "../lib/part-codes";
 import { NumberInput } from "@/components/forms/NumberInput";
@@ -104,7 +104,8 @@ export function PartForm({ part, onSuccess, onCancel }: PartFormProps) {
     watch,
     formState: { errors, isDirty, dirtyFields },
   } = useForm<PartMasterFormInput, unknown, PartMasterFormValues>({
-    resolver: zodResolver(partMasterSchema),
+    // A legacy part with dealer rate 0 can still be edited (or blocked) as long as the rate is left at 0.
+    resolver: zodResolver(isEdit && part?.unitRate === 0 ? partMasterSchemaKeepingZeroRate : partMasterSchema),
     defaultValues: toDefaults(part),
   });
 
