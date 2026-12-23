@@ -152,6 +152,19 @@ Then open `http://localhost:3001`. If you set
 `MIGRATION_CHECK_PASSWORD`, sign in as `migration@kiaplaza.local` (or `MIGRATION_CHECK_EMAIL`) with that password.
 Without it, the migration user is created switched off.
 
+### Checking the document numbers
+
+`check_sequences.ts` checks that every document series the app numbers (MRN, SRN, MIT, STN, indent, gate pass, CPO,
+counter sale, challan, vendor return, stock take and the rest) will next hand out a number above the highest legacy
+number loaded, so new documents cannot clash with migrated ones. It only reads, and exits 1 if any series would clash:
+
+```powershell
+npx ts-node --transpile-only migration/check_sequences.ts                      # from server/: the simulation
+npx ts-node --transpile-only migration/check_sequences.ts <database url>       # any other database
+```
+
+A new document type added to `DOC_TYPES` fails the check until it is mapped in the script.
+
 ### Kia Plaza only
 
 Name only the Kia Plaza database in `-Sources` (`<database>:<home store>:<stock stores>`). You need only its backup

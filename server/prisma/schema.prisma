@@ -589,17 +589,17 @@ model Customer {
   companyType       String?
   vendorType        String?
   mrnRateType       String?
-  governmentVehicle Boolean                @default(false)
-  ownCompanyVehicle Boolean                @default(false)
+  governmentVehicle Boolean    @default(false)
+  ownCompanyVehicle Boolean    @default(false)
   creditLimit       Float?
-  creditType        CreditType             @default(NONE)
+  creditType        CreditType @default(NONE)
   creditChecks      CreditCheck[]
   creditRequests    CreditControlRequest[]
   creditTermChanges CreditTermChange[]
   // Legacy Organization: the corporate group this customer belongs to.
   organizationId    String?
-  organization      Customer?              @relation("CustomerOrganization", fields: [organizationId], references: [id], onDelete: SetNull)
-  members           Customer[]             @relation("CustomerOrganization")
+  organization      Customer?  @relation("CustomerOrganization", fields: [organizationId], references: [id], onDelete: SetNull)
+  members           Customer[] @relation("CustomerOrganization")
 
   // Read-only compatibility cache, derived by financial-document triggers.
   creditBalance     Float                  @default(0)
@@ -920,12 +920,12 @@ model JobCard {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  inspections    Inspection[]
-  estimates      Estimate[]
-  partIssuances  PartIssuance[]
-  invoices       Invoice[]
-  labourLines    JobCardLabour[]
-  billedAt       DateTime?
+  inspections   Inspection[]
+  estimates     Estimate[]
+  partIssuances PartIssuance[]
+  invoices      Invoice[]
+  labourLines   JobCardLabour[]
+  billedAt      DateTime?
   creditRequests CreditControlRequest[]
 
   indentLines BranchIndentLine[] @relation("IndentLineJobCard")
@@ -1058,21 +1058,21 @@ enum EstimateDiscountType {
 }
 
 model Estimate {
-  reviewStatus          EstimateReviewStatus @default(DRAFT)
-  reviewRevision        Int                  @default(0)
-  reviewedById          String?
-  reviewedAt            DateTime?
-  rejectionRemark       String?
+  reviewStatus EstimateReviewStatus @default(DRAFT)
+  reviewRevision Int @default(0)
+  reviewedById String?
+  reviewedAt DateTime?
+  rejectionRemark String?
   partsVatSnapshot      Json?
   customerRemarks       String?
   /// The suggested advance as a share of the customer total. The advisor types an amount; it is kept to
   /// 12 decimal places so the amount converts back exactly.
-  upfrontPaymentPercent Decimal              @default(60) @db.Decimal(16, 12)
+  upfrontPaymentPercent Decimal             @default(60) @db.Decimal(16, 12)
   remarks               String?
-  version               Int                  @default(1)
-  supersedesId          String?              @unique
-  supersedes            Estimate?            @relation("EstimateVersions", fields: [supersedesId], references: [id], onDelete: Restrict)
-  successor             Estimate?            @relation("EstimateVersions")
+  version               Int                 @default(1)
+  supersedesId          String?             @unique
+  supersedes            Estimate?           @relation("EstimateVersions", fields: [supersedesId], references: [id], onDelete: Restrict)
+  successor             Estimate?           @relation("EstimateVersions")
   signatures            EstimateSignature[]
 
   estimateNumber String?   @unique
@@ -1515,9 +1515,9 @@ model PartBinHistory {
 
   // Legacy ChangeFrom: P = Part Master, B = stock taking "Update Bin Location in Part Master"
   // (with the batch). Filters the report as the legacy Bin Location Updation Mismatch report did.
-  source      BinChangeSource    @default(PART_MASTER)
+  source      BinChangeSource @default(PART_MASTER)
   stockTakeId String?
-  stockTake   StockTake?         @relation(fields: [stockTakeId], references: [id], onDelete: SetNull)
+  stockTake   StockTake?      @relation(fields: [stockTakeId], references: [id], onDelete: SetNull)
   // MIT_RECEIPT: the MIT being checked when the bin was moved.
   mitId       String?
   mit         MaterialInTransit? @relation(fields: [mitId], references: [id], onDelete: SetNull)
@@ -1849,7 +1849,7 @@ model CustomerDocument {
   url  String
 
   creditFile CreditDocumentFile?
-  metadata   Json?
+  metadata Json?
 
   uploadedAt DateTime @default(now())
 
@@ -1883,7 +1883,7 @@ model ServiceHistory {
 // ============================================================
 
 model Invoice {
-  partsVatSnapshot    Json?
+  partsVatSnapshot Json?
   jobCards            JobCard[]             @relation("WarrantyJobBills")
   taxRegisterSnapshot Json?
   billType            String?
@@ -1910,18 +1910,18 @@ model Invoice {
   partsTotal            Float    @default(0)
   kiaSpareTotal         Decimal? @db.Decimal(18, 2)
   nonKiaSpareTotal      Decimal? @db.Decimal(18, 2)
-  labourTotal           Float    @default(0)
-  partsDiscountPercent  Float    @default(0)
-  labourDiscountPercent Float    @default(0)
-  partsDiscountAmount   Float    @default(0)
+  labourTotal           Float @default(0)
+  partsDiscountPercent  Float @default(0)
+  labourDiscountPercent Float @default(0)
+  partsDiscountAmount   Float @default(0)
   // Counter sale: legacy trade discount (line %) and handling (line %), in naira.
-  tradeDiscountAmount   Float    @default(0)
-  handlingAmount        Float    @default(0)
-  labourDiscountAmount  Float    @default(0)
-  vatRate               Float    @default(7.5)
-  vatAmount             Float    @default(0)
-  roundOff              Float    @default(0)
-  outstandingAmount     Float    @default(0)
+  tradeDiscountAmount   Float @default(0)
+  handlingAmount        Float @default(0)
+  labourDiscountAmount  Float @default(0)
+  vatRate               Float @default(7.5)
+  vatAmount             Float @default(0)
+  roundOff              Float @default(0)
+  outstandingAmount     Float @default(0)
 
   serviceAdvisorId String?
   serviceAdvisor   User?   @relation("InvoiceServiceAdvisor", fields: [serviceAdvisorId], references: [id], onDelete: SetNull)
@@ -2071,7 +2071,7 @@ model InvoiceLine {
   handlingPercent      Float?
   // Dealer rate when billed, so revenue and margin reports do not move with later price changes.
   unitCost             Float?
-  returnedQuantity     Float                   @default(0)
+  returnedQuantity     Float                     @default(0)
   returnLines          CounterSaleReturnLine[]
   caseLines            TransferCaseLine[]
 
@@ -2821,38 +2821,38 @@ model LabourRate {
 }
 
 model EstimateLine {
-  discountType     EstimateDiscountType?
-  discountValue    Decimal?              @db.Decimal(18, 2)
-  grossAmount      Decimal?              @db.Decimal(18, 2)
-  discountAmount   Decimal?              @db.Decimal(18, 2)
-  netAmount        Decimal?              @db.Decimal(18, 2)
-  vatRate          Decimal?              @db.Decimal(5, 2)
-  vatAmount        Decimal?              @db.Decimal(18, 2)
-  lineTotal        Decimal?              @db.Decimal(18, 2)
-  id               String                @id @default(uuid())
+  discountType EstimateDiscountType?
+  discountValue Decimal? @db.Decimal(18, 2)
+  grossAmount Decimal? @db.Decimal(18, 2)
+  discountAmount Decimal? @db.Decimal(18, 2)
+  netAmount Decimal? @db.Decimal(18, 2)
+  vatRate Decimal? @db.Decimal(5, 2)
+  vatAmount Decimal? @db.Decimal(18, 2)
+  lineTotal Decimal? @db.Decimal(18, 2)
+  id               String          @id @default(uuid())
   estimateId       String
-  estimate         Estimate              @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+  estimate         Estimate        @relation(fields: [estimateId], references: [id], onDelete: Cascade)
   type             String
   referenceId      String?
   // Part lines: the part source code the rate was priced from. Internal only; never shown to the customer.
   partSource       String?
   description      String
-  quantity         Decimal               @default(1) @db.Decimal(12, 2)
-  rate             Decimal               @default(0) @db.Decimal(18, 2)
-  amount           Decimal               @default(0) @db.Decimal(18, 2)
+  quantity         Decimal         @default(1) @db.Decimal(12, 2)
+  rate             Decimal         @default(0) @db.Decimal(18, 2)
+  amount           Decimal         @default(0) @db.Decimal(18, 2)
   /// Who pays: from the warranty check (finding item payer); CUSTOMER when nobody decided otherwise.
-  payer            FindingPayer          @default(CUSTOMER)
+  payer            FindingPayer    @default(CUSTOMER)
   /// The customer's answer for a customer-pay line on this revision. Null until decided; other payers stay null.
   customerDecision LineDecision?
   /// The diagnosed item this line was drafted from. Null for lines the advisor added.
   findingItemId    String?
-  findingItem      JobFindingItem?       @relation(fields: [findingItemId], references: [id], onDelete: SetNull)
+  findingItem      JobFindingItem? @relation(fields: [findingItemId], references: [id], onDelete: SetNull)
   /// The customer request (complaint) the line answers, for the customer's view grouped by request.
   complaintId      String?
-  complaint        JobComplaint?         @relation(fields: [complaintId], references: [id], onDelete: SetNull)
-  sortOrder        Int                   @default(0)
+  complaint        JobComplaint?   @relation(fields: [complaintId], references: [id], onDelete: SetNull)
+  sortOrder        Int             @default(0)
   /// Supplementary revisions: copied from the revision before, with its decision. The customer decides only the other lines.
-  carriedOver      Boolean               @default(false)
+  carriedOver      Boolean         @default(false)
   workLines        JobWorkLine[]
 
   @@index([estimateId])
@@ -2940,16 +2940,16 @@ model VehicleCatalogMake {
 }
 
 model VehicleCatalogModel {
-  id              String                     @id @default(uuid())
-  makeId          String
-  make            VehicleCatalogMake         @relation(fields: [makeId], references: [id], onDelete: Restrict)
-  name            String
-  searchName      String
-  aliases         String[]
-  yearStart       Int
-  yearEnd         Int?
-  generations     VehicleCatalogGeneration[]
-  vehicles        Vehicle[]
+  id          String                     @id @default(uuid())
+  makeId      String
+  make        VehicleCatalogMake         @relation(fields: [makeId], references: [id], onDelete: Restrict)
+  name        String
+  searchName  String
+  aliases     String[]
+  yearStart   Int
+  yearEnd     Int?
+  generations VehicleCatalogGeneration[]
+  vehicles    Vehicle[]
   // Workshop models linked to this catalogue model.
   workshopMasters WorkshopMaster[]
 
@@ -2958,16 +2958,16 @@ model VehicleCatalogModel {
 }
 
 model VehicleCatalogGeneration {
-  id              String                 @id @default(uuid())
-  modelId         String
-  model           VehicleCatalogModel    @relation(fields: [modelId], references: [id], onDelete: Restrict)
-  name            String
-  yearStart       Int
-  yearEnd         Int?
-  bodyType        String?
-  sourceOrdinal   Int                    @default(0)
-  engines         VehicleCatalogEngine[]
-  vehicles        Vehicle[]
+  id            String                 @id @default(uuid())
+  modelId       String
+  model         VehicleCatalogModel    @relation(fields: [modelId], references: [id], onDelete: Restrict)
+  name          String
+  yearStart     Int
+  yearEnd       Int?
+  bodyType      String?
+  sourceOrdinal Int                    @default(0)
+  engines       VehicleCatalogEngine[]
+  vehicles      Vehicle[]
   workshopMasters WorkshopMaster[]
 
   @@unique([modelId, name, yearStart, sourceOrdinal])
@@ -3260,7 +3260,7 @@ model BranchIndentLine {
 
   // What will no longer be supplied (legacy cancelledQty, CancelBy, CancelDate, CancelRemark).
   // The latest cancellation is recorded; approvedQuantity drops to what has shipped.
-  cancelledQuantity Float     @default(0)
+  cancelledQuantity Float       @default(0)
   cancelledAt       DateTime?
   cancelledById     String?
   cancelledBy       User?     @relation("IndentLineCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
@@ -3387,7 +3387,7 @@ model StockTransferNote {
 
   // Guards the single stock deduction for this STN.
   stockDeducted Boolean @default(false)
-  totalQuantity Float   @default(0)
+  totalQuantity Float     @default(0)
   // Goods at the dealer rate, without VAT: what the receiving branch books.
   totalValue    Float   @default(0)
   // VAT on the sender's STN: legacy charged 7.5% on taxable parts under tax forms L and Z only.
@@ -3509,7 +3509,7 @@ model TransferCase {
   status        TransferCaseStatus @default(PACKED)
   packerName    String?
   weight        Float?
-  totalQuantity Float              @default(0)
+  totalQuantity Float                @default(0)
 
   createdById String?
   createdBy   User?   @relation("TransferCaseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
@@ -3609,7 +3609,7 @@ model MaterialInTransit {
 
   transitDate   DateTime @default(now())
   totalCases    Int      @default(0)
-  totalQuantity Float    @default(0)
+  totalQuantity Float      @default(0)
   totalAmount   Float    @default(0)
   remarks       String?
 
@@ -3623,7 +3623,7 @@ model MaterialInTransit {
   // Usually one MRN; a legacy MIT part-received on one MRN takes its other lines on a later MRN.
   mrns              MaterialReceiptNote[]   @relation("MrnMit")
   // MRNs raised against this MIT and later cancelled; the MIT went back in transit each time.
-  cancelledMrns     MaterialReceiptNote[]   @relation("MrnCancelledMit")
+  cancelledMrns     MaterialReceiptNote[] @relation("MrnCancelledMit")
   handheldDocuments HandheldDocument[]
   binChanges        PartBinHistory[]
 
@@ -3685,7 +3685,7 @@ model MaterialReceiptNote {
 
   // Set when source = MOBIS.
   mitId          String?
-  mit            MaterialInTransit? @relation("MrnMit", fields: [mitId], references: [id], onDelete: Restrict)
+  mit   MaterialInTransit? @relation("MrnMit", fields: [mitId], references: [id], onDelete: Restrict)
   // A cancelled Mobis MRN lets go of its MIT (mitId is cleared) so the MIT can be received again on a new MRN, as in
   // legacy; the MIT it was raised against is kept here.
   cancelledMitId String?
@@ -3717,9 +3717,9 @@ model MaterialReceiptNote {
   receiptDate    DateTime  @default(now())
   remarks        String?
 
-  totalReceived   Float     @default(0)
-  totalDamaged    Float     @default(0)
-  totalShort      Float     @default(0)
+  totalReceived   Float       @default(0)
+  totalDamaged    Float       @default(0)
+  totalShort      Float       @default(0)
   // Value of accepted stock in local currency (unit price x conversion rate).
   totalValue      Float     @default(0)
   // Vendor MRNs: VAT under tax form Z (legacy charged 7.5% on taxable parts only under Z), the
@@ -3797,7 +3797,7 @@ model MaterialReceiptLine {
   // Vendor MRNs: VAT on this line (tax form Z, taxable part) and units returned to the vendor so far.
   vatPercent       Float @default(0)
   taxAmount        Float @default(0)
-  returnedQuantity Float @default(0)
+  returnedQuantity Float   @default(0)
 
   remarks String?
 
@@ -3847,7 +3847,7 @@ model VendorReturn {
   fullReturn Boolean  @default(false)
   remarks    String?
 
-  totalQuantity Float @default(0)
+  totalQuantity Float   @default(0)
   totalValue    Float @default(0)
   taxAmount     Float @default(0)
   roundOff      Float @default(0)
@@ -4002,8 +4002,8 @@ model VehicleModel {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  vehicles       Vehicle[]
-  campaigns      CampaignModel[]
+  vehicles  Vehicle[]
+  campaigns CampaignModel[]
   // Workshop models (WorkshopMaster MODEL) whose vehicles take this policy.
   workshopModels WorkshopMaster[]
 
@@ -4548,7 +4548,7 @@ model CustomerOrder {
   status          CustomerOrderStatus @default(OPEN)
   remarks         String?
 
-  totalQuantity Float @default(0)
+  totalQuantity Float   @default(0)
   totalAmount   Float @default(0)
 
   createdById  String?
@@ -4576,12 +4576,12 @@ model CustomerOrderLine {
 
   orderedQuantity         Float
   // Picked = reserved in CPD stock and waiting to be billed.
-  pickedQuantity          Float @default(0)
+  pickedQuantity          Float   @default(0)
   // Of the picked units, how many a posted handheld pick has confirmed on the shelf. Only the rest
   // (picked - checked) goes to a handheld; billing uses checked units first.
-  handheldCheckedQuantity Float @default(0)
-  billedQuantity          Float @default(0)
-  cancelledQuantity       Float @default(0)
+  handheldCheckedQuantity Float   @default(0)
+  billedQuantity          Float   @default(0)
+  cancelledQuantity       Float   @default(0)
   retailRate              Float
   amount                  Float
 
@@ -4723,7 +4723,7 @@ model DispatchChallanLine {
   partId           String
   part             SparePart       @relation(fields: [partId], references: [id], onDelete: Restrict)
   quantity         Float
-  returnedQuantity Float           @default(0)
+  returnedQuantity Float             @default(0)
   rate             Float
   amount           Float
 
@@ -4865,7 +4865,7 @@ model StockTakeLine {
 
   // Null until counted.
   countedQuantity Float?
-  damagedQuantity Float     @default(0)
+  damagedQuantity Float       @default(0)
   // Every bin the part was found in, joined with "/" (legacy FinalBin).
   countedBins     String?
   remarks         String?
@@ -4928,7 +4928,7 @@ model StockTakeCount {
   sheet           StockTakeSheet? @relation(fields: [sheetId], references: [id], onDelete: SetNull)
   binLocation     String?
   quantity        Float
-  damagedQuantity Float           @default(0)
+  damagedQuantity Float             @default(0)
   remarks         String?
   correction      Boolean         @default(false)
   countedAt       DateTime        @default(now())
@@ -5118,7 +5118,7 @@ model HandheldDocumentLine {
   // Device result: picked or received in good condition, damaged (MIT), why less than expected,
   // and a different part scanned in place of the expected one (substitute, for the store to decide).
   quantity          Float?
-  damagedQuantity   Float                @default(0)
+  damagedQuantity   Float                  @default(0)
   shortReason       HandheldShortReason?
   scannedPartNumber String?
   // The source the picker chose with "Pick another flag" (source records share their main part's number).
@@ -5411,26 +5411,26 @@ model BranchSettings {
   booksClosedUpTo DateTime? @db.Date
 
   // Billing
-  labourVatPercent               Float   @default(7.5)
+  labourVatPercent        Float   @default(7.5)
   // Job bills are rounded down to a multiple of this (legacy RoundOffValue).
-  roundOffValue                  Int     @default(10)
+  roundOffValue           Int     @default(10)
   /// Terms clause 4: when the customer declines all work, the larger of this amount and
   /// estimationChargePercent of the estimate's customer total is proposed.
-  estimationChargeMinimum        Decimal @default(25000) @db.Decimal(18, 2)
-  estimationChargePercent        Decimal @default(10) @db.Decimal(5, 2)
+  estimationChargeMinimum Decimal @default(25000) @db.Decimal(18, 2)
+  estimationChargePercent Decimal @default(10) @db.Decimal(5, 2)
   /// Terms clause 3: storage is free for this many hours after the customer is first told the
   /// vehicle is ready, then storageDailyRate is proposed per started day at billing.
-  storageFreeHours               Int     @default(48)
-  storageDailyRate               Decimal @default(2000) @db.Decimal(18, 2)
+  storageFreeHours        Int     @default(48)
+  storageDailyRate        Decimal @default(2000) @db.Decimal(18, 2)
   /// Delivery (phase 9): the post-service follow-up call is due this many days after delivery.
-  psfFollowUpDays                Int     @default(2)
+  psfFollowUpDays         Int     @default(2)
   /// Workshop board (phase 10): minutes a job may spend in a step before its time shows amber
   /// (over target) or red (over twice the target). Repair, waiting parts and ready have no target.
-  stageTargetCheckInMinutes      Int     @default(30)
-  stageTargetDiagnosisMinutes    Int     @default(120)
-  stageTargetWarrantyMinutes     Int     @default(120)
-  stageTargetEstimateMinutes     Int     @default(120)
-  stageTargetQualityCheckMinutes Int     @default(60)
+  stageTargetCheckInMinutes      Int @default(30)
+  stageTargetDiagnosisMinutes    Int @default(120)
+  stageTargetWarrantyMinutes     Int @default(120)
+  stageTargetEstimateMinutes     Int @default(120)
+  stageTargetQualityCheckMinutes Int @default(60)
 
   // Workshop rules. A job is a repeat when it is within either limit of the vehicle's last billed job.
   repeatWindowDays Int     @default(15)
@@ -5611,7 +5611,7 @@ model PartRequisitionLine {
   location             String?
   binCard              String?
   quantityRequired     Float
-  quantityIssued       Float           @default(0)
+  quantityIssued       Float             @default(0)
   rate                 Decimal         @db.Decimal(18, 2)
   warrantyRate         Decimal?        @db.Decimal(18, 2)
   amount               Decimal         @db.Decimal(18, 2)
@@ -6411,37 +6411,37 @@ enum CreditRequestStatus {
 }
 
 model CreditCheck {
-  id          String            @id @default(uuid())
-  estimateId  String            @unique
-  estimate    Estimate          @relation(fields: [estimateId], references: [id], onDelete: Restrict)
-  customerId  String
-  customer    Customer          @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  amount      Decimal           @db.Decimal(18, 2)
-  status      CreditCheckStatus @default(PENDING)
-  decidedById String?
-  decidedAt   DateTime?
-  comment     String?
-  createdAt   DateTime          @default(now())
+  id             String            @id @default(uuid())
+  estimateId     String            @unique
+  estimate       Estimate          @relation(fields: [estimateId], references: [id], onDelete: Restrict)
+  customerId     String
+  customer       Customer          @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  amount         Decimal           @db.Decimal(18, 2)
+  status         CreditCheckStatus @default(PENDING)
+  decidedById    String?
+  decidedAt      DateTime?
+  comment        String?
+  createdAt      DateTime          @default(now())
 
   @@index([customerId, status])
 }
 
 model CreditControlRequest {
-  id          String                  @id @default(uuid())
-  customerId  String
-  customer    Customer                @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  jobCardId   String?
-  jobCard     JobCard?                @relation(fields: [jobCardId], references: [id], onDelete: Restrict)
-  estimateId  String?
-  estimate    Estimate?               @relation(fields: [estimateId], references: [id], onDelete: Restrict)
-  kind        CreditRequestKind
-  status      CreditRequestStatus     @default(RAISED)
-  amount      Decimal                 @db.Decimal(18, 2)
-  creditDays  Int
-  reason      String
-  createdById String
-  createdAt   DateTime                @default(now())
-  decisions   CreditRequestDecision[]
+  id           String              @id @default(uuid())
+  customerId   String
+  customer     Customer            @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  jobCardId    String?
+  jobCard      JobCard?            @relation(fields: [jobCardId], references: [id], onDelete: Restrict)
+  estimateId   String?
+  estimate     Estimate?           @relation(fields: [estimateId], references: [id], onDelete: Restrict)
+  kind         CreditRequestKind
+  status       CreditRequestStatus @default(RAISED)
+  amount       Decimal             @db.Decimal(18, 2)
+  creditDays   Int
+  reason       String
+  createdById  String
+  createdAt    DateTime            @default(now())
+  decisions    CreditRequestDecision[]
 
   @@index([customerId, status])
   @@index([jobCardId])
@@ -6461,15 +6461,15 @@ model CreditRequestDecision {
 }
 
 model CreditTermChange {
-  id         String   @id @default(uuid())
-  customerId String
-  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  actorId    String
-  oldLimit   Decimal? @db.Decimal(18, 2)
-  newLimit   Decimal? @db.Decimal(18, 2)
-  oldDays    Int?
-  newDays    Int?
-  createdAt  DateTime @default(now())
+  id          String     @id @default(uuid())
+  customerId  String
+  customer    Customer   @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  actorId     String
+  oldLimit    Decimal?   @db.Decimal(18, 2)
+  newLimit    Decimal?   @db.Decimal(18, 2)
+  oldDays     Int?
+  newDays     Int?
+  createdAt   DateTime   @default(now())
 
   @@index([customerId, createdAt])
 }

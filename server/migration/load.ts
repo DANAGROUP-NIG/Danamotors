@@ -38,6 +38,9 @@ const cutoverAt = lagos(cutover, "23:59");
 const REPEAT_REVIEW_DAYS = 90;
 // A legacy date with its time column (CONVERT 108 "hh:mm"); legacy writes 00:00 when no time was taken, so the default stands in.
 const lagosAt = (d: string, hm: any, def: string) => lagos(String(d).slice(0, 10), typeof hm === "string" && /^\d{2}:\d{2}$/.test(hm) && hm !== "00:00" ? hm : def);
+// Legacy CHAR fields can hold a NUL character (KP challanhead.transport: 16,297 rows of a lone \u0000), which Postgres
+// text cannot store; it shows as nothing in legacy, so it is dropped when an export is read (an escaped "\\u0000" is kept).
+const readJson = (file: string) => JSON.parse(readFileSync(file, "utf8").replace(/(?<!\\)((?:\\\\)*)\\u0000/g, "$1"));
 const s = (v: any) => (v === null || v === undefined || String(v).trim() === "" ? null : String(v).trim());
 const int = (v: any) => (v === null || v === undefined || Number.isNaN(Number(v)) ? null : Math.round(Number(v)));
 const title = (t: string) => t.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase()).replace(/\bKia\b/g, "Kia").replace(/\b(Ii|Iv|Pdi|Kp\d?|Cuc|Cpd|Dml|Pst|Qsb)\b/g, (m) => m.toUpperCase());
@@ -289,12 +292,12 @@ type Source = {
 const sources: Source[] = [];
 for (let i = 0; i < srcArgs.length; i += 3) {
   const dir = srcArgs[i];
-  const meta = existsSync(join(dir, "meta.json")) ? JSON.parse(readFileSync(join(dir, "meta.json"), "utf8")) : { database: basename(dir).replace(/_\d{4}-\d{2}-\d{2}$/, "") };
+  const meta = existsSync(join(dir, "meta.json")) ? readJson(join(dir, "meta.json")) : { database: basename(dir).replace(/_\d{4}-\d{2}-\d{2}$/, "") };
   if (meta.cutover && meta.cutover !== cutover) throw new Error(`${dir} was exported for cutover ${meta.cutover}, not ${cutover}`);
   const src: Source = {
     db: meta.database, dir, home: srcArgs[i + 1].toUpperCase(), stockStores: new Set(srcArgs[i + 2].split(",").map((x) => x.trim().toUpperCase())), meta, cache: new Map(),
     label: "", storeKey: new Map(), homeKey: "", name: "", customerId: new Map(),
-    read(name) { if (!this.cache.has(name)) this.cache.set(name, JSON.parse(readFileSync(join(this.dir, `${name}.json`), "utf8"))); return this.cache.get(name)!; },
+    read(name) { if (!this.cache.has(name)) this.cache.set(name, readJson(join(this.dir, `${name}.json`))); return this.cache.get(name)!; },
   };
   sources.push(src);
 }
@@ -769,7 +772,7 @@ async function main() {
   {
     const catSrc = partOrder.find((x) => existsSync(join(x.dir, "hist", "catalogue.json")));
     if (catSrc) {
-      const rows: R[] = JSON.parse(readFileSync(join(catSrc.dir, "hist", "catalogue.json"), "utf8"));
+      const rows: R[] = readJson(join(catSrc.dir, "hist", "catalogue.json"));
       const seen = new Set<string>();
       const data: R[] = [];
       for (const r of rows) {
@@ -782,7 +785,7 @@ async function main() {
       }
       for (const c of chunk(data, 5000)) await prisma.partCatalogueItem.createMany({ data: c as any, skipDuplicates: true });
       const dupFile = join(catSrc.dir, "hist", "catalogue_dups.json");
-      const dups: R[] = existsSync(dupFile) ? JSON.parse(readFileSync(dupFile, "utf8")) : [];
+      const dups: R[] = existsSync(dupFile) ? readJson(dupFile) : [];
       for (const d of dups) add("Mobis catalogue — part number listed more than once (latest kept)", `| ${d.part} | ${d.n} | ${d.partdesc ?? ""} |`);
       // The other databases hold their own copy of the list (2026-12-17 on 10.1.172.133: KP and CPD have the same
       // 606,376 parts, descriptions and dealer rates; CPD moved 19 wheels to category X/Z, changing their retail rate).
@@ -791,7 +794,7 @@ async function main() {
       for (const other of partOrder.filter((x) => x !== catSrc && existsSync(join(x.dir, "hist", "catalogue.json")))) {
         const seenOther = new Set<string>();
         let onlyThere = 0, differ = 0;
-        for (const r of JSON.parse(readFileSync(join(other.dir, "hist", "catalogue.json"), "utf8")) as R[]) {
+        for (const r of readJson(join(other.dir, "hist", "catalogue.json")) as R[]) {
           const no = s(r.part);
           if (!no || seenOther.has(no)) continue;
           seenOther.add(no);
@@ -835,7 +838,7 @@ async function main() {
       const st = { rows: 0, edited: 0, deleted: 0, otherDb: 0, gone: 0, goneOtherDb: 0, afterCutover: 0, noRate: 0 };
       for (const y of years) {
         const data: Prisma.PartRateHistoryCreateManyInput[] = [];
-        for (const r of JSON.parse(readFileSync(join(dir, `rates_${y}.json`), "utf8")) as R[]) {
+        for (const r of readJson(join(dir, `rates_${y}.json`)) as R[]) {
           st.rows++;
           const flag = s(r.partflag) ?? "O";
           const key = histPartKey(r.part, r.partflag);
@@ -882,7 +885,7 @@ async function main() {
       if (!existsSync(file)) continue;
       const st = { rows: 0, noPart: 0, noBranch: 0, stockTake: 0, afterCutover: 0 };
       const data: Prisma.PartBinHistoryCreateManyInput[] = [];
-      for (const r of JSON.parse(readFileSync(file, "utf8")) as R[]) {
+      for (const r of readJson(file) as R[]) {
         st.rows++;
         const key = histPartKey(r.part, r.partflag);
         const pid = key ? partId.get(key) : undefined;
@@ -1640,7 +1643,7 @@ async function main() {
     if (!existsSync(dir)) { add("Warnings", `- ${src.db}: no history exported (run with -Export -AllHistory).`); continue; }
     if (!readdirSync(dir).some((f) => f.startsWith("jobs_"))) continue; // no workshop in this database
     const years = [...new Set(readdirSync(dir).map((f) => /^jobs_(\d{4})\.json$/.exec(f)?.[1]).filter(Boolean) as string[])].sort();
-    const readY = (name: string, y: string): R[] => JSON.parse(readFileSync(join(dir, `${name}_${y}.json`), "utf8"));
+    const readY = (name: string, y: string): R[] => readJson(join(dir, `${name}_${y}.json`));
     const openKeys = new Set(src.read("open_jobs").map((j) => `${j.trantype}|${j.job}`));
     // Job part returns (legacy requisitionreturnheader / detail, 2026-12-23): each return names the requisition and part
     // it returns. Loaded as the app records a return: a PartReturn on the issue (Completed) and a RETURNED stock movement
@@ -1648,7 +1651,7 @@ async function main() {
     // count them in the line's qtyreturned).
     const retKey = (r: R) => `${r.t}|${s(r.store)}|${s(r.series)}|${s(r.requisition)}|${String(r.part).toUpperCase()}|${s(r.partflag)}`;
     const retFile = join(dir, "job_returns.json");
-    const jobReturns = groupBy((existsSync(retFile) ? (JSON.parse(readFileSync(retFile, "utf8")) as R[]) : []).filter((r) => !r.cancelled), retKey);
+    const jobReturns = groupBy((existsSync(retFile) ? (readJson(retFile) as R[]) : []).filter((r) => !r.cancelled), retKey);
     for (const list of jobReturns.values()) {
       for (const r of list) { const x = stnTimes({ entered: r.entered, billdate: r.dt }, "15:00"); r.at = x.at; r.created = x.created; r.left = r.qtyreturn ?? 0; }
       list.sort((a, b) => a.at.getTime() - b.at.getTime());
@@ -1766,7 +1769,10 @@ async function main() {
           id, requisitionNumber: number("Requisition", src, `${p.t === "P" ? "P" : ""}${s(p.series) ?? ""}${s(p.requisition)}`, true), requisitionDate: x.at,
           branchId: branchOf(src, p.store) ?? homeId(src), jobCardId: j.id, chargeType: reqCharge(p), engineerId: staffOf(src, p.mechanic, "Requisition mechanic"),
           pickingListNumber: s(p.picklist), status: p.hcancel ? "CANCELLED" : "ISSUED", createdById: madeBy(src, p.userid, "Job part requisitions") ?? migrationUser,
-          cancelReason: p.hcancel ? "Cancelled in legacy (no date or reason recorded)" : null, createdAt: x.created,
+          // Legacy kept only the cancelled flag; the app requires a date and a user on a cancellation
+          // (PartRequisition_cancel_reason_check): the requisition's own date and the migration account.
+          cancelReason: p.hcancel ? "Cancelled in legacy (no date or reason recorded)" : null,
+          cancelledAt: p.hcancel ? x.at : null, cancelledById: p.hcancel ? migrationUser : null, createdAt: x.created,
         });
         st.requisitions++; if (p.hcancel) st.reqCancelled++;
         return id;
@@ -1938,7 +1944,7 @@ async function main() {
     // it, else NOT_REVIEWED (counts as a repeat, kept out of the review queue; decided 2026-12-15). Flagged automatically at opening in legacy (repeatdays / repeatmileage), so source AUTOMATIC; no window recorded.
     {
       const file = join(dir, "repeats.json");
-      const repeats: R[] = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
+      const repeats: R[] = existsSync(file) ? readJson(file) : [];
       const reasonId = new Map((await prisma.workshopMaster.findMany({ where: { kind: "REPEAT_REASON" }, select: { id: true, code: true } })).map((r) => [r.code, r.id]));
       const rs = { noJob: 0, noPrev: 0, twice: 0, status: new Map<string, number>() };
       const repRows: R[] = [], reasonRows: R[] = [], done = new Set<string>();
@@ -1974,7 +1980,7 @@ async function main() {
     // (servbook.job or Job.booking); cancelled → CANCELLED; neither → NO_SHOW (the customer did not come).
     {
       const file = join(dir, "bookings_hist.json");
-      const books: R[] = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
+      const books: R[] = existsSync(file) ? readJson(file) : [];
       const bs = { noVehicle: 0, noCustomer: 0, linked: 0, status: new Map<string, number>() };
       const rows: R[] = [], links: [string, string][] = [], linkedJobs = new Set<string>();
       for (const b of books) {
@@ -2041,7 +2047,7 @@ async function main() {
     const dir = join(src.dir, "hist");
     const years = existsSync(dir) ? readdirSync(dir).map((f) => /^cs_(\d{4})\.json$/.exec(f)?.[1]).filter(Boolean).sort() as string[] : [];
     if (!years.length) continue;
-    const readF = (name: string): R[] => JSON.parse(readFileSync(join(dir, `${name}.json`), "utf8"));
+    const readF = (name: string): R[] => readJson(join(dir, `${name}.json`));
     // Legacy sale forms L (VAT) and X (transfer without VAT). P, Y and Z are purchase forms Lagos sometimes billed with:
     // P and Y charged no VAT (as X), Z charged VAT (as L). They load as the form that behaves the same, with the legacy
     // form in the notes (table 33 review, user 2026-12-23).
@@ -2207,7 +2213,7 @@ async function main() {
     const st = { n: 0, value: 0, cancelled: 0, noCustomer: 0, noCustomerValue: 0, placeholder: 0, modes: new Map<string, number>() };
     for (const y of years) {
       const rows: R[] = [];
-      for (const r of JSON.parse(readFileSync(join(dir, `rc_${y}.json`), "utf8")) as R[]) {
+      for (const r of readJson(join(dir, `rc_${y}.json`)) as R[]) {
         let customerId = src.customerId.get(r.customer) ?? null;
         if (!customerId) { customerId = await placeholderFor(src, s(r.customer) ?? null); st.placeholder++; }
         if (!customerId) { st.noCustomer++; st.noCustomerValue += r.amount ?? 0; add("Receipts history — not loaded (customer not in our masters)", `| ${src.db} | ${r.recno} | ${r.recdt} | ${r.customer ?? ""} | ${money(r.amount ?? 0)} | ${s(r.remarks) ?? ""} |`); continue; }
@@ -2232,10 +2238,23 @@ async function main() {
   // cancelled MRNs load cancelled (listed); quantities are whole units.
   if (ALL) {
     const vendorIds = new Map((await prisma.customer.findMany({ where: { code: { startsWith: "V-" } }, select: { id: true, code: true } })).map((v) => [v.code!.slice(2), v.id]));
+    // Stand-in party for an MRN whose vendor code is no legacy vendor: code X-<db label>-V-<code>, first name "Deleted
+    // customer" so the app's placeholder filter (customer-placeholder.ts) hides it; not a vendor, so no picker offers it.
+    const standIns = new Map<string, string>();
+    const standInVendor = async (src: Source, code: string | null, name: string | null) => {
+      const k = `${src.label}|${code ?? ""}`;
+      let id = standIns.get(k);
+      if (!id) {
+        id = (await prisma.customer.create({ data: { code: `X-${src.label}-V-${code ?? "NONE"}`, firstName: "Deleted customer", lastName: code ?? "none",
+          companyName: name ?? (code ? `Vendor ${code} (not a vendor in legacy)` : "No vendor on the MRN"), type: "CORPORATE", partyStatus: "CUSTOMER", branchId: homeId(src) } })).id;
+        standIns.set(k, id);
+      }
+      return id;
+    };
     for (const src of sources) {
       const dir = join(src.dir, "hist");
       if (!existsSync(join(dir, "p_mrn.json"))) continue;
-      const readF = (name: string): R[] => JSON.parse(readFileSync(join(dir, `${name}.json`), "utf8"));
+      const readF = (name: string): R[] => readJson(join(dir, `${name}.json`));
       const vendorName = new Map(src.read("vendors").map((v) => [v.customer, s(v.custname) ?? v.customer]));
       const pk = (part: any, flag: any) => `${String(part).toUpperCase()}|${flag}`;
       const st = { mits: 0, mitCancelled: 0, mitPartial: 0, mitShort: 0, mitNoLiveMrn: 0, pendingQty: 0, mitLines: 0, mitLineRows: 0, overLines: 0, overQty: 0, mitNoPart: 0, mitSkipOpen: 0, mrns: 0, mobis: 0, laterMrn: 0, mrnValue: 0, mrnCancelled: 0, mrnNoVendor: 0, cancelMit: 0, approved: 0, notApproved: 0, splitLines: 0, splitParts: 0, splitMismatch: 0,
@@ -2355,10 +2374,16 @@ async function main() {
         const mit = cancelled ? undefined : mitOfMrn.get(no), mitRec = mit ? mitIds.get(mit) : undefined;
         const cancelledMitId = cancelled && s(m.invoice) ? mitByLegacy.get(`${src.db}|${mitByInvoice.get(`${m.store}|${s(m.invoice)!.toUpperCase()}`)}`) ?? null : null;
         const mobis = !!mitRec || !!cancelledMitId;
-        const vendorId = vendorIds.get(m.vendor) ?? null;
+        let vendorId = vendorIds.get(m.vendor) ?? null;
         // A vendor code that is not a vendor in legacy (KP 3 MRNs, 2005–2018: 2 name none, 1 a customer code): loaded as
-        // legacy has it, without the vendor link, under the name legacy has for the code (table 25 review, 2026-12-22).
-        if (!mobis && !vendorId) { st.mrnNoVendor++; add("Purchases history — MRNs whose vendor is not a legacy vendor (loaded without the vendor link)", `| ${src.db} | ${m.store} | ${no} | ${m.mrndate} | ${m.vendor ?? ""} | ${s(m.othername) ?? ""} | ${money(m.total ?? 0)} |`); }
+        // legacy has it, under the name legacy has for the code (table 25 review, 2026-12-22). A vendor MRN must link a
+        // party (MaterialReceiptNote_source_check), so each such code gets one stand-in, made as the deleted-customer
+        // placeholders are (section 15): hidden from lists, pickers and search, and never offered as a vendor (user, 2026-12-23).
+        if (!mobis && !vendorId) {
+          st.mrnNoVendor++;
+          vendorId = await standInVendor(src, s(m.vendor), vName ?? s(m.othername));
+          add("Purchases history — MRNs whose vendor is not a legacy vendor (linked to a hidden stand-in)", `| ${src.db} | ${m.store} | ${no} | ${m.mrndate} | ${m.vendor ?? ""} | ${s(m.othername) ?? ""} | ${money(m.total ?? 0)} |`);
+        }
         if (mobis && !cancelled && firstMrnOf.get(mit!) !== no) st.laterMrn++;
         if (cancelledMitId) st.cancelMit++;
         // Entered at TRANTIME (every MRN; on the MRN date on all but 6), as the STNs (stnTimes).
@@ -2387,7 +2412,11 @@ async function main() {
           const sp = mitRec ? mitSplit.get(`${mit}|${no}|${pk(l.part, l.partflag)}`) : undefined;
           const split = !!sp && sp.length > 1 && Math.abs(sp.reduce((a, x) => a + x.r, 0) - r) < 0.01 && Math.abs(sp.reduce((a, x) => a + x.dmg, 0) - dmg) < 0.01;
           if (sp && sp.length > 1) { if (split) { st.splitLines++; st.splitParts += sp.length; } else st.splitMismatch++; }
-          const parts = split ? sp! : [{ id: mitRec ? mitRec.lines.get(pk(l.part, l.partflag)) ?? null : null, r, dmg, short, price: sp?.[0]?.price ?? 0 }];
+          // An MIT line that names the MRN but took nothing (0 received, damaged and short) gets no MRN line: the receipt line
+          // needs a quantity (MaterialReceiptLine_quantities_check) and the other pieces still add up to the MRN line.
+          const pieces = split ? sp!.filter((x) => x.r + x.dmg + x.short > 0) : [];
+          if (split) st.splitParts -= sp!.length - pieces.length;
+          const parts = pieces.length ? pieces : [{ id: mitRec ? mitRec.lines.get(pk(l.part, l.partflag)) ?? null : null, r, dmg, short, price: sp?.[0]?.price ?? 0 }];
           let retLeft = Math.min(r, Math.max(0, rq(l.qtyreturned ?? 0))), firstId = "";
           parts.forEach((x, i) => {
             const lid = randomUUID(), share = r > 0 ? x.r / r : i === 0 ? 1 : 0, ret = Math.min(retLeft, x.r);
@@ -2534,7 +2563,7 @@ async function main() {
       }
       if (po.lines || po.noPart) counts.push(["Purchases history: purchase requests (legacy POs)", src.db, po.lines + po.noPart + po.noUser, po.lines, `one Approved request per legacy PO line, PO number / vendor / rate / outstanding in the notes; ${po.noHead} lines with no PO header dated from their order number (labelled); ${po.noPart} with a part not in our part master (listed)${po.noUser ? `; ${po.noUser} with no user or date` : ""}`]);
       if (st.mits || st.mitSkipOpen) counts.push(["Purchases history: MITs", src.db, st.mits + st.mitSkipOpen, st.mits, `received or cancelled (${st.mitCancelled} cancelled; ${st.mitPartial} partly received with ${qty(st.pendingQty)} units still to come and ${st.mitNoLiveMrn} whose MRNs were all cancelled, both receivable on a further MRN (listed); ${st.mitShort} received with accepted shortages); ${st.mitLineRows} lines, cancelled MITs' lines included (${st.mitNoPart} with a part not in our part master left out; ${st.overLines} received beyond the invoice by ${qty(st.overQty)} units, capped on the MIT line, listed); ${st.mitSkipOpen} with no MRN yet are section 13's`]);
-      counts.push(["Purchases history: MRNs", src.db, st.mrns + st.mrnCancelled, st.mrns + st.mrnCancelled, `₦${money(st.mrnValue)}; ${st.mobis} linked to their MIT as Mobis MRNs (${st.laterMrn} of them a later MRN of the same MIT), the rest vendor MRNs; ${st.mrnLines} lines (${st.lineNoPart} with a part not in our part master and ${st.lineEmpty} with no quantity left out; ${st.fractions} fractional quantities rounded). ${st.mrnCancelled} cancelled in legacy loaded cancelled (no stock movement, listed; ${st.cancelMit} keep the MIT of the same vendor invoice); ${st.mrnNoVendor} whose vendor code is not a legacy vendor loaded without the vendor link (listed). Entry time from TRANTIME. ${st.splitLines} MRN lines split over the ${st.splitParts} MIT lines they took (${st.splitMismatch} whose MIT lines do not add up kept whole on the part's first MIT line). Shortage approval: ${st.approved} approved in legacy (S/E) loaded approved; ${st.notApproved} Mobis receipts with damaged or short units legacy never approved left without a status (listed). Stock movements for the last 24 months only (section 24)`]);
+      counts.push(["Purchases history: MRNs", src.db, st.mrns + st.mrnCancelled, st.mrns + st.mrnCancelled, `₦${money(st.mrnValue)}; ${st.mobis} linked to their MIT as Mobis MRNs (${st.laterMrn} of them a later MRN of the same MIT), the rest vendor MRNs; ${st.mrnLines} lines (${st.lineNoPart} with a part not in our part master and ${st.lineEmpty} with no quantity left out; ${st.fractions} fractional quantities rounded). ${st.mrnCancelled} cancelled in legacy loaded cancelled (no stock movement, listed; ${st.cancelMit} keep the MIT of the same vendor invoice); ${st.mrnNoVendor} whose vendor code is not a legacy vendor linked to a hidden stand-in party (listed). Entry time from TRANTIME. ${st.splitLines} MRN lines split over the ${st.splitParts} MIT lines they took (${st.splitMismatch} whose MIT lines do not add up kept whole on the part's first MIT line). Shortage approval: ${st.approved} approved in legacy (S/E) loaded approved; ${st.notApproved} Mobis receipts with damaged or short units legacy never approved left without a status (listed). Stock movements for the last 24 months only (section 24)`]);
       counts.push(["Purchases history: MRN returns", src.db, st.rets + st.retNoMrn, st.rets, `₦${money(st.retValue)}, ${st.retFull} full returns (everything still returnable on the MRN), ${st.retLines} lines (${st.retLineSkip} left out: part not on the MRN or no quantity); ${st.retNoMrn} whose MRN was not loaded (listed); ${st.retRaised} MRN lines whose returned quantity legacy never raised for a return, raised to the returns loaded (listed). Stock movements for the last 24 months only (section 24)`]);
     }
   }
@@ -2544,7 +2573,7 @@ async function main() {
   // quantities, then same amount). An SRN is a receipt of an STN in our system, so an SRN with no STN found is counted,
   // not loaded. Stock movements: last 24 months (section 24). STNs section 14 loaded as in transit are skipped.
   if (ALL && sources.every((x) => existsSync(join(x.dir, "hist", "t_stn.json")))) {
-    const readT = (src: Source, name: string): R[] => JSON.parse(readFileSync(join(src.dir, "hist", `${name}.json`), "utf8"));
+    const readT = (src: Source, name: string): R[] => readJson(join(src.dir, "hist", `${name}.json`));
     const pkey = (l: R) => `${String(l.part).toUpperCase()}|${l.partflag}`;
     type HSrn = R & { src: Source; to?: string; from?: string; n: number | null; sig: string; lines: R[]; used: boolean };
     const route = new Map<string, HSrn[]>();
@@ -2899,7 +2928,7 @@ async function main() {
   }
   const preNet = new Map<string, number>(); // branchId|partId → net of the stock transactions dated before the window (SANs)
   const histFile = (src: Source, name: string) => join(src.dir, "hist", `${name}.json`);
-  const readH = (src: Source, name: string): R[] => (existsSync(histFile(src, name)) ? JSON.parse(readFileSync(histFile(src, name), "utf8")) : []);
+  const readH = (src: Source, name: string): R[] => (existsSync(histFile(src, name)) ? readJson(histFile(src, name)) : []);
   const pk = (l: R) => partId.get(`${String(l.part).toUpperCase()}|${l.partflag}`);
   const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -3171,10 +3200,12 @@ async function main() {
           stnId: stnId ?? null, createdById: madeBy(src, h.userid, "Picking lists"), completedById: cancelled ? null : madeBy(src, h.userid, "Picking lists"),
           completedAt: cancelled ? null : done, createdAt: at });
         [...byReq.values()].forEach((g, i) => {
-          const lineId = randomUUID(), sent = stnId ? g.picked : 0, notSent = rq(g.asked - sent);
+          const lineId = randomUUID(), sent = stnId ? g.picked : 0, asked = Math.max(g.asked, sent), notSent = Math.max(0, rq(asked - sent)); // picked beyond the ask raises the request, as section 22
           genLines.push({
-            id: lineId, indentId, lineNumber: i + 1, partId: g.rid, partFlag: g.flag, stockOrderQuantity: g.asked, requestedQuantity: g.asked, approvedQuantity: g.asked,
-            backOrderQuantity: 0, dispatchedQuantity: sent, unitRate: g.rate, amount: r2(g.asked * g.rate),
+            // What was not sent is cancelled, and approved drops to what shipped, as the app records a cancellation
+            // (BranchIndentLine_cancelled_check: approved + cancelled within the request).
+            id: lineId, indentId, lineNumber: i + 1, partId: g.rid, partFlag: g.flag, stockOrderQuantity: asked, requestedQuantity: asked, approvedQuantity: rq(asked - notSent),
+            backOrderQuantity: 0, dispatchedQuantity: sent, unitRate: g.rate, amount: r2(asked * g.rate),
             remarks: stnId ? `STN ${bill}` : null, cancelledQuantity: notSent, cancelledAt: notSent > 0 ? lagos(h.ticketdate, "17:00") : null,
             cancelRemark: notSent > 0 ? (cancelled ? "Legacy picking ticket cancelled" : stnId ? "Not sent on the STN" : "Legacy picking ticket has no STN") : null, createdAt: at,
           });
@@ -3196,7 +3227,10 @@ async function main() {
     for (const c of chunk(genLines, 2000)) await prisma.branchIndentLine.createMany({ data: c as any });
     for (const c of chunk(pickRows, 1000)) await prisma.pickingList.createMany({ data: c as any });
     for (const c of chunk(pickLines, 2000)) await prisma.pickingListLine.createMany({ data: c as any });
-    for (const c of chunk(stnLinePick, 5000)) await prisma.$executeRawUnsafe(`UPDATE "StockTransferNoteLine" AS l SET "pickingLineId" = v.pl FROM (VALUES ${c.join(",")}) AS v(id, pl) WHERE l.id = v.id`);
+    // A picking line needs its indent line on the STN line too (StockTransferNoteLine_source_check): kept where the
+    // line already names one, else the picking line's.
+    for (const c of chunk(stnLinePick, 5000)) await prisma.$executeRawUnsafe(`UPDATE "StockTransferNoteLine" AS l SET "pickingLineId" = v.pl,
+      "indentLineId" = COALESCE(l."indentLineId", p."indentLineId") FROM (VALUES ${c.join(",")}) AS v(id, pl) JOIN "PickingListLine" p ON p.id = v.pl WHERE l.id = v.id`);
     for (const c of chunk(genStnLinks, 5000)) await prisma.$executeRawUnsafe(`INSERT INTO "_StnIndents" ("A","B") VALUES ${c.join(",")} ON CONFLICT DO NOTHING`);
     // The STN line of the part supplied (the first such line not yet linked) gets the generated indent line and picking line.
     for (const c of chunk(genStnLines, 2000)) pb.stnLines += Number(await prisma.$executeRawUnsafe(`UPDATE "StockTransferNoteLine" AS l SET "indentLineId" = v.il, "pickingLineId" = v.pl
@@ -3448,9 +3482,16 @@ async function main() {
           const at = h.casedate ? (h.t === "PC" ? packAt(h, "15:00") : lagos(h.casedate, "15:00")) : new Date();
           const cancelled = !!h.cancelled || sale.cancelled;
           if (h.t === "PC") {
-            // A second packing list of the bill loads unlinked (one per bill in the app), so its gate pass is kept.
+            // A second packing list of the bill: the app has one per bill and a packing list must name its document
+            // (PackingList_one_document), so its number, gate pass and waybill go in the first one's remarks (listed).
             const second = packOf.has(sale.csId);
-            if (second) sc.dupPacking++;
+            if (second) {
+              sc.dupPacking++;
+              const first = packRows.find((x) => x.id === packOf.get(sale.csId));
+              if (first) first.remarks = details(first.remarks, `Second packing list CS${h.caseno} in legacy`, s(h.gatepass) && `gate pass ${s(h.gatepass)}`, s(h.waybill) && `waybill ${s(h.waybill)}`);
+              add("Packing lists — second packing list of a document in legacy (kept in the first one's remarks)", `| ${src.db} | bill ${docOf(h)} | CS${h.caseno} | ${s(h.gatepass) ?? ""} | ${h.casedate ?? ""} |`);
+              continue;
+            }
             const id = randomUUID();
             const gp = s(h.gatepass), gate = gp && !gpUsed.has(gp) ? (gpUsed.add(gp), gp) : null;
             if (gp && !gate) sc.gpClash++;
@@ -3491,9 +3532,16 @@ async function main() {
         // Legacy never sets Cancelled; a cancelled STN cancels its packing list (as the app does) and its cases.
         const cancelled = !!h.cancelled || stn.status === "CANCELLED";
         if (h.t === "PB") {
-          // A second packing list of the STN loads unlinked (one per STN in the app), so its gate pass is kept (CPD 2013).
+          // A second packing list of the STN (CPD 2013): the app has one per STN and a packing list must name its document
+          // (PackingList_one_document), so its number, gate pass and waybill go in the first one's remarks (listed).
           const second = packOf.has(stnId);
-          if (second) st.dupPacking++;
+          if (second) {
+            st.dupPacking++;
+            const first = packRows.find((x) => x.id === packOf.get(stnId));
+            if (first) first.remarks = details(first.remarks, `Second packing list ${h.caseno} in legacy`, s(h.gatepass) && `gate pass ${s(h.gatepass)}`, s(h.waybill) && `waybill ${s(h.waybill)}`);
+            add("Packing lists — second packing list of a document in legacy (kept in the first one's remarks)", `| ${src.db} | STN ${docOf(h)} | ${h.caseno} | ${s(h.gatepass) ?? ""} | ${h.casedate ?? ""} |`);
+            continue;
+          }
           const id = randomUUID();
           const gp = s(h.gatepass), gate = gp && !gpUsed.has(gp) ? (gpUsed.add(gp), gp) : null;
           if (gp && !gate) st.gpClash++;
@@ -3531,9 +3579,9 @@ async function main() {
       for (const c of chunk(caseRows, 1000)) await prisma.transferCase.createMany({ data: c as any });
       for (const c of chunk(caseLines, 5000)) await prisma.transferCaseLine.createMany({ data: c as any });
       counts.push(["Cases and packing lists (STNs)", src.db, heads.length, st.cases + st.packing,
-        `${st.cases} cases (${st.cancelled} cancelled; ${st.caseLines} lines, ${st.exact} legacy lines on their exact STN line by order and part ordered, the rest on the first line of the part; ${st.lineNoMatch} legacy lines whose part is not on the STN or with no quantity left out), ${st.packing} packing lists (${st.docFromCase} naming no STN, which their case gave; ${st.dupPacking} second packing lists of an STN loaded without the STN link; ${st.gpClash} gate pass numbers already used left blank); ${st.noStn} whose STN was not loaded (unknown store, part not in the part master, or not an STN)`]);
+        `${st.cases} cases (${st.cancelled} cancelled; ${st.caseLines} lines, ${st.exact} legacy lines on their exact STN line by order and part ordered, the rest on the first line of the part; ${st.lineNoMatch} legacy lines whose part is not on the STN or with no quantity left out), ${st.packing} packing lists (${st.docFromCase} naming no STN, which their case gave; ${st.dupPacking} second packing lists of an STN kept in the first one's remarks (listed); ${st.gpClash} gate pass numbers already used left blank); ${st.noStn} whose STN was not loaded (unknown store, part not in the part master, or not an STN)`]);
       if (sc.cases + sc.packing + sc.noSale > 0) counts.push(["Cases and packing lists (counter sales)", src.db, sc.cases + sc.packing + sc.noSale + sc.dupPacking, sc.cases + sc.packing,
-        `${sc.cases} cases CC (${sc.cancelled} cancelled; ${sc.caseLines} lines, ${sc.lineNoMatch} legacy lines whose part is not on the bill or with no quantity left out), ${sc.packing} packing lists PC (${sc.dupPacking} second packing lists of a bill loaded without the bill link; ${sc.gpClash} gate pass numbers already used left blank); ${sc.noSale} whose bill was not loaded. Numbers prefixed CS`]);
+        `${sc.cases} cases CC (${sc.cancelled} cancelled; ${sc.caseLines} lines, ${sc.lineNoMatch} legacy lines whose part is not on the bill or with no quantity left out), ${sc.packing} packing lists PC (${sc.dupPacking} second packing lists of a bill kept in the first one's remarks (listed); ${sc.gpClash} gate pass numbers already used left blank); ${sc.noSale} whose bill was not loaded. Numbers prefixed CS`]);
     }
   }
 
