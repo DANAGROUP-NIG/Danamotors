@@ -311,7 +311,8 @@ describeDb("CPD part sale (database)", () => {
     // Datewise register and annexure: a block per tax form, VAT sales first.
     const { PartsReportService } = require("../parts-report/partsReport.service");
     const reports = new PartsReportService();
-    const today = new Date().toISOString().slice(0, 10);
+    // The Lagos date, as documents are dated (the UTC date is a day behind between midnight and 1am in Lagos).
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
     const filters = { from: today, to: today, branchId: cpd.id };
     const daily = await reports.run("counter-sales-summary", { ...filters, option: "DAY" });
     expect(daily.rows.map((r: { group: string }) => r.group)).toEqual(["Sales (VAT)", "Transfers without VAT (TRNSFR WO/V)"]);
@@ -360,7 +361,8 @@ describeDb("CPD part sale (database)", () => {
     // Registers carry the same amounts (no longer zero placeholders).
     const { PartsReportService } = require("../parts-report/partsReport.service");
     const reports = new PartsReportService();
-    const today = new Date().toISOString().slice(0, 10);
+    // The Lagos date, as documents are dated (the UTC date is a day behind between midnight and 1am in Lagos).
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
     const bills = await reports.run("counter-sales", { from: today, to: today, branchId: cpd.id, option: "BILLS" });
     expect(bills.rows.find((r: { billNumber: string }) => r.billNumber === sale.invoice.invoiceNumber)).toMatchObject({
       tradeDiscount: 53951.8,
