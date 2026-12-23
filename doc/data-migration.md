@@ -46,7 +46,8 @@ legacy server.
   purchases (MITs, MRNs, MRN returns); transfers (indents, STNs, SRNs, cases and packing lists); customer orders;
   stock adjustment notes; consumable issues (challans) and their returns.
 - **Who made each record:** taken from the legacy login (`UserHead`) and matched to the employee's account. Where a
-  login matches no one, the migration user stands in and the report lists the login.
+  login matches no one, or legacy kept no login, the migration user stands in and shows as "Not recorded"; the report
+  lists the login.
 
 ## What is not loaded
 

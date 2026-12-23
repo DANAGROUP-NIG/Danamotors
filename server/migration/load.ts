@@ -401,7 +401,8 @@ async function main() {
   for (const src of sources) counts.push(["Branches and store locations", src.db, src.read("stores").length, src.read("stores").length, `home store ${src.home} → ${src.name} (${gb.get(src.homeKey)!.code})`]);
   counts.push(["Branches (global, after matching on BranchCode)", dbs, sources.reduce((a, x) => a + x.read("stores").length, 0), gb.size, "one branch per BranchCode; see Branches"]);
 
-  // The migration's own user: it stands in as "made by" where a legacy login matches no employee. With
+  // The migration's own user: it stands in as "made by" where a legacy login matches no employee, shown as
+  // "Not recorded" (user 2026-12-24: reads better than a named account in "Requested by", "Created by"…). With
   // MIGRATION_CHECK_PASSWORD set it is also a Super Admin login for spot checks in the app; without it the account
   // is switched off with no usable password (go-live). The Super Admin role comes from the reference seed.
   const superAdmin = await prisma.role.findFirst({ where: { name: { in: ["SUPER_ADMIN", "SuperAdmin", "Super Admin"] } } });
@@ -409,7 +410,7 @@ async function main() {
     const bcrypt = require("bcryptjs");
     const password = process.env.MIGRATION_CHECK_PASSWORD ?? "";
     const email = process.env.MIGRATION_CHECK_EMAIL || "migration@kiaplaza.local";
-    await prisma.user.create({ data: { id: stableId("user:migration"), email, passwordHash: await bcrypt.hash(password || randomUUID() + randomUUID(), 10), firstName: "Migration", lastName: "Check", roleId: superAdmin.id, branchId: homeId(codeSource!), isActive: !!password } });
+    await prisma.user.create({ data: { id: stableId("user:migration"), email, passwordHash: await bcrypt.hash(password || randomUUID() + randomUUID(), 10), firstName: "Not", lastName: "recorded", roleId: superAdmin.id, branchId: homeId(codeSource!), isActive: !!password } });
     console.log(password ? `Check login: ${email} (password from MIGRATION_CHECK_PASSWORD)` : `Migration user ${email} created switched off: set MIGRATION_CHECK_PASSWORD for a check login`);
   } else add("Warnings", "- No Super Admin role found after the reference seed: no login user was created.");
   const migrationUser = superAdmin ? stableId("user:migration") : null;
