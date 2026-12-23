@@ -272,6 +272,7 @@ export type PackCounterSalePayload = {
 };
 
 export type SaleReturnListItem = Omit<SaleReturn, "lines" | "creditNote"> & {
+  branch: BranchRef;
   customer: SaleCustomer;
   counterSale: { id: string; invoice: { invoiceNumber: string } };
   creditNote: { id: string; number: string } | null;

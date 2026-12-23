@@ -296,6 +296,7 @@ export const listIndentsSchema = z.object({
     sourceBranchId: uuid("supplying branch ID").optional(),
     search: z.string().trim().max(50).optional(),
     pendingFirst: z.enum(["true", "false"]).optional(),
+    branchId: uuid("branch ID").optional(),
     ...pagination,
   }),
 });
@@ -330,7 +331,11 @@ export const listPickingListsSchema = z.object({
 });
 
 export const listStnsSchema = z.object({
-  query: z.object({ status: z.nativeEnum(StnStatus).optional(), search: z.string().trim().max(50).optional() }),
+  query: z.object({
+    status: z.nativeEnum(StnStatus).optional(),
+    search: z.string().trim().max(50).optional(),
+    branchId: uuid("branch ID").optional(),
+  }),
 });
 
 export const emptyQuerySchema = z.object({ query: z.object({}).passthrough() });

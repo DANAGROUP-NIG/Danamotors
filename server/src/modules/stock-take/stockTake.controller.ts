@@ -3,6 +3,7 @@ import { StockTakeStatus, StockTakeType } from "@prisma/client";
 import { assertInventoryBranchAccess } from "../../middleware/authorize";
 import { ForbiddenError } from "../../shared/errors/appError";
 import { PERMISSIONS, ROLES } from "../../shared/constants/roles";
+import { inventoryListBranches } from "../../shared/listBranchScope";
 import { Kind, kindOf } from "./stockTake.logic";
 import { LineFilters, StockTakeService } from "./stockTake.service";
 
@@ -18,15 +19,6 @@ const handle =
 
 const ok = (res: Response, data: unknown, message?: string, statusCode = 200) =>
   res.status(statusCode).json({ status: "success", statusCode, ...(message && { message }), data });
-
-/** Branch filter for lists: none for cross-branch users, otherwise the user's own branch. */
-function scope(req: Request): string | undefined {
-  const cross =
-    req.user?.role === ROLES.SUPER_ADMIN || req.user?.permissions.includes(PERMISSIONS.INVENTORY_CROSS_BRANCH) === true;
-  if (cross) return undefined;
-  assertInventoryBranchAccess(req, [req.user?.branchId]);
-  return req.user!.branchId ?? undefined;
-}
 
 const KIND_PERMISSIONS = {
   COUNT: { read: PERMISSIONS.STOCK_TAKE_READ, manage: PERMISSIONS.STOCK_TAKE_MANAGE, name: "physical stock taking" },
@@ -90,7 +82,7 @@ export class StockTakeController {
   listStockTakes = handle(async (req, res) => {
     const q = req.query as { kind?: Kind; status?: StockTakeStatus; type?: StockTakeType; search?: string };
     allow(req, q.kind ?? "COUNT", "read");
-    ok(res, { stockTakes: await this.service.listStockTakes({ branchId: scope(req), ...q }) });
+    ok(res, { stockTakes: await this.service.listStockTakes({ kind: q.kind, status: q.status, type: q.type, search: q.search, branchId: await inventoryListBranches(req) }) });
   });
 
   getStockTake = handle(async (req, res) => {

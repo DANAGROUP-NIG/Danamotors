@@ -38,6 +38,7 @@ import {
   TransportMode,
 } from "@prisma/client";
 import prisma from "../../prisma/client";
+import { branchFilter } from "../../shared/listBranchScope";
 import { BadRequestError, ConflictError, NotFoundError } from "../../shared/errors/appError";
 import { PERMISSIONS } from "../../shared/constants/roles";
 import { storeStaffIds, usersForAudiences, type PermissionAudience } from "../../shared/notificationAudience";
@@ -243,7 +244,8 @@ export interface ListFilters {
   requestingBranchId?: string;
   sourceBranchId?: string;
   /** Restricts results to documents where this branch is either side. */
-  scopeBranchId?: string;
+  /** Branches whose indents to list (requesting or supplying); none = all. */
+  scopeBranchId?: string | string[];
   search?: string;
   page?: number;
   limit?: number;
@@ -558,10 +560,7 @@ export class StockTransferService {
       ...(filters.requestingBranchId && { requestingBranchId: filters.requestingBranchId }),
       ...(filters.sourceBranchId && { sourceBranchId: filters.sourceBranchId }),
       ...(filters.scopeBranchId && {
-        OR: [
-          { requestingBranchId: filters.scopeBranchId },
-          { sourceBranchId: filters.scopeBranchId },
-        ],
+        OR: [branchFilter(filters.scopeBranchId, "requestingBranchId"), branchFilter(filters.scopeBranchId, "sourceBranchId")],
       }),
       ...(filters.search && {
         AND: [
@@ -2235,8 +2234,8 @@ export class StockTransferService {
 
   // ── Document views ─────────────────────────────────────────────────────────
 
-  private scopeEither(scopeBranchId: string | undefined, a: string, b: string) {
-    return scopeBranchId ? { OR: [{ [a]: scopeBranchId }, { [b]: scopeBranchId }] } : {};
+  private scopeEither(scopeBranchId: string | string[] | undefined, a: string, b: string) {
+    return scopeBranchId ? { OR: [branchFilter(scopeBranchId, a), branchFilter(scopeBranchId, b)] } : {};
   }
 
   async listPickingLists(scopeBranchId?: string, status?: PickingListStatus) {
@@ -2272,7 +2271,7 @@ export class StockTransferService {
   }
 
   /** STN register: the latest 200, or those whose STN number or gate pass (the packing list's, or a migrated STN's own) holds the search. */
-  async listStns(scopeBranchId?: string, status?: StnStatus, search?: string) {
+  async listStns(scopeBranchId?: string | string[], status?: StnStatus, search?: string) {
     const q = search?.trim();
     return prisma.stockTransferNote.findMany({
       where: {

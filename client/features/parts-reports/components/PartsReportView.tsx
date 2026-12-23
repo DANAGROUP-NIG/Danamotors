@@ -1,7 +1,7 @@
 "use client";
 import { LoadingSkeleton } from "@/components/ui/loading-skeleton";
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -122,6 +122,13 @@ export function PartsReportView({
   const [filtersOpen, setFiltersOpen] = useState(true);
   const [exporting, setExporting] = useState(false);
   const set = (patch: Partial<ReportParams>) => setParams((p) => ({ ...p, ...patch }));
+  // A branch picked in the sidebar switcher becomes the report's branch (run it again to see that branch).
+  const firstActive = useRef(activeBranch);
+  useEffect(() => {
+    if (!crossBranch || activeBranch === firstActive.current) return;
+    firstActive.current = activeBranch;
+    setParams((p) => ({ ...p, branchId: activeBranch ?? "" }));
+  }, [activeBranch, crossBranch]);
   const option = params.option ?? defaultOption ?? definition?.options?.[0]?.value;
   // Headings name the option the report was run with, not one picked since.
   const appliedOption = definition?.options?.find((o) => o.value === applied?.option)?.label;

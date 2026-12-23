@@ -62,7 +62,7 @@ export type ChallanReturnListItem = Omit<ChallanReturn, "lines"> & {
   challan: { id: string; challanNumber: string; challanDate: string; customer: SaleCustomer };
 };
 
-export type ChallanFilters = { search?: string; customerId?: string; from?: string; to?: string };
+export type ChallanFilters = { search?: string; customerId?: string; from?: string; to?: string; branchId?: string };
 
 export type CreateChallanPayload = {
   branchId: string;

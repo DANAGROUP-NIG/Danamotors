@@ -66,7 +66,7 @@ export async function previewPartsRequest(branchId: string, selection: PartSelec
   return (await apiPost<{ parts: CandidatePart[] }>(`${BASE}/preview`, { branchId, selection, kind })).parts;
 }
 
-export type StockTakeFilters = { kind?: Kind; status?: StockTakeStatus; type?: StockTakeType; search?: string };
+export type StockTakeFilters = { kind?: Kind; status?: StockTakeStatus; type?: StockTakeType; search?: string; branchId?: string };
 
 export async function getStockTakesRequest(params: StockTakeFilters = {}) {
   return (await apiGet<{ stockTakes: StockTakeListItem[] }>(`${BASE}${qs(params)}`)).stockTakes;

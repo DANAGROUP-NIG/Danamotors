@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Eye, Send, Truck } from "lucide-react";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/headers/page-header";
 import { PendingShortagesNotice } from "@/features/stock-discrepancy/components/PendingShortagesNotice";
+import { useListBranchId } from "@/features/branches/hooks/use-list-branch";
 import { DataTable, Column } from "@/components/ui/table-components/DataTable";
 import { DataTableFilterChips } from "@/components/ui/table-components/DataTableFilterChips";
 import { DataTableSearch } from "@/components/ui/table-components/DataTableSearch";
@@ -37,8 +38,14 @@ export function StnsPage() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const query = useDebouncedValue(search.trim());
-  const { data, isLoading, isFetching, isError } = useStns({ status: (status || undefined) as StnListItem["status"] | undefined, search: query || undefined });
+  const branchId = useListBranchId();
+  const { data, isLoading, isFetching, isError } = useStns({
+    status: (status || undefined) as StnListItem["status"] | undefined,
+    search: query || undefined,
+    branchId,
+  });
   const items = data ?? [];
+  useEffect(() => setPage(1), [branchId]);
   const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const paged = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 

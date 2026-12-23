@@ -13,6 +13,7 @@
 import { randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import prisma from "../../prisma/client";
+import { branchFilter } from "../../shared/listBranchScope";
 import { BadRequestError, ConflictError, NotFoundError } from "../../shared/errors/appError";
 import { lockStock, nextDocumentNumber } from "../stock-transfer/stockTransfer.service";
 import { DOC_TYPES } from "../stock-transfer/stockTransfer.logic";
@@ -37,7 +38,7 @@ export interface CreateChallanReturnInput {
 }
 
 export interface ListChallansInput {
-  branchId?: string;
+  branchId?: string | string[];
   customerId?: string;
   search?: string;
   from?: string;
@@ -137,7 +138,7 @@ export class DispatchChallanService {
     const search = input.search?.trim();
     const challans = await prisma.dispatchChallan.findMany({
       where: {
-        ...(input.branchId && { branchId: input.branchId }),
+        ...branchFilter(input.branchId),
         ...(input.customerId && { customerId: input.customerId }),
         ...((input.from || input.to) && {
           challanDate: { ...(input.from && { gte: reportStart(input.from) }), ...(input.to && { lt: reportEnd(input.to) }) },
@@ -174,7 +175,7 @@ export class DispatchChallanService {
   async listReturns(input: ListChallansInput) {
     return prisma.dispatchChallanReturn.findMany({
       where: {
-        ...(input.branchId && { branchId: input.branchId }),
+        ...branchFilter(input.branchId),
         ...(input.customerId && { challan: { customerId: input.customerId } }),
         ...((input.from || input.to) && {
           returnDate: { ...(input.from && { gte: reportStart(input.from) }), ...(input.to && { lt: reportEnd(input.to) }) },

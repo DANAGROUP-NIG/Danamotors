@@ -56,7 +56,7 @@ export async function searchSalePartsRequest(search: string, branchId: string) {
   return (await apiGet<{ parts: PartSearchResult[] }>(`${BASE}/parts${qs({ search, branchId })}`)).parts;
 }
 
-export type OrderFilters = { status?: CustomerOrderStatus; customerId?: string; billable?: boolean; search?: string };
+export type OrderFilters = { status?: CustomerOrderStatus; customerId?: string; billable?: boolean; search?: string; branchId?: string };
 
 export async function getOrdersRequest(params: OrderFilters = {}) {
   return (await apiGet<{ orders: CustomerOrderListItem[] }>(`${BASE}/orders${qs(params)}`)).orders;
@@ -82,7 +82,7 @@ export async function cancelOrderRequest(id: string, remark: string) {
   return (await apiPatch<{ order: CustomerOrder }>(`${BASE}/orders/${id}/cancel`, { remark })).order;
 }
 
-export async function getCounterSalesRequest(params: { customerId?: string; search?: string } = {}) {
+export async function getCounterSalesRequest(params: { customerId?: string; search?: string; branchId?: string } = {}) {
   return (await apiGet<{ sales: CounterSaleListItem[] }>(`${BASE}/counter-sales${qs(params)}`)).sales;
 }
 
@@ -106,6 +106,6 @@ export async function packCounterSaleRequest(id: string, payload: PackCounterSal
   return (await apiPost<{ sale: CounterSale }>(`${BASE}/counter-sales/${id}/packing`, payload)).sale;
 }
 
-export async function getReturnsRequest(params: { search?: string } = {}) {
+export async function getReturnsRequest(params: { search?: string; branchId?: string } = {}) {
   return (await apiGet<{ returns: SaleReturnListItem[] }>(`${BASE}/returns${qs(params)}`)).returns;
 }

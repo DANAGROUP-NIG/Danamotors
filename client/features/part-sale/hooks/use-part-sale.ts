@@ -71,7 +71,7 @@ export function useCustomerOrder(id: string) {
   return useQuery({ queryKey: partSaleKeys.order(id), queryFn: () => getOrderRequest(id), enabled: !!id });
 }
 
-export function useCounterSales(params: { customerId?: string; search?: string } = {}) {
+export function useCounterSales(params: { customerId?: string; search?: string; branchId?: string } = {}) {
   return useQuery({
     queryKey: partSaleKeys.sales(params),
     queryFn: () => getCounterSalesRequest(params),
@@ -83,7 +83,7 @@ export function useCounterSale(id: string) {
   return useQuery({ queryKey: partSaleKeys.sale(id), queryFn: () => getCounterSaleRequest(id), enabled: !!id });
 }
 
-export function useSaleReturns(params: { search?: string } = {}) {
+export function useSaleReturns(params: { search?: string; branchId?: string } = {}) {
   return useQuery({
     queryKey: partSaleKeys.returns(params),
     queryFn: () => getReturnsRequest(params),

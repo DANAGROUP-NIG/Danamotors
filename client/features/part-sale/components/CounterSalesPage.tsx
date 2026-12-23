@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/headers/page-header";
+import { spansBranches, useListBranchId } from "@/features/branches/hooks/use-list-branch";
 import { DataTable, Column } from "@/components/ui/table-components/DataTable";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
@@ -52,8 +53,11 @@ export function CounterSalesPage() {
   const [search, setSearch] = useState("");
   const [committed, setCommitted] = useState("");
   const [page, setPage] = useState(1);
-  const { data, isLoading, isFetching, isError } = useCounterSales({ search: committed || undefined });
+  const branchId = useListBranchId();
+  const { data, isLoading, isFetching, isError } = useCounterSales({ search: committed || undefined, branchId });
   const items = data ?? [];
+  const showBranch = spansBranches(items, (s) => s.branch?.name);
+  useEffect(() => setPage(1), [branchId]);
   const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const paged = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
@@ -66,6 +70,9 @@ export function CounterSalesPage() {
         </Link>
       ),
     },
+    ...(showBranch
+      ? [{ header: "Branch", render: (s: CounterSaleListItem) => <span className="text-muted-foreground">{s.branch?.name ?? "—"}</span> }]
+      : []),
     {
       header: "Customer",
       render: (s) => (

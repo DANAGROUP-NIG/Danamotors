@@ -14,6 +14,7 @@
  */
 import { Prisma, StockAuditLevel, StockTakeStatus, StockTakeType, PartStatus } from "@prisma/client";
 import prisma from "../../prisma/client";
+import { branchFilter } from "../../shared/listBranchScope";
 import { BadRequestError, ConflictError, NotFoundError } from "../../shared/errors/appError";
 import { lockStock, nextDocumentNumber, StockTransferService } from "../stock-transfer/stockTransfer.service";
 import { DOC_TYPES } from "../stock-transfer/stockTransfer.logic";
@@ -287,14 +288,14 @@ export class StockTakeService {
     return { stockTake: await this.getStockTake(id), skipped };
   }
 
-  async listStockTakes(filters: { kind?: Kind; branchId?: string; status?: StockTakeStatus; type?: StockTakeType; search?: string }) {
+  async listStockTakes(filters: { kind?: Kind; branchId?: string | string[]; status?: StockTakeStatus; type?: StockTakeType; search?: string }) {
     const takes = await prisma.stockTake.findMany({
       where: {
         AND: [
           { type: filters.kind === "AUDIT" ? StockTakeType.AUDIT : { not: StockTakeType.AUDIT } },
           ...(filters.type ? [{ type: filters.type }] : []),
         ],
-        ...(filters.branchId && { branchId: filters.branchId }),
+        ...branchFilter(filters.branchId),
         ...(filters.status && { status: filters.status }),
         ...(filters.type && { type: filters.type }),
         ...(filters.search && {

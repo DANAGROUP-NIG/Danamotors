@@ -47,6 +47,7 @@ export const listOrdersSchema = z.object({
     customerId: uuid("customer ID").optional(),
     billable: z.enum(["true", "false"]).optional(),
     search: z.string().trim().max(50).optional(),
+    branchId: uuid("branch ID").optional(),
   }),
 });
 
@@ -131,6 +132,7 @@ export const listCounterSalesSchema = z.object({
   query: z.object({
     customerId: uuid("customer ID").optional(),
     search: z.string().trim().max(50).optional(),
+    branchId: uuid("branch ID").optional(),
   }),
 });
 
