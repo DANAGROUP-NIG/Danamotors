@@ -25,8 +25,9 @@ param(
   [switch]$AllHistory,
   # Which history to (re-)export with -AllHistory: jobs (workshop), cs (counter sales + returns), receipts, purchases, transfers,
   # indents, cpos (closed customer orders), estimates (closed), adjustments (stock adjustment notes), cases (cases + packing lists),
-  # challans (consumable issues + their returns), catalogue (the Mobis catalogue, FullpartList), rates (PartRateHistory), bins (PartBinHistory), yearend (frozen years' closing stock, PARTBAL opnstock/opnamt).
-  [string[]]$History = @("jobs", "cs", "receipts", "purchases", "transfers", "indents", "cpos", "estimates", "adjustments", "cases", "challans", "catalogue", "rates", "bins", "yearend")
+  # challans (consumable issues + their returns), catalogue (the Mobis catalogue, FullpartList), rates (PartRateHistory), bins (PartBinHistory), yearend (frozen years' closing stock, PARTBAL opnstock/opnamt),
+  # stocktakes (physical stock taking and stock audit: batches, counts, bin updates).
+  [string[]]$History = @("jobs", "cs", "receipts", "purchases", "transfers", "indents", "cpos", "estimates", "adjustments", "cases", "challans", "catalogue", "rates", "bins", "yearend", "stocktakes")
 )
 if ($AllHistory) { $Years = 100 }
 $ErrorActionPreference = "Stop"
@@ -256,7 +257,7 @@ SELECT estimate, estimatedate, $estChassis chassis, RegistrationNo regno, model,
 FROM estimate WHERE $openEstimate
 "@
 Export "estimate_parts" @"
-SELECT p.estimate, p.part, p.partflag, p.quantityreq qty, p.retailrate, p.dealerrate FROM estimateparts p JOIN estimate e ON e.estimate = p.estimate
+SELECT p.estimate, $(& $clean 'p.part') part, p.partflag, p.quantityreq qty, p.retailrate, p.dealerrate FROM estimateparts p JOIN estimate e ON e.estimate = p.estimate
 WHERE $($openEstimate -replace '(\b)(estimatedate|job|JobNo|Cancelled)\b', '$1e.$2')
 "@
 Export "estimate_labour" @"
@@ -289,12 +290,14 @@ FROM Employee e
 # load.ts matches each STN to the receiving database's SRNs (the SRN remarks carry the STN number, typed by hand).
 Export "stns_out" @"
 SELECT h.storelocation, h.bill, h.billdate, h.customer, h.billamount, h.cancel, h.Remarks remarks, h.UserID userid, h.ModeofTransport transport, i.part, i.partflag, i.qtyissued, i.dealerrate, i.retailrate,
-       $(& $clean 'i.partordered') partordered, i.partflagordered flagordered
+       $(& $clean 'i.partordered') partordered, i.partflagordered flagordered,
+       h.taxform, h.ratetype, h.RoundOff roundoff, CONVERT(char(19), h.TRANTIME, 120) entered, h.gatepass, h.GrNo grno,
+       i.OrderNo orderno, i.OrderType ordertype, i.discountper disc
 FROM countersale h JOIN csissue i ON i.trantype = h.trantype AND i.storelocation = h.storelocation AND i.bill = h.bill
 WHERE h.trantype = 'M' AND h.billdate >= @yearago AND h.billdate < DATEADD(day, 1, @cutover)
 "@
 Export "srns_in" @"
-SELECT storelocation, bill, billdate, customer, billamount, cancel, Remarks remarks, UserID userid FROM countersale
+SELECT storelocation, bill, billdate, customer, billamount, cancel, Remarks remarks, UserID userid, UPDWXlsFileName xlsfile FROM countersale
 WHERE trantype = 'R' AND billdate >= @yearago AND billdate < DATEADD(day, 1, @cutover)
 "@
 # SRN lines, to match an SRN whose remarks don't name the STN on its parts and quantities (receipts are often valued
@@ -317,26 +320,26 @@ FROM CUSTOMERORDERHEAD h WHERE $openOrder
 "@
 Export "customer_order_lines" @"
 SELECT d.storelocation, d.orderid, d.part, d.partflag, d.qtyordered, d.qtydelivered, d.cancelledQty cancelledqty, d.QtyPicked qtypicked, d.retailrate, d.Status status,
-       d.CancelDate canceldate, d.CancelRemark cancelremark
+       d.CancelDate canceldate, d.CancelRemark cancelremark, d.CancelBy cancelby
 FROM customerorderdetail d JOIN CUSTOMERORDERHEAD h ON h.storelocation = d.storelocation AND h.orderid = d.orderid AND h.OrderType = d.Ordertype WHERE $openOrder
 "@
 # Material in transit (Mobis and other import invoices): every active MIT with a line not received, i.e. with no
 # MRN at all (in transit) or received short. load.ts loads the in-transit ones and lists the rest.
 $openMit = @"
-h.STATUS = 'A' AND h.TRANSITDATE < DATEADD(day, 1, @cutover) AND EXISTS (SELECT 1 FROM MATERIALINTRANSITDETAIL x WHERE x.TRANSITDOCNO = h.TRANSITDOCNO AND x.STATUS = 'A'
+h.STATUS = 'A' AND h.TRANSITDATE < DATEADD(day, 1, @cutover) AND EXISTS (SELECT 1 FROM MATERIALINTRANSITDETAIL x WHERE x.TRANSITDOCNO = h.TRANSITDOCNO AND x.STORELOCATION = h.STORELOCATION AND x.STATUS = 'A'
   AND (ISNULL(x.MRNNo, '') = '' OR ISNULL(x.RCVDQTY, 0) + ISNULL(x.DMGDQTY, 0) < x.INVQTY))
 "@
 Export "mits" @"
 SELECT h.TRANSITDOCNO mit, h.TRANSITDATE transitdate, COALESCE(h.VENDORCODE, h.VEDORCODE) vendor, h.INVOICENO invoice, h.INVOICEDATE invoicedate, h.STORELOCATION storelocation,
        h.conversionfactor conversion, h.TotalCases cases, h.DispatchMode dispatchmode, h.PhysicalyRecDate physicaldate, h.REMARKS remarks, h.USERNAME userid,
        h.AgentName agent, h.WayBillNo waybill, CONVERT(char(19), h.CREATIONDATE, 120) created,
-       CASE WHEN EXISTS (SELECT 1 FROM MATERIALINTRANSITDETAIL x WHERE x.TRANSITDOCNO = h.TRANSITDOCNO AND ISNULL(x.MRNNo, '') <> '') THEN 1 ELSE 0 END hasmrn
+       CASE WHEN EXISTS (SELECT 1 FROM MATERIALINTRANSITDETAIL x WHERE x.TRANSITDOCNO = h.TRANSITDOCNO AND x.STORELOCATION = h.STORELOCATION AND ISNULL(x.MRNNo, '') <> '') THEN 1 ELSE 0 END hasmrn
 FROM MATERIALINTRANSITHEAD h WHERE $openMit
 "@
 Export "mit_lines" @"
 SELECT d.TRANSITDOCNO mit, d.CASENO caseno, d.PARTNO part, d.PARTFLAG partflag, d.INVQTY qty, d.RATE rate, d.AMOUNTEXTENDED amount, d.[INT] intref, d.WEIGHT weight, d.HSCODE hscode,
-       d.ORDERNO orderno, d.LI li, d.ORDERQTY orderqty, d.RCVDQTY rcvd, d.DMGDQTY dmgd, d.MRNNo mrn, d.Newpart newpart, CONVERT(char(10), d.HHDCTOPCDT, 23) hhback
-FROM MATERIALINTRANSITDETAIL d JOIN MATERIALINTRANSITHEAD h ON h.TRANSITDOCNO = d.TRANSITDOCNO WHERE d.STATUS = 'A' AND $openMit
+       d.ORDERNO orderno, d.LI li, d.ORDERQTY orderqty, d.RCVDQTY rcvd, d.DMGDQTY dmgd, d.MRNNo mrn, d.Newpart newpart, CONVERT(char(10), d.HHDCTOPCDT, 23) hhback, d.STORELOCATION store
+FROM MATERIALINTRANSITDETAIL d JOIN MATERIALINTRANSITHEAD h ON h.TRANSITDOCNO = d.TRANSITDOCNO AND h.STORELOCATION = d.STORELOCATION WHERE d.STATUS = 'A' AND $openMit
 "@
 # Job cards still open at the cutover: not billed, not cancelled.
 Export "open_jobs" @"
@@ -466,9 +469,10 @@ SELECT t.trantype t, t.job, t.trouble, t.troubledesc, t.partamount, t.labouramou
 FROM jobtrouble t JOIN Job j ON j.trantype = t.trantype AND j.job = t.job WHERE $inYear
 "@
       ExportJson (Join-Path $hist "parts_$y.json") @"
-SELECT h.trantype t, h.job, h.storelocation store, h.requisition, $(& $d 'd.requisitiondt') dt, d.warranty, $(& $clean 'd.part') part, d.partflag,
+SELECT h.trantype t, h.job, h.storelocation store, h.series, h.requisition, $(& $d 'd.requisitiondt') dt, $(& $d 'h.requisitiondt') hdt, CONVERT(char(19), h.TRANTIME, 120) entered, h.mechanic, h.PickingListNo picklist, d.warranty, $(& $clean 'd.part') part, d.partflag,
        d.qtyissued, d.qtyreturned, d.retailrate, d.dealerrate, d.cashinv, d.bill, d.billtype,
-       CASE WHEN ISNULL(d.Cancelled, 0) = 1 OR ISNULL(h.Cancelled, 0) = 1 THEN 1 ELSE 0 END cancelled, h.UserID userid
+       CASE WHEN ISNULL(d.Cancelled, 0) = 1 OR ISNULL(h.Cancelled, 0) = 1 THEN 1 ELSE 0 END cancelled, $(& $bit 'h.Cancelled') hcancel, h.UserID userid,
+       d.qtyrequired, d.warrantyrate, d.approvalpercent, d.customerpercent, d.taxpercentage
 FROM requisitionpartdetail d
 JOIN requisitionpartheader h ON h.trantype = d.trantype AND h.storelocation = d.storelocation AND h.series = d.series AND h.requisition = d.requisition
 JOIN Job j ON j.trantype = h.trantype AND j.job = h.job WHERE $inYear
@@ -488,6 +492,17 @@ FROM jobbill b JOIN Job j ON j.trantype = b.trantype AND j.job = b.job WHERE $in
       "  history $y"
     }
   }
+  # Job part returns (load.ts section 15): every return on a job opened before the cutover, its own date and entry time;
+  # the loader matches each to its requisition line (requisition + part) and leaves out cancelled returns.
+  ExportJson (Join-Path $hist "job_returns.json") @"
+SELECT d.trantype t, d.storelocation store, d.series, d.reqreturn, $(& $d 'd.reqreturndt') dt, CONVERT(char(19), h.TRANTIME, 120) entered,
+       d.requisition, $(& $clean 'd.part') part, d.partflag, d.qtyreturn, d.retailrate, h.UserID userid, $(& $bit 'h.Cancelled') cancelled
+FROM requisitionreturndetail d
+JOIN requisitionreturnheader h ON h.trantype = d.trantype AND h.storelocation = d.storelocation AND h.series = d.series AND h.reqreturn = d.reqreturn
+WHERE EXISTS (SELECT 1 FROM requisitionpartheader q JOIN Job j ON j.trantype = q.trantype AND j.job = q.job
+              WHERE q.trantype = d.trantype AND q.storelocation = d.storelocation AND q.series = d.series AND q.requisition = d.requisition
+                AND j.jobdate < DATEADD(day, 1, @cutover))
+"@
   # Repeat jobs (legacy repeat): the earlier job each repeat names, the mechanic of that job, reason codes 1-6
   # (WorkshopMaster REPEAT_REASON 0-6; 0 = not a repeat) and the reviewer's remarks. Loaded as RepeatJob records.
   ExportJson (Join-Path $hist "repeats.json") @"
@@ -517,15 +532,17 @@ FROM servbook WHERE bookingdate < DATEADD(day, 1, @cutover) AND NOT ($openBookin
         $inYear = "s.trantype = 'C' AND s.billdate >= '$y-01-01' AND s.billdate < '$($y + 1)-01-01' AND s.billdate < DATEADD(day, 1, @cutover)"
         ExportJson (Join-Path $hist "cs_$y.json") @"
 SELECT s.storelocation store, s.cashinv, s.bill, $(& $d 's.billdate') billdate, s.customer, s.CustType custtype, s.salesexecutive, s.taxform, s.gatepass,
-       s.billamount, s.outstandingamt, s.RoundOff roundoff, s.CashDiscAmt cashdisc, CASE WHEN s.cancel = 'Y' THEN 1 ELSE 0 END cancelled, s.CancelRemark cancelremark,
+       s.billamount, s.outstandingamt, s.RoundOff roundoff, s.CashDiscAmt cashdisc, s.CashDiscPer cashdiscper, s.creditcardno cardref, CASE WHEN s.cancel = 'Y' THEN 1 ELSE 0 END cancelled, s.CancelRemark cancelremark,
        s.customerorder, s.JobNo jobno, s.Remarks remarks, s.GrNo grno, $(& $d 's.GRDate') grdate, s.NoOfCases cases, s.Transporter transporter,
-       s.ModeofTransport transport, s.UserID userid,
+       s.ModeofTransport transport, s.UserID userid, CONVERT(char(19), s.TRANTIME, 120) entered,
        (SELECT SUM(f.taxamount) FROM csfatax f WHERE f.trantype = s.trantype AND f.storelocation = s.storelocation AND f.cashinv = s.cashinv AND f.bill = s.bill) fatax
 FROM countersale s WHERE $inYear
 "@
         ExportJson (Join-Path $hist "csl_$y.json") @"
 SELECT i.storelocation store, i.cashinv, i.bill, $(& $clean 'i.part') part, i.partflag, i.qtyissued, i.qtyreturned, i.dealerrate, i.retailrate,
-       i.taxper, i.discountper, i.handlingper, i.CashDiscPer cashdiscper, i.FinalRate finalrate, i.OrderNo orderno
+       i.taxper, i.discountper, i.handlingper, i.CashDiscPer cashdiscper, i.FinalRate finalrate, i.OrderNo orderno,
+       -- The part the customer order asked for, where a substitute was billed (CPD 960 lines; table 31 review 2026-12-23).
+       $(& $clean 'i.partordered') partordered, i.partflagordered partflagordered
 FROM csissue i JOIN countersale s ON $sKey WHERE $inYear
 "@
         "  counter sales $y"
@@ -533,8 +550,13 @@ FROM csissue i JOIN countersale s ON $sKey WHERE $inYear
     }
     ExportJson (Join-Path $hist "csr_returns.json") @"
 SELECT h.storelocation store, h.billreturn, $(& $d 'h.billreturndt') dt, h.bill, h.cashinv, h.cashinvbill, h.Amount amount, h.RoundOff roundoff,
-       $(& $bit 'h.fullreturn') fullreturn, h.UserID userid
-FROM csrethead h WHERE h.billreturndt < DATEADD(day, 1, @cutover)
+       $(& $bit 'h.fullreturn') fullreturn, h.UserID userid, CONVERT(char(19), h.TRANTIME, 120) entered,
+       -- The return's own breakdown (CsRetFaTax; table 34 review): Amount = sale - trade discount - cash discount + handling + VAT + round-off.
+       f.sale, f.tradedisc, f.cashdisc, f.handling, f.vat
+FROM csrethead h LEFT JOIN (SELECT storelocation, cashinv, billreturn, SUM(saleamount) sale, SUM(discountamount) tradedisc, SUM(cashdiscamount) cashdisc,
+       SUM(handlingcharge) handling, SUM(taxamount) vat FROM CsRetFaTax GROUP BY storelocation, cashinv, billreturn) f
+  ON f.storelocation = h.storelocation AND f.cashinv = h.cashinv AND f.billreturn = h.billreturn
+WHERE h.billreturndt < DATEADD(day, 1, @cutover)
 "@
     ExportJson (Join-Path $hist "csr_lines.json") @"
 SELECT d.storelocation store, d.billreturn, d.cashinv, $(& $clean 'd.part') part, d.partflag, d.qtyreturned, d.retailrate, d.TaxPer taxper,
@@ -569,36 +591,72 @@ FROM rechead r WHERE r.recdt >= '$y-01-01' AND r.recdt < '$($y + 1)-01-01' AND r
     ExportJson (Join-Path $hist "p_mrn.json") @"
 SELECT h.storelocation store, h.mrn, h.mrnref, $(& $d 'h.mrndate') mrndate, h.vendorcode vendor, h.vendorinvoice invoice, $(& $d 'h.vendorinvoicedate') invoicedate,
        h.formtype, h.mrntype, h.mrntotalamt total, h.taxamount tax, h.discountamount discount, h.RoundOff roundoff, h.conversionfactor conversion, h.Status status,
-       h.purchaseorder po, h.jobno, h.UserID userid, h.pplrefno ppl
-FROM mrnhead h WHERE h.mrndate $before
+       h.purchaseorder po, h.jobno, h.UserID userid, h.pplrefno ppl,
+       -- Table 25 review (2026-12-22): entry time (TRANTIME, every MRN), invoice type (C = cash, KP 859 in 2005-09),
+       -- header charges (cash discount KP 466 / CPD 3, handling CPD 1), and the name of a vendor code that is not a
+       -- vendor in legacy (KP: 1 MRN names customer I0000087).
+       CONVERT(char(19), h.TRANTIME, 120) entered, h.vendorinvoicetype invtype, h.cashdiscountamount cashdisc, h.handlingcharges handling, ox.custname othername
+FROM mrnhead h LEFT JOIN (SELECT customer, MIN(CustName) custname FROM Customer WHERE custtype <> 'V' GROUP BY customer) ox ON ox.customer = h.vendorcode
+WHERE h.mrndate $before
 "@
     ExportJson (Join-Path $hist "p_mrn_lines.json") @"
 SELECT $(& $clean 'd.storelocation') store, d.mrn, $(& $clean 'd.part') part, d.partflag, d.qtyinvoiced, d.qtyreceived, d.qtyrejected, d.QtyReturned qtyreturned, d.rate, d.ActRate actrate,
-       d.discountamount discount, d.taxper, d.taxamount tax
+       d.discountamount discount, d.taxper, d.taxamount tax,
+       -- Table 26 review (2026-12-22): line discount %, cash discount and handling (kept in the line remarks).
+       d.discountper discper, d.cashdiscountamount cashdisc, d.handlingamount handling
 FROM mrndetail d JOIN mrnhead h ON h.storelocation = $(& $clean 'd.storelocation') AND h.mrn = d.mrn WHERE h.mrndate $before
+"@
+    # MRN corrections (table 27 review, 2026-12-22): legacy has no MRN edit table. Its activity log (UserActivity, plus
+    # UserActivityHistory where "Move User Activity Log" put older rows) keeps each insert, update and delete of an MRN
+    # header or line with the row before and after; a correction deletes the lines and inserts the new set. Only recent
+    # months survive (LocalDB copies: KP from Dec 2025, CPD Jan 2026). load.ts turns them into MaterialReceiptNoteEdit rows.
+    ExportJson (Join-Path $hist "p_mrn_activity.json") @"
+SELECT CONVERT(char(19), a.[Date], 120) dt, LTRIM(RTRIM(a.Code)) code, a.[Table] tbl, a.UserActivity act, a.Fields fields, a.OldValue oldv,
+       a.NewValue newv, LTRIM(RTRIM(a.UserID)) userid
+FROM (SELECT [Date], Code, [Table], UserActivity, Fields, OldValue, NewValue, UserID FROM UserActivity
+      UNION ALL SELECT [Date], Code, [Table], UserActivity, Fields, OldValue, NewValue, UserID FROM UserActivityHistory) a
+WHERE a.[Table] IN ('MrnHead', 'MrnDetail') AND a.[Date] $before
 "@
     ExportJson (Join-Path $hist "p_mits.json") @"
 SELECT h.TRANSITDOCNO mit, $(& $d 'h.TRANSITDATE') transitdate, COALESCE(h.VENDORCODE, h.VEDORCODE) vendor, h.INVOICENO invoice, $(& $d 'h.INVOICEDATE') invoicedate,
        h.STORELOCATION store, h.conversionfactor conversion, h.TotalCases cases, $(& $d 'h.PhysicalyRecDate') physicaldate, h.REMARKS remarks, h.STATUS status,
        h.CancelRemark cancelremark, h.USERNAME userid, h.DispatchMode dispatchmode, h.AgentName agent, h.WayBillNo waybill,
-       CONVERT(char(19), h.CREATIONDATE, 120) created, CONVERT(char(19), h.MODDELDATE, 120) moddel
+       CONVERT(char(19), h.CREATIONDATE, 120) created, CONVERT(char(19), h.MODDELDATE, 120) moddel,
+       -- Legacy S/E approval of the receipt (employee code, when): CPD 21 MITs, 2011-2012 (table 25 review).
+       h.SEApprovedBy seby, CONVERT(char(19), h.APPROVALDATETIME, 120) seat
 FROM MATERIALINTRANSITHEAD h WHERE h.TRANSITDATE $before
 "@
     ExportJson (Join-Path $hist "p_mit_lines.json") @"
 SELECT d.TRANSITDOCNO mit, d.CASENO caseno, $(& $clean 'd.PARTNO') part, d.PARTFLAG partflag, d.INVQTY qty, d.RATE rate, d.AMOUNTEXTENDED amount, d.[INT] intref,
        d.WEIGHT weight, d.HSCODE hscode, d.ORDERNO orderno, d.LI li, d.ORDERQTY orderqty, d.RCVDQTY rcvd, d.DMGDQTY dmgd, d.MRNNo mrn, d.STATUS status, d.Newpart newpart, d.USERNAME username,
-       LTRIM(RTRIM(d.Oldlocation)) oldbin, LTRIM(RTRIM(d.Newlocation)) newbin, CONVERT(char(19), COALESCE(d.HHDCTOPCDT, d.PickDate), 120) binat, d.UploadBy uploadby, d.STORELOCATION store
-FROM MATERIALINTRANSITDETAIL d JOIN MATERIALINTRANSITHEAD h ON h.TRANSITDOCNO = d.TRANSITDOCNO WHERE h.TRANSITDATE $before
+       LTRIM(RTRIM(d.Oldlocation)) oldbin, LTRIM(RTRIM(d.Newlocation)) newbin, CONVERT(char(19), d.HHDCTOPCDT, 120) binup, CONVERT(char(19), d.PickDate, 120) binpick, d.UploadBy uploadby, d.STORELOCATION store
+FROM MATERIALINTRANSITDETAIL d JOIN MATERIALINTRANSITHEAD h ON h.TRANSITDOCNO = d.TRANSITDOCNO AND h.STORELOCATION = d.STORELOCATION WHERE h.TRANSITDATE $before
 "@
     ExportJson (Join-Path $hist "p_ret.json") @"
 SELECT h.StoreLocation store, h.MrnReturn ret, $(& $d 'h.MrnReturnDate') retdate, h.Mrn mrn, h.VendorCode vendor, h.FormType formtype, h.TaxAmount tax,
-       h.MrnRetTotalAmt total, h.Roundoff roundoff, h.Status status, h.UserID userid
+       h.MrnRetTotalAmt total, h.Roundoff roundoff, h.Status status, h.UserID userid,
+       -- Entry time (TRANTIME, every return; table 28 review 2026-12-23).
+       CONVERT(char(19), h.TRANTIME, 120) entered
 FROM MrnRetHead h WHERE h.MrnReturnDate $before
 "@
     ExportJson (Join-Path $hist "p_ret_lines.json") @"
 SELECT $(& $clean 'd.StoreLocation') store, d.MrnReturn ret, d.Mrn mrn, $(& $clean 'd.Part') part, d.PartFlag partflag, d.QtyReturned qty, d.Rate rate, d.ActRate actrate,
        d.TaxPer taxper, d.TaxAmount tax
 FROM MrnRetDetail d JOIN MrnRetHead h ON h.StoreLocation = $(& $clean 'd.StoreLocation') AND h.MrnReturn = d.MrnReturn WHERE h.MrnReturnDate $before
+"@
+    # Legacy purchase orders to vendors (orderhead / orderdetail; table 30 review 2026-12-23, user: load them as approved
+    # purchase requests). KP 14 POs 2004-2009, CPD 1 (2013); 20 KP lines of 2003 orders have no header.
+    ExportJson (Join-Path $hist "p_po.json") @"
+SELECT LTRIM(RTRIM(h.storelocation)) store, LTRIM(RTRIM(h.purchaseorder)) po, $(& $d 'h.orderdate') orderdate, h.vendor vendor, h.ordertype ordertype,
+       h.OrderStatus status, h.orderamount amount, h.DestnConsgn destn, h.SpRemarks remarks,
+       h.ChassisNo chassis, h.Model model, h.UserID userid
+FROM orderhead h WHERE h.orderdate $before
+"@
+    ExportJson (Join-Path $hist "p_po_lines.json") @"
+SELECT LTRIM(RTRIM(d.storelocation)) store, LTRIM(RTRIM(d.orderno)) po, $(& $clean 'd.part') part, d.partflag partflag, d.quantityordered qty,
+       d.qtyoutstanding outstanding, d.rate rate, d.UserID userid
+FROM orderdetail d LEFT JOIN orderhead h ON LTRIM(RTRIM(h.storelocation)) = LTRIM(RTRIM(d.storelocation)) AND LTRIM(RTRIM(h.purchaseorder)) = LTRIM(RTRIM(d.orderno))
+WHERE h.purchaseorder IS NULL OR h.orderdate $before
 "@
     "  purchases"
   }
@@ -611,16 +669,49 @@ FROM MrnRetDetail d JOIN MrnRetHead h ON h.StoreLocation = $(& $clean 'd.StoreLo
       $name = if ($tt -eq "M") { "stn" } else { "srn" }
       ExportJson (Join-Path $hist "t_$name.json") @"
 SELECT h.storelocation store, h.bill, $(& $d 'h.billdate') billdate, $(& $clean 'h.customer') customer, h.billamount, CASE WHEN h.cancel = 'Y' THEN 1 ELSE 0 END cancelled,
-       h.CancelRemark cancelremark, h.Remarks remarks, h.taxform, h.ModeofTransport transport, h.UserID userid
-FROM countersale h WHERE h.trantype = '$tt' AND h.billdate < DATEADD(day, 1, @cutover)
-"@
-      ExportJson (Join-Path $hist "t_$($name)_lines.json") @"
-SELECT i.storelocation store, i.bill, $(& $clean 'i.part') part, i.partflag, i.qtyissued qty, i.dealerrate, i.retailrate, i.taxper,
-       i.OrderNo orderno, i.OrderType ordertype, $(& $clean 'i.partordered') partordered, i.partflagordered flagordered
-FROM csissue i JOIN countersale h ON h.trantype = i.trantype AND h.storelocation = i.storelocation AND h.bill = i.bill
+       h.CancelRemark cancelremark, h.Remarks remarks, h.taxform, h.ModeofTransport transport, h.UserID userid,
+       h.ratetype, h.RoundOff roundoff, CONVERT(char(19), h.TRANTIME, 120) entered, h.gatepass, h.GrNo grno, h.UPDWXlsFileName xlsfile,
+       fa.tax
+FROM countersale h
+  -- Header tax (csfatax; SRNs: KP 2, CPD 3 with tax, 2010-2019). The STN's own VAT comes from its tax form (stnVat).
+  LEFT JOIN (SELECT storelocation, bill, SUM(taxamount) tax FROM csfatax WHERE trantype = '$tt' GROUP BY storelocation, bill) fa
+    ON fa.storelocation = h.storelocation AND fa.bill = h.bill
 WHERE h.trantype = '$tt' AND h.billdate < DATEADD(day, 1, @cutover)
 "@
+      ExportJson (Join-Path $hist "t_$($name)_lines.json") @"
+SELECT i.storelocation store, i.bill, $(& $d 'h.billdate') billdate, $(& $clean 'i.part') part, i.partflag, i.qtyissued qty, i.dealerrate, i.retailrate, i.taxper,
+       i.OrderNo orderno, i.OrderType ordertype, $(& $clean 'i.partordered') partordered, i.partflagordered flagordered, i.discountper disc,
+       -- SRNs: the quantity expected (qtyrequired); short where more than was received (KP 175, CPD 23 lines). Table 26 review.
+       i.qtyrequired qtyreq
+FROM csissue i JOIN countersale h ON h.trantype = i.trantype AND h.storelocation = i.storelocation AND h.bill = i.bill
+WHERE h.trantype = '$tt' AND h.billdate < DATEADD(day, 1, @cutover)
+  -- A few numbers were used twice at one store (KP 2005-06, CPD 2010): there the line's own date says which bill it is on.
+  AND (i.billdate = h.billdate OR NOT EXISTS (SELECT 1 FROM countersale h2 WHERE h2.trantype = h.trantype AND h2.storelocation = h.storelocation
+       AND h2.bill = h.bill AND h2.billdate <> h.billdate))
+"@
     }
+    # Legacy S/E approvals of branch receipts (old BIT screen, branchInTransithead; KP 47 in 2011): the SRN each names,
+    # who approved (employee code) and when. load.ts sets the SRN's shortage approval from them (table 25 review).
+    ExportJson (Join-Path $hist "t_srn_approvals.json") @"
+SELECT h.STORELOCATION store, h.SRNNO srn, h.seapprovedby seby, CONVERT(char(19), h.APPROVALDATETIME, 120) seat
+FROM branchInTransithead h WHERE LTRIM(RTRIM(ISNULL(h.seapprovedby, ''))) <> '' AND h.TRANSITDATE < DATEADD(day, 1, @cutover)
+"@
+    # SRN corrections from the activity log, as for MRNs (p_mrn_activity; table 27 review): header and line rows of
+    # "Stock Receipt from Branches" (code R,store,I,bill). Very few: KP 1 remarks change and 2 re-saved SRNs.
+    ExportJson (Join-Path $hist "t_srn_activity.json") @"
+SELECT CONVERT(char(19), a.[Date], 120) dt, LTRIM(RTRIM(a.Code)) code, a.[Table] tbl, a.UserActivity act, a.Fields fields, a.OldValue oldv,
+       a.NewValue newv, LTRIM(RTRIM(a.UserID)) userid
+FROM (SELECT TransName, [Date], Code, [Table], UserActivity, Fields, OldValue, NewValue, UserID FROM UserActivity
+      UNION ALL SELECT TransName, [Date], Code, [Table], UserActivity, Fields, OldValue, NewValue, UserID FROM UserActivityHistory) a
+WHERE a.TransName = 'Stock Receipt from Branches' AND a.[Table] IN ('CounterSale', 'CSIssue') AND a.[Date] < DATEADD(day, 1, @cutover)
+"@
+    # STN edits (CSSTNEditLog; C rows are counter sales). One row per changed line, or one for the header.
+    ExportJson (Join-Path $hist "t_stn_edits.json") @"
+SELECT $(& $clean 'e.Storelocation') store, e.TransactionNo bill, $(& $d 'e.EditDate') + ' ' + CONVERT(char(8), e.EditTime, 108) edited, e.UserId userid,
+       $(& $clean 'e.Part') part, e.Partflag partflag, e.OldIssQty oldqty, e.NewIssQty newqty, e.TaxformOld tfold, e.TaxformNew tfnew,
+       e.ModeofTransportOld modeold, e.ModeofTransportNew modenew, e.RemarksOld remold, e.RemarksNew remnew
+FROM CSSTNEditLog e WHERE e.Trantype = 'M' AND e.EditDate < DATEADD(day, 1, @cutover)
+"@
     "  transfers"
   }
 
@@ -642,6 +733,56 @@ SELECT $(& $clean 'd.storelocation') store, d.orderid, d.Ordertype t, $(& $clean
 FROM BranchIndentDetail d JOIN CUSTOMERORDERHEAD h ON h.storelocation = d.storelocation AND h.orderid = d.orderid AND h.OrderType = d.Ordertype
 WHERE h.OrderType IN ('I', 'B') AND h.orderdate < DATEADD(day, 1, @cutover)
 "@
+    # Picking tickets of indents (TICKETHEAD / TICKETDETAIL, TicketFor I; key store + ticket + TicketFor), each with the
+    # handheld job that made it (hhdcdownloadhead: download = started, upload = done, Picker = employee code).
+    ExportJson (Join-Path $hist "i_pick_heads.json") @"
+WITH j AS (SELECT x.StoreLocation, x.TicketNo, x.DownloadNo, x.DownloadDate, x.DownloadBy, x.Picker, x.UploadDt, x.UploadedBy,
+       ROW_NUMBER() OVER (PARTITION BY x.StoreLocation, x.TicketNo ORDER BY CASE WHEN x.CancelledDt IS NULL THEN 0 ELSE 1 END, x.UploadDt DESC) rn
+       FROM hhdcdownloadhead x WHERE x.TicketFor = 'I' AND x.TicketNo IS NOT NULL)
+SELECT $(& $clean 'h.storelocation') store, h.ticket, $(& $d 'h.ticketdate') ticketdate, h.bill, CASE WHEN h.cancel = 'Y' THEN 1 ELSE 0 END cancelled,
+       h.CANCELREMARK cancelremark, h.UserID userid, j.DownloadNo downloadno, CONVERT(char(19), j.DownloadDate, 120) downloaded, j.DownloadBy downloadby,
+       j.Picker picker, CONVERT(char(19), j.UploadDt, 120) uploaded, j.UploadedBy uploadedby
+FROM TICKETHEAD h LEFT JOIN j ON j.rn = 1 AND j.StoreLocation = h.storelocation AND j.TicketNo = h.ticket
+WHERE h.TicketFor = 'I' AND h.ticketdate < DATEADD(day, 1, @cutover)
+"@
+    # allotted: the handheld job line's QtyAllotted (the stock legacy allotted to the pick, capped at the quantity asked).
+    ExportJson (Join-Path $hist "i_pick_lines.json") @"
+WITH a AS (SELECT StoreLocation, TicketNo, LTRIM(RTRIM(DocNo)) docno, Part, PartFlag, SUM(QtyAllotted) allotted
+           FROM hhdcdownloaddetail WHERE TicketFor = 'I' AND TicketNo IS NOT NULL GROUP BY StoreLocation, TicketNo, LTRIM(RTRIM(DocNo)), Part, PartFlag)
+SELECT $(& $clean 'd.storelocation') store, d.ticket, $(& $clean 'd.part') part, d.partflag, LTRIM(RTRIM(d.orderNo)) orderno, d.ordertype,
+       $(& $clean 'd.partordered') partordered, d.partflagordered flagordered, d.qtyrequired, d.QtyIssued qtyissued, LTRIM(RTRIM(d.bincardNo)) bin, a.allotted
+FROM TICKETDETAIL d JOIN TICKETHEAD h ON h.storelocation = d.storelocation AND h.ticket = d.ticket AND h.TicketFor = d.TicketFor
+LEFT JOIN a ON a.StoreLocation = d.storelocation AND a.TicketNo = d.ticket AND a.docno = LTRIM(RTRIM(d.orderNo)) AND a.Part = d.part AND a.PartFlag = d.partflag
+WHERE d.TicketFor = 'I' AND h.ticketdate < DATEADD(day, 1, @cutover)
+"@
+    # Picking tickets for a branch from before legacy had indents (TicketFor B: KP 2004-2010, ABJ 2006; the first indent of
+    # any kind is March 2011). No order number; the STN is the ticket's bill, or the STN that names the ticket. load.ts
+    # generates a stand-in indent for each, labelled as generated (user 2026-12-22).
+    ExportJson (Join-Path $hist "i_pickb_heads.json") @"
+WITH s AS (SELECT c.storelocation, c.Ticket, MIN(c.bill) bill FROM countersale c WHERE c.trantype = 'M' AND NULLIF(LTRIM(RTRIM(c.Ticket)), '') IS NOT NULL
+           GROUP BY c.storelocation, c.Ticket)
+SELECT $(& $clean 'h.storelocation') store, h.ticket, $(& $d 'h.ticketdate') ticketdate, $(& $clean 'h.customer') customer,
+       COALESCE(NULLIF(LTRIM(RTRIM(h.bill)), ''), s.bill) bill, CASE WHEN h.cancel = 'Y' THEN 1 ELSE 0 END cancelled, h.CANCELREMARK cancelremark,
+       h.UserID userid, h.ticketamount amount, h.RateType ratetype
+FROM TICKETHEAD h LEFT JOIN s ON s.storelocation = h.storelocation AND s.Ticket = h.ticket
+WHERE h.TicketFor = 'B' AND h.ticketdate < DATEADD(day, 1, @cutover)
+"@
+    ExportJson (Join-Path $hist "i_pickb_lines.json") @"
+SELECT $(& $clean 'd.storelocation') store, d.ticket, $(& $clean 'd.part') part, d.partflag, $(& $clean 'd.partordered') partordered,
+       d.partflagordered flagordered, d.qtyrequired, d.QtyIssued qtyissued, LTRIM(RTRIM(d.bincardNo)) bin, d.dealerrate rate, d.retailrate retail
+FROM TICKETDETAIL d JOIN TICKETHEAD h ON h.storelocation = d.storelocation AND h.ticket = d.ticket AND h.TicketFor = d.TicketFor
+WHERE d.TicketFor = 'B' AND h.ticketdate < DATEADD(day, 1, @cutover)
+"@
+    # Handheld picking jobs still open at the cutover (downloaded, never uploaded or cancelled): listed, not loaded.
+    # Indent (BI) and CPO jobs alike (table 53 review): legacy reserves nothing for either; CPO lines load unpicked.
+    ExportJson (Join-Path $hist "i_pick_open.json") @"
+SELECT $(& $clean 'h.StoreLocation') store, h.DownloadType type, h.DownloadNo downloadno, CONVERT(char(19), h.DownloadDate, 120) downloaded, h.DownloadBy downloadby, h.Picker picker,
+       h.TotItems items, h.TotQty qty,
+       STUFF((SELECT DISTINCT ', ' + LTRIM(RTRIM(x.DocNo)) FROM hhdcdownloaddetail x WHERE x.DownloadNo = h.DownloadNo
+              AND ISNULL(LTRIM(RTRIM(x.StoreLocation)), '') IN (LTRIM(RTRIM(h.StoreLocation)), '') AND ISNULL(LTRIM(RTRIM(x.TicketFor)), '') IN (h.TicketFor, '')
+              FOR XML PATH('')), 1, 2, '') orders
+FROM hhdcdownloadhead h WHERE h.TicketFor IN ('I', 'C') AND h.UploadDt IS NULL AND h.CancelledDt IS NULL AND h.DownloadDate < DATEADD(day, 1, @cutover)
+"@
     "  indents"
   }
 
@@ -657,7 +798,7 @@ FROM CUSTOMERORDERHEAD h WHERE $closedOrder
 "@
     ExportJson (Join-Path $hist "c_lines.json") @"
 SELECT $(& $clean 'd.storelocation') store, d.orderid, $(& $clean 'd.part') part, d.partflag, d.qtyordered, d.qtydelivered, d.cancelledQty cancelledqty, d.retailrate,
-       d.Status status, $(& $d 'd.CancelDate') canceldate, d.CancelRemark cancelremark
+       d.Status status, $(& $d 'd.CancelDate') canceldate, d.CancelRemark cancelremark, d.CancelBy cancelby
 FROM customerorderdetail d JOIN CUSTOMERORDERHEAD h ON h.storelocation = d.storelocation AND h.orderid = d.orderid AND h.OrderType = d.Ordertype WHERE $closedOrder
 "@
     "  customer orders"
@@ -711,27 +852,110 @@ WHERE h.SanDate < DATEADD(day, 1, @cutover)
 
   # Challans (challanhead / challandetail): the branch's consumable issues to cost-centre parties (diesel, petrol,
   # gloves...), and their returns (ChallanRetHead / ChallanRetDetail). Legacy also keeps each return on the challan line
-  # (qtyreturned): load.ts takes the returns from the return tables only.
+  # (qtyreturned): load.ts takes the returns from the return tables, and a returned quantity with no return document behind
+  # it becomes a stand-in return (table 44 review). Returns are exported for every exported challan, also those dated after
+  # the cutover: load.ts does not load those but needs them to tell the line's qtyreturned apart from a missing document.
   if ($History -contains "challans") {
     Get-ChildItem $hist -Filter "ch_*.json" | Remove-Item
     ExportJson (Join-Path $hist "ch_heads.json") @"
 SELECT $(& $clean 'h.storelocation') store, h.challan, $(& $d 'h.challandate') dt, h.customer, h.custtype, h.gatepass, $(& $bit 'h.Cancel') cancelled,
-       h.Engineer engineer, h.Machine machine, h.Ticket ticket, h.JobNo jobno, h.UserID userid
+       h.Engineer engineer, h.Machine machine, h.Ticket ticket, h.JobNo jobno, h.UserID userid, CONVERT(char(19), h.TRANTIME, 120) entered, h.ModeofTransport transport
 FROM challanhead h WHERE h.challandate < DATEADD(day, 1, @cutover)
 "@
     ExportJson (Join-Path $hist "ch_lines.json") @"
-SELECT $(& $clean 'd.storelocation') store, d.challan, $(& $clean 'd.part') part, d.partflag, d.qtyissued qty, d.retailrate rate, $(& $bit 'd.Cancel') cancelled
+SELECT $(& $clean 'd.storelocation') store, d.challan, $(& $clean 'd.part') part, d.partflag, d.qtyissued qty, d.retailrate rate, $(& $bit 'd.Cancel') cancelled,
+       d.qtyreturned returned, d.OrderNo orderno, d.Ticket lticket
 FROM challandetail d JOIN challanhead h ON h.storelocation = d.storelocation AND h.challan = d.challan WHERE h.challandate < DATEADD(day, 1, @cutover)
 "@
     ExportJson (Join-Path $hist "ch_ret_heads.json") @"
-SELECT $(& $clean 'r.storelocation') store, r.challanreturn ret, $(& $d 'r.challanreturndt') dt, r.challan, $(& $bit 'r.FullReturn') fullreturn, $(& $bit 'r.Cancel') cancelled, r.UserID userid
+SELECT $(& $clean 'r.storelocation') store, r.challanreturn ret, $(& $d 'r.challanreturndt') dt, r.challan, $(& $bit 'r.FullReturn') fullreturn, $(& $bit 'r.Cancel') cancelled, r.UserID userid,
+       CONVERT(char(19), r.TRANTIME, 120) entered
 FROM ChallanRetHead r WHERE r.challanreturndt < DATEADD(day, 1, @cutover)
+   OR EXISTS (SELECT 1 FROM challanhead h WHERE h.storelocation = r.storelocation AND h.challan = r.challan AND h.challandate < DATEADD(day, 1, @cutover))
 "@
     ExportJson (Join-Path $hist "ch_ret_lines.json") @"
 SELECT $(& $clean 'd.storelocation') store, d.challanreturn ret, $(& $clean 'd.part') part, d.partflag, d.qtyreturned qty, d.retailrate rate, $(& $bit 'd.Cancel') cancelled
-FROM ChallanRetDetail d WHERE d.challanreturndt < DATEADD(day, 1, @cutover)
+FROM ChallanRetDetail d JOIN ChallanRetHead r ON r.storelocation = d.storelocation AND r.challanreturn = d.challanreturn
+WHERE r.challanreturndt < DATEADD(day, 1, @cutover)
+   OR EXISTS (SELECT 1 FROM challanhead h WHERE h.storelocation = r.storelocation AND h.challan = r.challan AND h.challandate < DATEADD(day, 1, @cutover))
 "@
     "  challans"
+  }
+
+  # Stock taking (user decision 2026-12-23, table 47 review: all legacy history). PSTBatchHead = the batch (the app's stock
+  # take; TranType S = stock audit), PhysicalStockHead = its count document(s) (PST doc, status A active, M completed,
+  # L locked, C cancelled), PSTBinLocationUpdate = "Update Bin Location in Part Master" per count, PSTADJUSTMENT = the
+  # stock adjustments a count posted (2011–2012 only), Auditormast = the auditors (names). Detail tables: tables 48–50.
+  if ($History -contains "stocktakes") {
+    Get-ChildItem $hist -Filter "st_*.json" | Remove-Item
+    ExportJson (Join-Path $hist "st_batches.json") @"
+SELECT $(& $clean 'b.Storelocation') store, b.TranType trantype, b.BatchNo batch, CONVERT(char(19), b.BatchDate, 120) dt, b.PSTType psttype, b.Status status,
+       b.UserID userid, CONVERT(char(19), b.StatusUpdDate, 120) statusdt, b.StatusUpdBy statusby, b.CancelRemarks cancelremarks, $(& $bit 'b.XLUpload') xlupload
+FROM PSTBatchHead b WHERE b.BatchDate < DATEADD(day, 1, @cutover)
+"@
+    ExportJson (Join-Path $hist "st_docs.json") @"
+SELECT $(& $clean 'p.Storelocation') store, p.TranType trantype, p.PSTDocNo doc, CONVERT(char(19), p.PSTDocDate, 120) dt, p.PSTType psttype, p.BatchNo batch,
+       p.UserID userid, p.Status status, CONVERT(char(19), p.StatusUpdDate, 120) statusdt, p.StatusUpdBy statusby, p.Remarks remarks, $(& $bit 'p.ThroughHHDC') hhdc,
+       p.SEApprovedBy seby, CONVERT(char(19), p.SeApprovedDT, 120) sedt, CONVERT(char(19), p.LastUpdationDT, 120) lastdt, p.LastUpdatedBy lastby
+FROM PhysicalStockHead p WHERE p.PSTDocDate < DATEADD(day, 1, @cutover)
+"@
+    ExportJson (Join-Path $hist "st_binupd.json") @"
+SELECT $(& $clean 'u.Storelocation') store, u.TranType trantype, u.PSTDocNo doc, $(& $clean 'u.Part') part, u.PartFlag partflag, CONVERT(char(19), u.UpdateDate, 120) dt
+FROM PSTBinLocationUpdate u WHERE u.UpdateDate < DATEADD(day, 1, @cutover)
+"@
+    ExportJson (Join-Path $hist "st_adjusted.json") @"
+SELECT $(& $clean 'a.Storelocation') store, a.TranType trantype, a.PSTDocNo doc, COUNT(*) n FROM PSTADJUSTMENT a WHERE ISNULL(a.Cancelled, 0) = 0
+GROUP BY a.Storelocation, a.TranType, a.PSTDocNo
+"@
+    # Count sheets (PSTDownloadHEAD, the handheld downloads; table 48 review), with how many of their lines were uploaded (U).
+    ExportJson (Join-Path $hist "st_sheets.json") @"
+WITH d AS (SELECT Storelocation, TranType, DownloadNo, SUM(CASE WHEN UploadStatus = 'U' THEN 1 ELSE 0 END) uploaded FROM PSTDownloadDETAIL GROUP BY Storelocation, TranType, DownloadNo)
+SELECT $(& $clean 'h.Storelocation') store, h.TranType trantype, h.BatchNo batch, h.DownloadNo sheet, CONVERT(char(19), h.DownloadDate, 120) dt,
+       h.PartType parttype, h.PurchaseSource source, h.PartCategory category, $(& $bit 'h.PartsHavingStk') withstock, h.PartDownloadOn sheeton, h.PartFrom pfrom, h.PartTo pto,
+       $(& $bit 'h.CurStkDownloadtoHHDC') showstock, h.Checker checker, h.TotalDownloadedParts parts, h.DownloadBy downloadby, h.UploadBy uploadby,
+       CONVERT(char(19), h.UploadDate, 120) uploaddt, h.CancelledBy cancelby, CONVERT(char(19), h.CancelDate, 120) canceldt, h.CancelRemarks cancelremarks, d.uploaded
+FROM PSTDownloadHEAD h LEFT JOIN d ON d.Storelocation = h.Storelocation AND d.TranType = h.TranType AND d.DownloadNo = h.DownloadNo
+WHERE h.DownloadDate < DATEADD(day, 1, @cutover)
+"@
+    # Stock take lines (table 49 review): the batch's parts (PSTBatchDetail; legacy adds a part found on a sheet to it and flags
+    # the sheet line NewPart), and each count document's result (PhysicalStockDetail) with the adjustment it posted (PSTADJUSTMENT,
+    # R = excess received, M = shortage issued; 2011–2012 only).
+    ExportJson (Join-Path $hist "st_lines.json") @"
+WITH b AS (SELECT Storelocation, TranType, BatchNo FROM PSTBatchHead WHERE BatchDate < DATEADD(day, 1, @cutover)),
+ np AS (SELECT DISTINCT Storelocation, TranType, BatchNo, Part, PartFlag FROM PSTDownloadDETAIL WHERE NewPart = 1),
+ dn AS (SELECT DISTINCT Storelocation, TranType, BatchNo, Part, PartFlag FROM PSTDownloadDETAIL WHERE ISNULL(NewPart, 0) = 0)
+SELECT $(& $clean 'd.Storelocation') store, d.TranType trantype, d.BatchNo batch, $(& $clean 'd.Part') part, d.PartFlag partflag, d.Status status,
+       d.LastDownloadNo sheet, d.currStock stock, d.BinLocation bin, CASE WHEN np.Part IS NOT NULL AND dn.Part IS NULL THEN 1 ELSE 0 END added
+FROM PSTBatchDetail d JOIN b ON b.Storelocation = d.Storelocation AND b.TranType = d.TranType AND b.BatchNo = d.BatchNo
+LEFT JOIN np ON np.Storelocation = d.Storelocation AND np.TranType = d.TranType AND np.BatchNo = d.BatchNo AND np.Part = d.Part AND np.PartFlag = d.PartFlag
+LEFT JOIN dn ON dn.Storelocation = d.Storelocation AND dn.TranType = d.TranType AND dn.BatchNo = d.BatchNo AND dn.Part = d.Part AND dn.PartFlag = d.PartFlag
+"@
+    ExportJson (Join-Path $hist "st_counted.json") @"
+SELECT $(& $clean 'p.Storelocation') store, p.TranType trantype, p.BatchNo batch, p.PSTDocNo doc, CONVERT(char(19), p.PSTDocDate, 120) docdt, $(& $clean 'p.Part') part,
+       p.PartFlag partflag, p.QTY qty, p.DamageQty damaged, p.DlrRate rate, p.CurrStock stock, p.BinLocation bin, p.Remarks remarks,
+       CONVERT(char(19), p.ScanDate, 120) scandt, p.Checker checker, $(& $bit 'p.wrongpart') wrong, a.AdjustType adjtype, a.AdjustQty adjqty
+FROM PhysicalStockDetail p
+LEFT JOIN PSTADJUSTMENT a ON a.Storelocation = p.Storelocation AND a.TranType = p.TranType AND a.PSTDocNo = p.PSTDocNo AND a.Part = p.Part AND a.PartFlag = p.PartFlag AND ISNULL(a.Cancelled, 0) = 0
+WHERE p.PSTDocDate < DATEADD(day, 1, @cutover)
+"@
+    # Stock take counts (table 50 review): each scan uploaded from a sheet (PhyStkUploadLog) and each correction made on a count
+    # document (PhyStkTranLog, old → new), in legacy order.
+    ExportJson (Join-Path $hist "st_scans.json") @"
+SELECT $(& $clean 'u.Storelocation') store, u.TranType trantype, u.BatchNo batch, u.DownloadNo sheet, $(& $clean 'u.Part') part, u.PartFlag partflag,
+       u.BinLocation bin, u.FinalBin finalbin, CONVERT(char(19), u.ScanDate, 120) scandt, u.ScanQty qty, u.DamageQty damaged, u.Remarks remarks,
+       $(& $bit 'u.NotScanned') notscanned, u.CHECKER checker
+FROM PhyStkUploadLog u JOIN PSTBatchHead b ON b.Storelocation = u.Storelocation AND b.TranType = u.TranType AND b.BatchNo = u.BatchNo
+WHERE b.BatchDate < DATEADD(day, 1, @cutover) ORDER BY u.ID
+"@
+    ExportJson (Join-Path $hist "st_corrections.json") @"
+SELECT $(& $clean 't.Storelocation') store, t.TranType trantype, t.BatchNo batch, t.PSTDocNo doc, CONVERT(char(19), t.ChangeDate, 120) dt, $(& $clean 't.Part') part,
+       t.PartFlag partflag, t.OldPhyQty oldqty, t.NewPhyQty newqty, t.OldDmgQty olddmg, t.NewDmgQty newdmg, t.OldRemarks oldremarks, t.NewRemarks newremarks
+FROM PhyStkTranLog t WHERE t.ChangeDate < DATEADD(day, 1, @cutover) ORDER BY t.ID
+"@
+    ExportJson (Join-Path $hist "st_auditors.json") @"
+SELECT a.Auditor auditor, a.auditortype auditortype, a.name name, CONVERT(char(10), a.CreationDate, 23) created, CONVERT(char(10), a.CancelledDate, 23) cancelled FROM Auditormast a
+"@
+    "  stock takes"
   }
 
   # The Mobis catalogue (FullpartList; the same list in every database). One row per part number: the latest. Part
@@ -822,12 +1046,21 @@ FROM PARTBAL WHERE fayear = '$firstFy' AND (ISNULL(opnstock, 0) <> 0 OR ISNULL(o
     ExportJson (Join-Path $hist "k_heads.json") @"
 SELECT $(& $clean 'h.Storelocation') store, h.CaseNo caseno, h.Trantype t, $(& $d 'h.CaseDate') casedate, h.Packer packer, $(& $clean 'h.Branch') branch, h.TotalQty totalqty,
        $(& $bit 'h.Cancelled') cancelled, h.CancelRemark cancelremark, h.Status status, h.CSSTNNo doc, h.gatepass, h.WayBillNo waybill, h.CourierName courier,
-       $(& $d 'h.CourierDate') courierdate, h.ConsignmentWeight weight, h.DispMode dispmode, h.GRNo grno, h.User_Id userid
+       $(& $d 'h.CourierDate') courierdate, h.ConsignmentWeight weight, h.DispMode dispmode, h.GRNo grno, h.User_Id userid,
+       CONVERT(char(8), h.PackingTime, 108) packtime
 FROM CaseHeader h WHERE h.CaseDate < DATEADD(day, 1, @cutover)
 "@
     ExportJson (Join-Path $hist "k_lines.json") @"
-SELECT $(& $clean 'd.Storelocation') store, d.CaseNo caseno, d.Trantype t, $(& $clean 'd.Part') part, d.Partflag partflag, d.Qty qty, $(& $bit 'd.Cancelled') cancelled
+SELECT $(& $clean 'd.Storelocation') store, d.CaseNo caseno, d.Trantype t, $(& $clean 'd.Part') part, d.Partflag partflag, d.Qty qty, $(& $bit 'd.Cancelled') cancelled,
+       LTRIM(RTRIM(d.CPONo)) orderno, $(& $clean 'd.partordered') partordered, d.partflagordered flagordered
 FROM CaseDetail d WHERE d.Trantype IN ('CB', 'CC') AND EXISTS (SELECT 1 FROM CaseHeader h WHERE h.CaseNo = d.CaseNo AND h.Trantype = d.Trantype AND h.CaseDate < DATEADD(day, 1, @cutover))
+"@
+    # Which cases each packing list holds (CaseDetail PB / PC rows: CaseNo = the case, PackId = the packing list). Used for
+    # the packing lists whose header names no STN or bill (CPD 3): the STN is their case's (table 22 review, 2026-12-22).
+    ExportJson (Join-Path $hist "k_packlinks.json") @"
+SELECT $(& $clean 'd.Storelocation') store, d.Trantype t, d.CaseNo caseno, d.PackId packid
+FROM CaseDetail d WHERE d.Trantype IN ('PB', 'PC') AND EXISTS (SELECT 1 FROM CaseHeader h WHERE h.Storelocation = d.Storelocation AND h.CaseNo = d.PackId
+  AND h.Trantype = d.Trantype AND h.CaseDate < DATEADD(day, 1, @cutover))
 "@
     "  cases"
   }
