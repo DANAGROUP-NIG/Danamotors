@@ -20,6 +20,8 @@ import { cancelSentHandheldDocuments } from "../handheld/handheld.hooks";
 import { nextDocumentNumber, StockTransferService } from "../stock-transfer/stockTransfer.service";
 import { DOC_TYPES, outstandingQuantity, planReceipt } from "../stock-transfer/stockTransfer.logic";
 import { getMobisPricing } from "../finance/mobis-pricing.service";
+import { partyName } from "../parts-report/partsReport.common";
+import { isMobisVendor } from "../vendor-receipt/vendorReceipt.logic";
 import {
   DEFAULT_CONVERSION_RATE,
   ImportLineInput,
@@ -33,6 +35,9 @@ import {
 
 const TX_OPTIONS = { timeout: 60_000, maxWait: 10_000 };
 
+/** How an MIT's vendor reads in messages: "Mobis" for Mobis (none recorded = Mobis), else the vendor's name. */
+const mitVendorLabel = (vendor: string | null | undefined) => (!vendor || vendor === MOBIS_VENDOR || isMobisVendor(vendor) ? "Mobis" : vendor);
+
 export const MOBIS_NOTIFICATION_TYPES = {
   MIT_UPLOADED: "MOBIS_MIT_UPLOADED",
   MRN_POSTED: "MRN_POSTED",
@@ -42,6 +47,8 @@ export interface ImportMitInput {
   destinationBranchId: string;
   invoiceNumber: string;
   invoiceDate?: Date;
+  /** The invoice's vendor; none = Mobis. */
+  vendorId?: string;
   physicalReceiptDate?: Date;
   receivedMode: TransportMode;
   remarks?: string;
@@ -77,25 +84,72 @@ export class MobisPurchaseService {
     return wanted.map((partNumber) => ({ partNumber, part: byNumber.get(partNumber) ?? null }));
   }
 
+  /**
+   * Vendors an MIT can come from. Legacy's MIT took any vendor: Mobis and, at CPD, foreign suppliers (China Dong Feng
+   * 32 MITs 2019-2025, G.I.T 4, Kia Motors Corp 2, Sparemate 1, Duckworth 1). Import (IMP) vendors are listed first.
+   */
+  async searchMitVendors(search?: string) {
+    const term = search?.trim();
+    const vendors = await prisma.customer.findMany({
+      where: {
+        OR: [{ partyStatus: "VENDOR" }, { type: "VENDOR" }],
+        mergedIntoId: null,
+        ...(term && {
+          AND: [
+            {
+              OR: [
+                { companyName: { contains: term, mode: "insensitive" } },
+                { firstName: { contains: term, mode: "insensitive" } },
+                { lastName: { contains: term, mode: "insensitive" } },
+                { code: { contains: term, mode: "insensitive" } },
+              ],
+            },
+          ],
+        }),
+      },
+      orderBy: [{ companyName: "asc" }, { firstName: "asc" }],
+      take: 50,
+      select: { id: true, code: true, companyName: true, firstName: true, lastName: true, vendorType: true },
+    });
+    const isImport = (v: { vendorType: string | null }) => v.vendorType?.trim().toUpperCase() === "IMP";
+    return vendors
+      .map((v) => ({ id: v.id, code: v.code, name: partyName(v), vendorType: v.vendorType, isMobis: isMobisVendor(partyName(v)) }))
+      .sort((a, b) => Number(isImport(b)) - Number(isImport(a)) || a.name.localeCompare(b.name));
+  }
+
+  /** The vendor an MIT is saved under: Mobis keeps its fixed name (none chosen = Mobis), any other vendor its own name. */
+  private async mitVendor(vendorId?: string) {
+    if (!vendorId) return MOBIS_VENDOR;
+    const v = await prisma.customer.findUnique({
+      where: { id: vendorId },
+      select: { companyName: true, firstName: true, lastName: true, type: true, partyStatus: true, mergedIntoId: true },
+    });
+    if (!v || v.mergedIntoId || (v.partyStatus !== "VENDOR" && v.type !== "VENDOR")) throw new BadRequestError("Choose a party with Vendor status");
+    const name = partyName(v);
+    return isMobisVendor(name) ? MOBIS_VENDOR : name;
+  }
+
   async importMit(input: ImportMitInput, actorId: string) {
     const invoiceNumber = input.invoiceNumber.trim();
     if (!invoiceNumber) throw new BadRequestError("The invoice number is missing");
     // The rate is set by Finance (Finance → Mobis pricing) and recorded on the MIT; its MRN costs at it.
     const { conversionRate } = await getMobisPricing();
+    const vendor = await this.mitVendor(input.vendorId);
+    const vendorLabel = mitVendorLabel(vendor);
 
     const branch = await prisma.branch.findUnique({ where: { id: input.destinationBranchId } });
     if (!branch) throw new NotFoundError("Receiving branch not found");
 
     const duplicate = await prisma.materialInTransit.findFirst({
       where: {
-        vendor: MOBIS_VENDOR,
+        vendor,
         invoiceNumber: { equals: invoiceNumber, mode: "insensitive" },
         status: { not: MitStatus.CANCELLED },
       },
       select: { mitNumber: true },
     });
     if (duplicate) {
-      throw new ConflictError(`Mobis invoice ${invoiceNumber} was already imported as MIT ${duplicate.mitNumber}`);
+      throw new ConflictError(`${vendorLabel} invoice ${invoiceNumber} was already imported as MIT ${duplicate.mitNumber}`);
     }
 
     const allLines = cleanImportLines(input.lines);
@@ -128,7 +182,7 @@ export class MobisPurchaseService {
           mitNumber,
           status: MitStatus.IN_TRANSIT,
           destinationBranchId: branch.id,
-          vendor: MOBIS_VENDOR,
+          vendor,
           invoiceNumber,
           invoiceDate: input.invoiceDate,
           conversionRate,
@@ -165,9 +219,9 @@ export class MobisPurchaseService {
 
     await this.notifyStore(branch.id, {
       type: MOBIS_NOTIFICATION_TYPES.MIT_UPLOADED,
-      title: "Mobis invoice uploaded",
+      title: `${vendorLabel} invoice uploaded`,
       message:
-        `MIT ${mit.mitNumber} for Mobis invoice ${invoiceNumber}: ${totals.totalQuantity} unit(s) on ${mit.lines.length} line(s)` +
+        `MIT ${mit.mitNumber} for ${vendorLabel} invoice ${invoiceNumber}: ${totals.totalQuantity} unit(s) on ${mit.lines.length} line(s)` +
         (totals.totalCases ? ` in ${totals.totalCases} case(s)` : "") +
         (ignored.length ? `, ${ignored.length} part(s) not in Part Master left off` : "") +
         ". Check the shipment and generate the MRN.",
@@ -195,7 +249,7 @@ export class MobisPurchaseService {
         },
       },
     });
-    if (!mit) throw new NotFoundError("Mobis MIT not found");
+    if (!mit) throw new NotFoundError("MIT not found");
     return mit;
   }
 
@@ -249,7 +303,7 @@ export class MobisPurchaseService {
       // its first MRN) takes the rest on a further MRN, as in legacy.
       const locked = await tx.$queryRaw<{ status: MitStatus }[]>`
         SELECT "status" FROM "MaterialInTransit" WHERE "id" = ${mitId} FOR UPDATE`;
-      if (!locked[0]) throw new NotFoundError("Mobis MIT not found");
+      if (!locked[0]) throw new NotFoundError("MIT not found");
       const receivable: MitStatus[] = [MitStatus.IN_TRANSIT, MitStatus.VERIFIED, MitStatus.PARTIALLY_RECEIVED];
       if (!receivable.includes(locked[0].status)) {
         throw new ConflictError(`Cannot generate an MRN for an MIT in ${locked[0].status} status`);
@@ -336,7 +390,7 @@ export class MobisPurchaseService {
               type: "RECEIVED",
               quantity: line.receivedQuantity,
               referenceId: mrn.id,
-              notes: `MRN ${mrnNumber} for Mobis invoice ${mit.invoiceNumber ?? ""} (MIT ${mit.mitNumber})`.trim(),
+              notes: `MRN ${mrnNumber} for ${mitVendorLabel(mit.vendor)} invoice ${mit.invoiceNumber ?? ""} (MIT ${mit.mitNumber})`.trim(),
               recordedById: actorId,
             },
           });
@@ -351,9 +405,9 @@ export class MobisPurchaseService {
     const { mit, totals } = result;
     await this.notifyStore(mit.destinationBranchId, {
       type: MOBIS_NOTIFICATION_TYPES.MRN_POSTED,
-      title: "Mobis stock received",
+      title: `${mitVendorLabel(mit.vendor)} stock received`,
       message:
-        `MRN ${result.mrnNumber} posted ${totals.received} unit(s) from Mobis invoice ${mit.invoiceNumber} (MIT ${mit.mitNumber})` +
+        `MRN ${result.mrnNumber} posted ${totals.received} unit(s) from ${mitVendorLabel(mit.vendor)} invoice ${mit.invoiceNumber} (MIT ${mit.mitNumber})` +
         (totals.damaged ? `, ${totals.damaged} damaged` : "") +
         (totals.short ? `, ${totals.short} short` : "") +
         ".",
@@ -365,7 +419,7 @@ export class MobisPurchaseService {
         receivingBranchId: mit.destinationBranchId,
         totalDamaged: totals.damaged,
         totalShort: totals.short,
-        document: `Mobis invoice ${mit.invoiceNumber}, MIT ${mit.mitNumber}`,
+        document: `${mitVendorLabel(mit.vendor)} invoice ${mit.invoiceNumber}, MIT ${mit.mitNumber}`,
         link: `/inventory/mit/${mit.id}`,
       });
     }

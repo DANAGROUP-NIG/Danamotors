@@ -133,7 +133,7 @@ export function CustomerOrdersPage() {
   return (
     <div className="flex flex-col gap-5 p-4 lg:p-6">
       <PageHeader
-        title="Customer Orders"
+        title="Customer Purchase Orders"
         description="CPD customer purchase orders (CPO). Pick stock against an order, then bill it as a counter sale."
         actions={
           canOrder && (
@@ -149,7 +149,7 @@ export function CustomerOrdersPage() {
 
       {isError ? (
         <Card>
-          <CardContent className="py-12 text-center text-sm text-red-500">Failed to load customer orders.</CardContent>
+          <CardContent className="py-12 text-center text-sm text-red-500">Failed to load customer purchase orders.</CardContent>
         </Card>
       ) : (
         <DataTable
@@ -157,11 +157,11 @@ export function CustomerOrdersPage() {
           data={paged}
           isLoading={isLoading}
           isFetching={isFetching}
-          emptyMessage={committed || status ? "No orders match." : "No customer orders yet. Use New CPO to create one."}
+          emptyMessage={committed || status ? "No orders match." : "No customer purchase orders yet. Use New CPO to create one."}
           rowKey={(o) => o.id}
           bulk={{
-            noun: "customer order",
-            filename: () => `customer-orders-${new Date().toISOString().split("T")[0]}`,
+            noun: "customer purchase order",
+            filename: () => `customer-purchase-orders-${new Date().toISOString().split("T")[0]}`,
             columns: EXPORT_COLUMNS,
             rows: exportRows,
           }}

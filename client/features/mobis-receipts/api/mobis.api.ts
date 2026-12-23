@@ -4,6 +4,7 @@ import type {
   ImportMitPayload,
   MitStatus,
   MobisMit,
+  MitVendor,
   MobisMitListItem,
   PartMatch,
 } from "../types/mobis.types";
@@ -30,6 +31,11 @@ export async function getMobisMitsRequest(params: { status?: MitStatus; search?:
 export async function getMobisMitRequest(id: string) {
   const data = await apiGet<{ mit: MobisMit }>(`${BASE}/${id}`);
   return data.mit;
+}
+
+export async function searchMitVendorsRequest(search: string) {
+  const data = await apiGet<{ vendors: MitVendor[] }>(`${BASE}/vendors?search=${encodeURIComponent(search)}`);
+  return data.vendors;
 }
 
 export async function matchPartsRequest(partNumbers: string[]) {

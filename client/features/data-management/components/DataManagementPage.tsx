@@ -16,7 +16,7 @@ export function DataManagementPage() {
 
   return (
     <div className="flex flex-col gap-5 p-4 lg:p-6">
-      <PageHeader title="Data Management" description="Cancel what is still pending on customer orders and branch indents, and list parts with their stock." />
+      <PageHeader title="Data Management" description="Cancel what is still pending on customer purchase orders and branch indents, and list parts with their stock." />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {kinds.map((k) => (
           <Link key={k} href={`/data-management/${k}`} className={cardCls}>

@@ -223,4 +223,28 @@ describeDb("Mobis purchase receiving (database)", () => {
     expect(back.mrns.map((m) => m.id)).toEqual([first.mrns[0].id]);
     expect(back.lines.find((l) => l.id === lamp.id)).toMatchObject({ receivedQuantity: 0, shortQuantity: 0 });
   });
+
+  it("takes another vendor's invoice on the MIT, as legacy CPD did for China Dong Feng (Finance's rate stays)", async () => {
+    const dongFeng = await prisma.customer.create({
+      data: { firstName: "China", lastName: "Dong Feng", companyName: `CHINA DONG FENG ${run}`, type: "VENDOR", vendorType: "IMP", branchId: cpd.id },
+    });
+    const local = await prisma.customer.create({
+      data: { firstName: "Local", lastName: "Vendor", companyName: `LOCAL VENDOR ${run}`, type: "VENDOR", vendorType: "LOCAL", branchId: cpd.id },
+    });
+    const mobis = await prisma.customer.create({
+      data: { firstName: "Mobis", lastName: "ME", companyName: `MOBIS PARTS MIDDLE EAST ${run}`, type: "VENDOR", vendorType: "IMP", branchId: cpd.id },
+    });
+
+    const vendors = await service.searchMitVendors(run);
+    expect(vendors.map((v) => v.id).indexOf(local.id)).toBeGreaterThan(vendors.map((v) => v.id).indexOf(dongFeng.id));
+    expect(vendors.find((v) => v.id === mobis.id)?.isMobis).toBe(true);
+
+    // The same invoice number is a different invoice from another vendor.
+    const mit = await service.importMit({ ...invoice(), vendorId: dongFeng.id }, user.id);
+    expect(mit).toMatchObject({ vendor: `CHINA DONG FENG ${run}`, conversionRate: 2700 });
+    await expect(service.importMit({ ...invoice(), vendorId: dongFeng.id }, user.id)).rejects.toThrow(/CHINA DONG FENG .* already imported/);
+    // Choosing the Mobis vendor record is the same as Mobis.
+    await expect(service.importMit({ ...invoice(), vendorId: mobis.id }, user.id)).rejects.toThrow(/Mobis invoice .* already imported/);
+    await expect(service.importMit({ ...invoice("V"), vendorId: user.id }, user.id)).rejects.toThrow(/Vendor status/);
+  });
 });

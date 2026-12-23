@@ -225,6 +225,9 @@ export type Mrn = {
   totalShort: number;
   /** Absent for users without sparepart:cost:read. */
   totalValue: number;
+  /** Rounding to the naira (branch setting roundSrnTotal) and the amount booked; absent without cost rights. */
+  roundOff?: number;
+  netAmount?: number;
   receivedBy?: PersonRef | null;
   cancelledAt?: string | null;
   cancelReason?: string | null;
@@ -240,6 +243,8 @@ export type Stn = {
   taxForm?: string | null;
   transportMode?: TransportMode | null;
   remarks?: string | null;
+  /** Migrated STNs only: the gate pass legacy issued with the STN itself (the packing list's is on packingList). */
+  legacyGatePassNumber?: string | null;
   stockDeducted: boolean;
   totalQuantity: number;
   /** Goods at the dealer rate, without VAT. */
@@ -261,7 +266,7 @@ export type Stn = {
 /** STN register row. */
 export type StnListItem = Pick<
   Stn,
-  "id" | "stnNumber" | "status" | "documentDate" | "transportMode" | "remarks" | "totalQuantity" | "totalValue" | "indents"
+  "id" | "stnNumber" | "status" | "documentDate" | "transportMode" | "remarks" | "legacyGatePassNumber" | "totalQuantity" | "totalValue" | "indents"
 > & {
   sourceBranchId: string;
   destinationBranchId: string;
@@ -294,6 +299,10 @@ export type StnEdit = {
   newQuantity?: number | null;
   oldTaxForm?: string | null;
   newTaxForm?: string | null;
+  oldRemarks?: string | null;
+  newRemarks?: string | null;
+  oldTransportMode?: TransportMode | null;
+  newTransportMode?: TransportMode | null;
   reason: string;
   editedBy?: PersonRef | null;
   createdAt: string;
@@ -302,6 +311,9 @@ export type StnEdit = {
 export type EditStnPayload = {
   reason: string;
   taxForm?: string;
+  /** Empty clears the remarks. */
+  remarks?: string;
+  transportMode?: TransportMode;
   lines?: { stnLineId: string; quantity: number }[];
 };
 

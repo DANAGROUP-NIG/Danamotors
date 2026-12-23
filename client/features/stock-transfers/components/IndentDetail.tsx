@@ -577,7 +577,10 @@ function StnDocuments({ stn, indent }: { stn: Indent["stns"][number]; indent: In
             <span className="text-emerald-700">{mrn.totalReceived} received</span>
             {mrn.totalDamaged > 0 && <span className="text-red-600">{mrn.totalDamaged} damaged</span>}
             {mrn.totalShort > 0 && <span className="text-red-600">{mrn.totalShort} short</span>}
-            <span className="text-slate-500">{fmtCurrency(mrn.totalValue)}</span>
+            <span className="text-slate-500">
+              {fmtCurrency(mrn.totalValue)}
+              {mrn.roundOff && mrn.netAmount != null ? ` · round-off ${fmtCurrency(mrn.roundOff)} = ${fmtCurrency(mrn.netAmount)}` : ""}
+            </span>
           </div>
           <ul className="space-y-1 text-xs text-slate-600">
             {mrn.lines.map((l) => (

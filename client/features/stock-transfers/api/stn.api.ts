@@ -16,8 +16,11 @@ export const stnKeys = {
   detail: (id: string) => [...stnKeys.all, "detail", id] as const,
 };
 
-export async function getStnsRequest(params: { status?: StnListItem["status"] } = {}) {
-  const qs = params.status ? `?status=${params.status}` : "";
+export async function getStnsRequest(params: { status?: StnListItem["status"]; search?: string } = {}) {
+  const sp = new URLSearchParams();
+  if (params.status) sp.set("status", params.status);
+  if (params.search) sp.set("search", params.search);
+  const qs = sp.toString() ? `?${sp}` : "";
   return (await apiGet<{ stns: StnListItem[] }>(`${BASE}${qs}`)).stns;
 }
 

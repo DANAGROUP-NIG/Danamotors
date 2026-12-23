@@ -11,6 +11,7 @@ import {
   getMobisMitsRequest,
   importMitRequest,
   mobisKeys,
+  searchMitVendorsRequest,
 } from "../api/mobis.api";
 import type { CreateMrnPayload, ImportMitPayload, MitStatus, MobisMit } from "../types/mobis.types";
 
@@ -30,6 +31,11 @@ export function useMobisMits(params: { status?: MitStatus; search?: string } = {
     queryFn: () => getMobisMitsRequest(scoped),
     placeholderData: keepPreviousData,
   });
+}
+
+/** Vendors for the MIT's vendor picker. */
+export function useMitVendorSearch(search: string, enabled = true) {
+  return useQuery({ queryKey: [...mobisKeys.all, "vendors", search], queryFn: () => searchMitVendorsRequest(search), enabled });
 }
 
 export function useMobisMit(id: string) {

@@ -51,6 +51,7 @@ import {
   checkStnLineEdit,
   resizeCaseLines,
   stnLineVat,
+  srnTotals,
   DOC_TYPES,
   DocType,
   PENDING_SUPPLY_STATUSES,
@@ -1843,15 +1844,15 @@ export class StockTransferService {
   }
 
   /**
-   * Corrects a dispatched STN before any MRN (legacy CSSTNEditLog): the issued quantity of its lines
-   * and its tax form. More units come from the indent's back order (or, on a direct STN, free stock);
+   * Corrects a dispatched STN before any MRN (legacy CSSTNEditLog): the issued quantity of its lines,
+   * its tax form, its remarks and its transport mode. More units come from the indent's back order (or, on a direct STN, free stock);
    * fewer go back to it. A line set to 0 is taken off the STN. Cases follow: extra units go into the
    * first case holding the part, removed units come out of the last case first.
    */
   async editStn(
     stnId: string,
     actorId: string,
-    input: { reason: string; taxForm?: string; lines?: { stnLineId: string; quantity: number }[] },
+    input: { reason: string; taxForm?: string; remarks?: string; transportMode?: TransportMode; lines?: { stnLineId: string; quantity: number }[] },
   ) {
     const result = await prisma.$transaction(async (tx) => {
       const stn = await this.lockOpenStn(tx, stnId, "edited");
@@ -1862,7 +1863,11 @@ export class StockTransferService {
       const oldForm = stn.taxForm ?? DEFAULT_STN_TAX_FORM;
       const taxForm = input.taxForm ?? oldForm;
       const changed = stn.lines.filter((l) => changes.has(l.id) && changes.get(l.id) !== l.quantity);
-      if (taxForm === oldForm && !changed.length) throw new BadRequestError("Nothing to change");
+      const remarks = input.remarks === undefined ? stn.remarks : input.remarks.trim() || null;
+      const remarksChanged = remarks !== stn.remarks;
+      const transportMode = input.transportMode ?? stn.transportMode;
+      const transportChanged = transportMode !== stn.transportMode;
+      if (taxForm === oldForm && !changed.length && !remarksChanged && !transportChanged) throw new BadRequestError("Nothing to change");
       if (stn.lines.every((l) => (changes.get(l.id) ?? l.quantity) === 0)) {
         throw new BadRequestError("Every quantity would be 0; cancel the STN instead");
       }
@@ -1918,6 +1923,12 @@ export class StockTransferService {
       if (taxForm !== oldForm) {
         edits.push({ stnId: stn.id, oldTaxForm: oldForm, newTaxForm: taxForm, reason: input.reason, editedById: actorId });
       }
+      if (remarksChanged) {
+        edits.push({ stnId: stn.id, oldRemarks: stn.remarks, newRemarks: remarks, reason: input.reason, editedById: actorId });
+      }
+      if (transportChanged) {
+        edits.push({ stnId: stn.id, oldTransportMode: stn.transportMode, newTransportMode: transportMode, reason: input.reason, editedById: actorId });
+      }
 
       // A case left with no parts goes; the others carry their new totals.
       for (const c of stn.cases) {
@@ -1944,6 +1955,8 @@ export class StockTransferService {
         where: { id: stn.id },
         data: {
           taxForm,
+          remarks,
+          transportMode,
           totalQuantity: lines.reduce((s, l) => s + l.quantity, 0),
           totalValue: roundMoney(totalValue),
           taxAmount: roundMoney(taxAmount),
@@ -1955,6 +1968,8 @@ export class StockTransferService {
       const summary = [
         ...edits.filter((e) => e.partNumber).map((e) => `${e.partNumber} ${e.oldQuantity} → ${e.newQuantity}`),
         ...(taxForm !== oldForm ? [`tax form ${oldForm} → ${taxForm}`] : []),
+        ...(remarksChanged ? ["remarks"] : []),
+        ...(transportChanged ? [`transport ${stn.transportMode ?? "none"} → ${transportMode ?? "none"}`] : []),
       ].join(", ");
       for (const indent of stn.indents) {
         await refreshIndentStatus(tx, indent.id, actorId, [], `STN ${stn.stnNumber} edited: ${summary} (${input.reason})`);
@@ -2065,6 +2080,13 @@ export class StockTransferService {
         };
       });
 
+      // Rounded to the naira where the receiving branch (or its parent) rounds SRNs (legacy Control4.RoundSRN).
+      const dest = await tx.branch.findUniqueOrThrow({
+        where: { id: stn.destinationBranchId },
+        select: { roundSrnTotal: true, parentBranch: { select: { roundSrnTotal: true } } },
+      });
+      const totals = srnTotals(mrnLines.map((l) => l.amount), dest.roundSrnTotal || !!dest.parentBranch?.roundSrnTotal);
+
       const mrn = await tx.materialReceiptNote.create({
         data: {
           mrnNumber,
@@ -2078,7 +2100,7 @@ export class StockTransferService {
           totalReceived: plan.totals.received,
           totalDamaged: plan.totals.damaged,
           totalShort: plan.totals.short,
-          totalValue: roundMoney(mrnLines.reduce((sum, l) => sum + l.amount, 0)),
+          ...totals,
           // Damaged or short units wait for S/E approval (stockDiscrepancy.ts).
           discrepancyStatus: discrepancyStatusFor(plan.totals),
           receivedById: actorId,
@@ -2248,10 +2270,19 @@ export class StockTransferService {
     return doc;
   }
 
-  async listStns(scopeBranchId?: string, status?: StnStatus) {
+  /** STN register: the latest 200, or those whose STN number or gate pass (the packing list's, or a migrated STN's own) holds the search. */
+  async listStns(scopeBranchId?: string, status?: StnStatus, search?: string) {
+    const q = search?.trim();
     return prisma.stockTransferNote.findMany({
       where: {
         ...(status && { status }),
+        ...(q && {
+          OR: [
+            { stnNumber: { contains: q, mode: "insensitive" as const } },
+            { legacyGatePassNumber: { contains: q } },
+            { packingList: { gatePassNumber: { contains: q } } },
+          ],
+        }),
         ...this.scopeEither(scopeBranchId, "sourceBranchId", "destinationBranchId"),
       },
       orderBy: { createdAt: "desc" },

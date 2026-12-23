@@ -448,9 +448,30 @@ describeDb("Stock transfer workflow (database)", () => {
     // The receipt is an SRN, numbered in its own series rather than the vendor/Mobis MRN series.
     const srn = await prisma.materialReceiptNote.findFirstOrThrow({ where: { stnId: stn.id } });
     expect(srn.source).toBe("BRANCH_TRANSFER");
+    // Rounded to the naira (branch setting roundSrnTotal, on by default as legacy Control4.RoundSRN): 2 x 1,021.14.
+    expect(srn).toMatchObject({ totalValue: 2042.28, roundOff: -0.28, netAmount: 2042 });
     const year = srn.mrnNumber.slice(0, 4);
     const srnSeries = await prisma.documentSequence.findUniqueOrThrow({ where: { key: `SRN_${year}` } });
     expect(Number(srn.mrnNumber.slice(4))).toBe(srnSeries.value);
+  });
+
+  it("finds an STN in the register by its number, its packing list's gate pass or a migrated STN's own gate pass", async () => {
+    const stn = await service.createDirectStn(
+      { sourceBranchId: cpd.id, destinationBranchId: branch.id, remarks: "register search", lines: [{ partId: unrelated.id, quantity: 1 }] },
+      cpdManager.id,
+    );
+    // A migrated STN keeps the gate pass legacy issued with it; the app never fills it.
+    expect(stn.legacyGatePassNumber).toBeNull();
+    const legacyGp = `9${Date.now()}`.slice(0, 11);
+    await prisma.stockTransferNote.update({ where: { id: stn.id }, data: { legacyGatePassNumber: legacyGp } });
+
+    const ids = async (search: string) => (await service.listStns(undefined, undefined, search)).map((s) => s.id);
+    expect(await ids(legacyGp)).toEqual([stn.id]);
+    expect(await ids(stn.packingList!.gatePassNumber!)).toContain(stn.id);
+    expect(await ids(stn.stnNumber)).toContain(stn.id);
+    expect(await ids("no-such-stn-or-gate-pass")).toEqual([]);
+    const [row] = await service.listStns(undefined, undefined, legacyGp);
+    expect(row.legacyGatePassNumber).toBe(legacyGp);
   });
 
   it("closes a back order and completes once the shipped STN is received", async () => {

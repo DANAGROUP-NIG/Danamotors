@@ -32,6 +32,7 @@ import {
   addMonths,
   billableQuantity,
   discountPercentFromAmount,
+  floorToTen,
   openQuantity,
   orderStatus,
   planIssue,
@@ -226,7 +227,8 @@ export class PartSaleService {
           validTill: input.validTill ?? addMonths(orderDate, 3),
           remarks: input.remarks,
           totalQuantity: lines.reduce((s, l) => s + l.orderedQuantity, 0),
-          totalAmount: sumMoney(lines.map((l) => l.amount)),
+          // Rounded down to ₦10, as legacy stored a CPO's total (table 31 review, user 2026-12-23).
+          totalAmount: floorToTen(sumMoney(lines.map((l) => l.amount))),
           createdById: actorId,
           lines: { create: lines },
         },
@@ -277,6 +279,7 @@ export class PartSaleService {
           orderBy: [{ part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
           include: {
             part: partSelect,
+            cancelledBy: userSelect,
             invoiceLines: {
               select: { quantity: true, invoice: { select: { id: true, invoiceNumber: true, issuedDate: true, status: true, counterSale: { select: { id: true } } } } },
             },
@@ -416,7 +419,6 @@ export class PartSaleService {
       where: { id: line.id },
       data: { orderedQuantity: ordered, pickedQuantity: line.handheldCheckedQuantity, amount },
     });
-    let delta = amount - line.amount;
     const existing = await tx.customerOrderLine.findUnique({ where: { orderId_partId: { orderId: order.id, partId: alt.id } } });
     if (existing) {
       const altAmount = money((existing.orderedQuantity + quantity) * existing.retailRate);
@@ -429,7 +431,6 @@ export class PartSaleService {
           amount: altAmount,
         },
       });
-      delta += altAmount - existing.amount;
     } else {
       const altAmount = money(quantity * alt.retailRate);
       await tx.customerOrderLine.create({
@@ -443,9 +444,10 @@ export class PartSaleService {
           amount: altAmount,
         },
       });
-      delta += altAmount;
     }
-    await tx.customerOrder.update({ where: { id: order.id }, data: { totalAmount: { increment: money(delta) } } });
+    // The total follows the lines, rounded down to ₦10 (legacy).
+    const sum = await tx.customerOrderLine.aggregate({ where: { orderId: order.id }, _sum: { amount: true } });
+    await tx.customerOrder.update({ where: { id: order.id }, data: { totalAmount: floorToTen(money(sum._sum.amount ?? 0)) } });
     return sent - quantity;
   }
 

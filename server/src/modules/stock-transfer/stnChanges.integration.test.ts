@@ -303,6 +303,25 @@ describeDb("STN changes (database)", () => {
     expect(await stockOf(branch.id, filter.id)).toMatchObject({ quantity: 1 });
   });
 
+  it("changes the remarks and transport mode of a dispatched STN, logged old to new like legacy CSSTNEditLog", async () => {
+    const stn = await service.createDirectStn(
+      { sourceBranchId: abuja.id, destinationBranchId: cpd.id, remarks: "MAIL DT 09.01.23", transportMode: "ROAD", lines: [{ partId: bumper.id, quantity: 1 }] },
+      manager.id,
+    );
+    await expect(service.editStn(stn.id, manager.id, { reason: "same", remarks: "MAIL DT 09.01.23", transportMode: "ROAD" })).rejects.toThrow(
+      /Nothing to change/,
+    );
+    const edited = await service.editStn(stn.id, manager.id, { reason: "Bags counted", remarks: "MAIL DT 09.01.23 (3 BAGS)", transportMode: "COURIER" });
+    expect(edited).toMatchObject({ remarks: "MAIL DT 09.01.23 (3 BAGS)", transportMode: "COURIER", totalQuantity: 1 });
+    expect(edited.edits).toHaveLength(2);
+    expect(edited.edits).toEqual(expect.arrayContaining([
+      expect.objectContaining({ oldRemarks: "MAIL DT 09.01.23", newRemarks: "MAIL DT 09.01.23 (3 BAGS)", reason: "Bags counted", partNumber: null }),
+      expect.objectContaining({ oldTransportMode: "ROAD", newTransportMode: "COURIER", oldRemarks: null }),
+    ]));
+    const cleared = await service.editStn(stn.id, manager.id, { reason: "Remarks wrong", remarks: "" });
+    expect(cleared.remarks).toBeNull();
+  });
+
   it("packs a direct STN into several cases and records the courier date", async () => {
     await setStock(branch.id, filter.id, 2);
     const courierDate = new Date("2026-06-04T00:00:00Z");

@@ -23,6 +23,7 @@ import {
   fmtDate,
   fmtNaira,
   fmtPrice,
+  mitVendorName,
 } from "../lib/mobis-labels";
 import type { MitStatus, MobisMitListItem } from "../types/mobis.types";
 
@@ -30,7 +31,8 @@ const PAGE_SIZE = 10;
 
 const EXPORT_COLUMNS = [
   { key: "mitNumber", label: "MIT #" },
-  { key: "invoiceNumber", label: "Mobis invoice" },
+  { key: "vendor", label: "Vendor" },
+  { key: "invoiceNumber", label: "Invoice" },
   { key: "received", label: "Received" },
   { key: "mode", label: "Mode" },
   { key: "lines", label: "Lines" },
@@ -46,6 +48,7 @@ const EXPORT_COLUMNS = [
 const exportRows = (items: MobisMitListItem[]) =>
   items.map((m) => ({
     mitNumber: m.mitNumber,
+    vendor: mitVendorName(m.vendor),
     invoiceNumber: m.invoiceNumber,
     received: m.physicalReceiptDate ? fmtDate(m.physicalReceiptDate) : "",
     mode: m.receivedMode ? RECEIVED_MODE_LABELS[m.receivedMode] : "",
@@ -93,7 +96,8 @@ export function MobisReceiptsPage() {
         </Link>
       ),
     },
-    { header: "Mobis invoice", render: (m) => <span className="font-mono text-xs">{m.invoiceNumber}</span> },
+    { header: "Vendor", render: (m) => <span className="text-xs">{mitVendorName(m.vendor)}</span> },
+    { header: "Invoice", render: (m) => <span className="font-mono text-xs">{m.invoiceNumber}</span> },
     { header: "Received", className: "whitespace-nowrap", render: (m) => <span className="text-muted-foreground">{fmtDate(m.physicalReceiptDate)}</span> },
     {
       header: "Mode",
@@ -171,7 +175,7 @@ export function MobisReceiptsPage() {
           isLoading={isLoading}
           isFetching={isFetching}
           emptyMessage={
-            committed || status ? "No Mobis invoices match." : "No Mobis invoices yet. Use Upload MIT to import one."
+            committed || status ? "No MITs match." : "No MITs yet. Use Upload MIT to import an invoice."
           }
           rowKey={(m) => m.id}
           bulk={{

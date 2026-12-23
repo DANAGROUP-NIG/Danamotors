@@ -107,7 +107,7 @@ export function CounterSalesPage() {
     <div className="flex flex-col gap-5 p-4 lg:p-6">
       <PageHeader
         title="Counter Sales"
-        description="Parts sold from CPD against customer orders. Bills appear in receipts, outstanding and the party ledger like any other bill."
+        description="Parts sold from CPD against customer purchase orders (CPO). Bills appear in receipts, outstanding and the party ledger like any other bill."
         actions={
           canBill && (
             <Button asChild size="sm" className="gap-1.5">
@@ -130,7 +130,7 @@ export function CounterSalesPage() {
           data={paged}
           isLoading={isLoading}
           isFetching={isFetching}
-          emptyMessage={committed ? "No counter sales match." : "No counter sales yet. Bill an open customer order to create one."}
+          emptyMessage={committed ? "No counter sales match." : "No counter sales yet. Bill an open customer purchase order to create one."}
           rowKey={(s) => s.id}
           bulk={{
             noun: "counter sale",

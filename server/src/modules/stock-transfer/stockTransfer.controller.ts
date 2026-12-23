@@ -216,7 +216,8 @@ export class StockTransferController {
   });
 
   listStns = handle(async (req, res) => {
-    const docs = await this.service.listStns(listScope(req), (req.query as { status?: never }).status);
+    const { status, search } = req.query as { status?: never; search?: string };
+    const docs = await this.service.listStns(listScope(req), status, search);
     ok(res, { stns: docs });
   });
 

@@ -49,6 +49,9 @@ model Branch {
   // Legacy control1.roundmrn: vendor MRN and MRN return totals are rounded to the naira
   // (on at CPD and Abuja, off at Kia Plaza). A location follows its parent branch.
   roundMrnTotal          Boolean                @default(false)
+  // Legacy Control4.RoundSRN: SRN (branch transfer receipt) totals are rounded to the naira; on at every
+  // store in KP, CPD and Abuja. A location follows its parent branch.
+  roundSrnTotal          Boolean                @default(true)
   // The Central Parts Department (legacy store location DH): receives Mobis stock and supplies the
   // branches. At most one branch is marked (partial unique index Branch_one_central_store).
   isCentralStore         Boolean                @default(false)
@@ -3378,6 +3381,10 @@ model StockTransferNote {
   transportMode TransportMode?
   remarks       String?
 
+  // Migrated STNs only: the gate pass legacy issued with the STN itself (its packing list had its own, on PackingList).
+  // Kept for look-ups from the gate register and filed copies; the app never fills it (one gate pass per transfer, at packing).
+  legacyGatePassNumber String?
+
   // Guards the single stock deduction for this STN.
   stockDeducted Boolean @default(false)
   totalQuantity Float   @default(0)
@@ -3411,6 +3418,7 @@ model StockTransferNote {
   @@index([sourceBranchId])
   @@index([destinationBranchId])
   @@index([status])
+  @@index([legacyGatePassNumber])
 }
 
 model StockTransferNoteLine {
@@ -3458,7 +3466,7 @@ model StockTransferNoteEdit {
   stnId String
   stn   StockTransferNote @relation(fields: [stnId], references: [id], onDelete: Cascade)
 
-  // Set for a quantity change; empty for a tax form change.
+  // Set for a quantity change; empty for a header change (tax form, remarks or transport mode).
   partId      String?
   partNumber  String?
   oldQuantity Float?
@@ -3466,6 +3474,12 @@ model StockTransferNoteEdit {
   oldTaxForm  String?
   newTaxForm  String?
   reason      String
+
+  // A remarks or transport mode change (legacy CSSTNEditLog RemarksOld/New, ModeofTransportOld/New).
+  oldRemarks       String?
+  newRemarks       String?
+  oldTransportMode TransportMode?
+  newTransportMode TransportMode?
 
   editedById String?
   editedBy   User?    @relation("StnEditedBy", fields: [editedById], references: [id], onDelete: SetNull)
@@ -3710,6 +3724,7 @@ model MaterialReceiptNote {
   totalValue      Float     @default(0)
   // Vendor MRNs: VAT under tax form Z (legacy charged 7.5% on taxable parts only under Z), the
   // round-off to the naira (branch setting roundMrnTotal) and the amount payable to the vendor.
+  // SRNs: the round-off to the naira (branch setting roundSrnTotal) and the amount booked.
   taxAmount       Float     @default(0)
   roundOff        Float     @default(0)
   netAmount       Float     @default(0)

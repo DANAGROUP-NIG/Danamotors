@@ -77,10 +77,15 @@ export type MobisMitListItem = Omit<MobisMit, "lines" | "mrns" | "cancelledMrns"
   _count: { lines: number };
 };
 
+/** A vendor an MIT can come from (import vendors listed first). */
+export type MitVendor = { id: string; code: string | null; name: string; vendorType: string | null; isMobis: boolean };
+
 export type ImportMitPayload = {
   destinationBranchId: string;
   invoiceNumber: string;
   invoiceDate?: string;
+  /** Left out for Mobis. */
+  vendorId?: string;
   // No conversionRate: the server uses the rate Finance set (Finance → Mobis pricing).
   physicalReceiptDate?: string;
   receivedMode: ReceivedMode;

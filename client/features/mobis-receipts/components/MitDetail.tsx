@@ -20,6 +20,7 @@ import {
   fmtDate,
   fmtNaira,
   fmtPrice,
+  mitVendorName,
 } from "../lib/mobis-labels";
 import type { MobisMit } from "../types/mobis.types";
 import { HandheldCard, useHandheldDocuments, type HandheldDocument } from "@/features/handheld";
@@ -276,7 +277,7 @@ export function MitDetail({ id }: { id: string }) {
         <div className="rounded-xl border border-slate-200 bg-white p-6">
           <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="text-sm font-medium uppercase tracking-wider text-slate-400">Material in transit · Mobis</p>
+              <p className="text-sm font-medium uppercase tracking-wider text-slate-400">Material in transit · {mitVendorName(mit.vendor)}</p>
               <h1 className="font-mono text-xl font-semibold text-slate-800">{mit.mitNumber}</h1>
               <p className="mt-1 text-sm text-slate-500">
                 Invoice <span className="font-mono">{mit.invoiceNumber}</span> → {mit.destinationBranch.name}

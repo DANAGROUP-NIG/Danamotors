@@ -35,6 +35,10 @@ export class MobisPurchaseController {
     ok(res, { matches: await this.service.matchParts(req.body.partNumbers) });
   });
 
+  searchMitVendors = handle(async (req, res) => {
+    ok(res, { vendors: await this.service.searchMitVendors(req.query.search as string | undefined) });
+  });
+
   importMit = handle(async (req, res) => {
     assertInventoryBranchAccess(req, [req.body.destinationBranchId]);
     const mit = await this.service.importMit(req.body, req.user!.userId);
