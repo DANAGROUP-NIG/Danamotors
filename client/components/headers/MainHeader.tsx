@@ -10,12 +10,14 @@ import { NotificationBell } from "@/features/notification";
 
 //icons
 import { Menu, MessageSquare } from "lucide-react";
+import { ThemeToggle } from "./ThemeToggle";
 
 type mainHeaderProbs = {
   setSidebarOpen: (v: boolean) => void;
+  printView?: boolean;
 };
 
-export default function MainHeader({ setSidebarOpen }: mainHeaderProbs) {
+export default function MainHeader({ setSidebarOpen, printView }: mainHeaderProbs) {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   return (
@@ -34,6 +36,7 @@ export default function MainHeader({ setSidebarOpen }: mainHeaderProbs) {
 
       {/* Right actions */}
       <div className="ml-auto flex items-center gap-1">
+        {!printView && <ThemeToggle />}
         <NotificationBell />
 
         <button

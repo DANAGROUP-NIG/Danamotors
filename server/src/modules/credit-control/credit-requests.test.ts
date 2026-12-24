@@ -6,12 +6,12 @@ describe("credit request policy", () => {
     await expect(raiseCreditRequest({
       customerId: "customer", jobCardId: "job", kind: "ONE_TIME",
       amount: 100, creditDays: 16, reason: "Waiting for funds",
-    }, { userId: "advisor", role: ROLES.SERVICE_ADVISOR, branchId: "branch" }))
+    }, { userId: "advisor", role: ROLES.CCU_OFFICER, branchId: "branch" }))
       .rejects.toMatchObject({ statusCode: 400 });
   });
 
-  it("requires review and a recommendation before the COO can act on one-time credit", () => {
-    expect(canTransitionCreditRequest("ONE_TIME", "RAISED", "APPROVED")).toBe(false);
+  it("allows the VP to act without a recommendation on one-time credit", () => {
+    expect(canTransitionCreditRequest("ONE_TIME", "RAISED", "APPROVED")).toBe(true);
     expect(canTransitionCreditRequest("ONE_TIME", "RAISED", "UNDER_REVIEW")).toBe(true);
     expect(canTransitionCreditRequest("ONE_TIME", "UNDER_REVIEW", "RECOMMENDED")).toBe(true);
     expect(canTransitionCreditRequest("ONE_TIME", "RECOMMENDED", "APPROVED")).toBe(true);
@@ -20,7 +20,7 @@ describe("credit request policy", () => {
     expect(canTransitionCreditRequest("ONE_TIME", "CLOSED", "APPROVED")).toBe(false);
   });
 
-  it("routes a signed customer application from submission to COO decision", () => {
+  it("routes a signed customer application from submission to VP decision", () => {
     expect(canTransitionCreditRequest("SIGNED_MOU", "RAISED", "UNDER_REVIEW")).toBe(false);
     expect(canTransitionCreditRequest("SIGNED_MOU", "RAISED", "APPROVED")).toBe(true);
     expect(canTransitionCreditRequest("SIGNED_MOU", "RAISED", "DECLINED")).toBe(true);

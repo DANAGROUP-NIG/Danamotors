@@ -1,0 +1,1 @@
+Backend Jest started with 27 failures across 10 suites. Added the missing Credit Manager mapping with shared grants only, isolated credit dependencies and checked vehicle and job locks directly. Final run passed 2351 tests with 418 skipped. No database changes.

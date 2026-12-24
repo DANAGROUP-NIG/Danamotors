@@ -1,59 +1,27 @@
-jest.mock("../../prisma/client", () => ({
-  __esModule: true,
-  default: { $transaction: jest.fn() },
-}));
-jest.mock("./credit-exposure", () => ({ creditExposure: jest.fn() }));
+import { randomUUID } from "node:crypto";
+import { PrismaClient } from "@prisma/client";
+import { consumeGrant } from "./estimate-credit";
 
-import { Prisma } from "@prisma/client";
-import prisma from "../../prisma/client";
-import { ROLES } from "../../shared/constants/roles";
-import { decideEstimateCreditCheck } from "./credit-check.service";
-import { creditExposure } from "./credit-exposure";
+const url = process.env.TEST_DATABASE_URL;
+const local = url && ["127.0.0.1", "localhost", "[::1]"].includes(new URL(url).hostname);
 
-it("rechecks the same customer balance after taking the lock for concurrent approvals", async () => {
-  const actor = { userId: "reviewer", role: ROLES.CREDIT_CONTROL, branchId: "branch" };
-  const decisions = new Map<string, string>();
-  let customerLock = Promise.resolve();
-  (creditExposure as jest.Mock).mockImplementation(async () => {
-    const outstanding = decisions.size * 60;
-    return new Map([["customer", { outstanding, available: 100 - outstanding }]]);
-  });
-  (prisma.$transaction as jest.Mock).mockImplementation(async callback => {
-    let release: () => void = () => undefined;
-    const tx = {
-      customer: { findUnique: jest.fn().mockResolvedValue({ id: "customer", mergedIntoId: null }) },
-      $queryRaw: jest.fn(async (query: Prisma.Sql | TemplateStringsArray) => {
-        if ("sql" in query && query.sql.includes('FROM "Customer" WHERE')) {
-          const first = customerLock;
-          customerLock = new Promise(resolve => { release = resolve; });
-          await first;
-          return [];
-        }
-        if (!("sql" in query)) return [];
-        const id = String(query.values[0]);
-        return [{
-          id, customerId: "customer", jobCardId: id, active: true,
-          amount: new Prisma.Decimal(60), status: decisions.get(id) ?? "PENDING",
-        }];
-      }),
-      $executeRaw: jest.fn(async (_query: TemplateStringsArray, status: string, _actorId: string, _comment: string, id: string) => {
-        decisions.set(id, status);
-        return 1;
-      }),
-    };
-    try {
-      return await callback(tx);
-    } finally {
-      release();
-    }
-  });
-  const results = await Promise.allSettled([
-    decideEstimateCreditCheck("first", actor, true, "Reviewed"),
-    decideEstimateCreditCheck("second", actor, true, "Reviewed"),
-  ]);
-  expect(results.filter(result => result.status === "fulfilled")).toHaveLength(1);
-  expect(results.filter(result => result.status === "rejected")).toEqual([
-    expect.objectContaining({ reason: expect.objectContaining({ statusCode: 409 }) }),
-  ]);
-  expect([...decisions.values()]).toEqual(["APPROVED"]);
+(local ? it : it.skip)("allows only one concurrent transaction to draw the grant", async () => {
+  const db = new PrismaClient({ datasourceUrl: url });
+  const id = randomUUID();
+  try {
+    const invoice = await db.$transaction(async tx => {
+      const branch = await tx.branch.create({ data: { name: "Credit concurrency " + id } });
+      const customer = await tx.customer.create({ data: { type: "CORPORATE", firstName: "Concurrency", lastName: "Test", branchId: branch.id } });
+      const job = await tx.jobCard.create({ data: { customerId: customer.id, branchId: branch.id, description: "Credit", jobNumber: id } });
+      await tx.creditControlRequest.create({ data: { id, customerId: customer.id, jobCardId: job.id, kind: "ONE_TIME", amount: 100, creditDays: 12, reason: "Test", createdById: id } });
+      await tx.creditControlRequest.update({ where: { id }, data: { status: "APPROVED" } });
+      return tx.invoice.create({ data: { customerId: customer.id, jobCardId: job.id, invoiceNumber: id, billType: "CREDIT", subtotal: 100, total: 100, outstandingAmount: 100, status: "Unpaid" } });
+    });
+    const draw = () => db.$transaction(tx => consumeGrant(tx, id, invoice.id, new Date()));
+    const attempts = await Promise.allSettled([draw(), draw()]);
+    expect(attempts.filter(a => a.status === "fulfilled")).toHaveLength(1);
+    expect(attempts.find(a => a.status === "rejected")?.reason.message).toContain("unavailable");
+  } finally {
+    await db.$disconnect();
+  }
 });

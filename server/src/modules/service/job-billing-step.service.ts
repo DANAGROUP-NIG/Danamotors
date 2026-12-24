@@ -1,3 +1,4 @@
+import { coveredDelivery } from "../credit-control/estimate-credit";
 import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import { JobCardType, Prisma } from "@prisma/client";
 import prisma from "../../prisma/client";
@@ -28,8 +29,6 @@ const has = (actor: RepairActor, permission: string) => actor.role === ROLES.SUP
 const ADMINS: string[] = [ROLES.SUPER_ADMIN, ROLES.ADMIN];
 /** The service advisor's billing tasks: notify again and the washed tick. Marking ready stays the advisor's alone. */
 const ADVISORS: string[] = [ROLES.SERVICE_ADVISOR, ROLES.SERVICE_MANAGER, ...ADMINS];
-/** TODO(confirm): who may approve delivery on credit. Admins before phase 8; the design adds the service manager. */
-export const CREDIT_APPROVERS: string[] = [...ADMINS, ROLES.SERVICE_MANAGER];
 
 const person = { select: { firstName: true, lastName: true } } as const;
 const jobSelect = {
@@ -83,7 +82,7 @@ export class JobBillingStepService {
     const comparison = await this.comparison(jobId);
     const charged = bill || job.estimationCharge?.status === "ADDED" ? null : await actualCustomerTotal(prisma, jobId);
     const nothingToPay = !bill && !job.billedAt && charged === 0;
-    const facts = { billed: !!bill || !!job.billedAt, balanceDue: bill?.balanceDue ?? null, creditApproved: !!job.creditApprovedById, nothingToPay };
+    const facts = { billed: !!bill || !!job.billedAt, balanceDue: bill?.balanceDue ?? null, creditApproved: await coveredDelivery(prisma, jobId), nothingToPay };
     const ready = status === "READY" && !bill;
     return {
       jobCardId: job.id,
@@ -136,7 +135,7 @@ export class JobBillingStepService {
         canCreateInvoice: has(actor, PERMISSIONS.JOB_BILL_CREATE) && job.stage === "BILLING" && ready && !nothingToPay,
         canRecordPayment: has(actor, PERMISSIONS.RECEIPT_CREATE) && !!bill && bill.balanceDue.gt(0),
         canApproveCredit:
-          CREDIT_APPROVERS.includes(actor.role) && job.stage === "BILLING" && ["READY", "BILLED"].includes(status ?? "") && !job.creditApprovedById,
+          false,
       },
     };
   }

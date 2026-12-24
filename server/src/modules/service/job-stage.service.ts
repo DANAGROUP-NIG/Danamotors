@@ -1,3 +1,5 @@
+import { assertJobCredit } from "../credit-control/estimate-credit";
+import { coveredDelivery } from "../credit-control/estimate-credit";
 import { JobCardType, Prisma, WarrantyCoverageStatus } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
@@ -145,7 +147,7 @@ async function stageFacts(tx: Prisma.TransactionClient, job: WorkspaceJob, now: 
       !!job.billedAt ||
       normaliseJobStatus(job.status) === "BILLED" ||
       [...job.invoices, ...job.consolidatedInvoices].some((invoice) => ACTIVE_INVOICE(invoice.status)),
-    creditApproved: !!job.creditApprovedById,
+    creditApproved: await coveredDelivery(tx, job.id),
     paymentProblem,
     unansweredCampaigns: job.campaigns.filter((campaign) => campaign.attended === null).length,
     estimate,
@@ -311,6 +313,7 @@ export class JobStageService {
         reasons: ["PDI job cards are updated from the PDI menu."],
       });
 
+    if (GATED_STAGES.has(job.stage)) await assertJobCredit(tx, job.id, actor.id);
     const check = checkStageAction(input.action, await stageFacts(tx, job, undefined, input.action), actor);
     if (!check.ok) {
       const error =

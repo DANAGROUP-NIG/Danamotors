@@ -46,12 +46,12 @@ export const API_ROUTES = {
     estimateApproval: (estimateId: string) => `/portal/estimates/${estimateId}/approval`,
     credit: "/portal/credit",
     creditApplications: "/portal/credit/advance-requests",
-    creditDecision: (id: string) => `/portal/credit/advance-requests/${id}/decision`,
+    creditDecision: (id: string) => `/portal/credit/apply-advance/${id}/decision`,
   },
   credit: {
     applications: {
-      base: "/credit/advance-requests",
-      detail: (id: string) => `/credit/advance-requests/${id}`,
+      base: "/credit/apply-advance",
+      detail: (id: string) => `/credit/apply-advance/${id}`,
     },
     customerCredit: (customerId: string) =>
       `/credit/customers/${customerId}/credit`,

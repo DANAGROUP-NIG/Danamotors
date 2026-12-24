@@ -164,19 +164,19 @@ router.use(authMiddleware);
  *               $ref: '#/components/schemas/StandardResponse'
  */
 router.get(
-  ["/advance-requests", "/applications"],
+  ["/apply-advance", "/advance-requests", "/applications"],
   requirePermission(PERMISSIONS.CUSTOMER_READ),
   validateRequest(listApplicationsQuerySchema),
   controller.listApplications,
 );
 router.get(
-  ["/advance-requests/:id", "/applications/:id"],
+  ["/apply-advance/:id", "/advance-requests/:id", "/applications/:id"],
   requirePermission(PERMISSIONS.CUSTOMER_READ),
   validateRequest(applicationIdParamSchema),
   controller.getApplication,
 );
 router.post(
-  ["/advance-requests", "/applications"],
+  ["/apply-advance", "/advance-requests", "/applications"],
   requirePermission(PERMISSIONS.CREDIT_APPLICATION_CREATE),
   validateRequest(createCreditApplicationSchema),
   controller.createApplication,

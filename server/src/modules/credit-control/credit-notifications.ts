@@ -1,35 +1,9 @@
 import type { Prisma } from "@prisma/client";
-import { ROLES } from "../../shared/constants/roles";
 import { NotificationRepository } from "../notification/notification.repository";
 
 const repository = new NotificationRepository();
-const currency = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" });
-
-export async function notifyDeclinedCreditCheck(
-  tx: Prisma.TransactionClient,
-  check: { id: string; jobCardId: string; branchId: string; serviceAdvisorId: string | null },
-  actorId: string,
-  overLimit: number,
-  comment: string,
-) {
-  const detail = overLimit > 0
-    ? `The estimate exceeds available credit by ${currency.format(overLimit)}.`
-    : "The estimate is within the available limit.";
-  return notifyCreditRecipients(tx, {
-    eventId: check.id,
-    branchId: check.branchId,
-    actorId,
-    targets: [
-      { label: "CCU", roles: [ROLES.CCU_MANAGER, ROLES.CCU_OFFICER] },
-      { label: "Service manager", roles: [ROLES.SERVICE_MANAGER] },
-      { label: "Service advisor", roles: [ROLES.SERVICE_ADVISOR], userId: check.serviceAdvisorId ?? "" },
-    ],
-    type: "CREDIT_CHECK_DECLINED",
-    title: "Estimate credit declined",
-    message: `${detail} Credit Control comment: ${comment}`,
-    link: `/job-cards/${check.jobCardId}`,
-  });
-}
+// TODO(confirm): enable an email adapter here only after the business approves email delivery.
+export type CreditEmailHook = (event: { type: string; eventId: string; message: string }) => Promise<void>;
 
 interface RecipientTarget {
   label: string;

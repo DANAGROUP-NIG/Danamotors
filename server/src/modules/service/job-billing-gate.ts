@@ -1,3 +1,4 @@
+import { coveredDelivery } from "../credit-control/estimate-credit";
 import type { Prisma } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { AppError } from "../../shared/errors/appError";
@@ -38,7 +39,7 @@ export async function loadDeliveryPaymentFacts(db: Db, jobCardId: string): Promi
   return {
     billed,
     balanceDue: bill ? bill.outstandingAmount : null,
-    creditApproved: !!job.creditApprovedById,
+    creditApproved: await coveredDelivery(db, jobCardId),
     nothingToPay: !billed && charged === 0,
   };
 }

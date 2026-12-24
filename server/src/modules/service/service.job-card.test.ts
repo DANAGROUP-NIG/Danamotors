@@ -1,3 +1,10 @@
+jest.mock("../credit-control/estimate-credit", () => ({
+  ...jest.requireActual("../credit-control/estimate-credit"),
+  assertEstimateCreditApproved: jest.fn().mockResolvedValue(undefined),
+}));
+
+import { loadDeliveryPaymentFacts } from "./job-billing-gate";
+
 // Stage bookkeeping is covered by the job-stage tests; these tests check the calling code only.
 jest.mock("./job-stage.writer", () => ({ syncStage: jest.fn(async () => null), resetQualityCheck: jest.fn(async () => undefined) }));
 // Payment before delivery (phase 8): an unbilled job with something to pay, unless a test bills it.
@@ -601,6 +608,8 @@ describe("JobCard workflow", () => {
     (prisma.jobCard.findUniqueOrThrow as jest.Mock).mockResolvedValue({ id, customerId: id, partIssuances: [], labourLines: [] });
     (prisma.estimate.findMany as jest.Mock).mockResolvedValue([{ id, status: 'Approved', amount: 0, lines: [], approvals: [{ approved: true, customerId: id }] }]);
     (prisma.jobCard.update as jest.Mock).mockResolvedValue({ id, status: "DELIVERED" });
+    const facts = { billed: false, balanceDue: null, creditApproved: true, nothingToPay: false };
+    jest.mocked(loadDeliveryPaymentFacts).mockResolvedValueOnce(facts).mockResolvedValueOnce(facts);
     await deliver({ deliveryAdvisorId: id, lateReasonIds: [id], remarks: "Customer collected" });
     expect(prisma.jobCard.update).toHaveBeenCalledWith({ where: { id }, data: expect.objectContaining({
       status: "DELIVERED", deliveredAt: expect.any(Date), deliveryAdvisorId: id, lateReasonIds: [id], gatePassNumber: expect.any(String),

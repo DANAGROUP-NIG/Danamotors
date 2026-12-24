@@ -41,7 +41,7 @@ describeDb("Delivery: handover, belongings, collector, signatures, late reasons 
   let padsId: string;
   let brakesId: string;
   const lateReasons: string[] = [];
-  type Key = "advisor" | "technician" | "supervisor" | "manager";
+  type Key = "advisor" | "technician" | "supervisor" | "manager" | "admin";
   const users: Record<Key, { id: string; role: string }> = {} as never;
   const ADVISOR = ["jobcard:read", "jobcard:update", "estimate:read", "estimate:create", "estimate:sign"];
   const estimator = (): EstimateActor => ({ ...users.advisor, permissions: ADVISOR });
@@ -77,6 +77,7 @@ describeDb("Delivery: handover, belongings, collector, signatures, late reasons 
     await person("technician", "Technician");
     await person("supervisor", "WorkshopManager");
     await person("manager", "ServiceManager");
+    await person("admin", "Admin");
     customerId = (await db.customer.create({ data: { firstName: "Adaeze", lastName: "Synthetic", branchId, phoneNumber: "0803 555 0142" } })).id;
     const modelId = (await db.workshopMaster.create({ data: { kind: "MODEL", code: `DL-M-${run}`, description: "Synthetic Sportage" } })).id;
     variantId = (await db.workshopMaster.create({ data: { kind: "VARIANT", code: `DL-V-${run}`, description: "Sportage 2.0", parentId: modelId } })).id;
@@ -94,7 +95,7 @@ describeDb("Delivery: handover, belongings, collector, signatures, late reasons 
 
   /**
    * Opened, findings priced, approved by phone (signature due at delivery), released, done, passed QC, marked ready,
-   * approved for credit by the service manager and sent to delivery. The air filter was declined.
+   * paid in full and sent to delivery. The air filter was declined.
    */
   async function jobAtDelivery() {
     const vehicle = await db.vehicle.create({
@@ -123,6 +124,11 @@ describeDb("Delivery: handover, belongings, collector, signatures, late reasons 
       ],
     });
     let step = await estimates.prepare(job.id, estimator());
+    const draft = step.estimate!;
+    step = await estimates.submitReview(job.id, estimator(), { estimateId: draft.id, updatedAt: draft.updatedAt.toISOString() });
+    step = await estimates.decideReview(job.id, { ...users.admin, branchId, permissions: [] }, {
+      estimateId: draft.id, updatedAt: step.estimate!.updatedAt.toISOString(), action: "approve", discounts: [],
+    });
     // The pads are declined on the phone: "Declined, recommended for next visit".
     step = await estimates.phoneApproval(job.id, estimator(), {
       estimateId: step.estimate!.id,
@@ -152,7 +158,9 @@ describeDb("Delivery: handover, belongings, collector, signatures, late reasons 
       acOutletTempC: 6, roadTestStartKm: 48_262, roadTestEndKm: 48_270, roadTestNotes: "No abnormal noise.", notes: null, signatureImage: SIGNATURE,
     });
     await billingStep.markReady(job.id, advisor(), { requestId: randomUUID(), channel: "PHONE_CALL", note: null });
-    await workflow.approveCredit(job.id, users.manager.id, "Fleet customer on 30-day terms.");
+    await db.invoice.create({ data: { customerId, jobCardId: job.id, invoiceNumber: randomUUID(),
+      subtotal: 100, total: 100, outstandingAmount: 0, status: "Paid", billType: "CASH" } });
+    await db.jobCard.update({ where: { id: job.id }, data: { billedAt: new Date(), status: "BILLED" } });
     expect((await stages.act(job.id, { action: "SEND_TO_DELIVERY", requestId: randomUUID() }, users.advisor)).stage).toBe("DELIVERY");
     return job.id;
   }
@@ -268,7 +276,7 @@ describeDb("Delivery: handover, belongings, collector, signatures, late reasons 
     expect(followUp).toMatchObject({ followUpDueAt: job.psfFollowUpDueAt, followUp: null });
     const workspace = await stages.workspace(jobId, users.advisor);
     expect(workspace).toMatchObject({ stage: "CLOSED", actions: [] });
-    expect(workspace.summaries).toHaveLength(8);
+    expect(workspace.summaries).toHaveLength(9);
 
     // Closed: nothing more can be signed, approved or delivered.
     await expect(delivery.approveRelease(jobId, manager(), { requestId: randomUUID(), collectorName: "Bola Ade", collectorPhone: "08039998888", reason: "Driver sent by the owner." })).rejects.toMatchObject({
@@ -290,14 +298,14 @@ describeDb("Delivery: handover, belongings, collector, signatures, late reasons 
     expect(view.checkInSigner).toEqual({ name: "Emeka Rep", phone: "08031112222" });
 
     // Unpaid without credit: blocked with the payment reason.
-    await db.jobCard.update({ where: { id: jobId }, data: { creditApprovedById: null } });
+    await db.invoice.updateMany({ where: { jobCardId: jobId }, data: { outstandingAmount: 100, status: "Unpaid" } });
     view = await delivery.view(jobId, advisor());
     expect(view.paymentProblem).toBeTruthy();
     await expect(delivery.deliver(jobId, advisor(), handover({ collectorType: "CHECK_IN_SIGNER" }))).rejects.toMatchObject({
       code: "DELIVERY_BLOCKED",
       details: { reasons: [view.paymentProblem] },
     });
-    await db.jobCard.update({ where: { id: jobId }, data: { creditApprovedById: users.manager.id } });
+    await db.invoice.updateMany({ where: { jobCardId: jobId }, data: { outstandingAmount: 0, status: "Paid" } });
 
     // Someone else: the advisor asks, only a manager approves, and the approval names the collector.
     const asked = await delivery.requestRelease(jobId, advisor(), { requestId: randomUUID(), collectorName: "Bola Ade" });

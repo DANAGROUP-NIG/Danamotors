@@ -8,9 +8,9 @@ export const ROLES = {
   ACCOUNTANT: "Accountant",
   ACCOUNT_OFFICER: "AccountOfficer",
   ACCOUNT_MANAGER: "AccountManager",
-  CREDIT_CONTROL: "CreditControl",
+  CREDIT_CONTROL: "Credit Officer",
   CREDIT_MANAGER: "Credit Manager",
-  COO: "COO",
+  VP: "VP",
   GENERAL_ACCOUNT_MANAGER: "GeneralAccountManager",
   BILLING_OFFICER: "BillingOfficer",
   BILLING_MANAGER: "BillingManager",
@@ -305,12 +305,13 @@ export const PERMISSIONS = {
 
   // ── Credit ────────────────────────────────────────────────────────────────
   CREDIT_CONTROL_REQUEST_RAISE: "creditcontrol:request:raise",
-  CREDIT_CONTROL_REQUEST_APPROVE: "creditcontrol:request:approve",
+  CREDIT_CONTROL_REQUEST_APPROVE: "creditcontrol:approve",
   CREDIT_CONTROL_VIEW: "creditcontrol:view",
   CREDIT_CONTROL_EXPORT: "creditcontrol:export",
   CREDIT_CONTROL_ONBOARD: "creditcontrol:onboard",
   CREDIT_CONTROL_RECOMMEND: "creditcontrol:request:recommend",
-  CREDIT_CONTROL_CHECK_DECIDE: "creditcontrol:check:decide",
+  CREDIT_DOCUMENT_UPLOAD: "creditcontrol:documents:upload",
+  CREDIT_AGEING: "creditcontrol:ageing",
   CREDIT_APPLICATION_CREATE: "credit:application:create",
   CREDIT_ADJUST: "credit:adjust",
 
@@ -578,7 +579,6 @@ const existingRolePermissions = {
 
   // Branch/user/system admin
   [ROLES.ADMIN]: [
-    PERMISSIONS.CREDIT_CONTROL_VIEW,
     ...CSI_PERMISSIONS,
     PERMISSIONS.PART_CATALOGUE_MANAGE,
     PERMISSIONS.SPAREPART_COST_READ,
@@ -1246,7 +1246,8 @@ const creditReviewerPermissions: PermissionType[] = [
   PERMISSIONS.CREDIT_CONTROL_EXPORT,
   PERMISSIONS.CREDIT_CONTROL_ONBOARD,
   PERMISSIONS.CREDIT_CONTROL_RECOMMEND,
-  PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE,
+  PERMISSIONS.CREDIT_DOCUMENT_UPLOAD,
+  PERMISSIONS.CREDIT_AGEING,
   PERMISSIONS.CUSTOMER_READ,
 ];
 
@@ -1260,31 +1261,18 @@ export const ROLE_PERMISSIONS: Record<RoleType, PermissionType[]> = Object.fromE
   Object.entries<PermissionType[]>({
     ...existingRolePermissions,
     ...newRolePermissions,
+    // TODO(confirm) Keep Credit Manager on shared grants until its duties are defined.
+    [ROLES.CREDIT_MANAGER]: [],
     [ROLES.CREDIT_CONTROL]: creditReviewerPermissions,
-    [ROLES.CREDIT_MANAGER]: creditReviewerPermissions,
-    [ROLES.COO]: [PERMISSIONS.CREDIT_CONTROL_REQUEST_APPROVE],
-    [ROLES.CCU_MANAGER]: [...existingRolePermissions[ROLES.CCU_MANAGER], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
-    [ROLES.GENERAL_CCU_MANAGER]: [...newRolePermissions[ROLES.GENERAL_CCU_MANAGER], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
-    [ROLES.CCU_OFFICER]: [...existingRolePermissions[ROLES.CCU_OFFICER], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
-    [ROLES.SERVICE_MANAGER]: [...existingRolePermissions[ROLES.SERVICE_MANAGER], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
-    [ROLES.SERVICE_ADVISOR]: [...existingRolePermissions[ROLES.SERVICE_ADVISOR], PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE],
-    [ROLES.ACCOUNT_MANAGER]: [
-      ...newRolePermissions[ROLES.ACCOUNT_MANAGER],
-      PERMISSIONS.CREDIT_CONTROL_VIEW,
-      PERMISSIONS.CREDIT_CONTROL_EXPORT,
-      PERMISSIONS.CREDIT_CONTROL_ONBOARD,
-      PERMISSIONS.CREDIT_CONTROL_RECOMMEND,
-      PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE,
-    ],
-    [ROLES.GENERAL_ACCOUNT_MANAGER]: [
-      ...newRolePermissions[ROLES.GENERAL_ACCOUNT_MANAGER],
-      PERMISSIONS.CREDIT_CONTROL_VIEW,
-      PERMISSIONS.CREDIT_CONTROL_EXPORT,
-      PERMISSIONS.CREDIT_CONTROL_ONBOARD,
-      PERMISSIONS.CREDIT_CONTROL_RECOMMEND,
-      PERMISSIONS.CREDIT_CONTROL_CHECK_DECIDE,
-    ],
-  }).map(([role, permissions]) => [
+    [ROLES.VP]: [PERMISSIONS.CREDIT_CONTROL_REQUEST_APPROVE],
+    ...Object.fromEntries([ROLES.CCU_MANAGER, ROLES.GENERAL_CCU_MANAGER, ROLES.CCU_OFFICER].map(role => [
+      role, [...new Set([...(role === ROLES.GENERAL_CCU_MANAGER ? newRolePermissions[role] : existingRolePermissions[role]),
+        PERMISSIONS.CREDIT_CONTROL_REQUEST_RAISE, PERMISSIONS.CREDIT_CONTROL_VIEW, PERMISSIONS.CREDIT_CONTROL_EXPORT])],
+    ])),
+  }).map(([role, permissions]): [string, PermissionType[]] => [
+    role, permissions.filter(p => !p.startsWith("creditcontrol:") ||
+      [ROLES.CREDIT_CONTROL, ROLES.VP, ROLES.CCU_MANAGER, ROLES.CCU_OFFICER, ROLES.GENERAL_CCU_MANAGER].some(r => r === role)),
+  ]).map(([role, permissions]) => [
     role,
     EVERY_ROLE_PERMISSIONS.every((p) => permissions.includes(p))
       ? permissions

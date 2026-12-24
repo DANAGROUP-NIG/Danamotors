@@ -73,7 +73,7 @@ export function CreateCreditApplicationModal({
   }
 
   return (
-    <ModalFame isOpen={isOpen} onClose={onClose} title="Request to use customer credit">
+    <ModalFame isOpen={isOpen} onClose={onClose} title="Apply advance">
       <form className="grid gap-4" onSubmit={handleSubmit(onSubmit)}>
         <Field label="Customer" error={errors.customerId?.message}>
           <select className={inputCls} {...register("customerId")}>
@@ -111,7 +111,7 @@ export function CreateCreditApplicationModal({
           />
         </Field>
         <p className="-mt-2 text-sm text-muted-foreground">
-          Must be within the customer's credit balance and the invoice's
+          Must be within the customer's advance balance and the invoice's
           outstanding balance.
         </p>
 

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { PageHeader } from "@/components/headers/page-header";
 
@@ -136,11 +137,13 @@ export function FinancePage() {
               <Link
                 key={title}
                 href={href}
-                className="group flex flex-col rounded-xl border border-[#e8edf3] bg-white p-5 shadow-sm transition hover:border-primary/30 hover:shadow-md"
+                className="group flex flex-col rounded-xl border border-border bg-card p-5 shadow-sm transition hover:border-primary/30 hover:shadow-md"
               >
                 <p className="font-semibold text-foreground group-hover:text-primary">{title}</p>
                 <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-                <span className="mt-auto block pt-4 text-sm font-semibold text-primary">Open →</span>
+                <span className="mt-auto flex items-center gap-1 pt-4 text-sm font-semibold text-primary">
+                  Open <ArrowRight aria-hidden className="size-4" />
+                </span>
               </Link>
             ))}
           </div>

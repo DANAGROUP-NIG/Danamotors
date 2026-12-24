@@ -115,7 +115,7 @@ describe('The Auditor role', () => {
     for (const name of AUDITOR_PERMISSIONS) expect(name.endsWith(':read') || name.startsWith('report:')).toBe(true);
     expect(AUDITOR_PERMISSIONS).not.toContain(PERMISSIONS.REPORT_SETTINGS);
     expect(AUDITOR_PERMISSIONS.filter((name) => /:(create|update|delete|cancel|manage|approve|post)$/.test(name))).toEqual([]);
-    expect(ROLE_PERMISSIONS[ROLES.AUDITOR]).toBe(AUDITOR_PERMISSIONS);
+    expect(ROLE_PERMISSIONS[ROLES.AUDITOR]).toEqual(AUDITOR_PERMISSIONS);
   });
 });
 

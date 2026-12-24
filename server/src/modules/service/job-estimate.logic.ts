@@ -295,6 +295,8 @@ export const saveDraftBody = z
     estimateId: uuid("Reload the page and try again"),
     /** The draft as this person last saw it: a newer save by someone else is refused. */
     updatedAt: z.string().datetime("Reload the page and try again"),
+    payWithCredit: z.boolean().optional(),
+    acceptCashBalance: z.boolean().optional(),
     upfrontPaymentPercent: advancePercent,
     lines: z.array(draftLine).min(1, "Add at least one line to the estimate").max(200, "An estimate can have at most 200 lines"),
   })

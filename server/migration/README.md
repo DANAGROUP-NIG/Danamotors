@@ -20,19 +20,25 @@ pull requests.
 
 ## First-time set-up
 
-You need the legacy data in one of two forms. Both are real customer data: you get them from the project lead through
-a restricted company drive.
+You need the legacy data in one of three forms. All are real customer data: you get the files, or the login, from the
+project lead through a restricted company drive or a password manager.
 
 | You have | You need | Platform |
 |---|---|---|
 | **The exports** (the `data` folder from someone who already exported) | PowerShell, Node, Postgres | Windows; Mac and Linux with PowerShell 7 (`pwsh`) |
 | **The legacy backups** (`.bak` files), to export yourself | The above, plus SQL Server LocalDB and `sqlcmd` | Windows only |
+| **A SQL Server on another PC** that holds a restored copy, to export from over the network | PowerShell, Node, Postgres, and a read-only login on that server | Windows |
 
 Every set-up also needs:
 
 - `npm install` and `npx prisma generate` in `server/`.
 - A Postgres on your machine (the dev set-up in `server/`).
-- About 10 GB of free disk for a full run.
+- About 10 GB of free disk for a full run: about 1.6 GB of exports, 3.6 GB for the simulation and the same again for
+  the review copy.
+
+**Exports from someone else:** each database's folder is named after the cutover it was exported for
+(`AutoEnhancer_2026-10-06`). Put both folders in one data folder and run with the same cutover; `load.ts` refuses an
+export made for another cutover.
 
 ### Restoring a legacy backup into LocalDB (only if you export yourself)
 
@@ -46,7 +52,54 @@ Every set-up also needs:
    ```powershell
    sqlcmd -S "(localdb)\mssqllocaldb" -Q "RESTORE DATABASE AutoEnhancer FROM DISK = 'C:\backups\AutoEnhancer.bak' WITH MOVE '<data logical name>' TO 'C:\legacy\AutoEnhancer.mdf', MOVE '<log logical name>' TO 'C:\legacy\AutoEnhancer_log.ldf'"
    ```
-4. The export only reads (SELECT, read-only connection); it never writes to the legacy database.
+4. Restore the CPD backup the same way under **`CPDAutoEnhancer`**, with its own file names
+   (`C:\legacy\CPDAutoEnhancer.mdf`, ...). Inside the backup CPD's database is also called `AutoEnhancer`, so a restore
+   that keeps the defaults overwrites Kia Plaza's. In SSMS: set the destination database, and rename the files under
+   Files → Restore As.
+5. The backups must run to the cutover (see "The cutover date").
+6. The export only reads (SELECT, read-only connection); it never writes to the legacy database. Any SQL Server from
+   2012 on works; on 2012 and 2014 the history files are written by the script instead of SQL Server (same output).
+
+### Where the legacy data comes from
+
+`export.ps1` picks the SQL Server in this order: `-Server`, else `LEGACY_SQL_SERVER` (environment variable or
+`server/.env`), else LocalDB on your PC. Each developer chooses:
+
+**Option 1: LocalDB on your PC.** Restore the backups as above and set nothing.
+
+**Option 2: a SQL Server on another PC.** Add these lines to `server/.env`. Git ignores that file, so the password
+never reaches the repo:
+
+```dotenv
+LEGACY_SQL_SERVER=<host or IP>[,<port>]
+LEGACY_SQL_USER=<read-only login>
+LEGACY_SQL_PASSWORD=<its password>
+```
+
+Leave out `LEGACY_SQL_PASSWORD` to type it at a hidden prompt on each export instead. Without `LEGACY_SQL_USER` the
+export signs in with your Windows account.
+
+Rules for the server PC:
+
+- It holds a **restored copy** under the names the scripts use (`AutoEnhancer`, `CPDAutoEnhancer`), never a live
+  legacy server.
+- Give developers a login with only `db_datareader` on those databases. Never hand out `sa`.
+- Open its SQL Server port only to the office network. Check it from your PC first:
+  `Test-NetConnection <host> -Port 1433`.
+
+The password is never printed, and it is never written to the exports or `meta.json` (which records only the server
+name). Clearing `LEGACY_SQL_SERVER` from `.env` switches you back to LocalDB.
+
+### The cutover date
+
+Every database in a run shares one cutover (`-Cutover`, default **2026-10-06**). Stock moves between branches, so the
+branches must be cut at the same moment, or transfers are counted twice or lost. Documents after the cutover are left
+out, and the stock they moved is rolled back.
+
+The default matches the team's reference pair: `CPDAutoEnhancer` from the 7 Oct 2026 backup, and `AutoEnhancer` from a
+later backup. Every backup must run to the cutover or past it. The export warns when a database ends more than 14 days
+before it, which usually means an older backup. With older backups, pass their date (`-Cutover 2026-06-05` for the
+June pair).
 
 ### Your Postgres login
 
@@ -63,9 +116,10 @@ From `server/migration`:
 
 ```powershell
 $env:MIGRATION_CHECK_PASSWORD = "<a password you choose>"   # optional: makes the migration user a login
-.\run.ps1 -AllHistory                                        # every customer, vehicle and transaction; about 50 minutes
+.\run.ps1 -AllHistory                                        # every customer, vehicle and transaction; about 30 minutes
 .\run.ps1 -AllHistory -DataDir D:\migration-data             # exports kept in another folder
-.\run.ps1 -Export -AllHistory                                # export from the legacy backups first (adds about 15 minutes)
+.\run.ps1 -Export -AllHistory                                # export from the legacy databases first (adds 15-20 minutes)
+.\run.ps1 -Export -AllHistory -LegacyServer <host>           # ...from that SQL Server, overriding server/.env for this run
 ```
 
 `run.ps1` drops and rebuilds `danamotors_migration_sim` on the local Postgres every time, then loads it. The report is
@@ -82,8 +136,19 @@ failed copy leaves the old one as it was). Refreshing it disconnects anything co
 `review_copy.ts` copies only a simulation that `run.ps1` marked finished. Run by hand during a load, it refuses rather
 than cutting the load off and copying half of it.
 
-To look at it in the app, start the API with
-`DATABASE_URL=postgresql://postgres:postgres@localhost:5432/danamotors_migration_review`. If you set
+To look at it in the app, start the API and the client on ports of their own, so your normal dev set-up (3000/8000)
+keeps its own database:
+
+```powershell
+# server/
+$env:PORT = "8001"; $env:CLIENT_URL = "http://localhost:3001"
+$env:DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/danamotors_migration_review"
+npx ts-node src/server.ts
+# client/ (another window)
+$env:NEXT_PUBLIC_API_URL = "http://localhost:8001/api"; npx next dev -p 3001
+```
+
+Then open `http://localhost:3001`. If you set
 `MIGRATION_CHECK_PASSWORD`, sign in as `migration@kiaplaza.local` (or `MIGRATION_CHECK_EMAIL`) with that password.
 Without it, the migration user is created switched off.
 
