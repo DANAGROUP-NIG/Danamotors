@@ -39,7 +39,9 @@ function EditForm({ receipt }: { receipt: VendorReceipt }) {
   if (!lines.length) errors.push("Keep at least one part");
   if (lines.some((l) => !isQty(l.quantity) || l.quantity <= 0)) errors.push("Quantities must be above zero (at most 2 decimals)");
   if (lines.some((l) => l.returned && l.quantity < l.returned)) errors.push("A quantity cannot be below what went back to the vendor");
-  if (lines.some((l) => !(l.unitPrice > 0))) errors.push("Unit prices must be above zero");
+  // A legacy line taken at rate 0 may keep its zero price; new lines and changed prices must be above zero.
+  const zeroKept = new Set(receipt.lines.filter((l) => l.unitPrice === 0).map((l) => l.part.id));
+  if (lines.some((l) => !(l.unitPrice > 0) && !(l.unitPrice === 0 && zeroKept.has(l.part.id)))) errors.push("Unit prices must be above zero");
   if (reason.trim().length < 3) errors.push("Give the reason for the correction");
 
   function submit() {

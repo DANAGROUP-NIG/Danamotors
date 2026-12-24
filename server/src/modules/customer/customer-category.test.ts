@@ -48,7 +48,7 @@ describe('Customer category updates', () => {
   const update = jest.fn();
   const createAudit = jest.fn();
   const row = {
-    id: 'customer-fixture', branchId, type: 'CORPORATE', partyStatus: 'CUSTOMER',
+    id: 'customer-fixture', branchId, creditType: 'NONE', type: 'CORPORATE', partyStatus: 'CUSTOMER',
     companyName: 'Test company', phoneNumber: customer.phoneNumber, mergedIntoId: null,
   };
 

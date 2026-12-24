@@ -19,6 +19,11 @@ const receiptLine = z
   .strict();
 
 const receiptLines = z.array(receiptLine).min(1, "Add at least one part to the receipt").max(500, "A receipt can have at most 500 lines");
+// A correction resends every line: a migrated legacy line may keep its zero price (the service allows 0 only there).
+const correctedLines = z
+  .array(receiptLine.extend({ unitPrice: z.number().finite().nonnegative("Unit price cannot be negative") }))
+  .min(1, "Add at least one part to the receipt")
+  .max(500, "A receipt can have at most 500 lines");
 
 export const createVendorReceiptSchema = z.object({
   body: z
@@ -47,7 +52,7 @@ export const editVendorReceiptSchema = z.object({
       taxForm: taxForm.optional(),
       conversionRate: conversionRate.optional(),
       remarks: z.string().trim().max(500).optional(),
-      lines: receiptLines.optional(),
+      lines: correctedLines.optional(),
     })
     .strict(),
 });

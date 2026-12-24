@@ -2,6 +2,7 @@ import { Request, Response, NextFunction, RequestHandler } from "express";
 import { assertInventoryBranchAccess } from "../../middleware/authorize";
 import { ForbiddenError } from "../../shared/errors/appError";
 import { PERMISSIONS, ROLES } from "../../shared/constants/roles";
+import { inventoryListBranches } from "../../shared/listBranchScope";
 import { PendingLineFilters, StockTransferService } from "./stockTransfer.service";
 
 type Handler = (req: Request, res: Response) => Promise<unknown>;
@@ -87,7 +88,7 @@ export class StockTransferController {
       page: q.page as number | undefined,
       limit: q.limit as number | undefined,
       pendingFirst: q.pendingFirst === "true",
-      scopeBranchId: listScope(req),
+      scopeBranchId: await inventoryListBranches(req),
     });
     ok(res, result);
   });
@@ -216,7 +217,8 @@ export class StockTransferController {
   });
 
   listStns = handle(async (req, res) => {
-    const docs = await this.service.listStns(listScope(req), (req.query as { status?: never }).status);
+    const { status, search } = req.query as { status?: never; search?: string };
+    const docs = await this.service.listStns(await inventoryListBranches(req), status, search);
     ok(res, { stns: docs });
   });
 

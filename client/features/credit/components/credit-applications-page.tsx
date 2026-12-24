@@ -49,8 +49,8 @@ export function CreditApplicationsPage() {
   return (
     <div className="flex flex-col gap-5 p-4 lg:p-6">
       <PageHeader
-        title="Advance requests"
-        description="Requests to apply a customer's credit to an approved invoice. Customers decide on the portal."
+        title="Apply advance"
+        description="Requests to apply a customer's advance to an approved invoice. Customers decide on the portal."
         actions={
           canCreate ? (
             <Button size="sm" onClick={() => setModalOpen(true)}>

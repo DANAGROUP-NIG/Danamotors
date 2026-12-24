@@ -13,7 +13,7 @@ const dependency = createRequire(import.meta.url);
 const root = fileURLToPath(new URL("../", import.meta.url));
 
 /** Transpiles TypeScript and TSX on the fly and resolves "@/" and relative imports, with optional stubs. */
-function loader(stubs = {}) {
+function loader(stubs = {}, globals = {}) {
   const cache = new Map();
   function load(file) {
     const resolved = path.resolve(root, file);
@@ -32,7 +32,7 @@ function loader(stubs = {}) {
       if (!target) throw new Error("Missing test dependency " + name);
       return load(target);
     }
-    vm.runInNewContext(source, { module, exports: module.exports, require: resolve, crypto: globalThis.crypto }, { filename: resolved });
+    vm.runInNewContext(source, { module, exports: module.exports, require: resolve, crypto: globalThis.crypto, ...globals }, { filename: resolved });
     return module.exports;
   }
   return load;
@@ -153,4 +153,25 @@ test("the Billing cards: notice, storage, washed, estimated and actual, invoice,
   assert.ok(ready.includes("The invoice amounts appear here once the vehicle is marked ready."));
   assert.doesNotMatch(ready, /Not provided/);
   assert.ok(ready.includes("Not invoiced"));
+});
+
+test("credit exports use the shared CSV and workbook writers", async () => {
+  let csv, bytes;
+  const xlsx = dependency("xlsx");
+  const load = loader({
+    "./use-credit-control": {}, "@/components/ui/button": {}, "@/components/forms/FormField": {},
+    "@/components/headers/page-header": {}, "@/lib/format": {}, sonner: { toast: { success() {} } },
+    xlsx: { ...xlsx, writeFile(book) { bytes = xlsx.write(book, { type: "buffer", bookType: "xlsx" }); } },
+  }, {
+    Blob, URL: { createObjectURL(blob) { csv = blob; return "blob:test"; }, revokeObjectURL() {} },
+    document: { createElement: () => ({ click() {}, remove() {} }), body: { appendChild() {} } },
+  });
+  const { exportCredit } = load("features/credit-control/credit-reports.tsx");
+  const rows = [["SN", "Company name", "Outstanding"], [1, "Fleet, Lagos", 123.45]];
+  await exportCredit("Ageing", "test", rows, true, [123.45]);
+  assert.match(await csv.text(), /1,"Fleet, Lagos",123.45/);
+  await exportCredit("Ageing", "test", rows, false, [123.45]);
+  const book = xlsx.read(bytes, { type: "buffer" });
+  assert.equal(book.Sheets.Ageing.C6.v, 123.45);
+  assert.equal(book.Sheets.Ageing.C7.v, 123.45);
 });

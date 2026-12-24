@@ -49,6 +49,9 @@ model Branch {
   // Legacy control1.roundmrn: vendor MRN and MRN return totals are rounded to the naira
   // (on at CPD and Abuja, off at Kia Plaza). A location follows its parent branch.
   roundMrnTotal          Boolean                @default(false)
+  // Legacy Control4.RoundSRN: SRN (branch transfer receipt) totals are rounded to the naira; on at every
+  // store in KP, CPD and Abuja. A location follows its parent branch.
+  roundSrnTotal          Boolean                @default(true)
   // The Central Parts Department (legacy store location DH): receives Mobis stock and supplies the
   // branches. At most one branch is marked (partial unique index Branch_one_central_store).
   isCentralStore         Boolean                @default(false)
@@ -1055,6 +1058,10 @@ enum EstimateDiscountType {
 }
 
 model Estimate {
+  payWithCredit Boolean @default(false)
+  creditPortion Decimal @default(0) @db.Decimal(18,2)
+  cashPortion Decimal @default(0) @db.Decimal(18,2)
+  grantId String?
   reviewStatus EstimateReviewStatus @default(DRAFT)
   reviewRevision Int @default(0)
   reviewedById String?
@@ -1316,7 +1323,6 @@ model SparePart {
 
   uom         String  @default("UNIT")
   taxCategory String?
-  taxForm     String?
   minLevel    Float?
   maxLevel    Float?
   reorderQty  Float?
@@ -1489,6 +1495,8 @@ model PartPriceAdjustment {
 enum BinChangeSource {
   PART_MASTER
   STOCK_TAKE
+  // Legacy only (2011–2019): the old handheld moved a part to a new bin while checking an MIT.
+  MIT_RECEIPT
 }
 
 // Legacy PartBinHistory: each change of a part's bin at a branch (its rack location). As in legacy,
@@ -1514,6 +1522,9 @@ model PartBinHistory {
   source      BinChangeSource @default(PART_MASTER)
   stockTakeId String?
   stockTake   StockTake?      @relation(fields: [stockTakeId], references: [id], onDelete: SetNull)
+  // MIT_RECEIPT: the MIT being checked when the bin was moved.
+  mitId       String?
+  mit         MaterialInTransit? @relation(fields: [mitId], references: [id], onDelete: SetNull)
 
   @@index([changedAt])
   @@index([partId])
@@ -1574,6 +1585,9 @@ model StockTransaction {
   // RETURNED
 
   quantity Float
+  // Rate the movement was valued at, where the document set one: a stock adjustment (SAN / stock
+  // taking S/E) keeps the dealer rate it was posted at, as legacy's StockAdjustDetail.Rate.
+  rate     Float?
 
   referenceId String?
   notes       String?
@@ -1830,6 +1844,12 @@ model VehicleOwnership {
 // ============================================================
 
 model CustomerDocument {
+  contentBase64 String?
+  fileName String?
+  mimeType String?
+  sizeBytes Int?
+  documentType String?
+  uploadedById String?
   id String @id @default(uuid())
 
   customerId String
@@ -3241,6 +3261,11 @@ model BranchIndentLine {
   // How an urgent part should be ordered from Mobis if it is not available (authorised by the SM).
   mobisOrderMode MobisOrderMode?
 
+  // Who authorised this line and when (legacy BranchIndentDetail AuthorisedBy / ApprovalDate, e.g. "SM" on an
+  // urgent line). Legacy authorises per line; the indent's own authorisedBy is the first of them.
+  authorisedBy String?
+  authorisedAt DateTime?
+
   remarks String?
 
   // What will no longer be supplied (legacy cancelledQty, CancelBy, CancelDate, CancelRemark).
@@ -3366,6 +3391,10 @@ model StockTransferNote {
   transportMode TransportMode?
   remarks       String?
 
+  // Migrated STNs only: the gate pass legacy issued with the STN itself (its packing list had its own, on PackingList).
+  // Kept for look-ups from the gate register and filed copies; the app never fills it (one gate pass per transfer, at packing).
+  legacyGatePassNumber String?
+
   // Guards the single stock deduction for this STN.
   stockDeducted Boolean @default(false)
   totalQuantity Float     @default(0)
@@ -3399,6 +3428,7 @@ model StockTransferNote {
   @@index([sourceBranchId])
   @@index([destinationBranchId])
   @@index([status])
+  @@index([legacyGatePassNumber])
 }
 
 model StockTransferNoteLine {
@@ -3446,7 +3476,7 @@ model StockTransferNoteEdit {
   stnId String
   stn   StockTransferNote @relation(fields: [stnId], references: [id], onDelete: Cascade)
 
-  // Set for a quantity change; empty for a tax form change.
+  // Set for a quantity change; empty for a header change (tax form, remarks or transport mode).
   partId      String?
   partNumber  String?
   oldQuantity Float?
@@ -3454,6 +3484,12 @@ model StockTransferNoteEdit {
   oldTaxForm  String?
   newTaxForm  String?
   reason      String
+
+  // A remarks or transport mode change (legacy CSSTNEditLog RemarksOld/New, ModeofTransportOld/New).
+  oldRemarks       String?
+  newRemarks       String?
+  oldTransportMode TransportMode?
+  newTransportMode TransportMode?
 
   editedById String?
   editedBy   User?    @relation("StnEditedBy", fields: [editedById], references: [id], onDelete: SetNull)
@@ -3594,10 +3630,12 @@ model MaterialInTransit {
   updatedAt DateTime @updatedAt
 
   lines             MaterialInTransitLine[]
-  mrn               MaterialReceiptNote?  @relation("MrnMit")
+  // Usually one MRN; a legacy MIT part-received on one MRN takes its other lines on a later MRN.
+  mrns              MaterialReceiptNote[]   @relation("MrnMit")
   // MRNs raised against this MIT and later cancelled; the MIT went back in transit each time.
   cancelledMrns     MaterialReceiptNote[] @relation("MrnCancelledMit")
   handheldDocuments HandheldDocument[]
+  binChanges        PartBinHistory[]
 
   @@index([vendor, invoiceNumber])
   @@index([status])
@@ -3656,7 +3694,7 @@ model MaterialReceiptNote {
   source    MrnSource
 
   // Set when source = MOBIS.
-  mitId String?            @unique
+  mitId          String?
   mit   MaterialInTransit? @relation("MrnMit", fields: [mitId], references: [id], onDelete: Restrict)
   // A cancelled Mobis MRN lets go of its MIT (mitId is cleared) so the MIT can be received again on a new MRN, as in
   // legacy; the MIT it was raised against is kept here.
@@ -3696,6 +3734,7 @@ model MaterialReceiptNote {
   totalValue      Float     @default(0)
   // Vendor MRNs: VAT under tax form Z (legacy charged 7.5% on taxable parts only under Z), the
   // round-off to the naira (branch setting roundMrnTotal) and the amount payable to the vendor.
+  // SRNs: the round-off to the naira (branch setting roundSrnTotal) and the amount booked.
   taxAmount       Float     @default(0)
   roundOff        Float     @default(0)
   netAmount       Float     @default(0)
@@ -3736,6 +3775,7 @@ model MaterialReceiptNote {
   @@index([receivingBranchId])
   @@index([discrepancyStatus])
   @@index([cancelledAt])
+  @@index([mitId])
   @@index([cancelledMitId])
   @@index([stnId])
   @@index([source])
@@ -6397,6 +6437,7 @@ model CreditCheck {
 }
 
 model CreditControlRequest {
+  isDraft Boolean @default(false)
   id           String              @id @default(uuid())
   customerId   String
   customer     Customer            @relation(fields: [customerId], references: [id], onDelete: Restrict)
@@ -6468,4 +6509,27 @@ model YearEndSnapshot {
   takenAt     DateTime @default(now())
 
   @@index([closedUpTo])
+}
+
+model OneTimeCreditGrant {
+  id String @id
+  customerId String
+  jobCardId String
+  estimateId String?
+  amount Decimal @db.Decimal(18,2)
+  paymentDays Int
+  reason String
+  status String @default("REQUESTED")
+  creditOfficerRecommendation String?
+  recommendedById String?
+  vpRemark String?
+  decidedById String?
+  createdById String
+  createdAt DateTime @default(now())
+  decidedAt DateTime?
+  usedAt DateTime?
+  settledAt DateTime?
+  closedAt DateTime?
+  invoiceId String? @unique
+  @@index([customerId,status])
 }

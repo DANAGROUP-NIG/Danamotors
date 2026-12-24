@@ -5,8 +5,9 @@ import { formatMoney } from "@/lib/format";
 import { creditTypes, statusLabels, type CreditSummary } from "./use-credit-control";
 
 export function CreditCheckBadge({ status }: { status: CreditSummary["checkStatus"] }) {
+  if (!status) return null;
   return <Badge tone={status === "APPROVED" ? "green" : status === "PENDING" ? "amber" : "neutral"}>
-    Credit check: {status ? statusLabels[status] : "Pending"}
+    Previous credit check: {statusLabels[status]}
   </Badge>;
 }
 

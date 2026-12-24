@@ -49,7 +49,7 @@ export class CustomerRepository {
       where: { id },
       include: {
         vehicles: true,
-        documents: true,
+        documents: { omit: { contentBase64: true } },
         serviceHistory: true,
         account: {
           select: {
@@ -102,8 +102,9 @@ export class CustomerRepository {
     });
   }
 
-  async listDocuments(customerId: string): Promise<CustomerDocument[]> {
+  async listDocuments(customerId: string) {
     return prisma.customerDocument.findMany({
+      omit: { contentBase64: true },
       where: { customerId },
       orderBy: { uploadedAt: 'desc' },
     });

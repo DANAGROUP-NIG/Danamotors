@@ -49,7 +49,7 @@ export async function loadAdvanceProgress(tx: Prisma.TransactionClient, jobCardI
     estimate,
     receipts,
     approvedTotal,
-    suggested: suggestedAdvance(approvedTotal, estimate.upfrontPaymentPercent),
+    suggested: estimate.payWithCredit ? estimate.cashPortion.toFixed(2) : suggestedAdvance(approvedTotal, estimate.upfrontPaymentPercent),
     received: sumMoney(receipts.map(row => row.advanceAmount)).toFixed(2),
   };
 }

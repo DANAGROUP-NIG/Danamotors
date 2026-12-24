@@ -8,9 +8,9 @@ import { Field, inputCls } from "@/components/forms/FormField";
 import { NumberInput } from "@/components/forms/NumberInput";
 import { cn } from "@/lib/utils";
 import { useCancelStn, useEditStn } from "../hooks/use-stns";
-import { DEFAULT_STN_TAX_FORM, STN_VAT_FORMS, fmtCurrency } from "../lib/indent-status";
+import { DEFAULT_STN_TAX_FORM, STN_VAT_FORMS, TRANSPORT_MODE_LABELS, fmtCurrency } from "../lib/indent-status";
 import { TaxFormSelect } from "./StnDespatchFields";
-import type { StnDetail } from "../types/indent.types";
+import type { StnDetail, TransportMode } from "../types/indent.types";
 import { isQty } from "@/lib/quantity";
 
 const textareaCls =
@@ -64,19 +64,24 @@ export function CancelStnDialog({ stn, onClose }: { stn: StnDetail; onClose: () 
 }
 
 /**
- * Legacy STN edit (CSSTNEditLog): the issued quantities and the tax form, before any SRN. More units
+ * Legacy STN edit (CSSTNEditLog): the issued quantities, the tax form, the remarks and the transport mode, before any SRN. More units
  * come from the indent's back order (or free stock on a direct STN); 0 takes the part off the STN.
  */
 export function EditStnDialog({ stn, onClose }: { stn: StnDetail; onClose: () => void }) {
   const edit = useEditStn();
   const [qty, setQty] = useState<Record<string, string>>(() => Object.fromEntries(stn.lines.map((l) => [l.id, String(l.quantity)])));
   const [taxForm, setTaxForm] = useState<string>(stn.taxForm ?? DEFAULT_STN_TAX_FORM);
+  const [remarks, setRemarks] = useState(stn.remarks ?? "");
+  const [transportMode, setTransportMode] = useState<TransportMode | "">(stn.transportMode ?? "");
   const [reason, setReason] = useState("");
 
   const newQty = (id: string) => toQty(qty[id] ?? "");
   const invalid = stn.lines.some((l) => Number.isNaN(newQty(l.id)));
   const changes = stn.lines.filter((l) => !Number.isNaN(newQty(l.id)) && newQty(l.id) !== l.quantity);
   const formChanged = taxForm !== (stn.taxForm ?? DEFAULT_STN_TAX_FORM);
+  const remarksChanged = remarks.trim() !== (stn.remarks ?? "");
+  const transportChanged = transportMode !== "" && transportMode !== (stn.transportMode ?? "");
+  const anyChange = changes.length > 0 || formChanged || remarksChanged || transportChanged;
   const allZero = stn.lines.every((l) => newQty(l.id) === 0);
   const value = stn.lines.reduce((s, l) => s + (Number.isNaN(newQty(l.id)) ? 0 : newQty(l.id)) * l.unitRate, 0);
   const vat = STN_VAT_FORMS.includes(taxForm)
@@ -90,6 +95,8 @@ export function EditStnDialog({ stn, onClose }: { stn: StnDetail; onClose: () =>
         body: {
           reason: reason.trim(),
           taxForm: formChanged ? taxForm : undefined,
+          remarks: remarksChanged ? remarks.trim() : undefined,
+          transportMode: transportChanged ? (transportMode as TransportMode) : undefined,
           lines: changes.length ? changes.map((l) => ({ stnLineId: l.id, quantity: newQty(l.id) })) : undefined,
         },
       },
@@ -145,6 +152,16 @@ export function EditStnDialog({ stn, onClose }: { stn: StnDetail; onClose: () =>
           <Field label="Tax form">
             <TaxFormSelect value={taxForm} onChange={setTaxForm} />
           </Field>
+          <Field label="Transport mode">
+            <select className={inputCls} value={transportMode} onChange={(e) => setTransportMode(e.target.value as TransportMode)}>
+              {!stn.transportMode && <option value="">Not recorded</option>}
+              {Object.entries(TRANSPORT_MODE_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </Field>
           <Field label="Reason" required>
             <input
               className={inputCls}
@@ -154,6 +171,11 @@ export function EditStnDialog({ stn, onClose }: { stn: StnDetail; onClose: () =>
               onChange={(e) => setReason(e.target.value)}
             />
           </Field>
+          <div className="sm:col-span-2">
+            <Field label="Remarks">
+              <textarea className={textareaCls} maxLength={500} value={remarks} onChange={(e) => setRemarks(e.target.value)} />
+            </Field>
+          </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-slate-600">
@@ -167,7 +189,7 @@ export function EditStnDialog({ stn, onClose }: { stn: StnDetail; onClose: () =>
                 Close
               </Button>
               <Button
-                disabled={edit.isPending || invalid || allZero || (!changes.length && !formChanged) || reason.trim().length < 3}
+                disabled={edit.isPending || invalid || allZero || !anyChange || reason.trim().length < 3}
                 onClick={save}
               >
                 {edit.isPending ? "Saving…" : "Save changes"}

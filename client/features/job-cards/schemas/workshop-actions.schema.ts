@@ -11,9 +11,3 @@ export const workDoneSchema = z.object({
   workDone: z.string().max(10000, "Keep the work done to 10,000 characters or fewer."),
 });
 export type WorkDoneValues = z.infer<typeof workDoneSchema>;
-
-/** Approving delivery before the bill is paid needs a written reason. */
-export const creditApprovalSchema = z.object({
-  remarks: z.string().trim().min(1, "Enter why delivery on credit is approved.").max(2000, "Keep the reason to 2,000 characters or fewer."),
-});
-export type CreditApprovalValues = z.infer<typeof creditApprovalSchema>;

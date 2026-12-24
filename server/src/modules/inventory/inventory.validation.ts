@@ -83,7 +83,6 @@ const basePartMasterFields = {
   name: z.string().min(1, "Name is required"),
   uom: z.string().min(1, "Unit of measure is required"),
   taxCategory: z.string().optional(),
-  taxForm: z.string().optional(),
   minLevel: z
     .number()
     .nonnegative("Minimum level must be 0 or more")
@@ -152,7 +151,6 @@ export const updatePartMasterSchema = z.object({
       name: basePartMasterFields.name.optional(),
       uom: basePartMasterFields.uom.optional(),
       taxCategory: basePartMasterFields.taxCategory,
-      taxForm: basePartMasterFields.taxForm,
       minLevel: basePartMasterFields.minLevel,
       maxLevel: basePartMasterFields.maxLevel,
       reorderQty: basePartMasterFields.reorderQty,
@@ -406,7 +404,8 @@ export const updateStockLocationSchema = z.object({
   body: z
     .object({
       rackLocation: optionalLocationText(40),
-      binCard: optionalLocationText(20),
+      // Legacy PARTBAL.bincard holds 40 (CPD keeps several bins in it, e.g. "8C2/20A4/16D1/8C2/16D1/WH-4-KP1").
+      binCard: optionalLocationText(40),
       minimumStock: qtyNumber()
         .nonnegative("Minimum stock must be 0 or more")
         .optional(),

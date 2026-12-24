@@ -1,3 +1,4 @@
+import { recordEstimateCreditCheck } from "../credit-control/estimate-credit";
 import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import {
   JobCardType,
@@ -542,6 +543,9 @@ export class JobEstimateService {
         updatedAt: estimate.updatedAt,
         presentedAt: estimate.presentedAt,
         vatRate: estimate.vatRate.toFixed(2),
+        payWithCredit: estimate.payWithCredit,
+        cashPortion: estimate.cashPortion.toString(),
+        creditPortion: estimate.creditPortion.toString(),
         upfrontPaymentPercent: percent,
         contentHash: stagedContentHash(estimate),
         lines: estimate.lines.map((line) => ({
@@ -653,15 +657,15 @@ export class JobEstimateService {
         exemptedAt: job.advanceExemptedAt,
         payable,
         suggestedPercent: percent,
-        suggestedAmount: suggestedAdvance(payable, percent),
+        suggestedAmount: estimate?.payWithCredit ? estimate.cashPortion.toFixed(2) : suggestedAdvance(payable, percent),
         received: received.toFixed(2),
         // Once the suggested advance is received in full, Receive advance is closed for this job.
         paidInFull: advancePaidInFull(
-          suggestedAdvance(payable, percent),
+          estimate?.payWithCredit ? estimate.cashPortion.toFixed(2) : suggestedAdvance(payable, percent),
           received.toFixed(2),
         ),
         stillToPay: advanceStillToPay(
-          suggestedAdvance(payable, percent),
+          estimate?.payWithCredit ? estimate.cashPortion.toFixed(2) : suggestedAdvance(payable, percent),
           received.toFixed(2),
         ),
         balance: sumMoney([Number(payable), -received]).toFixed(2),
@@ -791,6 +795,8 @@ export class JobEstimateService {
         description: latest
           ? latest.description
           : `Estimate for job ${job.jobNumber}`,
+        payWithCredit: body.payWithCredit,
+        acceptCashBalance: body.acceptCashBalance,
         upfrontPaymentPercent: body.upfrontPaymentPercent,
         lines: latest
           ? body.lines.filter(
@@ -918,8 +924,8 @@ export class JobEstimateService {
           });
         }
       }
-      await tx.estimate.update({
-        where: { id: estimate.id },
+      const repriced = await tx.estimate.update({
+        where: { id: estimate.id }, include: { lines: true },
         data: {
           reviewStatus: status,
           reviewedById: actor.id,
@@ -933,6 +939,10 @@ export class JobEstimateService {
           }),
         },
       });
+      if (repriced.payWithCredit && job.customerId) {
+        await recordEstimateCreditCheck(tx, job.customerId, repriced.id, repriced.id,
+          Number(estimateTotals(repriced.lines, repriced.vatRate).approvedTotal), approved, true);
+      }
       await this.reviewSnapshot(
         tx,
         job,

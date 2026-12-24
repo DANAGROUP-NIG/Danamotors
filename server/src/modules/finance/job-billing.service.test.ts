@@ -1,3 +1,8 @@
+jest.mock("../credit-control/estimate-credit", () => ({
+  ...jest.requireActual("../credit-control/estimate-credit"),
+  creditDeliveryAuthorization: async () => null,
+}));
+
 // Stage bookkeeping is covered by the job-stage tests; these tests check the calling code only.
 // Charge lines are synced by the job card line service, tested on its own.
 jest.mock("../job-card-line/jobCardLine.service", () => ({ JobCardLineService: class { syncLines = async () => undefined; } }));
@@ -217,7 +222,14 @@ describe("Job billing after delivery on credit", () => {
       }),
     );
     expect(prisma.jobCard.update).toHaveBeenCalledTimes(2);
-    expect(prisma.$queryRaw).toHaveBeenCalledTimes(7);
+    expect(prisma.$queryRaw).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.stringContaining('FROM "Vehicle"'), " FOR UPDATE OF v"]),
+      card.id,
+    );
+    expect(prisma.$queryRaw).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.stringContaining('FROM "JobCard"'), ") ORDER BY id FOR UPDATE"]),
+      card.id,
+    );
   });
 
   it.each(["PENDING", "FAILED", null])(

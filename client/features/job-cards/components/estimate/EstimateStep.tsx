@@ -50,6 +50,7 @@ import type { JobEstimateStep } from "../../types/job-estimate.types";
 import type { StageBarProps } from "../check-in/CheckInStep";
 import { StageActionBar } from "../workspace/StageActionBar";
 import { StageCard } from "../workspace/StageCard";
+import { formatMoney } from "@/lib/format";
 import { AdvanceRelease, ExemptionCard } from "./AdvanceRelease";
 import { CustomerApproval } from "./CustomerApproval";
 import { DeclinedAll } from "./DeclinedAll";
@@ -551,6 +552,8 @@ function DraftEditor({
     estimate.totals.customerTotal,
     estimate.upfrontPaymentPercent,
   );
+  const [credit, setCredit] = useState(estimate.payWithCredit);
+  const [acceptCash, setAcceptCash] = useState(false);
   const [advance, setAdvance] = useState(savedAdvance);
   const [failure, setFailure] = useState<string | null>(null);
   useEffect(() => setLines(original), [original]);
@@ -562,7 +565,7 @@ function DraftEditor({
   const advanceProblem = showAdvance
     ? advanceAmountProblem(advance, totals.customerTotal)
     : null;
-  const dirty =
+  const dirty = credit !== estimate.payWithCredit ||
     linesDirty ||
     (showAdvance &&
       (!!advanceProblem ||
@@ -587,6 +590,8 @@ function DraftEditor({
       await save.mutateAsync({
         estimateId: estimate.id,
         updatedAt: estimate.updatedAt,
+        payWithCredit: credit,
+        acceptCashBalance: acceptCash,
         upfrontPaymentPercent: Number(
           showAdvance
             ? advancePercent(advance, totals.customerTotal)
@@ -689,6 +694,18 @@ function DraftEditor({
             </p>
           )}
         </StageCard>
+        <div className="grid gap-3">
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={credit} disabled={!editable || busy} onChange={event => { setCredit(event.target.checked); setAcceptCash(false); }} />
+            Pay with credit
+          </label>
+          {credit && <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={acceptCash} disabled={!editable || busy} onChange={event => setAcceptCash(event.target.checked)} />
+            Use credit and customer pays the balance
+          </label>}
+          {credit && estimate.payWithCredit && <p className="text-sm tabular-nums">
+            Saved credit {formatMoney(estimate.creditPortion)}, cash to collect {formatMoney(estimate.cashPortion)}
+          </p>}
         <EstimateSummary
           totals={totals}
           vatRate={estimate.vatRate}
@@ -699,6 +716,7 @@ function DraftEditor({
           onAmount={setAdvance}
           showAdvance={showAdvance}
         />
+        </div>
       </div>
       <StageActionBar
         {...bar}

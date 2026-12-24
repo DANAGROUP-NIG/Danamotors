@@ -41,6 +41,13 @@ describe("vendor receipt logic", () => {
     expect(() => checkReceiptLines([{ partId: "a", quantity: 1, unitPrice: 0 }])).toThrow("greater than zero");
   });
 
+  it("lets a correction keep a legacy line's zero price, but not set one", () => {
+    const kept = new Map([["a", 0], ["b", 500]]);
+    expect(checkReceiptLines([{ partId: "a", quantity: 2, unitPrice: 0 }], 1, kept)[0]).toMatchObject({ unitPrice: 0, amount: 0 });
+    expect(() => checkReceiptLines([{ partId: "b", quantity: 1, unitPrice: 0 }], 1, kept)).toThrow("greater than zero");
+    expect(() => checkReceiptLines([{ partId: "c", quantity: 1, unitPrice: 0 }], 1, kept)).toThrow("greater than zero");
+  });
+
   it("defaults the tax form from the vendor type, as legacy MRNs did", () => {
     expect(defaultMrnTaxForm("IMP")).toBe("P");
     expect(defaultMrnTaxForm("LOCAL")).toBe("Y");

@@ -13,7 +13,7 @@ import { useFetchBranches } from "@/features/branches/hooks/useFetchBranches";
 import { useCreatePart, useOpeningStock, useUpdatePart } from "../hooks/use-part-mutations";
 import { usePriceCategories } from "../hooks/use-parts";
 import { MasterOptions } from "@/components/forms/MasterOptions";
-import { partMasterSchema, type PartMasterFormInput, type PartMasterFormValues } from "../schemas/inventory.schema";
+import { partMasterSchema, partMasterSchemaKeepingZeroRate, type PartMasterFormInput, type PartMasterFormValues } from "../schemas/inventory.schema";
 import type { PartMaster, PartMasterPayload } from "../types/inventory.types";
 import { codeLabel, PART_FLAG_LABELS, PART_TYPE_LABELS } from "../lib/part-codes";
 import { NumberInput } from "@/components/forms/NumberInput";
@@ -53,7 +53,6 @@ function toDefaults(part?: PartMaster): Partial<PartMasterFormInput> {
     name: part.name,
     uom: part.uom,
     taxCategory: part.taxCategory ?? "",
-    taxForm: part.taxForm ?? "",
     minLevel: part.minLevel ?? undefined,
     maxLevel: part.maxLevel ?? undefined,
     reorderQty: part.reorderQty ?? undefined,
@@ -105,7 +104,8 @@ export function PartForm({ part, onSuccess, onCancel }: PartFormProps) {
     watch,
     formState: { errors, isDirty, dirtyFields },
   } = useForm<PartMasterFormInput, unknown, PartMasterFormValues>({
-    resolver: zodResolver(partMasterSchema),
+    // A legacy part with dealer rate 0 can still be edited (or blocked) as long as the rate is left at 0.
+    resolver: zodResolver(isEdit && part?.unitRate === 0 ? partMasterSchemaKeepingZeroRate : partMasterSchema),
     defaultValues: toDefaults(part),
   });
 
@@ -139,7 +139,6 @@ export function PartForm({ part, onSuccess, onCancel }: PartFormProps) {
       // Blank warranty rate falls back to the retail rate on claims.
       warrantyRate: values.warrantyRate ?? (isEdit ? null : undefined),
       taxCategory: text(values.taxCategory),
-      taxForm: text(values.taxForm),
       vehicleSystem: values.vehicleSystem?.trim() || null,
       vehicleGroup: values.vehicleGroup?.trim() || null,
       applicableModels: (values.applicableModels ?? "").split(",").map((code) => code.trim().toUpperCase()).filter(Boolean),
@@ -295,10 +294,6 @@ export function PartForm({ part, onSuccess, onCancel }: PartFormProps) {
                 <option value={part.taxCategory}>{part.taxCategory} (legacy category)</option>
               )}
             </select>
-          </Field>
-          <Field label="Tax form (optional)" error={errors.taxForm?.message}>
-            <input className={inputCls} placeholder="e.g. X" list="part-tax-forms" {...register("taxForm")} />
-            <MasterOptions id="part-tax-forms" kind="TAX_FORM" />
           </Field>
           <label className="flex items-center gap-2 text-sm font-semibold sm:col-span-2">
             <input type="checkbox" className="size-4" {...register("taxable")} />

@@ -14,6 +14,7 @@ import { isOtherRecord, sourceLabel } from "../inventory/partSource";
 import { randomUUID } from "crypto";
 import { CustomerOrderStatus, PackingListStatus, PartStatus, Prisma, SaleTaxForm, TransferCaseStatus, TransportMode } from "@prisma/client";
 import prisma from "../../prisma/client";
+import { branchFilter } from "../../shared/listBranchScope";
 import { NOT_LEGACY_PLACEHOLDER } from "../customer/customer-placeholder";
 import { config } from "../../config";
 import { BadRequestError, ConflictError, NotFoundError } from "../../shared/errors/appError";
@@ -32,6 +33,7 @@ import {
   addMonths,
   billableQuantity,
   discountPercentFromAmount,
+  floorToTen,
   openQuantity,
   orderStatus,
   planIssue,
@@ -226,7 +228,8 @@ export class PartSaleService {
           validTill: input.validTill ?? addMonths(orderDate, 3),
           remarks: input.remarks,
           totalQuantity: lines.reduce((s, l) => s + l.orderedQuantity, 0),
-          totalAmount: sumMoney(lines.map((l) => l.amount)),
+          // Rounded down to ₦10, as legacy stored a CPO's total (table 31 review, user 2026-12-23).
+          totalAmount: floorToTen(sumMoney(lines.map((l) => l.amount))),
           createdById: actorId,
           lines: { create: lines },
         },
@@ -237,10 +240,10 @@ export class PartSaleService {
     return this.getOrder(id);
   }
 
-  async listOrders(filters: { branchId?: string; status?: CustomerOrderStatus; customerId?: string; billable?: boolean; search?: string }) {
+  async listOrders(filters: { branchId?: string | string[]; status?: CustomerOrderStatus; customerId?: string; billable?: boolean; search?: string }) {
     return prisma.customerOrder.findMany({
       where: {
-        ...(filters.branchId && { branchId: filters.branchId }),
+        ...branchFilter(filters.branchId),
         ...(filters.status && { status: filters.status }),
         ...(filters.billable && { status: { in: ACTIVE_ORDER } }),
         ...(filters.customerId && { customerId: filters.customerId }),
@@ -277,6 +280,7 @@ export class PartSaleService {
           orderBy: [{ part: { partNumber: "asc" } }, { part: { partFlag: "asc" } }],
           include: {
             part: partSelect,
+            cancelledBy: userSelect,
             invoiceLines: {
               select: { quantity: true, invoice: { select: { id: true, invoiceNumber: true, issuedDate: true, status: true, counterSale: { select: { id: true } } } } },
             },
@@ -416,7 +420,6 @@ export class PartSaleService {
       where: { id: line.id },
       data: { orderedQuantity: ordered, pickedQuantity: line.handheldCheckedQuantity, amount },
     });
-    let delta = amount - line.amount;
     const existing = await tx.customerOrderLine.findUnique({ where: { orderId_partId: { orderId: order.id, partId: alt.id } } });
     if (existing) {
       const altAmount = money((existing.orderedQuantity + quantity) * existing.retailRate);
@@ -429,7 +432,6 @@ export class PartSaleService {
           amount: altAmount,
         },
       });
-      delta += altAmount - existing.amount;
     } else {
       const altAmount = money(quantity * alt.retailRate);
       await tx.customerOrderLine.create({
@@ -443,9 +445,10 @@ export class PartSaleService {
           amount: altAmount,
         },
       });
-      delta += altAmount;
     }
-    await tx.customerOrder.update({ where: { id: order.id }, data: { totalAmount: { increment: money(delta) } } });
+    // The total follows the lines, rounded down to ₦10 (legacy).
+    const sum = await tx.customerOrderLine.aggregate({ where: { orderId: order.id }, _sum: { amount: true } });
+    await tx.customerOrder.update({ where: { id: order.id }, data: { totalAmount: floorToTen(money(sum._sum.amount ?? 0)) } });
     return sent - quantity;
   }
 
@@ -831,10 +834,10 @@ export class PartSaleService {
     return this.getCounterSale(counterSaleId);
   }
 
-  async listCounterSales(filters: { branchId?: string; customerId?: string; search?: string }) {
+  async listCounterSales(filters: { branchId?: string | string[]; customerId?: string; search?: string }) {
     return prisma.counterSale.findMany({
       where: {
-        ...(filters.branchId && { branchId: filters.branchId }),
+        ...branchFilter(filters.branchId),
         ...(filters.customerId && { invoice: { customerId: filters.customerId } }),
         ...(filters.search && {
           OR: [
@@ -1169,10 +1172,10 @@ export class PartSaleService {
     return this.getCounterSale(counterSaleId);
   }
 
-  async listReturns(filters: { branchId?: string; search?: string }) {
+  async listReturns(filters: { branchId?: string | string[]; search?: string }) {
     return prisma.counterSaleReturn.findMany({
       where: {
-        ...(filters.branchId && { branchId: filters.branchId }),
+        ...branchFilter(filters.branchId),
         ...(filters.search && {
           OR: [
             { returnNumber: { contains: filters.search } },
@@ -1184,6 +1187,7 @@ export class PartSaleService {
       },
       orderBy: { createdAt: "desc" },
       include: {
+        branch: branchSelect,
         customer: customerSelect,
         createdBy: userSelect,
         counterSale: { select: { id: true, invoice: { select: { invoiceNumber: true } } } },

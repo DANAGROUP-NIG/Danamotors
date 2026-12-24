@@ -973,7 +973,7 @@ export const REPORTS: ReportDefinition[] = [
     kind: "stock-adjustments",
     title: "SAN Register",
     group: "Part sales",
-    description: "Stock adjustments (additions and subtractions) at dealer rate.",
+    description: "Stock adjustments (additions and subtractions) at the dealer rate they were posted at.",
     permission: PERMISSIONS.STOCK_READ,
     filters: [...PART_FILTERS, "option"],
     options: [
@@ -983,6 +983,7 @@ export const REPORTS: ReportDefinition[] = [
     ],
     columns: [
       date(),
+      text("document", "SAN / batch"),
       text("partNumber", "Part Number"),
       text("description", "Description"),
       qty("quantity", "Qty (+/−)"),
@@ -1404,14 +1405,15 @@ export const REPORTS: ReportDefinition[] = [
     title: "Part Bin Location History",
     group: "MIS",
     description:
-      "Every change of a part's bin (rack location) at a branch, made in Part Master or by a stock taking's bin update.",
+      "Every change of a part's bin (rack location) at a branch, made in Part Master, by a stock taking's bin update, or (legacy, 2011–2019) on the handheld while checking an MIT.",
     permission: PERMISSIONS.STOCK_READ,
     filters: [...PART_FILTERS, "search", "option"],
     labels: { option: "Changed from", search: "Stock taking batch no. (optional)" },
     options: [
-      { value: "ALL", label: "Part Master and stock taking" },
+      { value: "ALL", label: "All" },
       { value: "PART_MASTER", label: "Part Master" },
       { value: "STOCK_TAKE", label: "Stock taking bin update" },
+      { value: "MIT_RECEIPT", label: "MIT receipt (legacy handheld)" },
     ],
     columns: [
       datetime("changedAt", "Changed on"),
@@ -1420,7 +1422,7 @@ export const REPORTS: ReportDefinition[] = [
       text("oldBin", "Old bin"),
       text("newBin", "New bin"),
       text("source", "Changed from"),
-      text("batchNumber", "Batch No"),
+      text("batchNumber", "Batch / MIT No"),
       text("by", "Changed by"),
     ],
   },

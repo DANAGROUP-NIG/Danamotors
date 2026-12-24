@@ -113,7 +113,8 @@ const ROUTE_PERMISSIONS: Record<string, string[]> = {
     "debitnote:create",
     "creditnote:create",
   ],
-  "/credit-control": ["creditcontrol:view", "creditcontrol:request:approve", "creditcontrol:request:raise"],
+  "/credit-control": ["creditcontrol:view", "creditcontrol:approve", "creditcontrol:request:raise"],
+  "/apply-advance": ["credit:application:create"],
   "/credit-applications": ["credit:application:create"],
   "/reports/billing-settings": ["role:permission:update"],
   "/reports/corporate-groups": ["corporate:manage"],
@@ -165,14 +166,15 @@ export default function DashboardLayout({
   // // Mobile drawer state
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
+  const printView = pathname.endsWith("/print");
   const { user, hasPermission } = useAuth();
   const role = user?.role?.toLowerCase();
   const navGroups = NAV_GROUPS.flatMap(group => {
     if (!group.items.some(item => item.href === "/credit-control")) return [group];
-    if (role === "coo") return [{
+    if (role === "vp") return [{
       ...group, label: undefined, items: group.items.map(item => ({ ...item, label: "Credit approvals" })),
     }];
-    return hasPermission("creditcontrol:view") ? [group] : [];
+    return (hasPermission("creditcontrol:view") || hasPermission("creditcontrol:approve")) ? [group] : [];
   });
   const csiDeniedMessage = pathname.startsWith('/csi') || pathname.startsWith('/reports/csi')
     ? 'You do not have permission to open this CSI screen. Ask your service manager to review your CSI access.'
@@ -180,7 +182,7 @@ export default function DashboardLayout({
 
   return (
     // Printing: the page content alone, on white, flowing over as many pages as it needs.
-    <div className="flex h-screen overflow-hidden bg-[#f0f4f8] print:block print:h-auto print:overflow-visible print:bg-white">
+    <div data-print-view={printView || undefined} className="flex h-screen overflow-hidden bg-dashboard print:block print:h-auto print:overflow-visible print:bg-white">
       {/* ── Mobile backdrop ─────────────────────────────────────────── */}
       {sidebarOpen && (
         <div
@@ -200,10 +202,12 @@ export default function DashboardLayout({
       </div>
 
       {/* ── Right column ────────────────────────────────────────────── */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#f0f4f8] text-[#0f172a] print:block print:overflow-visible print:bg-white">
+      <div
+        className="flex min-w-0 flex-1 flex-col overflow-hidden bg-inherit text-foreground print:block print:overflow-visible print:bg-white"
+      >
         {/* ── Top header ──────────────────────────────────────────── */}
         <div className="contents print:hidden">
-          <MainHeader setSidebarOpen={setSidebarOpen} />
+          <MainHeader setSidebarOpen={setSidebarOpen} printView={printView} />
         </div>
 
         {/* ── Page content ────────────────────────────────────────── */}

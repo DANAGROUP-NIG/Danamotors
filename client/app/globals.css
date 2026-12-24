@@ -6,7 +6,9 @@
   --foreground: #0f172a;
   --card: #ffffff;
   --card-foreground: #0f172a;
-  --primary: #05141F;
+  --brand: #05141F;
+  --primary: var(--brand);
+  --dashboard: #f0f4f8;
   --primary-rgb: 5 20 31;
   --primary-foreground: #ffffff;
   --secondary: #e6eaed;
@@ -26,6 +28,8 @@
 
 
 @theme inline {
+  --color-brand: var(--brand);
+  --color-dashboard: var(--dashboard);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);

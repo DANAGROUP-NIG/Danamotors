@@ -60,7 +60,7 @@ export function StockLocationForm({ branchId, branchName, partId, initial, onDon
         <Field label="Bin card">
           <input
             className={inputCls}
-            maxLength={20}
+            maxLength={40}
             placeholder="e.g. AUTO"
             value={binCard}
             onChange={(e) => setBinCard(e.target.value.toUpperCase())}

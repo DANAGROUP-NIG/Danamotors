@@ -1,3 +1,4 @@
+import { assertJobCredit } from "../credit-control/estimate-credit";
 import { Prisma } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
@@ -73,6 +74,13 @@ export async function loadAdvanceRequirement(tx: Prisma.TransactionClient, jobCa
  * service), or the suggested advance is paid in full. Then the job goes back to the service advisor.
  */
 export async function isAdvanceSettled(tx: Prisma.TransactionClient, jobCardId: string): Promise<boolean> {
+  const credit = await tx.estimate.findFirst({ where: { jobCardId }, orderBy: [{ version: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+    select: { payWithCredit: true, cashPortion: true } });
+  if (credit?.payWithCredit) {
+    if (credit.cashPortion.isZero()) return true;
+    const progress = await loadAdvanceProgress(tx, jobCardId);
+    return !!progress && credit.cashPortion.lte(progress.received);
+  }
   const requirement = await loadAdvanceRequirement(tx, jobCardId);
   if (!requirement.required) return true;
   const progress = await loadAdvanceProgress(tx, jobCardId);
@@ -82,6 +90,7 @@ export async function isAdvanceSettled(tx: Prisma.TransactionClient, jobCardId: 
 /** The work-start payment gate: a positive eligible advance, unless the job is exempt. */
 export async function assertAdvanceOrExempt(tx: Prisma.TransactionClient, jobCardId: string) {
   const requirement = await loadAdvanceRequirement(tx, jobCardId);
+  if (await assertJobCredit(tx, jobCardId)) return;
   if (requirement.required) await assertDepositPaid(tx, jobCardId);
 }
 

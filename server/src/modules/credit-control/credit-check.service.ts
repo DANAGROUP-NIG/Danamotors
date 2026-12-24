@@ -1,10 +1,8 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../prisma/client";
 import { ROLES } from "../../shared/constants/roles";
-import { ConflictError, ForbiddenError, NotFoundError } from "../../shared/errors/appError";
-import { lockParty } from "../finance/party-account.service";
+import { ForbiddenError } from "../../shared/errors/appError";
 import { creditExposure } from "./credit-exposure";
-import { notifyDeclinedCreditCheck } from "./credit-notifications";
 
 export interface CreditActor {
   userId: string;
@@ -12,31 +10,14 @@ export interface CreditActor {
   branchId?: string | null;
 }
 
-interface CheckRow {
-  id: string;
-  jobCardId: string;
-  branchId: string;
-  serviceAdvisorId: string | null;
-  customerId: string;
-  amount: Prisma.Decimal;
-  status: string;
-  decidedById: string | null;
-  comment: string | null;
-  active: boolean;
-}
 
 export function creditControlBranch(actor: CreditActor) {
-  const general = actor.role === ROLES.GENERAL_ACCOUNT_MANAGER;
-  if (!general && (
-    (![ROLES.CREDIT_CONTROL, ROLES.CREDIT_MANAGER, ROLES.ACCOUNT_MANAGER].some(role => role === actor.role)) ||
-    !actor.branchId
-  )) throw new ForbiddenError("You cannot access Credit Control in this branch.");
-  return general ? null : actor.branchId!;
+  if (actor.role !== ROLES.CREDIT_CONTROL || !actor.branchId) throw new ForbiddenError("Only a Credit Officer can do this in their branch.");
+  return actor.branchId;
 }
 
 export function creditControlViewBranch(actor: CreditActor) {
-  if (actor.role === ROLES.ADMIN && actor.branchId) return actor.branchId;
-  if (actor.role === ROLES.SUPER_ADMIN) return null;
+  if (actor.branchId && [ROLES.CCU_MANAGER, ROLES.CCU_OFFICER, ROLES.GENERAL_CCU_MANAGER].some(role => role === actor.role)) return actor.branchId;
   return creditControlBranch(actor);
 }
 
@@ -84,60 +65,4 @@ export async function listEstimateCreditChecks(actor: CreditActor, page: number,
       return { ...check, amount: check.amount.toNumber(), exposure: position, overLimit, fits: overLimit === 0 };
     }),
   };
-}
-
-export async function decideEstimateCreditCheck(
-  id: string,
-  actor: CreditActor,
-  approve: boolean,
-  comment: string,
-) {
-  const scope = creditCheckBranchScope(creditControlBranch(actor));
-
-  return prisma.$transaction(async tx => {
-    const loadCheck = async () => {
-      const [row] = await tx.$queryRaw<CheckRow[]>(Prisma.sql`
-        SELECT credit.id, job.id AS "jobCardId", credit."customerId", credit.amount,
-          job."branchId", job."serviceAdvisorId",
-          credit.status::text, credit."decidedById", credit.comment,
-          (customer."creditType" <> 'NONE' AND job."customerId" = customer.id
-            AND job."billedAt" IS NULL AND UPPER(job.status) NOT IN ('CANCELLED', 'CANCELED', 'BILLED', 'DELIVERED', 'CLOSED')
-            AND NOT EXISTS (SELECT 1 FROM "Estimate" successor WHERE successor."supersedesId" = estimate.id)) AS active
-        FROM "CreditCheck" credit
-        JOIN "Estimate" estimate ON estimate.id = credit."estimateId"
-        JOIN "JobCard" job ON job.id = estimate."jobCardId"
-        JOIN "Customer" customer ON customer.id = credit."customerId"
-        WHERE credit.id = ${id}
-        ${scope}
-      `);
-      if (!row) throw new NotFoundError("Credit check not found.");
-      return row;
-    };
-    const identity = await loadCheck();
-    await lockParty(tx, identity.customerId);
-    await tx.$queryRaw`SELECT id FROM "JobCard" WHERE id = ${identity.jobCardId} FOR UPDATE`;
-    const check = await loadCheck();
-    const decision = approve ? "APPROVED" : "DECLINED";
-    if (check.status === decision && check.decidedById === actor.userId && check.comment === comment) {
-      return { id, status: decision };
-    }
-    if (!check.active || !(check.status === "PENDING" || (approve && check.status === "DECLINED"))) {
-      throw new ConflictError("Only the latest open estimate can receive a credit decision.");
-    }
-    const position = (await creditExposure(tx, [check.customerId])).get(check.customerId);
-    if (!position) throw new NotFoundError("Credit customer not found.");
-    const excess = Prisma.Decimal.max(0, check.amount.minus(position.available));
-    const overLimit = excess.toNumber();
-    if (approve && excess.gt(0)) {
-      throw new ConflictError("The estimate exceeds the available credit. Clear outstanding bills or revise the estimate.");
-    }
-    await tx.$executeRaw`
-      UPDATE "CreditCheck"
-      SET status = ${decision}::"CreditCheckStatus", "decidedById" = ${actor.userId},
-          "decidedAt" = CURRENT_TIMESTAMP, comment = ${comment}
-      WHERE id = ${id}
-    `;
-    const warning = approve ? null : await notifyDeclinedCreditCheck(tx, check, actor.userId, overLimit, comment);
-    return { id, status: decision, overLimit, warning };
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
 }

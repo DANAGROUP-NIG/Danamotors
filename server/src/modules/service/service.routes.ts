@@ -16,7 +16,7 @@ import { jobQualityCheckRoutes } from "./job-quality-check.routes";
 import { jobBillingRoutes } from "./job-billing-step.routes";
 import { jobDeliveryRoutes } from "./job-delivery.routes";
 import { jobPrintRoutes } from "./job-print.routes";
-import { CREDIT_APPROVERS } from "./job-billing-step.service";
+
 import { loadOpeningConsent } from "./job-opening-consent";
 import { assertBookable } from "./booking.logic";
 import { projectEstimatePrint } from "./estimate-print";
@@ -32,7 +32,7 @@ import { boardFilter, boardQuery } from "./job-board.logic";
 import { loadWorkshopBoard } from "./job-board.service";
 import { z } from "zod";
 import prisma from "../../prisma/client";
-import { assertBranchOwnership, requireRole } from "../../middleware/authorize";
+import { assertBranchOwnership } from "../../middleware/authorize";
 import { JobCardWorkflowService } from "./job-card-workflow.service";
 import { JobStageService } from "./job-stage.service";
 import { stageActionPermitted } from "./job-stage.logic";
@@ -283,33 +283,7 @@ router.post(
     }
   },
 );
-router.post(
-  "/job-cards/:id/credit-approval",
-  // TODO(confirm): the service manager may approve delivery on credit too (design prompt 14, phase 8).
-  requireRole(...CREDIT_APPROVERS),
-  validateRequest(
-    z.object({
-      params: z.object({ id: z.string().uuid() }),
-      body: z.object({ remarks: z.string().trim().min(1).max(2000) }).strict(),
-    }),
-  ),
-  async (req, res, next) => {
-    try {
-      const card = await prisma.jobCard.findUniqueOrThrow({
-        where: { id: req.params.id },
-      });
-      assertBranchOwnership(req, card.branchId);
-      const result = await new JobCardWorkflowService().approveCredit(
-        card.id,
-        req.user!.userId,
-        req.body.remarks,
-      );
-      res.json({ status: "success", data: result });
-    } catch (error) {
-      next(error);
-    }
-  },
-);
+
 
 /**
  * @openapi

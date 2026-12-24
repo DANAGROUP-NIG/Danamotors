@@ -225,12 +225,18 @@ export const editStnSchema = z.object({
     .object({
       reason: z.string().trim().min(3, "Say why the STN is changed").max(500),
       taxForm: stnTaxForm,
+      // Empty clears the remarks.
+      remarks: z.string().trim().max(500).optional(),
+      transportMode: z.nativeEnum(TransportMode).optional(),
       lines: z
         .array(z.object({ stnLineId: uuid("STN line ID"), quantity: qty.nonnegative("Quantity cannot be negative") }))
         .max(500)
         .optional(),
     })
-    .refine((b) => b.taxForm || b.lines?.length, { message: "Change a quantity or the tax form", path: ["lines"] }),
+    .refine((b) => b.taxForm || b.lines?.length || b.remarks !== undefined || b.transportMode, {
+      message: "Change a quantity, the tax form, the remarks or the transport mode",
+      path: ["lines"],
+    }),
 });
 
 export const receiveStnSchema = z.object({ params: z.object({ id: uuid("STN ID") }), body: receiptBody });
@@ -290,6 +296,7 @@ export const listIndentsSchema = z.object({
     sourceBranchId: uuid("supplying branch ID").optional(),
     search: z.string().trim().max(50).optional(),
     pendingFirst: z.enum(["true", "false"]).optional(),
+    branchId: uuid("branch ID").optional(),
     ...pagination,
   }),
 });
@@ -324,7 +331,11 @@ export const listPickingListsSchema = z.object({
 });
 
 export const listStnsSchema = z.object({
-  query: z.object({ status: z.nativeEnum(StnStatus).optional() }),
+  query: z.object({
+    status: z.nativeEnum(StnStatus).optional(),
+    search: z.string().trim().max(50).optional(),
+    branchId: uuid("branch ID").optional(),
+  }),
 });
 
 export const emptyQuerySchema = z.object({ query: z.object({}).passthrough() });

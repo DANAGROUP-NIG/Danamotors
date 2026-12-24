@@ -15,7 +15,7 @@ import { columnsFor, reportByKind, ReportColumn, ReportDefinition } from "./part
 import { dateRange, lineValues, LineCharges, partWhere, partyName, ReportFilters, Row, statusLabel, userName } from "./partsReport.common";
 import { MisReportService } from "./misReport.service";
 import { StockReportService } from "./stockReport.service";
-import { STOCK_MOVEMENTS } from "./stockReport.logic";
+import { dealerRateOn, STOCK_MOVEMENTS } from "./stockReport.logic";
 import { physicalStockRows, stockTakeLogRows } from "../stock-take/stockTake.report";
 
 export type { ReportFilters };
@@ -1269,19 +1269,51 @@ export class PartsReportService {
   }
 
   private async adjustments(f: ReportFilters): Promise<Row[]> {
-    const txns = await this.stockTransactions(f, ["ADJUSTMENT"]);
-    return txns
-      .filter((t) => f.option === "ALL" || (f.option === "ADDITION" ? t.quantity > 0 : t.quantity < 0))
-      .map((t) => ({
+    const txns = (await this.stockTransactions(f, ["ADJUSTMENT"])).filter(
+      (t) => f.option === "ALL" || (f.option === "ADDITION" ? t.quantity > 0 : t.quantity < 0),
+    );
+    // Valued at the rate stored when posted (legacy SAN line rate, S/E or manual adjustment); a
+    // movement saved before rates were stored takes the dealer rate on its date.
+    const unrated = txns.filter((t) => t.rate == null);
+    const changes = unrated.length
+      ? await prisma.partRateHistory.findMany({
+          where: { partId: { in: [...new Set(unrated.map((t) => t.partId))] }, changedAt: { gt: unrated[0].createdAt } },
+          select: { partId: true, oldDealerRate: true, changedAt: true },
+          orderBy: [{ changedAt: "asc" }, { id: "asc" }],
+        })
+      : [];
+    const rateOn = (t: (typeof txns)[number]) =>
+      t.rate ?? dealerRateOn(t.part.unitPrice, changes.filter((c) => c.partId === t.partId && c.changedAt > t.createdAt));
+    // Document: the legacy SAN (type and number) or the stock taking batch that posted it.
+    const takeIds = [...new Set(txns.map((t) => t.referenceId).filter((r): r is string => !!r && !r.startsWith("LEGACY-")))];
+    const batches = new Map(
+      takeIds.length
+        ? (await prisma.stockTake.findMany({ where: { id: { in: takeIds } }, select: { id: true, batchNumber: true } })).map((b) => [b.id, b.batchNumber])
+        : [],
+    );
+    const documentOf = (ref: string | null) => {
+      if (!ref) return null;
+      if (ref.startsWith("LEGACY-SAN-")) {
+        const [type, san] = ref.split("-").slice(-2);
+        return `SAN ${type} ${san}`;
+      }
+      const batch = batches.get(ref);
+      return batch ? `Stock taking ${batch}` : null;
+    };
+    return txns.map((t) => {
+      const rate = rateOn(t);
+      return {
         date: t.createdAt.toISOString(),
+        document: documentOf(t.referenceId),
         partNumber: t.part.partNumber,
         description: t.part.name,
         quantity: t.quantity,
-        rate: t.part.unitPrice,
-        value: money(t.quantity * t.part.unitPrice),
+        rate,
+        value: money(t.quantity * rate),
         notes: t.notes,
         by: userName(t.recordedBy),
-      }));
+      };
+    });
   }
 }
 

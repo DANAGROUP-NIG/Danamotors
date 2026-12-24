@@ -14,6 +14,7 @@
  */
 import { Prisma, StockAuditLevel, StockTakeStatus, StockTakeType, PartStatus } from "@prisma/client";
 import prisma from "../../prisma/client";
+import { branchFilter } from "../../shared/listBranchScope";
 import { BadRequestError, ConflictError, NotFoundError } from "../../shared/errors/appError";
 import { lockStock, nextDocumentNumber, StockTransferService } from "../stock-transfer/stockTransfer.service";
 import { DOC_TYPES } from "../stock-transfer/stockTransfer.logic";
@@ -287,14 +288,14 @@ export class StockTakeService {
     return { stockTake: await this.getStockTake(id), skipped };
   }
 
-  async listStockTakes(filters: { kind?: Kind; branchId?: string; status?: StockTakeStatus; type?: StockTakeType; search?: string }) {
+  async listStockTakes(filters: { kind?: Kind; branchId?: string | string[]; status?: StockTakeStatus; type?: StockTakeType; search?: string }) {
     const takes = await prisma.stockTake.findMany({
       where: {
         AND: [
           { type: filters.kind === "AUDIT" ? StockTakeType.AUDIT : { not: StockTakeType.AUDIT } },
           ...(filters.type ? [{ type: filters.type }] : []),
         ],
-        ...(filters.branchId && { branchId: filters.branchId }),
+        ...branchFilter(filters.branchId),
         ...(filters.status && { status: filters.status }),
         ...(filters.type && { type: filters.type }),
         ...(filters.search && {
@@ -860,6 +861,10 @@ export class StockTakeService {
           await tx.inventoryStock.create({ data: { branchId: take.branchId, partId: line.partId!, quantity } });
         }
       }
+      // Each adjustment keeps the dealer rate it was valued at, as legacy's SAN line rate.
+      const rates = new Map(
+        (await tx.sparePart.findMany({ where: { id: { in: locked.map((a) => a.line.partId!) } }, select: { id: true, unitPrice: true } })).map((p) => [p.id, p.unitPrice]),
+      );
       for (const part of chunks(locked, 2000)) {
         await tx.stockTransaction.createMany({
           data: part.map(({ line, quantity }) => ({
@@ -867,6 +872,7 @@ export class StockTakeService {
             partId: line.partId!,
             type: "ADJUSTMENT",
             quantity,
+            rate: rates.get(line.partId!) ?? null,
             referenceId: take.id,
             notes: `Stock taking ${take.batchNumber}: ${quantity > 0 ? "excess" : "shortage"} (counted ${
               line.countedQuantity! + line.damagedQuantity

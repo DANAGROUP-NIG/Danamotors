@@ -166,12 +166,12 @@ describeDb("MIT receipt feeds part issuing (database)", () => {
       lines: [{ mitLineId: mit.lines[0].id, receivedQuantity: 6 }],
     });
     expect(received.status).toBe("RECEIVED");
-    expect(received.mrn).toMatchObject({ totalReceived: 6, totalDamaged: 0, totalShort: 0 });
+    expect(received.mrns[0]).toMatchObject({ totalReceived: 6, totalDamaged: 0, totalShort: 0 });
 
     // Branch stock went up by exactly what was received, with a RECEIVED movement against the MRN.
     expect(await onHand()).toBe(6);
     expect(await shownAvailable()).toBe(6);
-    const movements = await db.stockTransaction.findMany({ where: { referenceId: received.mrn!.id } });
+    const movements = await db.stockTransaction.findMany({ where: { referenceId: received.mrns[0].id } });
     expect(movements.map((m) => [m.type, m.quantity, m.branchId])).toEqual([["RECEIVED", 6, branchId]]);
 
     // The same issue that was refused now goes through and takes the stock down.
@@ -194,7 +194,7 @@ describeDb("MIT receipt feeds part issuing (database)", () => {
     const received = await mobis.createMrn(mit.id, actor.userId, {
       lines: [{ mitLineId: mit.lines[0].id, receivedQuantity: 2, damagedQuantity: 1 }],
     });
-    expect(received.mrn).toMatchObject({ totalReceived: 2, totalDamaged: 1, totalShort: 2 });
+    expect(received.mrns[0]).toMatchObject({ totalReceived: 2, totalDamaged: 1, totalShort: 2 });
     expect(await onHand()).toBe(before + 2);
     expect(await shownAvailable()).toBe(before + 2);
   });

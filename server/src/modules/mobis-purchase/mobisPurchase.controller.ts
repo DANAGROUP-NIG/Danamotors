@@ -35,6 +35,10 @@ export class MobisPurchaseController {
     ok(res, { matches: await this.service.matchParts(req.body.partNumbers) });
   });
 
+  searchMitVendors = handle(async (req, res) => {
+    ok(res, { vendors: await this.service.searchMitVendors(req.query.search as string | undefined) });
+  });
+
   importMit = handle(async (req, res) => {
     assertInventoryBranchAccess(req, [req.body.destinationBranchId]);
     const mit = await this.service.importMit(req.body, req.user!.userId);
@@ -56,7 +60,7 @@ export class MobisPurchaseController {
     const current = await this.service.getMobisMit(req.params.id);
     assertInventoryBranchAccess(req, [current.destinationBranchId]);
     const mit = await this.service.createMrn(req.params.id, req.user!.userId, req.body);
-    ok(res, { mit }, `MRN ${mit.mrn?.mrnNumber} posted to stock`, 201);
+    ok(res, { mit }, `MRN ${mit.mrns.at(-1)?.mrnNumber} posted to stock`, 201);
   });
 
   cancelMit = handle(async (req, res) => {

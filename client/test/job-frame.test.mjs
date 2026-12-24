@@ -262,7 +262,7 @@ test("forms name the field and the fix", () => {
   for (const bad of ["", "-1", "12.345", "abc"])
     assert.equal(findings.safeParse({ ...base, serviceCharge: bad }).error.issues[0].message, "Enter the service charge in naira, 0 or more, with up to two decimal places.");
 
-  assert.equal(workshopSchemas.creditApprovalSchema.safeParse({ remarks: " " }).error.issues[0].message, "Enter why delivery on credit is approved.");
+  assert.equal(workshopSchemas.creditApprovalSchema, undefined);
 });
 
 const ui = loader({

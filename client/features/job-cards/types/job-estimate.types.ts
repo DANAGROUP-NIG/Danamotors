@@ -98,6 +98,9 @@ export interface EstimateRevision {
   updatedAt: string;
   presentedAt: string | null;
   vatRate: string;
+  payWithCredit: boolean;
+  creditPortion: string;
+  cashPortion: string;
   upfrontPaymentPercent: string;
   contentHash: string;
   lines: EstimateLine[];
@@ -192,6 +195,8 @@ export interface DraftLinePayload {
 export interface SaveDraftPayload {
   estimateId: string;
   updatedAt: string;
+  payWithCredit?: boolean;
+  acceptCashBalance?: boolean;
   upfrontPaymentPercent: number;
   lines: DraftLinePayload[];
 }

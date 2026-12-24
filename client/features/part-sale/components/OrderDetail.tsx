@@ -84,7 +84,7 @@ export function OrderDetail({ id }: { id: string }) {
     return (
       <div className="px-4 py-10 lg:px-6">
         <Link href="/part-sale/orders" className="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700">
-          <ArrowLeft className="size-4" /> Back to Customer Orders
+          <ArrowLeft className="size-4" /> Back to Customer Purchase Orders
         </Link>
         <p className="text-sm text-red-500">Order not found, or you do not have access to it.</p>
       </div>
@@ -115,7 +115,7 @@ export function OrderDetail({ id }: { id: string }) {
     <div className="px-4 py-6 lg:px-6 print:px-0 print:py-0">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
         <Link href="/part-sale/orders" className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700">
-          <ArrowLeft className="size-4" /> Back to Customer Orders
+          <ArrowLeft className="size-4" /> Back to Customer Purchase Orders
         </Link>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" className="gap-1.5" onClick={() => window.print()}>
@@ -228,7 +228,16 @@ export function OrderDetail({ id }: { id: string }) {
                           {l.part.partNumber}<PartSourceBadge flag={l.part.partFlag} />
                         </Link>
                       </td>
-                      <td className={cn(tdCls, "max-w-64 truncate")}>{l.part.name}</td>
+                      <td className={cn(tdCls, "max-w-64")}>
+                        <div className="truncate">{l.part.name}</div>
+                        {l.cancelledQuantity > 0 && (l.cancelledAt || l.cancelledBy || l.cancelRemark) && (
+                          <div className="text-xs text-red-600">
+                            Cancelled{l.cancelledAt ? ` ${fmtDate(l.cancelledAt)}` : ""}
+                            {l.cancelledBy ? ` by ${l.cancelledBy.firstName} ${l.cancelledBy.lastName}` : ""}
+                            {l.cancelRemark ? `: ${l.cancelRemark}` : ""}
+                          </div>
+                        )}
+                      </td>
                       <td className={cn(tdCls, "font-mono text-slate-500")}>{l.bin ?? ""}</td>
                       <td className={cn(tdCls, "text-right")}>{l.orderedQuantity}</td>
                       <td className={cn(tdCls, "text-right", l.pickedQuantity ? "font-medium text-blue-700" : "text-slate-300")}>{l.pickedQuantity}</td>

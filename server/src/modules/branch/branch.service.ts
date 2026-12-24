@@ -32,6 +32,7 @@ export class BranchService {
         code: branch.code,
         shortName: branch.shortName,
         roundMrnTotal: branch.roundMrnTotal,
+        roundSrnTotal: branch.roundSrnTotal,
         isCentralStore: branch.isCentralStore,
         showInSwitcher: branch.showInSwitcher,
         parentBranchId: branch.parentBranchId,
@@ -70,6 +71,7 @@ export class BranchService {
       code: branch.code,
       shortName: branch.shortName,
       roundMrnTotal: branch.roundMrnTotal,
+      roundSrnTotal: branch.roundSrnTotal,
       isCentralStore: branch.isCentralStore,
       showInSwitcher: branch.showInSwitcher,
       parentBranchId: branch.parentBranchId,
@@ -122,6 +124,7 @@ export class BranchService {
       code: branch.code,
       shortName: branch.shortName,
       roundMrnTotal: branch.roundMrnTotal,
+      roundSrnTotal: branch.roundSrnTotal,
       isCentralStore: branch.isCentralStore,
       showInSwitcher: branch.showInSwitcher,
       parentBranchId: branch.parentBranchId,
@@ -144,6 +147,7 @@ export class BranchService {
     code?: string | null;
     shortName?: string | null;
     roundMrnTotal?: boolean;
+    roundSrnTotal?: boolean;
     isCentralStore?: boolean;
     showInSwitcher?: boolean;
     isActive?: boolean;
@@ -180,6 +184,7 @@ export class BranchService {
       code: updatedBranch.code,
       shortName: updatedBranch.shortName,
       roundMrnTotal: updatedBranch.roundMrnTotal,
+      roundSrnTotal: updatedBranch.roundSrnTotal,
       isCentralStore: updatedBranch.isCentralStore,
       showInSwitcher: updatedBranch.showInSwitcher,
       parentBranchId: updatedBranch.parentBranchId,

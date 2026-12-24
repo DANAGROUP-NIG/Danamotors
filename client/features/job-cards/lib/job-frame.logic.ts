@@ -189,7 +189,7 @@ export function stageDetails(stage: JobStep, job: JobCard): DetailRow[] {
       return [
         { label: "Marked ready", value: formatDateTime(job.readyAt) },
         { label: "Bill", value: invoices.length ? invoices.map((invoice) => invoice.invoiceNumber).join(", ") : NOT_PROVIDED },
-        { label: "Credit approved", value: job.creditApprovedById ? "Yes" : "No" },
+        { label: "Historical credit approval", value: job.creditApprovedById ? "Yes" : "No" },
       ];
     }
     case "DELIVERY":

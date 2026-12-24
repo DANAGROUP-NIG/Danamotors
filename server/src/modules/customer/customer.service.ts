@@ -382,6 +382,7 @@ export class CustomerService {
       if (data.organizationId !== existing.organizationId)
         await this.assertOrganization(data.organizationId, id);
 
+      if (existing.creditType !== "NONE" && input.type && input.type !== "CORPORATE") throw new BadRequestError("Only corporate customers can hold signed credit terms.");
       if ("creditType" in existing && existing.creditType !== "NONE" && (
         (input.creditLimit !== undefined && input.creditLimit !== existing.creditLimit) ||
         (input.creditDays !== undefined && input.creditDays !== existing.creditDays)

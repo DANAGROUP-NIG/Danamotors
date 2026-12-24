@@ -37,6 +37,9 @@ export const fmtNaira = (n?: number | null) => (n == null || !Number.isFinite(n)
 export const fmtDate = (iso?: string | null) => (iso ? formatDate(iso) : "—");
 
 /** The Central Parts Department receives Mobis stock; it is ticked as the central store in Branch Master. */
+/** An MIT's vendor as people read it: "Mobis" for Mobis (and for MITs with no vendor recorded), else its name. */
+export const mitVendorName = (vendor?: string | null) => (!vendor || /\bmobis\b/i.test(vendor) ? "Mobis" : vendor);
+
 export function isCpd(branch: { isCentralStore?: boolean }) {
   return !!branch.isCentralStore;
 }

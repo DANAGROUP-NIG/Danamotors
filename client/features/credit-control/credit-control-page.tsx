@@ -1,5 +1,7 @@
 "use client";
 
+import { AgeingReport, exportCredit } from "./credit-reports";
+import { uploadCreditFile } from "./use-credit-control";
 import Link from "next/link";
 import { api } from "@/lib/api/axios";
 import { useState, type FormEvent } from "react";
@@ -28,7 +30,7 @@ import {
   type CreditType,
 } from "./use-credit-control";
 
-type View = "checks" | "requests" | "customers";
+type View = "requests" | "customers";
 type Decision = {
   path: string;
   label: string;
@@ -36,7 +38,6 @@ type Decision = {
   status?: string;
 };
 const tabs: Array<{ view: View; label: string }> = [
-  { view: "checks", label: "Estimate checks" },
   { view: "requests", label: "Credit requests" },
   { view: "customers", label: "Credit customers" },
 ];
@@ -45,11 +46,11 @@ function currency(value?: number | null) {
   return formatMoney(value);
 }
 
-function requestDecisions(request: CreditRequest, coo: boolean): Decision[] {
+function requestDecisions(request: CreditRequest, vp: boolean): Decision[] {
   const path = `requests/${request.id}/decision`;
   if (
-    coo &&
-    ((request.kind === "SIGNED_MOU" && request.status === "RAISED") ||
+    vp &&
+    (request.status === "RAISED" || request.status === "UNDER_REVIEW" ||
       request.status === "RECOMMENDED" ||
       request.status === "NOT_RECOMMENDED")
   )
@@ -57,7 +58,7 @@ function requestDecisions(request: CreditRequest, coo: boolean): Decision[] {
       { path, label: "Approve credit", status: "APPROVED" },
       { path, label: "Decline credit", status: "DECLINED" },
     ];
-  if (coo || request.kind !== "ONE_TIME") return [];
+  if (vp || request.kind !== "ONE_TIME") return [];
   if (request.status === "RAISED")
     return [{ path, label: "Start review", status: "UNDER_REVIEW" }];
   if (request.status === "UNDER_REVIEW")
@@ -79,22 +80,19 @@ export function CreditControlPage({
 }) {
   const { user, hasPermission } = useAuth();
   const role = user?.role?.toLowerCase();
-  const coo = role === "coo";
+  const vp = role === "vp";
   const canReview = [
-    "creditcontrol",
-    "credit manager",
-    "accountmanager",
-    "generalaccountmanager",
+    "credit officer",
   ].includes(role ?? "");
-  const canView = hasPermission("creditcontrol:view");
-  const canDecide = canReview && hasPermission("creditcontrol:check:decide");
+  const canView = (canReview || ["ccuofficer", "ccumanager", "generalccumanager"].includes(role ?? "")) && hasPermission("creditcontrol:view");
+  const [report, setReport] = useState(false);
   const canRecommend = canReview && hasPermission("creditcontrol:request:recommend");
   const canOnboard = canReview && hasPermission("creditcontrol:onboard");
-  const canExport = canReview && hasPermission("creditcontrol:export");
-  const canRaise = (user?.permissions ?? []).includes(
+  const canExport = canView && hasPermission("creditcontrol:export");
+  const canRaise = canView && !canReview && (user?.permissions ?? []).includes(
     "creditcontrol:request:raise",
   );
-  const [view, setView] = useState<View>("checks");
+  const [view, setView] = useState<View>(canReview ? "requests" : "customers");
   const [page, setPage] = useState(1);
   const [type, setType] = useState<CreditType | "">("");
   const [decision, setDecision] = useState<Decision | null>(null);
@@ -106,8 +104,8 @@ export function CreditControlPage({
   const [readingFiles, setReadingFiles] = useState(false);
   const [documentError, setDocumentError] = useState("");
   const [exporting, setExporting] = useState(false);
-  const activeView = coo ? "requests" : canView ? view : null;
-  const { checks, requests, customers } = useCreditControlLists(
+  const activeView = vp ? "requests" : canView ? (canReview ? view : "customers") : null;
+  const { requests, customers } = useCreditControlLists(
     activeView,
     page,
     type,
@@ -119,9 +117,7 @@ export function CreditControlPage({
   );
   const mutation = useCreditControlMutation();
   const query =
-    activeView === "checks"
-      ? checks
-      : activeView === "requests"
+    activeView === "requests"
         ? requests
         : customers;
   const docs = documentList.requests.data?.requiredCreditDocuments ?? [];
@@ -151,17 +147,17 @@ export function CreditControlPage({
     setDocumentError("");
     setReadingFiles(true);
     try {
-      const documents = [];
+      const draft = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "draft";
       if (requestType === "SIGNED_MOU") {
-        for (const type of docs) {
+        for (const type of [...docs, "Additional document"]) {
           const file = fields.get(type);
           if (!(file instanceof File) || !file.size) continue;
           if (
-            !file.name.toLowerCase().endsWith(".pdf") ||
-            file.size > 1536 * 1024
+            !["application/pdf", "image/jpeg", "image/png"].includes(file.type) ||
+            file.size > 2 * 1024 * 1024
           ) {
             setDocumentError(
-              `${type} must be a PDF file no larger than 1.5 MB.`,
+              `${type} must be a PDF, JPG or PNG file up to 2 MB.`,
             );
             return;
           }
@@ -171,7 +167,7 @@ export function CreditControlPage({
             reader.onload = () => resolve(String(reader.result).split(",")[1]);
             reader.readAsDataURL(file);
           });
-          documents.push({ type, pdf });
+          await uploadCreditFile(customerId, type, file, pdf);
         }
       }
       mutation.mutate(
@@ -185,14 +181,14 @@ export function CreditControlPage({
             reason: String(fields.get("reason") ?? "").trim(),
             ...(requestType === "ONE_TIME"
               ? { jobCardId, estimateId }
-              : { documents }),
+              : { draft }),
           },
         },
         { onSuccess: () => setRequestType(null) },
       );
     } catch {
       setDocumentError(
-        "Could not read the selected PDF. Select the file again.",
+        "Check the selected file and try the upload again.",
       );
     } finally {
       setReadingFiles(false);
@@ -205,7 +201,7 @@ export function CreditControlPage({
       const url = URL.createObjectURL(data);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `${type}.pdf`;
+      link.download = `${type}.${data.type === "image/jpeg" ? "jpg" : data.type === "image/png" ? "png" : "pdf"}`;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
@@ -230,10 +226,9 @@ export function CreditControlPage({
     );
   }
 
-  async function exportCustomers() {
+  async function exportCustomers(csv = false) {
     setExporting(true);
     try {
-      const XLSX = await import("xlsx");
       const rows: Array<Array<string | number>> = [
         [
           "SN",
@@ -262,16 +257,7 @@ export function CreditControlPage({
         }
         if (!result.hasMore) break;
       }
-      const sheet = XLSX.utils.aoa_to_sheet(rows);
-      for (let row = 2; row <= rows.length; row += 1) {
-        for (const column of ["D", "G", "H"]) {
-          const cell = sheet[`${column}${row}`];
-          if (cell?.t === "n") cell.z = '"\u20A6"#,##0.00';
-        }
-      }
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, sheet, "Credit customers");
-      XLSX.writeFile(workbook, "credit-customers.xlsx");
+      await exportCredit("Credit customers", "credit-customers", rows, csv);
       toast.success("Credit customers exported.");
     } catch (error) {
       toast.error(creditError(error, "Could not export credit customers."));
@@ -280,7 +266,8 @@ export function CreditControlPage({
     }
   }
 
-  if (!canView && !coo && !canRaise) {
+  if (report && canReview) return <AgeingReport close={() => setReport(false)} />;
+  if (!canView && !vp && !canRaise) {
     return (
       <p role="alert" className="p-4">
         You do not have access to Credit Control.
@@ -291,9 +278,10 @@ export function CreditControlPage({
   return (
     <div className="grid min-w-0 gap-5 p-4 lg:p-6">
       <PageHeader
-        title={coo ? "Credit approvals" : "Credit Control"}
+        title={vp ? "Credit approvals" : "Credit Control"}
         actions={
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
+            {canReview && hasPermission("creditcontrol:ageing") && <Button variant="outline" onClick={() => setReport(true)}>Ageing report</Button>}
             {canRaise && (
               <Button
                 onClick={() => {
@@ -321,7 +309,7 @@ export function CreditControlPage({
       />
       {canView && (
         <nav aria-label="Credit Control views" className="flex flex-wrap gap-2">
-          {tabs.map((tab) => (
+          {tabs.filter(tab => canReview || tab.view === "customers").map((tab) => (
             <Button
               key={tab.view}
               variant={view === tab.view ? "default" : "outline"}
@@ -355,6 +343,7 @@ export function CreditControlPage({
               ))}
             </select>
           </Field>
+          {canExport && <Button variant="outline" disabled={exporting || !customers.data?.customers.length} onClick={() => void exportCustomers(true)}>Export CSV</Button>}
           {canExport && (
             <Button
               variant="outline"
@@ -384,91 +373,7 @@ export function CreditControlPage({
           </CardContent>
         </Card>
       )}
-      {activeView === "checks" &&
-        checks.data?.checks.map((check) => (
-          <Card key={check.id}>
-            <CardContent className="grid gap-3 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="min-w-0 break-words font-semibold">
-                  {check.customerName}
-                </h2>
-                <Badge tone="neutral">{statusLabels[check.status]}</Badge>
-              </div>
-              <Link
-                className="w-fit text-sm underline"
-                href={`/job-cards/${check.jobCardId}`}
-              >
-                {check.jobNumber}
-              </Link>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <Value label="Estimate" value={currency(check.amount)} />
-                <Value
-                  label="Credit limit"
-                  value={currency(check.creditLimit)}
-                />
-                <Value
-                  label="Outstanding"
-                  value={currency(check.exposure?.outstanding)}
-                />
-                <Value
-                  label="Available credit"
-                  value={currency(check.exposure?.available)}
-                />
-                <Value
-                  label="Payment period"
-                  value={
-                    check.creditDays == null
-                      ? "Not provided"
-                      : `${check.creditDays} days`
-                  }
-                />
-                <Value
-                  label="Overdue bills"
-                  value={
-                    check.exposure
-                      ? `${check.exposure.overdueBills} (${currency(check.exposure.overdueAmount)})`
-                      : "Not provided"
-                  }
-                />
-              </div>
-              <p className="text-sm font-medium">
-                {check.fits
-                  ? "Within available credit"
-                  : `Amount over limit: ${currency(check.overLimit)}`}
-              </p>
-              {canDecide && (
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    disabled={!check.fits}
-                    onClick={() =>
-                      setDecision({
-                        path: `checks/${check.id}/decision`,
-                        approve: true,
-                        label: "Approve estimate credit",
-                      })
-                    }
-                  >
-                    Approve estimate credit
-                  </Button>
-                  {check.status === "PENDING" && (
-                    <Button
-                      variant="outline"
-                      onClick={() =>
-                        setDecision({
-                          path: `checks/${check.id}/decision`,
-                          approve: false,
-                          label: "Decline estimate credit",
-                        })
-                      }
-                    >
-                      Decline estimate credit
-                    </Button>
-                  )}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        ))}
+      <datalist id="credit-types">{requests.data?.requiredCreditDocuments.map(type => <option value={type} key={type} />)}</datalist>
       {activeView === "requests" &&
         requests.data?.requests.map((request) => (
           <Card key={request.id}>
@@ -477,7 +382,7 @@ export function CreditControlPage({
                 <h2 className="min-w-0 break-words font-semibold">
                   {request.customerName}
                 </h2>
-                <Badge tone="neutral">{statusLabels[request.status]}</Badge>
+                <Badge tone="neutral">{request.isDraft ? "Draft" : statusLabels[request.status]}</Badge>
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <Value
@@ -533,7 +438,45 @@ export function CreditControlPage({
                 </ul>
               )}
               <div className="flex flex-wrap gap-2">
-                {(canRecommend || (coo && hasPermission("creditcontrol:request:approve"))) && requestDecisions(request, coo).map((action) => (
+                {request.isDraft && canOnboard && (
+                  <form className="grid w-full gap-2" onSubmit={async event => {
+                    event.preventDefault();
+                    const form = event.currentTarget;
+                    const fields = new FormData(form);
+                    const file = fields.get("file");
+                    if (!(file instanceof File) || !file.size || file.size > 2097152) {
+                      toast.error("Choose a PDF, JPG or PNG up to 2 MB.");
+                      return;
+                    }
+                    setReadingFiles(true);
+                    try {
+                      const content = await new Promise<string>((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onload = () => resolve(String(reader.result).split(",")[1]);
+                        reader.onerror = reject;
+                        reader.readAsDataURL(file);
+                      });
+                      await uploadCreditFile(request.customerId, String(fields.get("type")), file, content);
+                      form.reset();
+                      toast.success("Credit document uploaded.");
+                      await requests.refetch();
+                    } catch (error) {
+                      toast.error(creditError(error, "Choose a valid PDF, JPG or PNG up to 2 MB."));
+                    } finally { setReadingFiles(false); }
+                  }}>
+                    <Field label="Document type" required>
+                      <input name="type" list="credit-types" required maxLength={100} className={inputCls} />
+                    </Field>
+                    <Field label="Document up to 2 MB" required>
+                      <input name="file" type="file" required className={inputCls} accept="application/pdf,image/jpeg,image/png" />
+                    </Field>
+                    <Button type="submit" variant="outline" disabled={readingFiles || mutation.isPending}>{readingFiles ? "Uploading" : "Upload document"}</Button>
+                  </form>
+                )}
+                {request.isDraft && canOnboard && (
+                  <Button disabled={readingFiles || mutation.isPending} onClick={() => mutation.mutate({ path: "requests/" + request.id + "/submit", body: {} })}>Submit to VP</Button>
+                )}
+                {(canRecommend || (vp && hasPermission("creditcontrol:approve"))) && requestDecisions(request, vp).map((action) => (
                   <Button
                     key={action.label}
                     variant={
@@ -558,6 +501,9 @@ export function CreditControlPage({
               <Value label="Credit limit" value={currency(row.creditLimit)} />
               <Value label="Payment period" value={`${row.creditDays} days`} />
               <Value label="Credit type" value={creditTypes[row.creditType]} />
+              {row.documents.map(file => <Button variant="outline" key={file.id} onClick={() => void downloadDocument(file.url, file.type)}>
+                <span className="truncate" title={file.type}>Download {file.type}</span>
+              </Button>)}
               <Value
                 label="Outstanding"
                 value={currency(row.exposure?.outstanding)}
@@ -569,15 +515,13 @@ export function CreditControlPage({
             </CardContent>
           </Card>
         ))}
-      {((activeView === "checks" && checks.data?.checks.length === 0) ||
+      {(
         (activeView === "requests" && requests.data?.requests.length === 0) ||
         (activeView === "customers" &&
           customers.data?.customers.length === 0)) && (
         <Card>
           <CardContent className="p-4 text-sm text-muted-foreground">
-            {activeView === "checks"
-              ? "No estimate checks waiting for a decision."
-              : activeView === "requests"
+            {activeView === "requests"
                 ? "No credit requests to display."
                 : "No approved credit customers match this filter."}
           </CardContent>
@@ -720,14 +664,14 @@ export function CreditControlPage({
                     Customer documents
                   </legend>
                   <p className="text-sm text-muted-foreground">
-                    Upload a PDF up to 1.5 MB for each missing document.
+                    Upload a PDF, JPG or PNG up to 2 MB for each required document.
                   </p>
-                  {docs.map((type) => (
+                  {[...docs, "Additional document"].map((type) => (
                     <Field key={type} label={type}>
                       <input
                         name={type}
                         type="file"
-                        accept="application/pdf,.pdf"
+                        accept="application/pdf,image/jpeg,image/png"
                         className={inputCls}
                       />
                     </Field>
@@ -761,12 +705,15 @@ export function CreditControlPage({
               >
                 Cancel
               </Button>
+              {requestType === "SIGNED_MOU" && (
+                <Button type="submit" value="draft" variant="outline" disabled={readingFiles || mutation.isPending}>Save draft</Button>
+              )}
               <Button
                 type="submit"
                 disabled={
                   readingFiles ||
                   mutation.isPending ||
-                  (requestType === "SIGNED_MOU" && docs.length === 0)
+                  (requestType === "SIGNED_MOU" && !documentList.requests.isSuccess)
                 }
               >
                 {readingFiles

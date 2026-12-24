@@ -79,6 +79,10 @@ export type CustomerOrderLine = OrderLineCounts & {
   freeStock: number;
   /** Where the order's branch keeps the part (its rack location). */
   bin: string | null;
+  /** Latest cancellation of the line (legacy CancelDate, CancelBy, CancelRemark). */
+  cancelledAt: string | null;
+  cancelRemark: string | null;
+  cancelledBy: UserRef;
   invoiceLines: {
     quantity: number;
     invoice: { id: string; invoiceNumber: string; issuedDate: string; status: string; counterSale: { id: string } | null };
@@ -268,6 +272,7 @@ export type PackCounterSalePayload = {
 };
 
 export type SaleReturnListItem = Omit<SaleReturn, "lines" | "creditNote"> & {
+  branch: BranchRef;
   customer: SaleCustomer;
   counterSale: { id: string; invoice: { invoiceNumber: string } };
   creditNote: { id: string; number: string } | null;

@@ -74,6 +74,7 @@ export const listStockTakesSchema = z.object({
     status: z.nativeEnum(StockTakeStatus).optional(),
     type: z.nativeEnum(StockTakeType).optional(),
     search: z.string().trim().max(50).optional(),
+    branchId: z.string().uuid().optional(),
   }),
 });
 

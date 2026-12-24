@@ -1,12 +1,11 @@
 import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
-import { assertNewServiceAllowed } from "../credit-control/service-opening-credit";
 import { drainJobcardNotifications } from "../notification/jobcard-notification-router";
 import { JOB_TRANSITION_ROLES, assertTransitionRole } from "./job-transitions";
 import { assertAdvanceOrExempt } from "./job-deposit.service";
 import { loadQcState, supersedeCurrentInspection } from "./job-qc-state";
 import { assertSignedJobOpening } from "./job-opening-signature.service";
 import { loadDeliveryPaymentFacts } from "./job-billing-gate";
-import { followJobOwners, syncStage, type StageContext } from "./job-stage.writer";
+import { syncStage, type StageContext } from "./job-stage.writer";
 import {
   loadOpeningConsent,
   recordOpeningConsent,
@@ -247,7 +246,6 @@ export class JobCardWorkflowService {
             { field: "branchName" },
           );
 
-        await assertNewServiceAllowed(tx, data.customerId);
         await tx.$queryRaw(
           Prisma.sql`SELECT id FROM "Vehicle" WHERE id = ${data.vehicleId} FOR UPDATE`,
         );
@@ -819,7 +817,7 @@ export class JobCardWorkflowService {
                       ) && invoice.outstandingAmount > 0,
                   )
                 : !(await loadDeliveryPaymentFacts(tx, id)).nothingToPay) &&
-              !current.creditApprovedById
+              !(await loadDeliveryPaymentFacts(tx, id)).creditApproved
             )
               throw new BadRequestError(
                 "Delivery requires a fully paid bill or approved credit",
@@ -946,38 +944,10 @@ export class JobCardWorkflowService {
   }
 
   /** Authorizes delivery before full payment. Allowed once, on a READY or BILLED job. */
-  async approveCredit(id: string, actorId: string, remarks: string) {
-    const approved = await prisma.$transaction(async (tx) => {
-      const updated = await tx.jobCard.updateMany({
-        where: {
-          id,
-          OR: [
-            { status: jobStatusFilter("READY") },
-            { status: jobStatusFilter("BILLED") },
-          ],
-          creditApprovedById: null,
-        },
-        data: { creditApprovedById: actorId, creditApprovedAt: new Date() },
-      });
-      if (!updated.count)
-        throw new ConflictError(
-          "Credit approval requires a READY or BILLED job without an existing approval",
-        );
-      await tx.auditLog.create({
-        data: {
-          userId: actorId,
-          action: "JOB_CREDIT_APPROVED",
-          details: JSON.stringify({
-            jobCardId: id,
-            remarks,
-          }),
-        },
-      });
-      return updated;
-    }, JOB_CARD_TRANSACTION);
-    // Approved credit: nothing more to collect before delivery, so the billing officer hands the job back.
-    await followJobOwners([id], actorId);
-    return approved;
+
+  /** Reject calls from legacy in-process clients as well as retiring the HTTP route. */
+  async approveCredit(_jobId: string, _actorId: string, _remarks: string): Promise<never> {
+    throw new BadRequestError("Choose credit on the estimate. Manual job credit approval is unavailable.");
   }
 }
 

@@ -66,7 +66,7 @@ export function StnPrint({ stn }: { stn: StnDetail }) {
         fields={[
           { label: "STN no.", value: stn.stnNumber },
           { label: "Date", value: printDate(stn.documentDate) },
-          { label: "Gate pass", value: stn.packingList?.gatePassNumber },
+          { label: "Gate pass", value: stn.packingList?.gatePassNumber ?? stn.legacyGatePassNumber },
           { label: "Tax form", value: stn.taxForm ? (STN_TAX_FORMS[stn.taxForm as keyof typeof STN_TAX_FORMS] ?? stn.taxForm) : null },
         ]}
       />

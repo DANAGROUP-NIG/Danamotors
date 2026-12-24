@@ -16,7 +16,18 @@ import {
   checkStnLineEdit,
   resizeCaseLines,
   stnLineVat,
+  srnTotals,
 } from "./stockTransfer.logic";
+
+describe("srnTotals", () => {
+  it("rounds the SRN to the naira and keeps the difference as round-off", () => {
+    expect(srnTotals([1001.05, 250.2], true)).toEqual({ totalValue: 1251.25, roundOff: -0.25, netAmount: 1251 });
+    expect(srnTotals([100.5], true)).toEqual({ totalValue: 100.5, roundOff: 0.5, netAmount: 101 });
+  });
+  it("leaves the total as it is when the branch does not round", () => {
+    expect(srnTotals([1001.05, 250.2], false)).toEqual({ totalValue: 1251.25, roundOff: 0, netAmount: 1251.25 });
+  });
+});
 
 describe("formatDocumentNumber", () => {
   it("uses the legacy YYYY + 6-digit format", () => {

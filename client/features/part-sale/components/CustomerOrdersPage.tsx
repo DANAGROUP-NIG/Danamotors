@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, Plus, ReceiptText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/headers/page-header";
+import { spansBranches, useListBranchId } from "@/features/branches/hooks/use-list-branch";
 import { DataTable, Column } from "@/components/ui/table-components/DataTable";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
 import { DataTableFilterChips } from "@/components/ui/table-components/DataTableFilterChips";
@@ -66,11 +67,15 @@ export function CustomerOrdersPage() {
   const [search, setSearch] = useState("");
   const [committed, setCommitted] = useState("");
   const [page, setPage] = useState(1);
+  const branchId = useListBranchId();
   const { data, isLoading, isFetching, isError } = useCustomerOrders({
     status: (status || undefined) as CustomerOrderStatus | undefined,
     search: committed || undefined,
+    branchId,
   });
   const items = data ?? [];
+  const showBranch = spansBranches(items, (o) => o.branch?.name);
+  useEffect(() => setPage(1), [branchId]);
   const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const paged = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const billable = (o: CustomerOrderListItem) => o.status === "OPEN" || o.status === "PARTLY_BILLED";
@@ -84,6 +89,9 @@ export function CustomerOrdersPage() {
         </Link>
       ),
     },
+    ...(showBranch
+      ? [{ header: "Branch", render: (o: CustomerOrderListItem) => <span className="text-muted-foreground">{o.branch?.name ?? "—"}</span> }]
+      : []),
     {
       header: "Customer",
       render: (o) => (
@@ -133,7 +141,7 @@ export function CustomerOrdersPage() {
   return (
     <div className="flex flex-col gap-5 p-4 lg:p-6">
       <PageHeader
-        title="Customer Orders"
+        title="Customer Purchase Orders"
         description="CPD customer purchase orders (CPO). Pick stock against an order, then bill it as a counter sale."
         actions={
           canOrder && (
@@ -149,7 +157,7 @@ export function CustomerOrdersPage() {
 
       {isError ? (
         <Card>
-          <CardContent className="py-12 text-center text-sm text-red-500">Failed to load customer orders.</CardContent>
+          <CardContent className="py-12 text-center text-sm text-red-500">Failed to load customer purchase orders.</CardContent>
         </Card>
       ) : (
         <DataTable
@@ -157,11 +165,11 @@ export function CustomerOrdersPage() {
           data={paged}
           isLoading={isLoading}
           isFetching={isFetching}
-          emptyMessage={committed || status ? "No orders match." : "No customer orders yet. Use New CPO to create one."}
+          emptyMessage={committed || status ? "No orders match." : "No customer purchase orders yet. Use New CPO to create one."}
           rowKey={(o) => o.id}
           bulk={{
-            noun: "customer order",
-            filename: () => `customer-orders-${new Date().toISOString().split("T")[0]}`,
+            noun: "customer purchase order",
+            filename: () => `customer-purchase-orders-${new Date().toISOString().split("T")[0]}`,
             columns: EXPORT_COLUMNS,
             rows: exportRows,
           }}

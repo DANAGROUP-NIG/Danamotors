@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction, RequestHandler } from "express";
 import { CustomerOrderStatus } from "@prisma/client";
 import { assertInventoryBranchAccess } from "../../middleware/authorize";
-import { PERMISSIONS, ROLES } from "../../shared/constants/roles";
+import { inventoryListBranches } from "../../shared/listBranchScope";
 import { PartSaleService } from "./partSale.service";
 
 const handle =
@@ -16,15 +16,6 @@ const handle =
 
 const ok = (res: Response, data: unknown, message?: string, statusCode = 200) =>
   res.status(statusCode).json({ status: "success", statusCode, ...(message && { message }), data });
-
-/** Branch filter for lists: none for cross-branch users, otherwise the user's own branch. */
-function scope(req: Request): string | undefined {
-  const cross =
-    req.user?.role === ROLES.SUPER_ADMIN || req.user?.permissions.includes(PERMISSIONS.INVENTORY_CROSS_BRANCH) === true;
-  if (cross) return undefined;
-  assertInventoryBranchAccess(req, [req.user?.branchId]);
-  return req.user!.branchId ?? undefined;
-}
 
 export class PartSaleController {
   private service = new PartSaleService();
@@ -63,7 +54,7 @@ export class PartSaleController {
     const q = req.query as { status?: CustomerOrderStatus; customerId?: string; billable?: string; search?: string };
     ok(res, {
       orders: await this.service.listOrders({
-        branchId: scope(req),
+        branchId: await inventoryListBranches(req),
         status: q.status,
         customerId: q.customerId,
         billable: q.billable === "true",
@@ -126,7 +117,7 @@ export class PartSaleController {
 
   listCounterSales = handle(async (req, res) => {
     const q = req.query as { customerId?: string; search?: string };
-    ok(res, { sales: await this.service.listCounterSales({ branchId: scope(req), ...q }) });
+    ok(res, { sales: await this.service.listCounterSales({ customerId: q.customerId, search: q.search, branchId: await inventoryListBranches(req) }) });
   });
 
   getCounterSale = handle(async (req, res) => {
@@ -160,6 +151,6 @@ export class PartSaleController {
 
   listReturns = handle(async (req, res) => {
     const q = req.query as { search?: string };
-    ok(res, { returns: await this.service.listReturns({ branchId: scope(req), search: q.search }) });
+    ok(res, { returns: await this.service.listReturns({ branchId: await inventoryListBranches(req), search: q.search }) });
   });
 }

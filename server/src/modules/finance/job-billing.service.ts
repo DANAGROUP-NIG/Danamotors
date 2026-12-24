@@ -1,5 +1,5 @@
 import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
-import { creditDeliveryAuthorization } from "../credit-control/estimate-credit";
+import { consumeGrant, creditDeliveryAuthorization } from "../credit-control/estimate-credit";
 import { creditDueDate, defaultCreditDays } from "./credit-terms";
 import { syncStage } from "../service/job-stage.writer";
 import {
@@ -696,7 +696,7 @@ export class JobBillingService {
               creditDeliveryAuthorization(transaction, card.customerId ?? card.appointment?.customerId ?? null, card.id),
             ));
             if (authorizations.some((authorization) => authorization && !authorization.limit)) {
-              throw new BadRequestError("Credit Control must approve the latest estimate before billing.");
+              throw new BadRequestError("Save the credit amount on the latest estimate before billing.");
             }
             const creditAuthorizations = authorizations.filter((authorization) => authorization !== null);
             if (creditAuthorizations.length && (
@@ -705,7 +705,7 @@ export class JobBillingService {
                 (sum, authorization) => sum.plus(authorization.limit ?? 0), new Prisma.Decimal(0),
               ).lt(totals.total)
             )) {
-              throw new BadRequestError("The final bill exceeds the amount approved by Credit Control.");
+              throw new BadRequestError("The final bill exceeds the estimate. Revise the estimate before billing.");
             }
             const invoiceNumber = await nextDocumentNumber(
               transaction,
@@ -718,7 +718,7 @@ export class JobBillingService {
             });
             const dueDate = creditDueDate(
               issuedDate,
-              customerTerms.creditDays ??
+              creditAuthorizations[0]?.days ?? customerTerms.creditDays ??
                 (await defaultCreditDays(transaction)),
             );
             const invoice = await transaction.invoice.create({
@@ -728,7 +728,7 @@ export class JobBillingService {
                 invoiceNumber,
                 billType: input.consolidateVehicle
                   ? "WARRANTY"
-                  : (creditAuthorizations.length > 0 || jobCard.creditApprovedById)
+                  : (creditAuthorizations.length > 0)
                     ? "CREDIT"
                     : "CASH",
                 ...(input.consolidateVehicle
@@ -800,6 +800,11 @@ export class JobBillingService {
                 serviceAdvisor: true,
               },
             });
+            for (const authorization of creditAuthorizations) {
+              if (!authorization.grantId) continue;
+              if (input.consolidateVehicle || jobCards.length !== 1) throw new BadRequestError("Bill a one-time grant separately.");
+              await consumeGrant(transaction, authorization.grantId, invoice.id, issuedDate);
+            }
             for (const billedCard of jobCards) {
               await transaction.jobCard.update({
                 where: { id: billedCard.id },
@@ -990,6 +995,14 @@ export class JobBillingService {
             cancelRemark: remark,
           },
         });
+        // TODO(confirm): a cancelled bill retires its grant. Rebilling requires fresh VP approval.
+        const grant = await transaction.oneTimeCreditGrant.findUnique({ where: { invoiceId: id } });
+        if (grant && grant.status === "USED") {
+          await transaction.oneTimeCreditGrant.update({ where: { id: grant.id }, data: { status: "CANCELLED", closedAt: new Date() } });
+          await transaction.creditControlRequest.update({ where: { id: grant.id }, data: { status: "CLOSED" } });
+          await transaction.estimate.updateMany({ where: { grantId: grant.id, jobCardId: grant.jobCardId },
+            data: { payWithCredit: false, grantId: null, creditPortion: 0, cashPortion: 0 } });
+        }
         for (const linkedCard of invoice.jobCards?.length
           ? invoice.jobCards
           : [{ id: invoice.jobCardId }]) {

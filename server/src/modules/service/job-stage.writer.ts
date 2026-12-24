@@ -1,3 +1,4 @@
+import { coveredDelivery } from "../credit-control/estimate-credit";
 import { JOB_CARD_TRANSACTION } from "../../shared/job-card-transaction";
 import { Prisma, type JobStage } from "@prisma/client";
 import prisma from "../../prisma/client";
@@ -190,7 +191,7 @@ export async function syncStage(
   ctx?: StageContext,
 ): Promise<StageWrite | null> {
   const job = await lockStageJob(tx, jobCardId);
-  const toStage = reconcileStage(job.stage, job.status, qcStateFrom(job), !!job.creditApprovedById);
+  const toStage = reconcileStage(job.stage, job.status, qcStateFrom(job), await coveredDelivery(tx, job.id));
   return writeStage(tx, job, toStage, await ownerOf(tx, toStage, job), actorId, ctx, false);
 }
 

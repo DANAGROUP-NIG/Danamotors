@@ -43,6 +43,8 @@ export const updateBranchSchema = z.object({
     parentBranchId: z.string().uuid('Invalid parent branch ID').nullable().optional(),
     // Legacy control1.roundmrn: round vendor MRN and MRN return totals to the naira.
     roundMrnTotal: z.boolean().optional(),
+    // Legacy Control4.RoundSRN: round SRN (transfer receipt) totals to the naira.
+    roundSrnTotal: z.boolean().optional(),
     // The Central Parts Department; only one branch can be marked.
     isCentralStore: z.boolean().optional(),
     // Listed in the sidebar branch switcher (off for store locations inside a branch).

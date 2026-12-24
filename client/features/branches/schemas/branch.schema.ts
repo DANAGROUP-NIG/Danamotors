@@ -29,6 +29,7 @@ export const updateBranchSchema = z.object({
   shortName: z.string().trim().max(20, "Short name must be 20 characters or less").optional(),
   parentBranchId: z.string().optional(),
   roundMrnTotal: z.boolean().optional(),
+  roundSrnTotal: z.boolean().optional(),
   isCentralStore: z.boolean().optional(),
   showInSwitcher: z.boolean().optional(),
 });

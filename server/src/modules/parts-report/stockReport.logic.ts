@@ -7,6 +7,7 @@
  * go out at value 0, as on the legacy ledger ("All values in Issue are at Cost").
  */
 import { money } from "../finance/money";
+import { roundQty } from "../../shared/quantity";
 
 export type Basis = "FIFO" | "DEALER";
 
@@ -39,7 +40,9 @@ export class StockValuation {
   ) {}
 
   get quantity() {
-    return this.layers.reduce((s, l) => s + l.quantity, 0) - this.deficit;
+    // Quantities keep two decimals: rounding each step stops float noise (legacy litres and kilograms, e.g. paint) from
+    // leaving a used-up part at 1e-15 and showing it as a zero stock line.
+    return roundQty(this.layers.reduce((s, l) => s + l.quantity, 0) - this.deficit) || 0;
   }
 
   get value() {
@@ -54,8 +57,9 @@ export class StockValuation {
 
   receive(quantity: number, rate: number, date: Date | null) {
     const covered = Math.min(quantity, this.deficit);
-    this.deficit -= covered;
-    if (quantity > covered) this.layers.push({ quantity: quantity - covered, rate: this.basis === "FIFO" ? rate : this.dealerRate, date });
+    this.deficit = roundQty(this.deficit - covered);
+    const left = roundQty(quantity - covered);
+    if (left > 0) this.layers.push({ quantity: left, rate: this.basis === "FIFO" ? rate : this.dealerRate, date });
   }
 
   /** Takes units out oldest first; consecutive pieces at the same rate are merged. */
@@ -63,7 +67,7 @@ export class StockValuation {
     const pieces: Piece[] = [];
     const take = (q: number, rate: number) => {
       const last = pieces[pieces.length - 1];
-      if (last && last.rate === rate) last.quantity += q;
+      if (last && last.rate === rate) last.quantity = roundQty(last.quantity + q);
       else pieces.push({ quantity: q, rate, value: 0 });
     };
     let left = quantity;
@@ -71,12 +75,12 @@ export class StockValuation {
       const layer = this.layers[0];
       const q = Math.min(left, layer.quantity);
       take(q, layer.rate);
-      layer.quantity -= q;
-      left -= q;
-      if (layer.quantity === 0) this.layers.shift();
+      layer.quantity = roundQty(layer.quantity - q);
+      left = roundQty(left - q);
+      if (layer.quantity <= 0) this.layers.shift();
     }
     if (left > 0) {
-      this.deficit += left;
+      this.deficit = roundQty(this.deficit + left);
       take(left, this.basis === "FIFO" ? 0 : this.dealerRate);
     }
     return pieces.map((p) => ({ ...p, value: money(p.quantity * p.rate) }));
@@ -108,7 +112,7 @@ export function dealerRateOn(current: number, laterChanges: { oldDealerRate: num
  * quantity cannot be explained by the movements.
  */
 export function untrackedOpening(currentQuantity: number, movements: { quantity: number }[]) {
-  return currentQuantity - movements.reduce((s, m) => s + m.quantity, 0);
+  return roundQty(currentQuantity - movements.reduce((s, m) => s + m.quantity, 0)) || 0;
 }
 
 /** Legacy default: ageing in years (1 to 5). */
