@@ -16,6 +16,8 @@ export type IndentListParams = {
   status?: IndentStatus;
   requestingBranchId?: string;
   sourceBranchId?: string;
+  /** Indents to or from this branch (and its store locations); cross-branch users only. */
+  branchId?: string;
   search?: string;
   /** Submitted indents first, longest waiting at the top (ignored with a status filter). */
   pendingFirst?: boolean;

@@ -111,7 +111,7 @@ export function OrderCreateForm() {
   return (
     <div className="flex flex-col gap-5 p-4 lg:p-6">
       <Link href="/part-sale/orders" className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700">
-        <ArrowLeft className="size-4" /> Back to Customer Orders
+        <ArrowLeft className="size-4" /> Back to Customer Purchase Orders
       </Link>
       <PageHeader
         title="New customer purchase order"
@@ -265,7 +265,8 @@ export function OrderCreateForm() {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
         <p className="text-sm text-slate-600">
           {lines.length} {lines.length === 1 ? "line" : "lines"} · {totals.qty} units ·{" "}
-          <span className="font-semibold text-slate-800">{fmtCurrency(totals.amount)}</span>
+          {/* Rounded down to ₦10, as the order is saved (legacy CPO total). */}
+          <span className="font-semibold text-slate-800">{fmtCurrency(Math.floor(totals.amount / 10) * 10)}</span>
         </p>
         <Button type="button" disabled={create.isPending} onClick={submit}>
           {create.isPending ? "Saving…" : pick ? "Save and pick" : "Save CPO"}

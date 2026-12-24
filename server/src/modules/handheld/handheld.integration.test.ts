@@ -241,7 +241,8 @@ describeDb("Handheld documents (database)", () => {
     expect(byPart(retainer.id)).toMatchObject({ orderedQuantity: 1, pickedQuantity: 0, handheldCheckedQuantity: 0 });
     expect(byPart(other.id)).toMatchObject({ orderedQuantity: 2, pickedQuantity: 2, handheldCheckedQuantity: 2, retailRate: 1300, amount: 2600 });
     expect(after.totalQuantity).toBe(3);
-    expect(after.totalAmount).toBeCloseTo(1155.06 + 2600, 2);
+    // Lines 1,155.06 + 2,600 = 3,755.06; the CPO total is rounded down to ₦10, as legacy stored it.
+    expect(after.totalAmount).toBe(3750);
   });
 
   it("refuses an upload after the CPO changed on the web", async () => {

@@ -52,7 +52,6 @@ export type PartMaster = LegacyPartFields & {
   name: string;
   uom: string;
   taxCategory: string | null;
-  taxForm: string | null;
   minLevel: number | null;
   maxLevel: number | null;
   reorderQty: number | null;
@@ -114,7 +113,6 @@ export type PartMasterPayload = {
   name: string;
   uom: string;
   taxCategory?: string;
-  taxForm?: string;
   minLevel?: number;
   maxLevel?: number;
   reorderQty?: number;

@@ -27,9 +27,21 @@ import {
   fmtDateTime,
   personName,
 } from "../lib/indent-status";
+import type { StnEdit, TransportMode } from "../types/indent.types";
 
 const thCls = "px-3 py-2 text-left text-sm font-medium uppercase tracking-wider text-slate-400 whitespace-nowrap";
 const tdCls = "px-3 py-2 whitespace-nowrap";
+
+/** One line of the "Changed after dispatch" list. */
+function stnEditText(e: StnEdit) {
+  if (e.partNumber) return `${e.partNumber} ${e.oldQuantity} → ${e.newQuantity}`;
+  if (e.oldTaxForm || e.newTaxForm) return `tax form ${e.oldTaxForm ?? "—"} → ${e.newTaxForm ?? "—"}`;
+  if (e.oldTransportMode || e.newTransportMode) {
+    const mode = (m?: TransportMode | null) => (m ? TRANSPORT_MODE_LABELS[m] : "not recorded");
+    return `transport ${mode(e.oldTransportMode)} → ${mode(e.newTransportMode)}`;
+  }
+  return `remarks "${e.oldRemarks ?? ""}" → "${e.newRemarks ?? ""}"`;
+}
 
 function DetailField({ label, value, wide }: { label: string; value?: ReactNode; wide?: boolean }) {
   return (
@@ -142,6 +154,7 @@ export function StnDetail({ id }: { id: string }) {
               }
             />
             <DetailField label="Gate pass" value={stn.packingList?.gatePassNumber} />
+            {stn.legacyGatePassNumber && <DetailField label="Gate pass (legacy STN)" value={stn.legacyGatePassNumber} />}
             <DetailField label="Packing list" value={stn.packingList?.packingNumber} />
             <DetailField label="Waybill / courier" value={[stn.packingList?.waybillNumber, stn.packingList?.courierName].filter(Boolean).join(" · ") || null} />
             <DetailField
@@ -188,7 +201,7 @@ export function StnDetail({ id }: { id: string }) {
                 {stn.edits.map((e) => (
                   <li key={e.id}>
                     {fmtDateTime(e.createdAt)} · {personName(e.editedBy)}:{" "}
-                    {e.partNumber ? `${e.partNumber} ${e.oldQuantity} → ${e.newQuantity}` : `tax form ${e.oldTaxForm} → ${e.newTaxForm}`} ({e.reason})
+                    {stnEditText(e)} ({e.reason})
                   </li>
                 ))}
               </ul>
@@ -288,6 +301,7 @@ export function StnDetail({ id }: { id: string }) {
                 {mrn.totalReceived} received{mrn.totalDamaged ? `, ${mrn.totalDamaged} damaged` : ""}
                 {mrn.totalShort ? `, ${mrn.totalShort} short` : ""}
                 {mrn.totalValue != null ? ` · ${fmtCurrency(mrn.totalValue)}` : ""}
+                {mrn.roundOff && mrn.netAmount != null ? ` · round-off ${fmtCurrency(mrn.roundOff)} = ${fmtCurrency(mrn.netAmount)}` : ""}
               </p>
               <DiscrepancyPanel mrn={mrn} />
               {canCancelSrn && (

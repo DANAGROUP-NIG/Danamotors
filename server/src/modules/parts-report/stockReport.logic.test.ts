@@ -24,6 +24,23 @@ describe("StockValuation (FIFO)", () => {
     expect(stock.value).toBe(265086);
   });
 
+  it("uses up decimal stock to exactly zero (legacy paint in litres)", () => {
+    // KP PAINT-V9: 0.1 + 0.2 litres in, 0.3 out left 4e-16 and a zero line on Current Stock.
+    for (const basis of ["FIFO", "DEALER"] as const) {
+      const stock = new StockValuation(basis, 1000);
+      stock.receive(0.1, 1000, day("2026-01-05"));
+      stock.receive(0.2, 1000, day("2026-01-06"));
+      stock.issue(0.3);
+      expect(stock.quantity).toBe(0);
+      expect(stock.stock).toEqual([]);
+      stock.issue(0.7);
+      stock.receive(0.4, 1000, day("2026-01-07"));
+      stock.receive(0.3, 1000, day("2026-01-08"));
+      expect(stock.quantity).toBe(0);
+    }
+    expect(untrackedOpening(0.3, [{ quantity: 0.1 }, { quantity: 0.2 }])).toBe(0);
+  });
+
   it("keeps the newest receipts in stock", () => {
     const stock = ballJoint();
     stock.issue(6);

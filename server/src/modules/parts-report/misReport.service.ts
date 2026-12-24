@@ -15,6 +15,12 @@ import { dateRange, DEFAULT_MILEAGE_LIMITS, lineValues, LineCharges, partWhere, 
 import { bandOf, Basis, ISSUE_MOVEMENTS, reorderPlan } from "./stockReport.logic";
 import { Holding, Movement, partColumns, StockReportService } from "./stockReport.service";
 
+const BIN_SOURCE_LABELS: Record<BinChangeSource, string> = {
+  PART_MASTER: "Part Master",
+  STOCK_TAKE: "Stock taking",
+  MIT_RECEIPT: "MIT receipt (legacy handheld)",
+};
+
 const DAY_MS = 86_400_000;
 const LAGOS_DATE = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos" });
 const partSelect = { select: { id: true, partNumber: true, partFlag: true, name: true, unitPrice: true, priceCategoryCode: true } } as const;
@@ -498,7 +504,7 @@ export class MisReportService {
         // A batch number picks that count's changes whatever their date, as on the count reports.
         ...(!f.search && { changedAt: dateRange(f) }),
         part: partWhere(f),
-        ...((f.option === BinChangeSource.PART_MASTER || f.option === BinChangeSource.STOCK_TAKE) && { source: f.option }),
+        ...(Object.values(BinChangeSource).includes(f.option as BinChangeSource) && { source: f.option as BinChangeSource }),
         // Legacy Bin Location Updation Print: the bins one count changed.
         ...(f.search && { stockTake: { batchNumber: f.search } }),
       },
@@ -507,6 +513,7 @@ export class MisReportService {
         branch: { select: { name: true } },
         changedBy: userSelect,
         stockTake: { select: { batchNumber: true } },
+        mit: { select: { mitNumber: true } },
       },
       orderBy: { changedAt: "asc" },
     });
@@ -516,8 +523,8 @@ export class MisReportService {
       location: e.branch.name,
       oldBin: e.oldBin,
       newBin: e.newBin,
-      source: e.source === BinChangeSource.STOCK_TAKE ? "Stock taking" : "Part Master",
-      batchNumber: e.stockTake?.batchNumber ?? null,
+      source: BIN_SOURCE_LABELS[e.source],
+      batchNumber: e.stockTake?.batchNumber ?? (e.mit ? `MIT ${e.mit.mitNumber}` : null),
       by: userName(e.changedBy),
     }));
   }

@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/headers/page-header";
+import { spansBranches, useListBranchId } from "@/features/branches/hooks/use-list-branch";
 import { DataTable, Column } from "@/components/ui/table-components/DataTable";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
 import { DataTableRowActions } from "@/components/ui/table-components/DataTableRowActions";
@@ -52,8 +53,11 @@ export function CounterSalesPage() {
   const [search, setSearch] = useState("");
   const [committed, setCommitted] = useState("");
   const [page, setPage] = useState(1);
-  const { data, isLoading, isFetching, isError } = useCounterSales({ search: committed || undefined });
+  const branchId = useListBranchId();
+  const { data, isLoading, isFetching, isError } = useCounterSales({ search: committed || undefined, branchId });
   const items = data ?? [];
+  const showBranch = spansBranches(items, (s) => s.branch?.name);
+  useEffect(() => setPage(1), [branchId]);
   const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const paged = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
@@ -66,6 +70,9 @@ export function CounterSalesPage() {
         </Link>
       ),
     },
+    ...(showBranch
+      ? [{ header: "Branch", render: (s: CounterSaleListItem) => <span className="text-muted-foreground">{s.branch?.name ?? "—"}</span> }]
+      : []),
     {
       header: "Customer",
       render: (s) => (
@@ -107,7 +114,7 @@ export function CounterSalesPage() {
     <div className="flex flex-col gap-5 p-4 lg:p-6">
       <PageHeader
         title="Counter Sales"
-        description="Parts sold from CPD against customer orders. Bills appear in receipts, outstanding and the party ledger like any other bill."
+        description="Parts sold from CPD against customer purchase orders (CPO). Bills appear in receipts, outstanding and the party ledger like any other bill."
         actions={
           canBill && (
             <Button asChild size="sm" className="gap-1.5">
@@ -130,7 +137,7 @@ export function CounterSalesPage() {
           data={paged}
           isLoading={isLoading}
           isFetching={isFetching}
-          emptyMessage={committed ? "No counter sales match." : "No counter sales yet. Bill an open customer order to create one."}
+          emptyMessage={committed ? "No counter sales match." : "No counter sales yet. Bill an open customer purchase order to create one."}
           rowKey={(s) => s.id}
           bulk={{
             noun: "counter sale",

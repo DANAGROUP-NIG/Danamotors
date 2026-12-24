@@ -275,6 +275,18 @@ describeDb("MIS reports (database)", () => {
     expect((await report("part-bin-history", { partId: joint.id, branchId: plaza.id })).rows).toHaveLength(0);
   });
 
+  it("shows a legacy bin move made on the handheld while checking an MIT, with its MIT", async () => {
+    const mit = await prisma.materialInTransit.create({ data: { mitNumber: `MIS${run}`, destinationBranchId: cpd.id, status: "RECEIVED" } });
+    await prisma.partBinHistory.create({
+      data: { partId: bolt.id, branchId: cpd.id, oldBin: "36C3", newBin: "12A3", source: "MIT_RECEIPT", mitId: mit.id, changedById: userId },
+    });
+    const r = await report("part-bin-history", { partId: bolt.id, option: "MIT_RECEIPT" });
+    expect(pick(r.rows, "oldBin", "newBin", "source", "batchNumber", "by")).toEqual([
+      ["36C3", "12A3", "MIT receipt (legacy handheld)", `MIT MIS${run}`, "Emeka Store"],
+    ]);
+    expect((await report("part-bin-history", { partId: bolt.id, option: "PART_MASTER" })).rows).toHaveLength(0);
+  });
+
   it("lists the STN packing list by case and part, or one line per packing list", async () => {
     const detail = await report("packing-list-register");
     expect(pick(detail.rows, "group", "stnNumber", "partNumber", "quantity", "rate", "value")).toEqual([[plaza.name, stnNumber, joint.partNumber, 3, 40000, 120000]]);

@@ -88,6 +88,7 @@ export class BranchRepository {
     code: string | null;
     shortName: string | null;
     roundMrnTotal: boolean;
+    roundSrnTotal: boolean;
     isCentralStore: boolean;
     showInSwitcher: boolean;
     isActive: boolean;

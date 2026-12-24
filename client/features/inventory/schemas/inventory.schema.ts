@@ -12,23 +12,27 @@ const optionalNumber = (label: string) =>
 
 const optionalText = (max: number) => z.string().trim().max(max, `Max ${max} characters`).optional();
 
+const unitRate = (keepZero: boolean) =>
+  z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? undefined : Number(v)),
+    keepZero
+      ? z.number({ required_error: "Unit rate is required", invalid_type_error: "Unit rate must be a number" }).nonnegative("Unit rate must be 0 or more")
+      : z
+          .number({ required_error: "Unit rate is required", invalid_type_error: "Unit rate must be a number" })
+          .positive("Unit rate must be greater than zero"),
+  );
+
 /** Mirrors the backend Part Master validation (createPartMasterSchema). */
-export const partMasterSchema = z
+const buildPartMasterSchema = (keepZeroRate: boolean) => z
   .object({
     partNumber: z.string().trim().min(1, "Part number is required").max(40, "Max 40 characters"),
     name: z.string().trim().min(1, "Part description is required").max(200, "Max 200 characters"),
     uom: z.string().trim().min(1, "Unit of measure is required").max(20, "Max 20 characters"),
     taxCategory: optionalText(50),
-    taxForm: optionalText(10),
     minLevel: optionalNumber("Minimum level"),
     maxLevel: optionalNumber("Maximum level"),
     reorderQty: optionalNumber("Reorder quantity"),
-    unitRate: z.preprocess(
-      (v) => (v === "" || v === null || v === undefined ? undefined : Number(v)),
-      z
-        .number({ required_error: "Unit rate is required", invalid_type_error: "Unit rate must be a number" })
-        .positive("Unit rate must be greater than zero"),
-    ),
+    unitRate: unitRate(keepZeroRate),
     retailRate: optionalNumber("Retail rate"),
     taxable: z.boolean(),
     partFlag: z.string().trim().min(1, "Purchase source is required").max(2, "Purchase source must be 1 or 2 characters"),
@@ -55,6 +59,13 @@ export const partMasterSchema = z
     message: "Maximum level must be greater than or equal to minimum level",
     path: ["maxLevel"],
   });
+
+export const partMasterSchema = buildPartMasterSchema(false);
+/**
+ * Editing a part whose dealer rate is already 0 (50 migrated legacy parts, none in stock): the unchanged 0 may stay so
+ * the part can still be corrected or blocked. Only changed fields are sent, and the server refuses a rate set to 0.
+ */
+export const partMasterSchemaKeepingZeroRate = buildPartMasterSchema(true);
 
 /** Parsed values (numbers) and raw input values (number inputs give strings). */
 export type PartMasterFormValues = z.infer<typeof partMasterSchema>;

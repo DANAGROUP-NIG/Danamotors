@@ -13,15 +13,87 @@ import { useFetchBranches } from "@/features/branches/hooks/useFetchBranches";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { parseMitFile, type ParsedMitFile } from "../lib/parse-mit";
 import { matchPartsRequest } from "../api/mobis.api";
-import { useImportMit } from "../hooks/use-mobis";
+import { useImportMit, useMitVendorSearch } from "../hooks/use-mobis";
+import { useDebounced } from "@/features/vendor-receipts/components/ReceiptLinesEditor";
 import { RECEIVED_MODE_LABELS, fmtNaira, fmtPrice, isCpd } from "../lib/mobis-labels";
 import { useQuery } from "@tanstack/react-query";
 import { MOBIS_PRICING_KEY, getMobisPricing } from "@/features/finance/api/mobis-pricing.api";
-import type { PartMatch, ReceivedMode } from "../types/mobis.types";
+import type { MitVendor, PartMatch, ReceivedMode } from "../types/mobis.types";
 
 const thCls = "px-3 py-2 text-left text-sm font-medium uppercase tracking-wider text-slate-400 whitespace-nowrap";
 const tdCls = "px-3 py-2 whitespace-nowrap";
 const today = () => new Date().toISOString().slice(0, 10);
+
+/**
+ * The MIT's vendor: Mobis unless changed. Legacy CPD also took foreign suppliers' invoices on the MIT (China Dong Feng,
+ * G.I.T, Kia Motors Corp, Sparemate, Duckworth); import vendors are listed first.
+ */
+function MitVendorField({ value, onChange }: { value: MitVendor | null; onChange: (vendor: MitVendor | null) => void }) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const debounced = useDebounced(search);
+  const query = useMitVendorSearch(debounced, open);
+  if (!open)
+    return (
+      <div className="flex items-center justify-between gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
+        <span className="truncate">
+          {value && !value.isMobis ? value.name : "Mobis"}
+          {value?.code && !value.isMobis && <span className="ml-2 font-mono text-xs text-muted-foreground">{value.code}</span>}
+        </span>
+        <span className="flex shrink-0 items-center gap-1">
+          {value && !value.isMobis && (
+            <button type="button" aria-label="Back to Mobis" className="rounded p-0.5 text-muted-foreground hover:bg-muted" onClick={() => onChange(null)}>
+              <X className="size-4" />
+            </button>
+          )}
+          <button type="button" className="text-xs text-blue-700 hover:underline" onClick={() => setOpen(true)}>
+            Change
+          </button>
+        </span>
+      </div>
+    );
+  return (
+    <div className="grid gap-1">
+      <input
+        className={inputCls}
+        value={search}
+        autoFocus
+        placeholder="Search vendors by name or code"
+        aria-label="Search vendors"
+        onChange={(e) => setSearch(e.target.value)}
+        onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
+      />
+      {query.isError ? (
+        <p role="alert" className="text-xs text-destructive">Vendor search failed.</p>
+      ) : query.data && query.data.length === 0 ? (
+        <p className="text-xs text-muted-foreground">No vendors found. Add a party with Vendor status first.</p>
+      ) : (
+        <ul className="max-h-40 overflow-y-auto rounded-md border" aria-label="Vendors">
+          {query.data?.map((vendor) => (
+            <li key={vendor.id}>
+              <button
+                type="button"
+                className="w-full border-b px-3 py-1.5 text-left text-sm last:border-0 hover:bg-muted/50"
+                onClick={() => {
+                  onChange(vendor.isMobis ? null : vendor);
+                  setOpen(false);
+                  setSearch("");
+                }}
+              >
+                {vendor.name}
+                {vendor.code && <span className="ml-2 font-mono text-xs text-muted-foreground">{vendor.code}</span>}
+                {vendor.vendorType?.trim().toUpperCase() === "IMP" && <span className="ml-2 text-xs text-muted-foreground">import</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button type="button" className="justify-self-start text-xs text-slate-500 hover:underline" onClick={() => setOpen(false)}>
+        Cancel
+      </button>
+    </div>
+  );
+}
 const ACCEPTED_EXTENSIONS = [".xls", ".xlsx", ".csv", ".txt", ".tsv"];
 
 /** Legacy Part Purchase > MIT > Add, with the invoice file read in the browser and previewed before saving. */
@@ -41,6 +113,7 @@ export function MitUploadPage() {
   const [matches, setMatches] = useState<PartMatch[] | null>(null);
   const [matchFailed, setMatchFailed] = useState(false);
 
+  const [vendor, setVendor] = useState<MitVendor | null>(null);
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [invoiceDate, setInvoiceDate] = useState("");
   // Finance sets the rate (Finance → Mobis pricing); the store only sees it.
@@ -135,6 +208,7 @@ export function MitUploadPage() {
     importMit.mutate(
       {
         destinationBranchId: branchId,
+        vendorId: vendor && !vendor.isMobis ? vendor.id : undefined,
         invoiceNumber: invoiceNumber.trim(),
         invoiceDate: invoiceDate || undefined,
         physicalReceiptDate: physicalReceiptDate || undefined,
@@ -165,7 +239,7 @@ export function MitUploadPage() {
       <Link href="/inventory/mit" className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700">
         <ArrowLeft className="size-4" /> Back to MIT
       </Link>
-      <PageHeader title="Upload MIT" description="Import a Mobis invoice file in MIT format. Nothing is saved until you click Save." />
+      <PageHeader title="Upload MIT" description="Import a vendor invoice file in MIT format (Mobis unless you change the vendor). Nothing is saved until you click Save." />
 
       {/* ── File ── */}
       <div
@@ -246,7 +320,7 @@ export function MitUploadPage() {
       <div className="rounded-xl border border-slate-200 bg-white p-6">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Vendor">
-            <input className={inputCls} value="Mobis" readOnly />
+            <MitVendorField value={vendor} onChange={setVendor} />
           </Field>
           <Field label="Invoice no.">
             <input className={cn(inputCls, "font-mono")} value={invoiceNumber} maxLength={40} onChange={(e) => setInvoiceNumber(e.target.value)} />

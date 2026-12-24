@@ -12,7 +12,6 @@ const mockSparePart = (overrides: Partial<SparePart> = {}): SparePart => ({
   uom: "Litre",
   taxCategory: null,
   reportTaxCategoryCode: null,
-  taxForm: null,
   minLevel: null,
   maxLevel: null,
   reorderQty: null,

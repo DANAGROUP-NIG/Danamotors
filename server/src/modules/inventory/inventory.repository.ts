@@ -60,7 +60,6 @@ export class InventoryRepository {
     name: string;
     uom: string;
     taxCategory?: string | null;
-    taxForm?: string | null;
     minLevel?: number | null;
     maxLevel?: number | null;
     reorderQty?: number | null;

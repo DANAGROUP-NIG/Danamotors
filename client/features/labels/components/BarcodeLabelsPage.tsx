@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Printer, RotateCcw, Trash2, X } from "lucide-react";
 import { PageHeader } from "@/components/headers/page-header";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { fmtDateTime } from "@/features/stock-transfers/lib/indent-status";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { INVENTORY_PERMISSIONS } from "@/features/auth/roles";
 import { useBranchStore } from "@/store/branch.store";
+import { useListBranchId } from "@/features/branches/hooks/use-list-branch";
 import { cn } from "@/lib/utils";
 import { labelKeys, searchLabelPartsRequest } from "../api/labels.api";
 import { useCancelLabelJob, useLabelJobs, useLabelPrinters, usePrintLabels, useRetryLabelJob } from "../hooks/use-labels";
@@ -34,7 +35,12 @@ export function BarcodeLabelsPage() {
   const { user, hasPermission } = useAuth();
   const crossBranch = hasPermission(INVENTORY_PERMISSIONS.INVENTORY_CROSS_BRANCH);
   const branches = useBranchStore((s) => s.branches);
-  const [branchId, setBranchId] = useState<string>(user?.branchId ?? "");
+  // Starts at, and follows, the branch picked in the sidebar switcher; the picker below can still choose a store location.
+  const switcherBranchId = useListBranchId();
+  const [branchId, setBranchId] = useState<string>(switcherBranchId ?? user?.branchId ?? "");
+  useEffect(() => {
+    if (switcherBranchId) setBranchId(switcherBranchId);
+  }, [switcherBranchId]);
   const scope = crossBranch ? branchId || undefined : undefined;
   const branch = branches.find((b) => b.id === (scope ?? user?.branchId));
   const store = branch?.shortName || branch?.code || branch?.name || "";

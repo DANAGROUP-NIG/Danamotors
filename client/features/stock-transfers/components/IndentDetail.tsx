@@ -355,6 +355,12 @@ export function IndentDetail({ id }: { id: string }) {
                         {l.mobisOrderMode && (
                           <p className="mt-1 text-amber-700">Mobis order by {MOBIS_ORDER_MODE_LABELS[l.mobisOrderMode]}</p>
                         )}
+                        {l.authorisedBy && (
+                          <p className="mt-1">
+                            Authorised by {l.authorisedBy}
+                            {l.authorisedAt ? ` · ${fmtDate(l.authorisedAt)}` : ""}
+                          </p>
+                        )}
                       </td>
                       <td className={cn(tdCls, "text-right")}><Qty n={l.urgentQuantity} /></td>
                       <td className={cn(tdCls, "text-right")}><Qty n={l.stockQuantity} /></td>
@@ -571,7 +577,10 @@ function StnDocuments({ stn, indent }: { stn: Indent["stns"][number]; indent: In
             <span className="text-emerald-700">{mrn.totalReceived} received</span>
             {mrn.totalDamaged > 0 && <span className="text-red-600">{mrn.totalDamaged} damaged</span>}
             {mrn.totalShort > 0 && <span className="text-red-600">{mrn.totalShort} short</span>}
-            <span className="text-slate-500">{fmtCurrency(mrn.totalValue)}</span>
+            <span className="text-slate-500">
+              {fmtCurrency(mrn.totalValue)}
+              {mrn.roundOff && mrn.netAmount != null ? ` · round-off ${fmtCurrency(mrn.roundOff)} = ${fmtCurrency(mrn.netAmount)}` : ""}
+            </span>
           </div>
           <ul className="space-y-1 text-xs text-slate-600">
             {mrn.lines.map((l) => (

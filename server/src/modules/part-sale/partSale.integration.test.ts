@@ -68,7 +68,8 @@ describeDb("CPD part sale (database)", () => {
       },
       user.id,
     );
-    expect(order).toMatchObject({ status: "OPEN", totalQuantity: 9 });
+    // 5 x 273,313.81 + 4 x 7,050 = 1,394,769.05, rounded down to ₦10 as legacy stored a CPO total.
+    expect(order).toMatchObject({ status: "OPEN", totalQuantity: 9, totalAmount: 1394760 });
     expect(order.cpoNumber).toMatch(/^\d{10}$/);
     expect(order.validTill).not.toBeNull();
     const [m, o] = order.lines;
@@ -310,7 +311,8 @@ describeDb("CPD part sale (database)", () => {
     // Datewise register and annexure: a block per tax form, VAT sales first.
     const { PartsReportService } = require("../parts-report/partsReport.service");
     const reports = new PartsReportService();
-    const today = new Date().toISOString().slice(0, 10);
+    // The Lagos date, as documents are dated (the UTC date is a day behind between midnight and 1am in Lagos).
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
     const filters = { from: today, to: today, branchId: cpd.id };
     const daily = await reports.run("counter-sales-summary", { ...filters, option: "DAY" });
     expect(daily.rows.map((r: { group: string }) => r.group)).toEqual(["Sales (VAT)", "Transfers without VAT (TRNSFR WO/V)"]);
@@ -359,7 +361,8 @@ describeDb("CPD part sale (database)", () => {
     // Registers carry the same amounts (no longer zero placeholders).
     const { PartsReportService } = require("../parts-report/partsReport.service");
     const reports = new PartsReportService();
-    const today = new Date().toISOString().slice(0, 10);
+    // The Lagos date, as documents are dated (the UTC date is a day behind between midnight and 1am in Lagos).
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
     const bills = await reports.run("counter-sales", { from: today, to: today, branchId: cpd.id, option: "BILLS" });
     expect(bills.rows.find((r: { billNumber: string }) => r.billNumber === sale.invoice.invoiceNumber)).toMatchObject({
       tradeDiscount: 53951.8,

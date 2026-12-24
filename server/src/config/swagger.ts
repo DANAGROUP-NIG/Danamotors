@@ -408,7 +408,6 @@ All errors follow the \`ErrorResponse\` schema with a \`status: "error"\` field 
             name: { type: "string", example: "Toyota 5W-30 Engine Oil (4L)" },
             uom: { type: "string", example: "Litre" },
             taxCategory: { type: "string", nullable: true, example: "VAT" },
-            taxForm: { type: "string", nullable: true, example: "Form C" },
             minLevel: {
               type: "number",
               format: "float",
@@ -468,7 +467,6 @@ All errors follow the \`ErrorResponse\` schema with a \`status: "error"\` field 
             name: { type: "string", example: "Toyota 5W-30 Engine Oil (4L)" },
             uom: { type: "string", example: "Litre" },
             taxCategory: { type: "string", nullable: true, example: "VAT" },
-            taxForm: { type: "string", nullable: true, example: "Form C" },
             minLevel: {
               type: "number",
               format: "float",
@@ -510,7 +508,6 @@ All errors follow the \`ErrorResponse\` schema with a \`status: "error"\` field 
             name: { type: "string", example: "Toyota 5W-30 Engine Oil (4L)" },
             uom: { type: "string", example: "Litre" },
             taxCategory: { type: "string", nullable: true, example: "VAT" },
-            taxForm: { type: "string", nullable: true, example: "Form C" },
             minLevel: {
               type: "number",
               format: "float",

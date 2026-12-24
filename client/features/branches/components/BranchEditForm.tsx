@@ -43,6 +43,7 @@ export function BranchEditForm({ branch, onSuccess }: BranchEditFormProps) {
       shortName: branch.shortName ?? "",
       parentBranchId: branch.parentBranchId ?? "",
       roundMrnTotal: !!branch.roundMrnTotal,
+      roundSrnTotal: branch.roundSrnTotal !== false,
       isCentralStore: !!branch.isCentralStore,
       showInSwitcher: branch.showInSwitcher !== false,
     },
@@ -65,13 +66,14 @@ export function BranchEditForm({ branch, onSuccess }: BranchEditFormProps) {
       shortName: branch.shortName ?? "",
       parentBranchId: branch.parentBranchId ?? "",
       roundMrnTotal: !!branch.roundMrnTotal,
+      roundSrnTotal: branch.roundSrnTotal !== false,
       isCentralStore: !!branch.isCentralStore,
       showInSwitcher: branch.showInSwitcher !== false,
     });
   }, [branch, reset]);
 
   function onSubmit(values: UpdateBranchFormValues) {
-    const { code, shortName, parentBranchId, roundMrnTotal, isCentralStore, showInSwitcher, name, address, city, state, country, phoneNumber, phone2, fax, email } = values;
+    const { code, shortName, parentBranchId, roundMrnTotal, roundSrnTotal, isCentralStore, showInSwitcher, name, address, city, state, country, phoneNumber, phone2, fax, email } = values;
     const clear = (v?: string) => v?.trim() || null;
     const payload = {
       ...(name?.trim() && { name: name.trim() }),
@@ -85,6 +87,7 @@ export function BranchEditForm({ branch, onSuccess }: BranchEditFormProps) {
       fax: clear(fax),
       email: clear(email),
       roundMrnTotal: !!roundMrnTotal,
+      roundSrnTotal: !!roundSrnTotal,
       isCentralStore: !!isCentralStore,
       showInSwitcher: !!showInSwitcher,
       // Empty clears these, so they are always sent.
@@ -136,6 +139,10 @@ export function BranchEditForm({ branch, onSuccess }: BranchEditFormProps) {
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" {...register("roundMrnTotal")} />
         Round vendor MRN totals to the naira (legacy: on at CPD and Abuja; a location follows its branch)
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" {...register("roundSrnTotal")} />
+        Round SRN (transfer receipt) totals to the naira (legacy: on at every store; a location follows its branch)
       </label>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" {...register("isCentralStore")} />

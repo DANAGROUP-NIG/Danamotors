@@ -277,11 +277,15 @@ describeDb("Parts reports (database)", () => {
     await prisma.stockTransaction.createMany({
       data: [
         { branchId: cpd.id, partId: oil.id, type: "ADJUSTMENT", quantity: 3, notes: "Found in physical count", recordedById: user.id },
-        { branchId: cpd.id, partId: oil.id, type: "ADJUSTMENT", quantity: -1, notes: "Leaking tin", recordedById: user.id },
+        // A migrated legacy SAN line keeps its own rate and number.
+        { branchId: cpd.id, partId: oil.id, type: "ADJUSTMENT", quantity: -1, rate: 4500, referenceId: "LEGACY-SAN-KP-SP01-S-17", notes: "Leaking tin", recordedById: user.id },
       ],
     });
     const additions = await report("stock-adjustments", { option: "ADDITION" });
-    expect(additions.rows).toEqual([expect.objectContaining({ quantity: 3, value: 14100, notes: "Found in physical count" })]);
+    // No stored rate: the dealer rate on its date.
+    expect(additions.rows).toEqual([expect.objectContaining({ document: null, quantity: 3, rate: 4700, value: 14100, notes: "Found in physical count" })]);
+    const subtractions = await report("stock-adjustments", { option: "SUBTRACTION" });
+    expect(subtractions.rows).toEqual([expect.objectContaining({ document: "SAN S 17", quantity: -1, rate: 4500, value: -4500 })]);
     expect((await report("stock-adjustments")).totals.quantity).toBe(2);
   });
 

@@ -20,7 +20,8 @@ describeDb("Dispatch challans (database)", () => {
   let petrol: { id: string };
   let gloves: { id: string };
   let challanId = "";
-  const today = new Date().toISOString().slice(0, 10);
+  // The Lagos date, as documents are dated (the UTC date is a day behind between midnight and 1am in Lagos).
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
 
   const stockOf = async (partId: string) =>
     prisma.inventoryStock.findUniqueOrThrow({ where: { branchId_partId: { branchId: kp.id, partId } } });

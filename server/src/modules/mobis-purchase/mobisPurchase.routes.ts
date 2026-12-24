@@ -12,6 +12,7 @@ import {
   importMitSchema,
   listMobisMitsSchema,
   matchPartsSchema,
+  mitVendorSearchSchema,
 } from "./mobisPurchase.validation";
 
 const router = Router();
@@ -44,11 +45,18 @@ const write = requirePermission(PERMISSIONS.STOCK_UPDATE);
  *           example: { partNumbers: ["84710Q6020WK", "66311Q6000"] }
  *     responses:
  *       200: { description: One entry per part number, with the matching part or null }
+ * /inventory/mobis/mit/vendors:
+ *   get:
+ *     tags: [Mobis Purchase]
+ *     summary: Vendors an MIT can be from (import vendors first)
+ *     parameters: [{ in: query, name: search, schema: { type: string } }]
+ *     responses: { 200: { description: "Up to 50 vendors: id, code, name, vendorType, isMobis" } }
  * /inventory/mobis/mit:
  *   post:
  *     tags: [Mobis Purchase]
- *     summary: Import a Mobis invoice (MIT format)
+ *     summary: Import a vendor invoice (MIT format)
  *     description: |
+ *       `vendorId` names the vendor (Mobis when left out; legacy CPD also used the MIT for foreign suppliers).
  *       Creates the MIT at the conversion rate Finance set (Finance → Mobis pricing); Part Master prices are not changed. Parts missing from Part
  *       Master are never created: they are rejected unless `ignoreMissingParts` is true, in which case their lines
  *       are left off the MIT. The same
@@ -131,6 +139,7 @@ const write = requirePermission(PERMISSIONS.STOCK_UPDATE);
  */
 router.post("/mobis/mit/match-parts", read, validateRequest(matchPartsSchema), controller.matchParts);
 router.post("/mobis/mit", write, validateRequest(importMitSchema), controller.importMit);
+router.get("/mobis/mit/vendors", read, validateRequest(mitVendorSearchSchema), controller.searchMitVendors);
 router.get("/mobis/mit", read, validateRequest(listMobisMitsSchema), controller.listMits);
 router.get("/mobis/mit/:id", read, validateRequest(idParamSchema), controller.getMit);
 router.post("/mobis/mit/:id/mrn", write, validateRequest(createMrnSchema), controller.createMrn);

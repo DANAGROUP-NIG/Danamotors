@@ -49,8 +49,12 @@ export function mrnLineVat(taxForm: string, taxable: boolean, amount: number, va
 
 // ── Lines and totals ──────────────────────────────────────────────────────────
 
-/** One line per part record; whole, positive quantities and a price above zero; naira cost at the rate. */
-export function checkReceiptLines(lines: VendorReceiptLineInput[], conversionRate = 1) {
+/**
+ * One line per part record; whole, positive quantities and a price above zero; naira cost at the rate.
+ * `keptPrices` (a correction: part -> the line's current price) lets an existing line keep a zero price:
+ * legacy took free or uncosted lines at rate 0 (e.g. KP 2013000002), and those MRNs must stay correctable.
+ */
+export function checkReceiptLines(lines: VendorReceiptLineInput[], conversionRate = 1, keptPrices?: Map<string, number>) {
   if (!lines.length) throw new BadRequestError("Add at least one part to the receipt");
   if (!(conversionRate > 0)) throw new BadRequestError("The conversion rate must be above zero");
   const seen = new Set<string>();
@@ -58,7 +62,8 @@ export function checkReceiptLines(lines: VendorReceiptLineInput[], conversionRat
     if (seen.has(line.partId)) throw new BadRequestError("Each part can appear only once on a receipt; add the quantities together");
     seen.add(line.partId);
     if (!isQty(line.quantity) || line.quantity <= 0) throw new BadRequestError("Quantities must be above zero, with at most 2 decimals");
-    if (!(line.unitPrice > 0)) throw new BadRequestError("Unit price must be greater than zero");
+    const keptZero = line.unitPrice === 0 && keptPrices?.get(line.partId) === 0;
+    if (!(line.unitPrice > 0) && !keptZero) throw new BadRequestError("Unit price must be greater than zero");
   }
   return lines.map((line) => {
     const unitPrice = round2(line.unitPrice);

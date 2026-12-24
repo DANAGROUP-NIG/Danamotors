@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -23,6 +23,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
+import { useListBranchId } from "@/features/branches/hooks/use-list-branch";
 import { DataTable, Column } from "@/components/ui/table-components/DataTable";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
 import { DataTableFilterChips } from "@/components/ui/table-components/DataTableFilterChips";
@@ -103,7 +104,11 @@ export function IndentsPage({ initialDirection = "" }: { initialDirection?: "" |
   const [direction, setDirection] = useState<string>(initialDirection);
   const [search, setSearch] = useState("");
   const [committedSearch, setCommittedSearch] = useState("");
-  const { canCreate, abilities, myBranchId, crossBranch } = useIndentAbilities();
+  const { canCreate, abilities, myBranchId: homeBranchId, crossBranch } = useIndentAbilities();
+  // Cross-branch users work as the branch picked in the sidebar switcher (none = All Branches); others as their own.
+  const listBranchId = useListBranchId();
+  const myBranchId = crossBranch ? (listBranchId ?? null) : homeBranchId;
+  useEffect(() => setPage(1), [myBranchId]);
   const submit = useSubmitIndent();
   const { hasPermission } = useAuth();
   const canDispatch = hasPermission(INVENTORY_PERMISSIONS.TRANSFER_DISPATCH);
@@ -117,6 +122,7 @@ export function IndentsPage({ initialDirection = "" }: { initialDirection?: "" |
     status: (statusFilter || undefined) as IndentStatus | undefined,
     ...(myBranchId && direction === "SUPPLY" && { sourceBranchId: myBranchId }),
     ...(myBranchId && direction === "REQUESTED" && { requestingBranchId: myBranchId }),
+    ...(crossBranch && myBranchId && !direction && { branchId: myBranchId }),
     search: committedSearch || undefined,
     ...(supplyView && { pendingFirst: true }),
     page,

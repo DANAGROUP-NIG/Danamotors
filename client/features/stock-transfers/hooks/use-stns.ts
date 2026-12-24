@@ -24,7 +24,7 @@ import type {
   StnListItem,
 } from "../types/indent.types";
 
-export function useStns(params: { status?: StnListItem["status"] } = {}) {
+export function useStns(params: { status?: StnListItem["status"]; search?: string; branchId?: string } = {}) {
   return useQuery({ queryKey: stnKeys.list(params), queryFn: () => getStnsRequest(params), placeholderData: keepPreviousData });
 }
 

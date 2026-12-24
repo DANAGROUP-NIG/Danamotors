@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/headers/page-header";
+import { useListBranchId } from "@/features/branches/hooks/use-list-branch";
 import { DataTable, Column } from "@/components/ui/table-components/DataTable";
 import { DataTableToolbar } from "@/components/ui/table-components/DataTableToolbar";
 import { DataTableFilterChips } from "@/components/ui/table-components/DataTableFilterChips";
@@ -39,12 +40,15 @@ export function StockTakesPage({ kind = "COUNT" }: { kind?: Kind }) {
   const [search, setSearch] = useState("");
   const [committed, setCommitted] = useState("");
   const [page, setPage] = useState(1);
+  const branchId = useListBranchId();
   const { data, isLoading, isFetching, isError } = useStockTakes({
     kind,
     status: (status || undefined) as StockTakeStatus | undefined,
     search: committed || undefined,
+    branchId,
   });
   const items = data ?? [];
+  useEffect(() => setPage(1), [branchId]);
   const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const paged = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 

@@ -89,6 +89,9 @@ export type LineCharges = { tradeDiscountPercent?: number | null; handlingPercen
  * `beforeVat` is the line's sale value (gross - trade - cash + handling).
  */
 export function lineValues(quantity: number, rate: number, discountPercent: number, vatPercent: number | null, charges: LineCharges = {}) {
+  // Legacy bills carry some lines with nothing issued (qtyissued 0: 124 migrated lines, 3 on a 2026 CPD bill). They
+  // are worth nothing; the sale pricing refuses a 0 quantity, which would stop the whole report.
+  if (quantity === 0) return { gross: 0, tradeDiscount: 0, discount: 0, handling: 0, vat: 0, net: 0, beforeVat: 0 };
   const [line] = priceSale(
     [{ quantity, rate, vatPercent: vatPercent ?? 0, tradeDiscountPercent: charges.tradeDiscountPercent ?? 0, handlingPercent: charges.handlingPercent ?? 0 }],
     Math.min(100, Math.max(0, discountPercent)),

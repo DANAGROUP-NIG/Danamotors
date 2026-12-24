@@ -16,6 +16,8 @@ export const importMitSchema = z.object({
     destinationBranchId: uuid("receiving branch ID"),
     invoiceNumber: z.string().trim().min(1, "Invoice number is required").max(40),
     invoiceDate: z.coerce.date().optional(),
+    // The vendor (legacy MIT: Mobis and foreign suppliers such as China Dong Feng, G.I.T, Sparemate). None = Mobis.
+    vendorId: uuid("vendor ID").optional(),
     // No conversionRate: the rate is Finance's (Finance → Mobis pricing), never the store's.
     physicalReceiptDate: z.coerce.date().optional(),
     receivedMode,
@@ -41,6 +43,10 @@ export const importMitSchema = z.object({
       .min(1, "The invoice has no lines")
       .max(5000, "An invoice can have at most 5000 lines"),
   }),
+});
+
+export const mitVendorSearchSchema = z.object({
+  query: z.object({ search: z.string().trim().max(50).optional() }),
 });
 
 export const matchPartsSchema = z.object({

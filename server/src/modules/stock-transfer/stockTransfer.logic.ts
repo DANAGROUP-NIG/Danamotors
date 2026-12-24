@@ -329,6 +329,17 @@ export function stnLineVat(taxForm: string | null | undefined, taxable: boolean,
   return { vatPercent, taxAmount: roundMoney((amount * vatPercent) / 100) };
 }
 
+/**
+ * An SRN's goods value and the amount it books. Legacy Control4.RoundSRN (on at every store in KP, CPD and ABJ)
+ * rounds the SRN to the naira: every legacy SRN total is whole naira, the round-off never more than ₦0.50
+ * (KP 15,171 and CPD 6,029 SRNs carry one). Branch setting roundSrnTotal.
+ */
+export function srnTotals(amounts: number[], roundToNaira: boolean) {
+  const totalValue = roundMoney(amounts.reduce((sum, a) => sum + a, 0));
+  const netAmount = roundToNaira ? Math.round(totalValue) : totalValue;
+  return { totalValue, roundOff: roundMoney(netAmount - totalValue), netAmount };
+}
+
 // ── STN edit ─────────────────────────────────────────────────────────────────
 
 export interface CaseLineQty {
